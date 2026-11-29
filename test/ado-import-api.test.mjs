@@ -791,13 +791,13 @@ const projectLink = (workItemId) => ({
   values: { title: "Invoices", project: "Invoices", start: null, end: null, iterationPath: null }
 });
 
-const assignmentLink = (workItemId) => ({
+const assignmentLink = (workItemId, workItemType, title) => ({
   workItemId: workItemId,
   rev: 1,
-  workItemType: "User Story",
+  workItemType: workItemType || "User Story",
   datesAssumed: true,
   values: {
-    title: "Export one invoice",
+    title: title || "Export one invoice",
     personEmail: "anna@example.com",
     project: "Invoices",
     start: null,
@@ -810,7 +810,7 @@ const linkProjectFixture = (plan, workItemId) => {
   plan.projects.filter((project) => project.id === "invoices")[0].link = projectLink(workItemId);
 };
 
-const linkAssignmentFixture = (plan, workItemId) => {
+const linkAssignmentFixture = (plan, workItemId, workItemType, title) => {
   plan.assignments.push({
     id: "linked-story",
     projectId: "invoices",
@@ -818,16 +818,16 @@ const linkAssignmentFixture = (plan, workItemId) => {
     start: day(1),
     end: day(10),
     share: 100,
-    name: "Export one invoice",
+    name: title || "Export one invoice",
     tags: [],
     note: "",
-    link: assignmentLink(workItemId)
+    link: assignmentLink(workItemId, workItemType, title)
   });
 };
 
-test("a linked ancestor warns that the work would be planned twice, and imports when the warning is taken", async () => {
+test("a linked Assignment above the item warns that the work would be planned twice, and imports when the warning is taken", async () => {
   const app = await start({
-    plan: (plan) => { linkProjectFixture(plan, 1000); },
+    plan: (plan) => { linkAssignmentFixture(plan, 1000, "Epic", "Invoices"); },
     items: { 1000: EPIC, 1001: feature({ "System.Parent": 1000 }) }
   });
   const before = app.store.get();
@@ -835,7 +835,7 @@ test("a linked ancestor warns that the work would be planned twice, and imports 
   assert.equal(warned.status, 409);
   assert.equal(warned.json.offer.kind, "nesting");
   assert.equal(warned.json.offer.label, "Import anyway");
-  assert.match(warned.json.error, /Epic #1000 "Invoices" is already on the plan as a Project and sits above it/);
+  assert.match(warned.json.error, /Epic #1000 "Invoices" is already on the plan as an Assignment and sits above it/);
   assert.match(warned.json.error, /would plan the same work twice/);
   // Nothing was written before the press.
   assert.deepEqual(app.store.get(), before);
@@ -847,7 +847,64 @@ test("a linked ancestor warns that the work would be planned twice, and imports 
   assert.equal(app.store.get().assignments.slice(-1)[0].name, "PDF export");
 });
 
-test("a linked descendant warns too, and a deeper one is found through its parent", async () => {
+test("an Assignment wins an id that a Project also carries, so the warning still fires", async () => {
+  const app = await start({
+    plan: (plan) => {
+      linkProjectFixture(plan, 1000);
+      linkAssignmentFixture(plan, 1000, "Epic", "Invoices");
+    },
+    items: { 1000: EPIC, 1001: feature({ "System.Parent": 1000 }) }
+  });
+  const warned = await importOf(app, { id: 1001 });
+  assert.equal(warned.status, 409, warned.text);
+  assert.match(warned.json.error, /Epic #1000 "Invoices" is already on the plan as an Assignment and sits above it/);
+});
+
+/*
+ * A Project holds no figures of its own - its row in the report is the sum of
+ * its assignments - so an Assignment beneath an imported Project is the shape
+ * of a plan rather than the same work counted twice. A linked Project above or
+ * below the item is context, and gets no warning at all.
+ */
+test("an ancestor linked as a Project is context, not overlap: the import goes straight through", async () => {
+  const app = await start({
+    plan: (plan) => { linkProjectFixture(plan, 1000); },
+    items: { 1000: EPIC, 1001: feature({ "System.Parent": 1000 }) }
+  });
+  const before = app.store.get();
+  const res = await importOf(app, { id: 1001 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "assignment");
+  assert.equal(app.store.get().assignments.slice(-1)[0].name, "PDF export");
+  assert.notDeepEqual(app.store.get(), before);
+});
+
+test("a descendant linked as a Project does not warn either", async () => {
+  const app = await start({
+    plan: (plan) => {
+      plan.ado = TWO_LEVELS;
+      linkProjectFixture(plan, 5001);
+    },
+    items: {
+      5000: {
+        rev: 1,
+        fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative" },
+        relations: [{ rel: "System.LinkTypes.Hierarchy-Forward", url: "https://dev.azure.com/example/PACT/_apis/wit/workItems/5001" }]
+      },
+      5001: {
+        rev: 1,
+        fields: { "System.Title": "Invoices", "System.WorkItemType": "Epic", "System.Parent": 5000 },
+        relations: []
+      }
+    }
+  });
+  const res = await importOf(app, { id: 5000 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "project");
+  assert.equal(res.json.facts.projectName, "Billing");
+});
+
+test("a linked Assignment below the item warns too, and a deeper one is found through its parent", async () => {
   const app = await start({
     plan: (plan) => {
       plan.ado = TWO_LEVELS;

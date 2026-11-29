@@ -1083,14 +1083,20 @@ a Feature is an Assignment because the assignment list says so, not because of
 where its rank sits.
 
 **Nesting is a warning, not a refusal.** An item whose ancestor or descendant is
-already linked to a record on the plan would put the same work on the plan twice,
-and the two lists make that a legitimate choice rather than a mistake. So the
-import says so - naming the linked work item, what it became, and that the two
+already on the plan as an [Assignment](../GLOSSARY.md#assignment) would put the
+same work on the plan twice, and the two lists make planning an item and
+something inside it a legitimate choice rather than a mistake. So the import says
+so - naming the linked work item, that it is an Assignment, and that the two
 records' figures overlap, so the report adds them together - and offers
 `Import anyway`. Nothing is written until that press; then the import proceeds
 exactly as it would have. The search looks at the ancestors it walks anyway and
 at the item's descendants, reading each child only to reach its own, and it stops
 rather than failing an import if ADO will not answer for a child.
+
+A [Project](../GLOSSARY.md#project) above or below the item is context rather
+than overlap, and gets no warning at all: a Project's row in the report is the
+sum of its assignments, so it holds no figures of its own to be added twice, and
+an Assignment beneath an imported Project is the intended shape of a plan.
 
 **A title the plan already carries is offered, never duplicated.** When a live
 Project's name matches the item's title - compared trimmed and without case, as
