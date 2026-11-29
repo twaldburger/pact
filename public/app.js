@@ -65,6 +65,9 @@ import {
   listWords,
   projectImportLine,
   readWorkItemId,
+  syncConflictQuestion,
+  syncFieldLabel,
+  syncValueText,
   tokenLine,
   writeBackLine,
   writeBackState
@@ -7207,10 +7210,11 @@ function openAdoSettingsPanel(trigger) {
 
 /*
  * The operations door: what the connection is for, as against how it is set up.
- * Today that is one import - a work item by its id or the browser's link to it
- * - and the per-field sync will join it here. It is a surface of its own
- * because an operation answers with a record or a diff and never with a
- * setting, and the two are read in different moods.
+ * It holds the two operations - an import, which reads one pasted work item into
+ * the plan, and the sync, which reads every linked item and compares each field
+ * with its baseline - and neither is a setting. It is a surface of its own
+ * because an operation answers with a record or a diff and never with a setting,
+ * and the two are read in different moods.
  *
  * Nothing about the URL, the token or the mapping's levels is drawn here: a
  * press that needs one of them says so in this panel's own line, and changing
@@ -7225,11 +7229,16 @@ function openAdoSettingsPanel(trigger) {
  * all, and a name clash offers to use the Project already on the plan or to
  * import a copy - two presses, each of which sends its own flag. Every call to
  * ADO is caused by a press.
+ *
+ * The sync is the two-way and has no field: it reads what the plan is already
+ * linked to. Its preview is a reading, its Apply is the one write, and a
+ * conflict is drawn with both values and a press for each, because a field both
+ * sides moved is exactly the one thing the sync will not decide.
  */
 function openAdoOperationsPanel(trigger) {
   var node = panelShell("Azure DevOps operations",
-    "Import one work item by its id or the link to it. The connection these use is set up in " +
-    "the Azure DevOps settings, under Options.");
+    "Import one work item by its id or the link to it, or sync every linked item with its fields. " +
+    "The connection these use is set up in the Azure DevOps settings, under Options.");
   node.classList.add("panel--ado");
 
   var form = el("form", "form");
@@ -7270,6 +7279,35 @@ function openAdoOperationsPanel(trigger) {
   importBlock.appendChild(offerButton);
   importBlock.appendChild(offerAltButton);
   form.appendChild(importBlock);
+
+  // The sync: the other direction, and the one that reads the plan's links
+  // rather than a pasted id. One press reads every linked item and compares each
+  // field with the baseline, showing how many arrive, how many go back and how
+  // many need a person; the press that applies it is the second one, and it is
+  // one plan change, so one Undo step back. A conflict is a field both sides
+  // moved: it is drawn with both values and two presses, and it is never
+  // answered for anybody.
+  var syncBlock = el("div", "ado__sync");
+  var syncRow = el("div", "ado__import-row");
+  var syncButton = button("btn-ghost", "Sync", function () { runSync(); });
+  syncButton.id = "ado-sync";
+  syncRow.appendChild(syncButton);
+  var syncApplyButton = button("btn-primary", "Apply", function () { runSync({ apply: true }); });
+  syncApplyButton.id = "ado-sync-apply";
+  syncApplyButton.hidden = true;
+  syncRow.appendChild(syncApplyButton);
+  syncBlock.appendChild(formRow("Sync", syncRow, ADO_SYNC_TIP));
+  var syncHint = el("p", "panel__sub");
+  syncHint.textContent = "Every linked item, compared field by field with the baseline it was imported " +
+    "with. Nothing is written until Apply.";
+  syncBlock.appendChild(syncHint);
+  var syncStateLine = el("p", "ado__line ado__syncstate");
+  syncStateLine.id = "ado-sync-line";
+  syncStateLine.hidden = true;
+  syncBlock.appendChild(syncStateLine);
+  var syncList = el("div", "ado__sync-list");
+  syncBlock.appendChild(syncList);
+  form.appendChild(syncBlock);
   node.appendChild(form);
 
   var error = errorLine(node);
@@ -7363,6 +7401,220 @@ function openAdoOperationsPanel(trigger) {
     if (offer.kind === "nesting") return runImport({ confirmNesting: true });
     runImport({ createPerson: true });
   }
+
+  /* The sync, in two presses. The first reads every linked item and previews
+     the diff: a field only one side moved is named with the side it is taken
+     from, and a field both sides moved is a conflict - drawn with both values
+     and two presses, never answered for anybody. The second press applies what
+     the preview showed, and a conflict left unanswered is simply not applied.
+
+     The answers a person gives live here until the press that uses them: the
+     server compares afresh on the apply request, so an answer is applied only
+     where its conflict is still there. The plan then changes once, which is
+     what makes the whole run one Undo step back. */
+
+  var syncPayload = null;
+  var syncAnswers = {};
+  var syncBusy = false;
+
+  function drawSyncButton() {
+    var state = currentAdoOperationState();
+    syncButton.setAttribute("aria-disabled", state.enabled ? "false" : "true");
+    syncButton.classList.toggle("is-disabled", !state.enabled);
+    syncButton.title = state.enabled ? ADO_SYNC_TIP : state.title;
+  }
+
+  // The conflicts a payload carries, in one shape: a preview keeps them in its
+  // items' fields, an applied run returns the ones still unanswered.
+  function syncConflictsOf(payload) {
+    var conflicts = [];
+    ((payload && payload.items) || []).forEach(function (item) {
+      (item.fields || []).forEach(function (field) {
+        if (field.outcome !== "conflict") return;
+        conflicts.push({
+          recordId: item.recordId,
+          kind: item.kind,
+          label: item.label,
+          workItemId: item.workItemId,
+          field: field.field,
+          pact: field.pact,
+          ado: field.ado
+        });
+      });
+    });
+    ((payload && payload.unresolved) || []).forEach(function (conflict) {
+      conflicts.push(conflict);
+    });
+    return conflicts;
+  }
+
+  function syncAnswerKey(conflict) {
+    return conflict.recordId + "." + conflict.field;
+  }
+
+  function syncAnswered(payload) {
+    return syncConflictsOf(payload).filter(function (conflict) {
+      var answer = syncAnswers[syncAnswerKey(conflict)];
+      return answer === "ado" || answer === "pact";
+    }).length;
+  }
+
+  // Whether the Apply press would do anything: the fields the preview would
+  // apply straight away, plus the conflicts a person has answered.
+  function syncPending(payload) {
+    var counts = (payload && payload.counts) || {};
+    return (Number(counts.fromAdo) || 0) + (Number(counts.toAdo) || 0) + syncAnswered(payload) > 0;
+  }
+
+  function syncValueLine(field) {
+    var value = field.outcome === "ado" ? field.ado : field.pact;
+    return syncFieldLabel(field.field) + ": " + (field.outcome === "ado" ? "from ADO" : "to ADO") +
+      " \u2014 " + syncValueText(field.field, value);
+  }
+
+  function conflictBlock(conflict) {
+    var key = syncAnswerKey(conflict);
+    var chosen = syncAnswers[key] || "";
+    var box = el("div", "ado__conflict");
+    var head = el("p", "ado__conflict-head");
+    head.textContent = conflict.label;
+    box.appendChild(head);
+    var question = el("p", "ado__conflict-question");
+    question.textContent = syncConflictQuestion(conflict);
+    box.appendChild(question);
+    var presses = el("div", "ado__conflict-presses");
+    [["pact", "Take PACT's"], ["ado", "Take ADO's"]].forEach(function (pair) {
+      var press = button("btn-ghost ado__conflict-press", pair[1], function () {
+        answerConflict(conflict, pair[0]);
+      });
+      press.setAttribute("aria-pressed", chosen === pair[0] ? "true" : "false");
+      if (chosen === pair[0]) press.classList.add("is-chosen");
+      presses.appendChild(press);
+    });
+    box.appendChild(presses);
+    if (chosen !== "") {
+      var answer = el("p", "ado__conflict-answer");
+      answer.textContent = chosen === "pact"
+        ? "PACT's value will be written to Azure DevOps."
+        : "The value from Azure DevOps will be taken.";
+      box.appendChild(answer);
+    }
+    return box;
+  }
+
+  // One answer, and the list is redrawn so the press that was made reads as
+  // made. Pressing the same answer again takes it back: an answer is the
+  // person's, and nothing here settles one on their behalf.
+  function answerConflict(conflict, choice) {
+    var key = syncAnswerKey(conflict);
+    if (syncAnswers[key] === choice) delete syncAnswers[key];
+    else syncAnswers[key] = choice;
+    renderSyncPayload();
+  }
+
+  function drawSyncConflicts(conflicts) {
+    if (conflicts.length === 0) return;
+    var head = el("p", "ado__sync-subhead");
+    head.textContent = conflicts.length === 1 ? "1 conflict to answer" : conflicts.length + " conflicts to answer";
+    syncList.appendChild(head);
+    conflicts.forEach(function (conflict) {
+      syncList.appendChild(conflictBlock(conflict));
+    });
+  }
+
+  function drawSyncRefusals(refused) {
+    (refused || []).forEach(function (entry) {
+      var line = el("p", "ado__line ado__syncstate is-failed");
+      line.textContent = entry.message;
+      syncList.appendChild(line);
+    });
+  }
+
+  function renderSyncPayload() {
+    if (!syncPayload) return;
+    syncList.textContent = "";
+    if (syncPayload.preview) {
+      (syncPayload.items || []).forEach(function (item) {
+        var block = el("div", "ado__sync-item");
+        var head = el("p", "ado__sync-item-head");
+        head.textContent = item.label;
+        block.appendChild(head);
+        (item.fields || []).forEach(function (field) {
+          if (field.outcome === "conflict") return;
+          var line = el("p", "ado__sync-field");
+          line.textContent = syncValueLine(field);
+          block.appendChild(line);
+        });
+        if (block.childNodes.length > 1) syncList.appendChild(block);
+      });
+    }
+    drawSyncConflicts(syncConflictsOf(syncPayload));
+    drawSyncRefusals(syncPayload.refused);
+    syncApplyButton.hidden = !syncPending(syncPayload);
+  }
+
+  function runSync(options) {
+    if (syncBusy) return;
+    var apply = !!(options && options.apply);
+    var state = currentAdoOperationState();
+    if (!state.enabled) {
+      drawLine(syncStateLine, {
+        className: "ado__line ado__syncstate is-failed",
+        text: state.title,
+        title: state.title
+      });
+      showToast(state.title);
+      return;
+    }
+    error.clear();
+    syncBusy = true;
+    if (!apply) {
+      syncPayload = null;
+      syncList.textContent = "";
+      syncApplyButton.hidden = true;
+    }
+    drawLine(syncStateLine, {
+      className: "ado__line ado__syncstate",
+      text: apply ? "Applying..." : "Reading the linked items...",
+      title: ""
+    });
+    api("POST", "/api/ado/sync", apply ? { apply: true, resolutions: syncAnswers } : {})
+      .then(function (result) {
+        if (!apply) {
+          syncPayload = result;
+          drawLine(syncStateLine, { className: "ado__line ado__syncstate", text: result.line, title: "" });
+          renderSyncPayload();
+          return null;
+        }
+        // The answers were given to a comparison that has now been applied, so
+        // they are spent: what is still a conflict is drawn unanswered.
+        syncAnswers = {};
+        syncPayload = result;
+        return Promise.resolve(refresh({ keepPanel: true })).then(function () {
+          drawLine(syncStateLine, {
+            className: "ado__line ado__syncstate" + (result.applied.fromAdo + result.applied.toAdo > 0 ? " is-ok" : ""),
+            text: result.line,
+            title: ""
+          });
+          renderSyncPayload();
+          return null;
+        });
+      })
+      .catch(function (err) {
+        drawLine(syncStateLine, {
+          className: "ado__line ado__syncstate is-failed",
+          text: syncErrorMessage(err, apply ? "Could not apply the sync." : "Could not read the linked items."),
+          title: ""
+        });
+      })
+      .then(function () { syncBusy = false; });
+  }
+
+  function syncErrorMessage(err, fallback) {
+    return err && err.message ? err.message : fallback;
+  }
+
+  drawSyncButton();
 
   // Enter is the Import press, and the form's submit is the same press: this
   // panel has no setting to save, so a stray Enter can write nothing else.
@@ -7486,6 +7738,12 @@ var LEVELS_WAITING = "Test the connection to list the instance's types.";
 // the press then does with it.
 var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES +
   " PACT reads the item's title, its owner, the parents that decide the Project, and its dates.";
+
+// The sync row's explanation, on hover: what is compared, against what, and that
+// a list of every field that did not change is not what a diff is.
+var ADO_SYNC_TIP = "Reads every linked work item and compares its title, dates and iteration path with " +
+  "the baseline an import recorded. A field only one side moved is taken from that side; a field both " +
+  "sides moved is a conflict, and you choose.";
 
 /* --- the help panel ------------------------------------------------------ */
 

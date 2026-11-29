@@ -907,9 +907,10 @@ plan file, and a personal access token, which is a secret and never is.
 Setting the connection up and using it are two surfaces, and each door opens
 exactly one kind of thing. The settings are this one: they change rarely, they
 are visited carefully, and a person who is not configuring anything never meets
-them. The operations - importing a work item today, and the sync when it lands -
-open from the top bar's own `ADO` button and are documented under
-[Importing a work item](#importing-a-work-item).
+them. The operations - importing a work item and syncing the plan - open from the
+top bar's own `ADO` button and are documented under
+[Importing a work item](#importing-a-work-item) and
+[Syncing a plan with Azure DevOps](#syncing-a-plan-with-azure-devops).
 
 The panel asks for one URL, because a URL is what a person has to hand - from
 the browser bar, or pasted out of a work item - while the organisation's address
@@ -982,8 +983,8 @@ redirect to the sign-in page, which says the token was not accepted - it may be
 wrong for this organisation, expired or revoked, or missing a scope, because
 PACT needs Work Items (read) and Project and Team (read). Every ADO
 call is the direct result of a press - opening the settings panel,
-`Test connection`, `Save mapping`, an import or a write back - and never of a
-timer, a poll or a background check. Opening the settings panel reads the instance's types
+`Test connection`, `Save mapping`, an import, a sync or a write back - and never
+of a timer, a poll or a background check. Opening the settings panel reads the instance's types
 once, because the mapping's lists are chosen from them, and tests the connection
 when a token and an address are already stored. Writing or clearing the token
 is not on that list: it writes or deletes a file on this machine and reaches
@@ -1192,9 +1193,12 @@ something real and wrong.
 The facts the row used to spell out are its hover title, which is where this app
 explains things: the work item's type, the revision both sides last agreed, and
 whether the dates are assumed, beside the sentence saying the row is read-only.
-An import establishes the link and PACT writes nothing to ADO in this slice, so
-the row is read-only on both records - and it assumes no owner, because a
-Project's link carries none.
+The row itself edits nothing: an import establishes the link, a
+[write back](#writing-an-assignment-back) publishes an Assignment's allocation
+and start sprint, and a [sync](#syncing-a-plan-with-azure-devops) takes the
+fields both sides agree - none of them rewrites the link by hand, so the row is
+read-only on both records. It assumes no owner either, because a Project's link
+carries none.
 
 **Each import is one write and one Undo step.** The Person a taken offer creates
 - at the assignment level - and the Assignment land in a single write through
@@ -1231,8 +1235,10 @@ at the settings. The operations panel holds the import's field, its
 `Import` press, the offer to create a missing Person, the two presses a clashing
 Project name offers (`Use "<name>"` and `Import as a copy`), and its own line
 reporting what the import did or refused - a Project created, a Project linked,
-or the refusal's own sentence. Nothing about the URL, the token or the mapping's
-levels is in it: the settings are the other door. The row a linked record shows
+or the refusal's own sentence. Below the import it holds the sync: its `Sync`
+press, the preview that press draws and the `Apply` press that commits it, with
+the conflicts a person has to answer. Nothing about the URL, the token or the
+mapping's levels is in it: the settings are the other door. The row a linked record shows
 is in that record's own panel rather than in either of these: an Assignment's
 `ADO` row, or a Project's, with the id as the link to the work item or `not
 linked`.
@@ -1330,6 +1336,117 @@ Assignment's row carries no such press, because an archived block is history
 rather than plan. What the write did - the comment posted or updated in place,
 and the iteration the item now sits in - is reported in the app's own line, and
 the panel closes as the plan is redrawn, because the baseline's revision moved.
+
+
+## Syncing a plan with Azure DevOps
+
+**The sync.** Every record on the plan that carries a
+[Link](../GLOSSARY.md#link) - an Assignment or a Project - can be compared with
+its work item, field by field, and what the comparison agrees applied. The
+comparison is against the [Baseline](../GLOSSARY.md#baseline) the import
+recorded, never against a timestamp: the baseline is what both sides last
+agreed, so it says which side moved which field without PACT keeping a
+field-level log of its own. A run is a
+[Sync](../GLOSSARY.md#sync), and it is manual: it happens when a person presses
+`Sync` and at no other time.
+
+**Per field, three outcomes and a silence.** A field that moved on exactly one
+side since the baseline takes that side silently: ADO's value arrives on the
+plan, or PACT's is written back to ADO. A field that moved on **both** sides is a
+conflict, and the sync asks. A field neither side moved is not mentioned at all -
+a list of everything that did not change is not a diff, so the preview names only
+what would move.
+
+**The fields are the baseline's own** - the title, the start date, the end date
+and the iteration path - and nothing else. What ADO carries that PACT does not
+is not imported here: state, tags and story points are a team's own business, and
+an owner is an assignment rather than the work. `values.project` is the Project a
+record sits in rather than a field of the item, and the owner's email is how the
+import matched a Person. A Project's link holds a title and no dates, so a
+Project is compared on its name alone. A work-item type ADO gives no end field -
+a Bug carries neither date-field name the other types use - is not compared on
+an end date at all, because a difference there could never be written.
+
+**The iteration path is derived, not stored.** PACT records dates, and the
+sprint is the window those dates fall in: PACT's opinion on an item's iteration
+is the ADO iteration whose window contains the day its block starts, **both ends
+inclusive and read in UTC** - the same rule the write back resolves its sprint
+by. So PACT has an opinion only when its own start moved; an item whose dates
+nobody touched is quiet about its sprint even when ADO's iteration is not the one
+covering its start, and an iteration that moved in ADO arrives on its own. A day
+no ADO iteration covers, or two of them, gives PACT no opinion rather than a
+guess, and the item keeps the iteration ADO has.
+
+**An assumed date has no standing.** A date still marked assumed is PACT's guess
+rather than a person's decision, so it is never sent to ADO and never counted
+against ADO's. ADO's real date arrives in its place silently, whichever side of
+the comparison the baseline sits on; if ADO holds no date either, nothing is
+written for that field and the guess stays a guess. The assumed marker clears as
+soon as a real date lands, from either side. An arriving date that the plan
+cannot hold refuses that record rather than half-applying it: a start later than
+PACT's end, a date outside the plan's period, or a date ADO has cleared, which a
+block needs both of. A blank title is no standing either, for the same reason:
+ADO has nothing to call an item by.
+
+**A conflict is asked, with both values.** The preview draws each one as the
+record it is on, the field's own name, PACT's value and ADO's value, with a press
+for each - `Take PACT's` and `Take ADO's` - and **no default**, so a field both
+sides moved is never decided for anybody. Taking PACT's value writes it to the
+work item through the same conditional write the write back uses; taking ADO's
+takes it onto the record. Unanswered conflicts do not block the rest: what can be
+applied is applied, and the conflicts that were left are listed again and simply
+not applied. A conflict is a field rather than a record, so one field may wait
+while the record's others land.
+
+**A preview, then one commit.** `Sync` reads every linked item, compares, and
+says how it found the plan: **N from ADO, M to ADO, K conflicts**, with the
+per-field detail under it. The preview writes nothing anywhere, to the plan or to
+ADO. `Apply` is the second press, and it compares afresh before applying - an
+answer given to a conflict that has since settled is not used - so what lands is
+what the press was shown. The whole run is **one plan write and one Undo step
+back**, and a run that applies nothing writes nothing at all, not even the record
+of when it ran. The counts name the fields of records already linked. They carry
+no "would add" figure: linking something the plan does not have - a newly linked
+item, or one of its children - is not part of this slice, and a figure nothing
+could honestly populate is left out rather than invented.
+
+**The write is the write back's own.** One JSON Patch per item: a `test` op
+against the baseline's revision and then the fields PACT's values move, because
+`If-Match` is silently ignored by this API. An item that changed answers
+**412**, and a sync that hits it applies nothing to that item and reports it as
+changed, leaving its baseline exactly as PACT found it - the revision both sides
+agreed is what the next comparison should be against. The baseline is then
+rewritten to the values both sides agree on at the revision the item is at **once
+the run's last write has landed**, and as the write back learned, that revision
+comes from the read that follows the write rather than from the patch's own
+answer: a comment is a revision too. An item nothing was written to records the
+revision the run read. A sync writes **fields and nothing else** - no comment,
+so the item that had none still has none - and the values it writes are the
+baseline's own fields.
+
+**A run records when it happened.** The plan's `adoSync.at` holds one instant -
+the moment of the last run that applied something, and no history beside it - so
+a later "changed since the last sync" query could bound itself by it rather than
+reading every item.
+
+**Every refusal names its own cause**: no connection configured, no linked record
+on the plan to compare, an item that is gone (404), a token that may not write
+(403, naming **Work Items (write)**), an item that moved during the run (412),
+dates that would cross or fall outside the plan's period, and an item ADO holds
+without a title. A record ADO will not answer for is reported with that answer's
+own sentence and does not stop the others; every refusal leaves the record it
+names exactly as PACT found it.
+
+**Where the controls are.** The operations panel, behind the `ADO` button in the
+top bar, holds the import and the sync. Its sync block is a `Sync` press, the
+preview line and per-field detail it draws, a conflict box per conflict with
+`Take PACT's` and `Take ADO's`, and an `Apply` press. The `Sync` press follows
+the same rule as the button that opened the panel: it is withheld while the
+connection is half missing, with the reason on the press's title and in the
+app's toast, drawn with `aria-disabled` rather than `disabled` so it keeps its
+focus and its title. `Apply` is hidden until there is something it would apply.
+What a run did is reported in the panel's own line, and the plan is redrawn
+afterwards, because its records and their baselines have moved.
 
 
 ## Reset view
