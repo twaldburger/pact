@@ -1402,9 +1402,9 @@ export function linkRow(link, mapping) {
 }
 
 /*
- * Whether a record holds a link at all, which is what the row's `Detach` acts
+ * Whether a record holds a link at all, which is what the row's `Unlink` acts
  * on. It is deliberately not `linkRow(...).linked`: that one is false also when
- * the plan's mapping is gone, and detaching is a plan change rather than a
+ * the plan's mapping is gone, and unlinking is a plan change rather than a
  * call, so a link that no address can be built for is exactly the kind that
  * most needs removing.
  */
@@ -1412,7 +1412,7 @@ export function hasLink(link) {
   return Number(link && link.workItemId) > 0;
 }
 
-// The record as a line names it - the detach's notice, and the two sentences a
+// The record as a line names it - the unlink's notice, and the two sentences a
 // sync's preview carries: its own name where it has one, and the Person and
 // Project it sits on where it does not, because an Assignment's name is
 // optional and an unnamed one still has to be recognised.
@@ -1429,20 +1429,20 @@ function recordWords(facts) {
 }
 
 /*
- * What a finished detach reads as. It names the work item that was detached and
+ * What a finished unlink reads as. It names the work item that was unlinked and
  * the record it came off, and says what stayed, because the one doubt a person
- * has about a detach is whether it took the dates with it: it did not, and the
+ * has about an unlink is whether it took the dates with it: it did not, and the
  * sentence says so rather than leaving it to be checked.
  */
-export function detachLine(facts) {
+export function unlinkLine(facts) {
   const f = facts || {};
   const type = String(f.workItemType || "").trim();
   const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
   if (f.place === "project") {
-    return "Detached " + item + " from " + recordWords(f) +
+    return "Unlinked " + item + " from " + recordWords(f) +
       ": its name, colour, tags and notes are unchanged, and its Assignments stay where they are.";
   }
-  return "Detached " + item + " from " + recordWords(f) +
+  return "Unlinked " + item + " from " + recordWords(f) +
     ": its dates, share, tags and note are unchanged.";
 }
 
@@ -1705,7 +1705,7 @@ export function reparentOffer(facts) {
  * A linked item that answered 404 is gone: deleted in Azure DevOps, or moved to
  * a project this token cannot see. It is flagged rather than treated as a
  * refusal that stops the run, and the flag carries the press that ends it - the
- * detach, which is a plan write and calls nothing, so it works for exactly this
+ * unlink, which is a plan write and calls nothing, so it works for exactly this
  * case. The record is not touched, its baseline above all: a read that failed
  * must never be able to erase the record of what both sides agreed.
  */
@@ -1715,15 +1715,15 @@ export function goneOffer(facts) {
   const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
   return {
     kind: "gone",
-    // The row's one press is the detach's own, so the preview draws the action
+    // The row's one press is the unlink's own, so the preview draws the action
     // the panel draws and the notice afterwards is the same sentence.
-    label: "Detach",
+    label: "Unlink",
     place: f.place === "project" ? "project" : "assignment",
     recordId: f.recordId,
     workItemId: f.workItemId,
     message: item + " is not in Azure DevOps any more: it answered 404, so there is nothing to compare " +
       recordWords(f) + " with. Nothing about the record has changed - its dates are its own and its " +
-      "baseline is exactly as it was - and Detach removes the link and leaves everything else in place."
+      "baseline is exactly as it was - and Unlink removes the link and leaves everything else in place."
   };
 }
 

@@ -553,7 +553,7 @@ test("a 412 mid-run leaves that item's baseline untouched and applies the rest",
   assert.equal(linkIn(app, BEN).values.title, "My second Story");
 });
 
-test("a work item that is gone is flagged with the detach offer, and does not stop the rest", async () => {
+test("a work item that is gone is flagged with the unlink offer, and does not stop the rest", async () => {
   const items = baseItems();
   items[ANNA_ITEM].getStatus = 404;
   items[BEN_ITEM].title = "Renamed in ADO";
@@ -567,7 +567,7 @@ test("a work item that is gone is flagged with the detach offer, and does not st
   assert.deepEqual(answer.json.refused, []);
   assert.equal(answer.json.gone.length, 1);
   assert.equal(answer.json.gone[0].workItemId, 4);
-  assert.deepEqual(answer.json.gone[0].offer, { kind: "gone", label: "Detach", recordId: ANNA, place: "assignment" });
+  assert.deepEqual(answer.json.gone[0].offer, { kind: "gone", label: "Unlink", recordId: ANNA, place: "assignment" });
   assert.match(answer.json.gone[0].message, /is not in Azure DevOps any more: it answered 404/);
   assert.deepEqual(linkIn(app, ANNA), before);
   assert.equal(recordIn(app, ANNA).start, stored(app).assignments.find((a) => a.id === ANNA).start);
@@ -729,7 +729,7 @@ test("a chain that reaches no project level moves nothing, and says nothing", as
 
 /* --- a work item that is gone, in the preview --------------------------- */
 
-test("a gone work item is a preview row of its own, with the detach offer, and the rest still previews", async () => {
+test("a gone work item is a preview row of its own, with the unlink offer, and the rest still previews", async () => {
   const items = baseItems();
   items[ANNA_ITEM].getStatus = 404;
   items[BEN_ITEM].title = "Renamed in ADO";
@@ -738,7 +738,7 @@ test("a gone work item is a preview row of its own, with the detach offer, and t
   assert.equal(answer.status, 200, answer.text);
   assert.equal(answer.json.gone.length, 1);
   assert.equal(answer.json.gone[0].recordId, ANNA);
-  assert.equal(answer.json.gone[0].offer.label, "Detach");
+  assert.equal(answer.json.gone[0].offer.label, "Unlink");
   assert.match(answer.json.gone[0].message, /answered 404/);
   // Not a refusal: the run is not stopped for the record that answered.
   assert.deepEqual(answer.json.refused, []);

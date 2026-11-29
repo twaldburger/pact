@@ -4,7 +4,7 @@
  * A work item somebody moved to another parent in ADO, and one somebody deleted.
  * Neither is applied by anybody's edit on the other side: a move is offered in
  * the sync's preview and happens only on the press, and a Project the plan does
- * not have is named and not invented. A 404 is flagged with the offer to detach,
+ * not have is named and not invented. A 404 is flagged with the offer to unlink,
  * and the record - its baseline above all - is left exactly as it was.
  *
  * These are pure functions, so what is checked here is the judgement: which
@@ -119,12 +119,12 @@ const gone = (facts) => goneOffer(Object.assign({
   project: "Atlas"
 }, facts));
 
-test("a 404 is flagged as gone, carrying the detach's own press", () => {
+test("a 404 is flagged as gone, carrying the unlink's own press", () => {
   const flag = gone();
   assert.equal(flag.kind, "gone");
   // The offer is the action, not a description of one: the preview draws the
-  // same press the panel draws, and the route it calls is the detach's.
-  assert.equal(flag.label, "Detach");
+  // same press the panel draws, and the route it calls is the unlink's.
+  assert.equal(flag.label, "Unlink");
   assert.equal(flag.place, "assignment");
   assert.equal(flag.recordId, "assignment-1");
   assert.equal(flag.workItemId, 17);
@@ -132,7 +132,7 @@ test("a 404 is flagged as gone, carrying the detach's own press", () => {
   // What a failed read must not do is said plainly, baseline first.
   assert.match(flag.message, /Nothing about the record has changed - its dates are its own/);
   assert.match(flag.message, /baseline is exactly as it was/);
-  assert.match(flag.message, /Detach removes the link and leaves everything else in place\.$/);
+  assert.match(flag.message, /Unlink removes the link and leaves everything else in place\.$/);
 });
 
 test("a Project's gone item is flagged the same way, and named as one", () => {

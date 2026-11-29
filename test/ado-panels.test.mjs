@@ -267,14 +267,14 @@ test("the preview draws a move, a missing Project and a gone item, each as its o
   assert.match(OPERATIONS, /function drawSyncMissing\(missing\)/);
 });
 
-test("a gone item's row carries the detach's press, and the row is read again after it", () => {
+test("a gone item's row carries the unlink's press, and the row is read again after it", () => {
   // The offer's own label, so the preview draws the action the panel draws and
   // never words one twice.
-  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__detach", entry\.offer\.label, function \(\) \{\s*detachFromSync\(entry\);/);
+  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__unlink", entry\.offer\.label, function \(\) \{\s*unlinkFromSync\(entry\);/);
   assert.match(OPERATIONS, /if \(entry\.offer && entry\.offer\.label\) \{/);
-  // It posts the plan write that detaches, and nothing else: no confirmation
+  // It posts the plan write that unlinks, and nothing else: no confirmation
   // dialog, and no call to Azure DevOps.
-  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/detach", \{ place: entry\.kind, id: entry\.recordId \}\)/);
+  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: entry\.kind, id: entry\.recordId \}\)/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
   // Then the plan as the store holds it, and the preview read again, because the
   // record is no longer linked and the row must come from the server's answer
