@@ -160,6 +160,18 @@ function adoStub(settings) {
         : typeof body === "string" ? body : JSON.stringify(body))
     };
   };
+  // One item as ADO answers it, in a read of one and in a list alike: the same
+  // fields and the same parent, which travels as a hierarchy-reverse relation
+  // beside `System.Parent`, exactly as the instance answered the probe with.
+  const answerOf = (id, item) => ({
+    id: id,
+    rev: item.rev,
+    fields: fieldsOfItem(item),
+    relations: item.parent ? [{
+      rel: "System.LinkTypes.Hierarchy-Reverse",
+      url: "https://dev.azure.com/example/_apis/wit/workItems/" + item.parent
+    }] : []
+  });
   const fetchImpl = async (url, init) => {
     const options = init || {};
     const parsed = new URL(url);
@@ -171,6 +183,22 @@ function adoStub(settings) {
     if (pathname === "/PACT/_apis/wit/classificationnodes/iterations") {
       if (fixture.windowsStatus) return reply(fixture.windowsStatus, {});
       return reply(200, fixture.iterations || iterationsFixture());
+    }
+    // The list form of the read. It answers the items it holds and, with the
+    // `errorPolicy` PACT asks for, leaves the rest out of `value` rather than
+    // failing the whole call - the shape the lab instance answered the probe
+    // with. A case can refuse the list outright, which is what an instance that
+    // does not honour that policy does.
+    if (pathname === "/PACT/_apis/wit/workitems") {
+      if (fixture.noBatch === true) return reply(404, { message: "not found" });
+      const asked = String(parsed.searchParams.get("ids") || "").split(",")
+        .map(Number).filter((id) => Number.isInteger(id) && id > 0);
+      const value = asked.filter((id) => held[id] && !held[id].getStatus)
+        .map((id) => answerOf(id, held[id]));
+      // ADO answers in the order it was asked; a case can reverse that to prove
+      // nothing downstream reads a row by its place in the answer.
+      if (fixture.reverseBatch === true) value.reverse();
+      return reply(200, { count: value.length, value: value });
     }
     const matched = /^\/PACT\/_apis\/wit\/workitems\/(\d+)$/.exec(pathname);
     if (matched) {
@@ -185,14 +213,7 @@ function adoStub(settings) {
         return reply(200, { id: id, rev: item.answerRev !== undefined ? item.answerRev : item.rev });
       }
       if (item.getStatus) return reply(item.getStatus, {});
-      // The parent travels as a hierarchy-reverse relation, which is the only way
-      // this API answers it on a narrowed read: `System.Parent` is a field of the
-      // full read and not of a `$fields` one.
-      const relations = item.parent ? [{
-        rel: "System.LinkTypes.Hierarchy-Reverse",
-        url: "https://dev.azure.com/example/_apis/wit/workItems/" + item.parent
-      }] : [];
-      return reply(200, { id: id, rev: item.rev, fields: fieldsOfItem(item), relations: relations });
+      return reply(200, answerOf(id, item));
     }
     if (/\/comments/.test(pathname)) return reply(201, { id: 1, text: "posted" });
     return reply(404, {});
@@ -209,6 +230,7 @@ function fieldsOfItem(item) {
     "Microsoft.VSTS.Scheduling.StartDate": item.start ? item.start + "T00:00:00Z" : null,
     "Microsoft.VSTS.Scheduling.FinishDate": item.end ? item.end + "T00:00:00Z" : null
   };
+  if (item.parent) fields["System.Parent"] = item.parent;
   if (item.state) fields["System.State"] = item.state;
   Object.keys(fields).forEach((key) => {
     if (fields[key] === null) delete fields[key];
@@ -298,6 +320,151 @@ const OTHER_EPIC_PARENT = 101;
 
 const patches = (app) => app.stub.calls.filter((entry) => entry.method === "PATCH");
 const commentCalls = (app) => app.stub.calls.filter((entry) => /\/comments/.test(entry.path));
+
+// The reads of work items a run made, split by their shape: one call for a list
+// of ids, or one call for each item.
+const batchReads = (app) => app.stub.calls.filter((entry) => entry.path === "/PACT/_apis/wit/workitems");
+const singleReads = (app) => app.stub.calls.filter((entry) => entry.method === "GET" &&
+  /^\/PACT\/_apis\/wit\/workitems\/\d+$/.test(entry.path));
+const askedIds = (call) => String(new URL(call.url).searchParams.get("ids") || "").split(",");
+
+/* --- how the items are read ---------------------------------------------- */
+
+test("the linked records are read in one call, with the ids in the plan's own order", async () => {
+  const items = baseItems();
+  // The plan's Project carries a link too, so three records are read here: the
+  // Project's item first, as the plan lists it, then its two Assignments.
+  items[9] = { rev: 2, title: "Atlas", type: "Epic" };
+  const app = await start({ items: items, projectLink: true });
+  const answer = await previewOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.json.counts, { fromAdo: 0, toAdo: 0, conflicts: 0 });
+  // One call for the three items, and not one call each.
+  assert.equal(batchReads(app).length, 1);
+  assert.deepEqual(askedIds(batchReads(app)[0]), ["9", String(ANNA_ITEM), String(BEN_ITEM)]);
+  assert.equal(new URL(batchReads(app)[0].url).searchParams.get("errorPolicy"), "omit");
+  assert.equal(new URL(batchReads(app)[0].url).searchParams.get("$expand"), "relations");
+  assert.deepEqual(singleReads(app), []);
+});
+
+test("the ancestors are read in a second call, but never the item a chain repeats", async () => {
+  const items = baseItems();
+  const plan = basePlan({ projectLink: true });
+  plan.projects.push({ id: "invoices", name: "Invoices", colour: 3, notes: "", tags: [] });
+  // A third linked Assignment, so two of the three parents are items no record
+  // read, and one is a record the run already holds.
+  const anna = plan.assignments.filter((entry) => entry.id === ANNA)[0];
+  plan.assignments.push({
+    id: "a-atlas-cara",
+    projectId: anna.projectId,
+    personId: "cara",
+    start: anna.start,
+    end: anna.end,
+    share: 20,
+    name: "My third Story",
+    tags: [],
+    note: "",
+    link: Object.assign(structuredClone(anna.link), { workItemId: 6, rev: 1 })
+  });
+  items[6] = {
+    rev: 1, title: "My third Story", type: "User Story", start: anna.start, end: anna.end,
+    iterationPath: "PACT\\Sprint 01"
+  };
+  items[9] = { rev: 2, title: "Atlas", type: "Epic" };
+  // Anna sits under the Project's own item, which the run has already read; Ben
+  // and Cara sit under Epics nothing has read.
+  items[ANNA_ITEM].parent = 9;
+  items[BEN_ITEM].parent = 100;
+  items[100] = { rev: 1, title: "Invoices", type: "Epic" };
+  items[6].parent = 101;
+  items[101] = { rev: 1, title: "Borealis", type: "Epic" };
+  const app = await start({ items: items, plan: plan });
+  const answer = await previewOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  const batches = batchReads(app);
+  assert.equal(batches.length, 2, "one call for the records, one for the parents they did not hold");
+  assert.deepEqual(askedIds(batches[0]), ["9", String(ANNA_ITEM), String(BEN_ITEM), "6"]);
+  assert.deepEqual(askedIds(batches[1]), ["100", "101"]);
+  // The Project's item is Anna's parent and is not asked for twice.
+  assert.deepEqual(singleReads(app), []);
+  // Both chains resolve to a Project the plan has, so each is a move and no
+  // chain was cut short.
+  assert.deepEqual(answer.json.moves.map((move) => move.recordId), [BEN, "a-atlas-cara"]);
+  assert.deepEqual(answer.json.missing, []);
+});
+
+test("the list's answer is matched by id, so the plan's rows keep the plan's order", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "Renamed in ADO";
+  items[BEN_ITEM].title = "Also renamed in ADO";
+  // The list comes back in the reverse of the order asked for.
+  const app = await start({ items: items, reverseBatch: true });
+  const answer = await previewOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.json.counts, { fromAdo: 2, toAdo: 0, conflicts: 0 });
+  assert.deepEqual(answer.json.items.map((row) => row.recordId), [ANNA, BEN]);
+  assert.deepEqual(answer.json.items.map((row) => row.fields[0].ado), ["Renamed in ADO", "Also renamed in ADO"]);
+});
+
+test("the list answers the same comparison the single read does", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "Renamed in ADO";
+  items[ANNA_ITEM].parent = EPIC_PARENT;
+  items[EPIC_PARENT] = { rev: 1, title: "Invoices", type: "Epic" };
+  items[BEN_ITEM].end = day(28);
+  // The same plan run twice: once through the list, once through an instance
+  // that refuses the list, which leaves every id to the single read.
+  const listed = await start({ items: structuredClone(items), plan: planWithInvoices() });
+  const singly = await start({ items: structuredClone(items), plan: planWithInvoices(), noBatch: true });
+  const listedAnswer = await previewOf(listed);
+  const singlyAnswer = await previewOf(singly);
+  assert.equal(listedAnswer.status, 200, listedAnswer.text);
+  assert.equal(singlyAnswer.status, 200, singlyAnswer.text);
+  assert.deepEqual(listedAnswer.json.counts, singlyAnswer.json.counts);
+  assert.deepEqual(listedAnswer.json.items, singlyAnswer.json.items);
+  assert.deepEqual(listedAnswer.json.moves, singlyAnswer.json.moves);
+  // The paths differ, which is the point of the comparison: one call for the
+  // records against one call per record. The instance that refuses the list is
+  // asked anyway, and then every id is read on its own.
+  assert.equal(batchReads(listed).length, 1);
+  assert.deepEqual(singleReads(listed).map((call) => call.path), ["/PACT/_apis/wit/workitems/" + EPIC_PARENT]);
+  assert.equal(batchReads(singly).length, 1);
+  assert.deepEqual(askedIds(batchReads(singly)[0]), [String(ANNA_ITEM), String(BEN_ITEM)]);
+  assert.equal(singleReads(singly).length, 3);
+});
+
+test("an id the list leaves out is read on its own, so a gone item still flags", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].getStatus = 404;
+  items[BEN_ITEM].title = "Renamed in ADO";
+  const app = await start({ items: items });
+  const answer = await previewOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  // The list held only Ben, and Anna's own read is the 404 the flag is drawn from.
+  assert.equal(batchReads(app).length, 1);
+  assert.deepEqual(askedIds(batchReads(app)[0]), [String(ANNA_ITEM), String(BEN_ITEM)]);
+  assert.deepEqual(singleReads(app).map((call) => call.path), ["/PACT/_apis/wit/workitems/" + ANNA_ITEM]);
+  assert.equal(answer.json.gone.length, 1);
+  assert.equal(answer.json.gone[0].workItemId, ANNA_ITEM);
+  assert.equal(answer.json.gone[0].offer.label, "Unlink");
+  // The item that is there still compares.
+  assert.equal(answer.json.counts.fromAdo, 1);
+});
+
+test("a record ADO will not answer for is refused alone, and the run goes on", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].getStatus = 500;
+  items[BEN_ITEM].title = "Renamed in ADO";
+  const app = await start({ items: items });
+  const answer = await applyOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.json.gone, []);
+  assert.equal(answer.json.refused.length, 1);
+  assert.equal(answer.json.refused[0].workItemId, ANNA_ITEM);
+  assert.match(answer.json.refused[0].message, /answered 500/);
+  assert.equal(answer.json.applied.fromAdo, 1);
+  assert.equal(recordIn(app, BEN).name, "Renamed in ADO");
+});
 
 /* --- the preview --------------------------------------------------------- */
 

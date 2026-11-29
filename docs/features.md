@@ -1153,6 +1153,13 @@ a Project**, because a wrong Project puts real work in the wrong place. A mappin
 has no tag row, and no import writes a tag: a level the mapping does not name is
 refused rather than labelled.
 
+The chain is read **one level at a time and each item once**: a parent's id is
+only known from the item below it, so a chain cannot be asked for in a single
+call - the batching a sync gets is between chains, and an import has one.
+Nothing is read twice, and the reads an import makes are its item, its parents
+one per level, the descendant query when nesting has to be checked, and the
+iteration reads an item without both of its own dates asks for.
+
 **The dates follow three rules, in order.** ADO's own win whenever the item's
 type carries both, and are recorded as not assumed; the end field is resolved per
 type, because it is a `TargetDate` on an Epic or a Feature and a `FinishDate` on
@@ -1468,6 +1475,20 @@ takes it onto the record. Unanswered conflicts do not block the rest: what can b
 applied is applied, and the conflicts that were left are listed again and simply
 not applied. A conflict is a field rather than a record, so one field may wait
 while the record's others land.
+
+**The items are read in calls, not in a call each.** Azure DevOps' work-item
+endpoint takes a list of ids, so a run reads its linked records in **one call**
+and the parents its chains walk in **one more per depth**, rather than one call
+per item. An item that is both a linked record and somebody else's ancestor is
+read **once**, because the run remembers what it already holds - and only within
+that press: the memory is made for the request and thrown away with it, so a
+second press reads Azure DevOps again, which is what makes its numbers
+trustworthy. A press is therefore a call or two rather than one per item, and the
+terminal log still prints one line per call - `docs/logging.md` - so the saving
+is visible. The list answers only what it can: an id that is gone comes back
+from its own read, so the `Unlink` flag below is drawn from the same **404** it
+always was, and an instance that refuses the list outright costs every id its
+own read - no worse than before.
 
 **A preview, then one commit.** `Sync all` reads every linked item, compares, and
 says how it found the plan: **N from ADO, M to ADO, K conflicts**, with the

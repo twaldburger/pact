@@ -1016,6 +1016,22 @@ const itemReads = (app) => app.stub.requests.filter((sent) =>
   sent.method === "GET" && /\/_apis\/wit\/workitems\/\d+$/.test(withoutQuery(sent.url)));
 const readIds = (app) => itemReads(app).map((sent) => Number(withoutQuery(sent.url).split("/").pop()));
 
+test("an import reads its item and each parent once, one call per level", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; },
+    items: {
+      4000: { rev: 1, fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative" } },
+      4001: { rev: 1, fields: { "System.Title": "Invoices", "System.WorkItemType": "Epic", "System.Parent": 4000 } },
+      4002: feature({ "System.Title": "PDF export", "System.WorkItemType": "Feature", "System.Parent": 4001 })
+    }
+  });
+  const res = await importOf(app, { id: 4002 });
+  assert.equal(res.status, 200, res.text);
+  // The item, its Epic and its Initiative: three reads, one per depth up the
+  // chain and no id asked for twice.
+  assert.deepEqual(readIds(app), [4002, 4001, 4000]);
+});
+
 test("a linked descendant is found in one query, and nothing below the item is read", async () => {
   const app = await start({
     plan: (plan) => { plan.ado = TWO_LEVELS; linkAssignmentFixture(plan, 5003, "User Story", "Export every invoice"); },
