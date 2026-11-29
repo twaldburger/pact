@@ -60,6 +60,7 @@ import {
   adoRefusals,
   adoUrlFor,
   connectionLine,
+  hasLink,
   importLine,
   linkRow,
   listWords,
@@ -3188,8 +3189,13 @@ function copyPerson(person) {
  * marker - beside the sentence saying the row is read-only. A record with no
  * link and a plan with no mapping both read `not linked`: no address is ever
  * invented for one.
+ *
+ * The presses that act on the link sit in the row itself, on its right, beside
+ * the thing they act on: `Write back` where there is one, and `Detach` wherever
+ * a link exists. `actions` is one element or a list of them, and an unlinked
+ * record passes none.
  */
-function adoLinkRow(link, id, action) {
+function adoLinkRow(link, id, actions) {
   var row = linkRow(link, adoState && adoState.mapping);
   var node = el("span", "ado__link");
   node.id = id;
@@ -3208,15 +3214,59 @@ function adoLinkRow(link, id, action) {
     node.textContent = row.text;
     node.classList.add("ado__link--none");
   }
-  // A press that acts on the work item sits on the row's right, beside the
-  // thing it acts on rather than down in the footer with Delete.
+  var list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
   var cell = node;
-  if (action) {
+  if (list.length) {
     cell = el("span", "ado__row");
     cell.appendChild(node);
-    cell.appendChild(action);
+    var group = el("span", "ado__row__actions");
+    list.forEach(function (action) { group.appendChild(action); });
+    cell.appendChild(group);
   }
   return formRow("ADO", cell, row.title);
+}
+
+/*
+ * The row's `Detach`: offered wherever a link exists - on an Assignment's row
+ * and a Project's alike, archived records included - and drawn for nothing when
+ * the record carries no work item.
+ *
+ * It is the one press in the row that reaches Azure DevOps not at all: the link
+ * and its baseline come off the plan and the item is left exactly as it is, so
+ * there is no confirmation dialog to raise. The house has dropped them because
+ * a dialog on a reversible change teaches people to press through dialogs, and
+ * this change is reversible in one Undo - which the row's own title says.
+ *
+ * It is not `row.linked` that decides, it is the link itself: a plan whose
+ * mapping was removed still holds every link it had, and detaching is a plan
+ * write rather than a call, so a link with no address to build is exactly the
+ * kind that most needs removing.
+ */
+function adoDetachButton(place, recordId, link) {
+  if (!hasLink(link)) return null;
+  var press = button("btn-ghost ado__detach", "Detach", function () {
+    detachRecord(place, recordId);
+  });
+  press.id = place + "-ado-detach";
+  press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+    "baseline go, everything else stays as it is. One Undo brings it back.");
+  return press;
+}
+
+// One detach, then the plan as the store now holds it. The panel closes for the
+// same reason a write back closes it: its copy of the record still carries the
+// link, and a second press from a record nobody holds would act on history.
+// The notice is the server's own sentence, so what was detached is named by the
+// side that did it.
+function detachRecord(place, recordId) {
+  return api("POST", "/api/ado/detach", { place: place, id: recordId }).then(function (result) {
+    closePanel(false);
+    showToast(result.line);
+    return refresh();
+  }).catch(function (err) {
+    showError(err);
+    return refresh();
+  });
 }
 
 /*
@@ -3292,8 +3342,13 @@ function openProjectPanel(project, trigger) {
 
   // A Project can carry a link, so its panel says whether one exists - and
   // always, because reading that a Project has no work item behind it is
-  // information. A new Project has nothing to link yet, so it has no row.
-  if (editing) form.appendChild(adoLinkRow(project.link, "project-ado-link"));
+  // information - with `Detach` beside it wherever a link exists. A new Project
+  // has nothing to link yet, so it has no row.
+  if (editing) {
+    form.appendChild(adoLinkRow(project.link, "project-ado-link", [
+      adoDetachButton("project", project.id, project.link)
+    ]));
+  }
 
   node.appendChild(form);
   var error = errorLine(node);
@@ -3399,9 +3454,13 @@ function openAssignmentPanel(a, trigger) {
   // item's id as a link to it, and an unlinked one reads `not linked`, because
   // which of the two a block is belongs to reading the block. The id's link is
   // read-only - the link is ADO's, established by the import and changed there
-  // rather than retyped here - and the press beside it writes back, which is an
-  // archived Assignment's history and offers no such press.
-  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", archived ? null : adoWriteBackButton(a)));
+  // rather than retyped here - and the presses beside it act on it: `Write back`
+  // where it may, and `Detach` wherever a link exists, an archived Assignment
+  // included, since detaching is reversible and destroys no plan data.
+  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", [
+    archived ? null : adoWriteBackButton(a),
+    adoDetachButton("assignment", a.id, a.raw.link)
+  ]));
   node.appendChild(form);
   var error = errorLine(node);
 

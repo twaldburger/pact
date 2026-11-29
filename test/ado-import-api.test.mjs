@@ -938,6 +938,120 @@ test("a linked Assignment below the item warns too, and a deeper one is found th
   assert.equal(pressed.json.facts.projectName, "Billing");
 });
 
+/* --- children are never imported ---------------------------------------- */
+
+// The children an item's own read carries when it was read with
+// `$expand=relations`, as the hierarchy's forward links.
+const childrenOf = (base, ids) => ids.map((id) => ({
+  rel: "System.LinkTypes.Hierarchy-Forward",
+  url: base + "/_apis/wit/workItems/" + id
+}));
+
+const ITEM_URL = "https://dev.azure.com/example/PACT";
+
+test("an item whose record carries children creates exactly one record, and nothing from them", async () => {
+  // The Initiative below carries an Epic, which carries a Feature and a User
+  // Story. One of the two grand-children is already linked, so the nesting
+  // warning's walk really does read a child - and still nothing beneath the
+  // item becomes a record of its own.
+  const app = await start({
+    plan: (plan) => {
+      plan.ado = TWO_LEVELS;
+      linkAssignmentFixture(plan, 5002);
+    },
+    items: {
+      5000: {
+        rev: 1,
+        fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative" },
+        relations: childrenOf(ITEM_URL, [5001])
+      },
+      5001: {
+        rev: 1,
+        fields: { "System.Title": "Invoices", "System.WorkItemType": "Epic", "System.Parent": 5000 },
+        relations: childrenOf(ITEM_URL, [5002, 5003])
+      },
+      5002: feature({ "System.Title": "Export one invoice", "System.WorkItemType": "User Story", "System.Parent": 5001 }),
+      5003: feature({ "System.Title": "Export every invoice", "System.WorkItemType": "User Story", "System.Parent": 5001 })
+    }
+  });
+  const before = app.store.get();
+  const beforeCounts = { projects: before.projects.length, assignments: before.assignments.length, people: before.people.length };
+
+  const warned = await importOf(app, { id: 5000 });
+  assert.equal(warned.status, 409, warned.text);
+  assert.equal(warned.json.offer.kind, "nesting");
+
+  const pressed = await importOf(app, { id: 5000, confirmNesting: true });
+  assert.equal(pressed.status, 200, pressed.text);
+  assert.equal(pressed.json.kind, "project");
+  assert.equal(pressed.json.facts.projectName, "Billing");
+
+  const plan = app.store.get();
+  // Exactly one record: the Project the item itself became.
+  assert.equal(plan.projects.length, beforeCounts.projects + 1);
+  assert.equal(plan.assignments.length, beforeCounts.assignments, "not one Assignment came from a child");
+  assert.equal(plan.people.length, beforeCounts.people, "not one Person came from a child");
+  // The Epic below it is a project level, so it is the type most likely to be
+  // imported by accident - and it was not, either as a second Project or as
+  // anything else.
+  assert.equal(plan.projects.filter((project) => project.name === "Invoices").length, 1);
+  // The unlinked grand-child names no record either.
+  assert.equal(plan.assignments.filter((assignment) => assignment.name === "Export every invoice").length, 0);
+});
+
+test("an Assignment-level item with children is still one Assignment", async () => {
+  const app = await start({
+    items: {
+      1000: EPIC,
+      1001: feature({ "System.Parent": 1000 }),
+      1002: feature({ "System.Title": "A child Story", "System.WorkItemType": "User Story", "System.Parent": 1001 })
+    }
+  });
+  // The parent the item walks to answers with a child of its own, so a walk that
+  // mistook a child for something to import would have one to mistake.
+  const before = app.store.get().assignments.length;
+  const res = await importOf(app, { id: 1001 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(app.store.get().assignments.length, before + 1);
+  assert.equal(app.store.get().assignments.slice(-1)[0].name, "PDF export");
+  assert.equal(app.store.get().assignments.filter((a) => a.name === "A child Story").length, 0);
+});
+
+/* --- a closed item is the plan's business, not ADO's -------------------- */
+
+test("a closed work item imports as a live one, and no answer mentions its state", async () => {
+  const app = await start({
+    items: {
+      1000: EPIC,
+      // The same item twice, one closed and one open: which state ADO holds is
+      // not something the plan or any answer reads.
+      1001: feature({ "System.State": "Closed" }),
+      1002: feature({ "System.State": "Active" })
+    }
+  });
+  const closed = await importOf(app, { id: 1001 });
+  assert.equal(closed.status, 200, closed.text);
+  assert.doesNotMatch(closed.text, /state/i, "an answer mentioned the work item's state");
+  assert.doesNotMatch(closed.text, /Closed/);
+
+  const live = await importOf(app, { id: 1002 });
+  assert.equal(live.status, 200, live.text);
+  assert.doesNotMatch(live.text, /state/i);
+
+  // The two imports differ only in the item they name: a closed item is placed
+  // by the same rules and keeps the same fields, so nothing about its state
+  // reached the plan either.
+  const plan = app.store.get();
+  const made = plan.assignments.slice(-2);
+  assert.equal(made[0].link.workItemId, 1001);
+  assert.equal(made[1].link.workItemId, 1002);
+  const fieldsOf = (record) => Object.assign({}, record, {
+    id: "same",
+    link: Object.assign({}, record.link, { workItemId: 0 })
+  });
+  assert.deepEqual(fieldsOf(made[0]), fieldsOf(made[1]));
+});
+
 /* --- the ways ADO says no ----------------------------------------------- */
 test("a work item that does not exist answers 404, and nothing is written", async () => {
   const app = await start({ items: { 1000: EPIC } });

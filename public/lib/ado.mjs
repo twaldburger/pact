@@ -643,11 +643,14 @@ export function connectionLine(test) {
  * The work-item fields an import reads, by their reference names rather than
  * their captions: a process template may relabel a field, and the reference
  * name is what survives that.
+ *
+ * `System.State` is deliberately not one of them. PACT plans time, not work
+ * state: a closed item keeps its Assignment and is reported nowhere, so naming
+ * the field here would only give a later reader a way to read it.
  */
 export const ADO_FIELDS = Object.freeze({
   title: "System.Title",
   type: "System.WorkItemType",
-  state: "System.State",
   assignedTo: "System.AssignedTo",
   parent: "System.Parent",
   iterationPath: "System.IterationPath",
@@ -1398,6 +1401,50 @@ export function linkRow(link, mapping) {
 }
 
 /*
+ * Whether a record holds a link at all, which is what the row's `Detach` acts
+ * on. It is deliberately not `linkRow(...).linked`: that one is false also when
+ * the plan's mapping is gone, and detaching is a plan change rather than a
+ * call, so a link that no address can be built for is exactly the kind that
+ * most needs removing.
+ */
+export function hasLink(link) {
+  return Number(link && link.workItemId) > 0;
+}
+
+// The record as the detach's notice names it: its own name where it has one,
+// and the Person and Project it sits on where it does not, because an
+// Assignment's name is optional and an unnamed one still has to be recognised.
+function recordWords(facts) {
+  const f = facts || {};
+  const name = String(f.name || "").trim();
+  if (f.place === "project") {
+    return name === "" ? "the Project" : "\"" + name + "\"";
+  }
+  const person = String(f.person || "").trim();
+  const project = String(f.project || "").trim();
+  const on = person !== "" && project !== "" ? " (" + person + " on " + project + ")" : "";
+  return (name === "" ? "the Assignment" : "\"" + name + "\"") + on;
+}
+
+/*
+ * What a finished detach reads as. It names the work item that was detached and
+ * the record it came off, and says what stayed, because the one doubt a person
+ * has about a detach is whether it took the dates with it: it did not, and the
+ * sentence says so rather than leaving it to be checked.
+ */
+export function detachLine(facts) {
+  const f = facts || {};
+  const type = String(f.workItemType || "").trim();
+  const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
+  if (f.place === "project") {
+    return "Detached " + item + " from " + recordWords(f) +
+      ": its name, colour, tags and notes are unchanged, and its Assignments stay where they are.";
+  }
+  return "Detached " + item + " from " + recordWords(f) +
+    ": its dates, share, tags and note are unchanged.";
+}
+
+/*
  * --- writing one Assignment back -------------------------------------------
  *
  * The first write PACT makes to Azure DevOps, and the whole of it: an
@@ -1547,7 +1594,7 @@ export function iterationRefusal(facts) {
  */
 export function writeBackState(link) {
   const id = Number(link && link.workItemId);
-  if (!(id > 0)) {
+  if (!hasLink(link)) {
     return {
       enabled: false,
       reason: "unlinked",
@@ -1580,4 +1627,113 @@ export function writeBackLine(facts) {
   const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
   const comment = f.comment === "edited" ? "its comment was updated in place" : "its comment was posted";
   return "Wrote back to " + item + ": " + comment + ", and its iteration is now " + f.iterationPath + ".";
+}
+
+/*
+ * --- the two edges a sync meets on a linked record -------------------------
+ *
+ * A linked work item can stop being what it was when it was imported: somebody
+ * moves it to another parent in ADO, or deletes it. Both are decided here, so
+ * that whatever reads a sync's answer - the panel now, a command later - asks one
+ * source, and `node --test` can check the judgement without a browser or an
+ * instance.
+ */
+
+// The record as a sync's line names it: the Assignment's own name where it has
+// one, and its Person and Project where it does not, because an Assignment's
+// name is optional.
+function syncRecordWords(facts) {
+  const f = facts || {};
+  const name = String(f.name || "").trim();
+  if (f.place === "project") return name === "" ? "the Project" : "\"" + name + "\"";
+  const person = String(f.person || "").trim();
+  const project = String(f.project || "").trim();
+  const on = person !== "" && project !== "" ? " (" + person + " on " + project + ")" : "";
+  return (name === "" ? "the Assignment" : "\"" + name + "\"") + on;
+}
+
+/*
+ * Where a linked record's work item sits now, decided from the parent chain a
+ * read carries and the mapping that turns a chain into a Project.
+ *
+ * The chain resolves through the mapping's project levels to a title - the very
+ * rule an import places a block by, so the two cannot disagree - and that title
+ * is matched against the live Projects as every title is, trimmed and without
+ * case. Three answers, and the third is the one that keeps the promise:
+ *
+ * - `null`: the record is already where the chain says, or the chain reaches no
+ *   project level at all. A chain that lost its project level moves nothing: the
+ *   plan already says where the work is, and moving a block to nowhere would be
+ *   inventing a Project.
+ * - `move`: another live Project holds the title, so the offer names both ends
+ *   and the press - never the sync on its own - moves the Assignment.
+ * - `missing`: the title matches no Project on the plan. The offer says so and
+ *   moves nothing; naming the Project is the honest outcome, and creating it as
+ *   a side effect of a sync would be an invention the plan did not ask for.
+ */
+export function reparentOffer(facts) {
+  const f = facts || {};
+  // A Project is a container, and PACT's Projects do not nest: the level above a
+  // Project's own item is context rather than a place it could move to, so a
+  // Project's link is never re-parented.
+  if (f.place === "project") return null;
+  const ancestor = projectFromChain(f.chain, f.projectLevels);
+  if (ancestor.refusal) return null;
+  const current = String(f.project || "").trim();
+  const target = projectForTitle(f.projects, ancestor.title);
+  if (!target) {
+    const under = (String(ancestor.type || "").trim() === "" ? "a project level" : ancestor.type) +
+      " \"" + ancestor.title + "\"";
+    return {
+      kind: "missing",
+      label: "moved to " + ancestor.title,
+      from: current,
+      to: ancestor.title,
+      workItemId: f.workItemId,
+      message: "Work item #" + f.workItemId + " now sits under " + under + ", and the plan has no Project " +
+        "of that name, so " + syncRecordWords(f) + " stays on " + (current === "" ? "its Project" : current) +
+        " and nothing is moved. Add that Project, or rename one to match, then sync again: a sync never " +
+        "invents a Project."
+    };
+  }
+  if (target.id === f.projectId) return null;
+  return {
+    kind: "move",
+    // The row reads the words the rule decided, so the preview and the tests
+    // cannot word one move two ways.
+    label: "moved from " + current + " to " + target.name,
+    from: current,
+    to: target.name,
+    projectId: target.id,
+    workItemId: f.workItemId,
+    message: "Work item #" + f.workItemId + " now sits under a parent the mapping places in " + target.name +
+      ", so " + syncRecordWords(f) + " can move there from " + (current === "" ? "its Project" : current) +
+      ". It moves only when the sync is applied, and its dates, share, tags and note go with it unchanged."
+  };
+}
+
+/*
+ * A linked item that answered 404 is gone: deleted in Azure DevOps, or moved to
+ * a project this token cannot see. It is flagged rather than treated as a
+ * refusal that stops the run, and the flag carries the press that ends it - the
+ * detach, which is a plan write and calls nothing, so it works for exactly this
+ * case. The record is not touched, its baseline above all: a read that failed
+ * must never be able to erase the record of what both sides agreed.
+ */
+export function goneOffer(facts) {
+  const f = facts || {};
+  const type = String(f.workItemType || "").trim();
+  const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
+  return {
+    kind: "gone",
+    // The row's one press is the detach's own, so the preview draws the action
+    // the panel draws and the notice afterwards is the same sentence.
+    label: "Detach",
+    place: f.place === "project" ? "project" : "assignment",
+    recordId: f.recordId,
+    workItemId: f.workItemId,
+    message: item + " is not in Azure DevOps any more: it answered 404, so there is nothing to compare " +
+      syncRecordWords(f) + " with. Nothing about the record has changed - its dates are its own and its " +
+      "baseline is exactly as it was - and Detach removes the link and leaves everything else in place."
+  };
 }

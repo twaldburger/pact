@@ -136,6 +136,23 @@ test("a date field's instant is read as its date part, in UTC", () => {
   assert.equal(datePart("soon"), "");
 });
 
+/* --- a closed item is never reported ------------------------------------- */
+
+test("PACT holds no name for the work item's state, so it cannot read it or report it", () => {
+  // A closed item keeps its Assignment and is news to nobody: PACT plans time,
+  // not work state. The field is absent from the one list that names them, and
+  // the tree holds no reference to it at all, which is what makes "silent" a
+  // property of the code rather than a promise in prose.
+  assert.deepEqual(Object.keys(ADO_FIELDS).filter((key) => key === "state"), []);
+  assert.equal(Object.values(ADO_FIELDS).includes("System.State"), false);
+  const sources = ["../lib/ado.mjs", "../public/lib/ado.mjs", "../server.mjs"]
+    .map((name) => fs.readFileSync(new URL(name, import.meta.url), "utf8"));
+  // The name may still be spelled in a comment explaining its absence; what no
+  // module may do is read the field, by the list or by the literal.
+  const wrong = sources.filter((text) => /ADO_FIELDS\.state|\[\s*["']System\.State["']\s*\]/.test(text)).length;
+  assert.equal(wrong, 0, "a module reads the work item's state");
+});
+
 /* --- who the item is assigned to ----------------------------------------- */
 
 const assignedTo = (value) => assignedIdentity({ [ADO_FIELDS.assignedTo]: value });
