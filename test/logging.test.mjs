@@ -163,7 +163,7 @@ test("a call with no answer says so rather than claiming a status", () => {
   assert.equal(line.ms, "0ms");
 });
 
-test("the columns line up whatever the method and the address are", () => {
+test("the columns line up whatever the method and the length of the address", () => {
   const at = new Date(2024, 0, 2, 3, 4, 5, 6);
   const short = formatEvent(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/plan", status: 200, ms: 3 }));
   const long = formatEvent(requestEvent({
@@ -283,7 +283,7 @@ test("no line holds the token, in any form", async () => {
 
 /* --- switching it off ---------------------------------------------------- */
 
-test("PACT_LOG=off silences both kinds of line, and it is off by default", async () => {
+test("PACT_LOG=off silences both kinds of line, and silence is not the default", async () => {
   assert.equal(isQuiet({}), false);
   assert.equal(isQuiet({ PACT_LOG: "on" }), false);
   assert.equal(isQuiet({ PACT_LOG: " OFF " }), true);
