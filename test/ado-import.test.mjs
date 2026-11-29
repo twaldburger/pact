@@ -669,15 +669,15 @@ test("a work item's children are read from its forward hierarchy relations", () 
 test("the nesting warning says the same work would be planned twice, and offers a press", () => {
   const above = nestingOffer({
     workItemId: 2001,
-    workItemType: "Feature",
+    workItemType: "Task",
     relation: "ancestor",
-    relative: { id: 1000, type: "Epic", title: "Invoices", place: "Project" }
+    relative: { id: 1000, type: "User Story", title: "Invoices", place: "Assignment" }
   });
   assert.equal(above.kind, "nesting");
   assert.equal(above.label, "Import anyway");
   assert.equal(above.relation, "ancestor");
-  assert.match(above.message, /Epic #1000 "Invoices" is already on the plan as a Project and sits above it/);
-  assert.match(above.message, /Importing Feature #2001 would plan the same work twice/);
+  assert.match(above.message, /User Story #1000 "Invoices" is already on the plan as an Assignment and sits above it/);
+  assert.match(above.message, /Importing Task #2001 would plan the same work twice/);
   assert.match(above.message, /the two records' figures overlap, so the report adds them together/);
   assert.match(above.message, /Press Import anyway to place it as well/);
 
