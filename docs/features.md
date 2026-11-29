@@ -1238,8 +1238,9 @@ confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
 DevOps and sets no token, which is what lets it work when the item is gone, when
 the token is wrong, or when the link was made against the wrong item. Afterwards
-the row reads `not linked` again and `Write back` is gone, and the app's toast
-names what was detached: `Detached User Story #17 from "Invite a colleague by
+the row reads `not linked` again, and both presses are gone - `Write back` with
+the link, and `Detach` because there is nothing left to detach - while the app's
+toast names what was detached: `Detached User Story #17 from "Invite a colleague by
 email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.` Any
 link can be detached, not only a broken one.
 
@@ -1371,10 +1372,13 @@ history, not a second write to somebody else's system.
 **Where the controls are.** The `Write back` press sits in the `ADO` row of an
 Assignment's panel, on the row's right beside the work item it acts on - paired
 with it rather than down in the footer with Archive and Delete. A linked
-Assignment whose dates a person decided enables it; an unlinked one and an
-assumed one are drawn withdrawn, with the reason on the press's `title` and in
-the app's toast when it is pressed. It is `aria-disabled` rather than `disabled`,
-as the bar's `ADO` button is, so it keeps its focus and its title. An archived
+Assignment whose dates a person decided enables it; an assumed one is drawn
+withdrawn, with the reason on the press's `title` and in the app's toast when it
+is pressed. An Assignment with no work item behind it carries no press at all:
+the row already reads `not linked`, and a press that cannot act would only say
+the same thing twice, so a detach makes `Write back` disappear rather than dim.
+It is `aria-disabled` rather than `disabled` while withdrawn, as the bar's `ADO`
+button is, so it keeps its focus and its title. An archived
 Assignment's row carries no such press, because an archived block is history
 rather than plan. What the write did - the comment posted or updated in place,
 and the iteration the item now sits in - is reported in the app's own line, and

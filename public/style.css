@@ -2956,12 +2956,16 @@ down to the last row and no further. */
    focusable, still answering with its reason - and it dims to the quiet ink
    `not linked` wears rather than to the bar's opacity, because a panel's ink is
    not the bar's. `Detach` is never withdrawn: it exists while a link exists, and
-   nothing else decides whether it may be pressed. */
+   nothing else decides whether it may be pressed.
+
+   The presses wrap as one group rather than squeezing the work item: a narrow
+   panel keeps `User Story 54` on its line and drops `Write back Detach` below it,
+   still on the right, instead of breaking the type away from the id it names. */
 .ado__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
 }
 
 .ado__row__actions {
@@ -2969,6 +2973,7 @@ down to the last row and no further. */
   align-items: center;
   flex: none;
   gap: var(--sp-2);
+  margin-left: auto;
 }
 
 .ado__writeback {

@@ -85,8 +85,13 @@ test("the detach names its record and closes the panel it acted from", () => {
   assert.doesNotMatch(APP, /Detached "|Detached this/);
 });
 
-test("the write back's press sits in the row, and an archived Assignment offers none", () => {
+test("the write back's press is drawn only while a link exists, and an archived Assignment offers none", () => {
   const press = sourceFrom("function adoWriteBackButton(", "function writeBackAssignment(");
+  // No link, no press: the row already reads `not linked`, so a press that cannot
+  // act would only repeat it. A detach therefore makes `Write back` disappear
+  // rather than dim, and the detach's own press goes by the same rule.
+  assert.match(press, /if \(!hasLink\(a\.raw\.link\)\) return null;/);
+  assert.match(APP, /function adoDetachButton\(place, recordId, link\) \{\s*if \(!hasLink\(link\)\) return null;/);
   // Its state is the rule's, not a second copy in the markup: the words, the
   // reason and whether it may be pressed all come from writeBackState.
   assert.match(press, /var state = writeBackState\(a\.raw\.link\);/);

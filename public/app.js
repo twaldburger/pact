@@ -3274,13 +3274,18 @@ function detachRecord(place, recordId) {
  * DevOps, kept to what PACT knows - the allocation as a comment and the sprint
  * the Assignment starts in.
  *
- * Its state is a rule in public/lib/ado.mjs, drawn the way the bar's ADO button
- * is: a press that cannot work stays focusable, wears `is-disabled` and carries
- * the reason in its title, and a press while withdrawn says the same words in
- * the app's toast without calling anything. Two things stop it - an Assignment
- * with no work item behind it, and dates still assumed - and each says which.
+ * No link, no press. An unlinked Assignment's row already reads `not linked`,
+ * and a press that cannot act would only say the same thing again in the one
+ * place a reader looks for an action; detaching therefore makes `Write back`
+ * disappear rather than dim. A linked Assignment keeps the press whatever the
+ * rest says, and its state is a rule in public/lib/ado.mjs, drawn the way the
+ * bar's ADO button is: a press that cannot work stays focusable, wears
+ * `is-disabled` and carries the reason in its title, and a press while withdrawn
+ * says the same words in the app's toast without calling anything. Dates still
+ * assumed are the one thing that stops a linked press, and the reason names it.
  */
 function adoWriteBackButton(a) {
+  if (!hasLink(a.raw.link)) return null;
   var state = writeBackState(a.raw.link);
   var press = button("btn-ghost ado__writeback", "Write back", function () {
     if (!state.enabled) {
@@ -3455,8 +3460,10 @@ function openAssignmentPanel(a, trigger) {
   // which of the two a block is belongs to reading the block. The id's link is
   // read-only - the link is ADO's, established by the import and changed there
   // rather than retyped here - and the presses beside it act on it: `Write back`
-  // where it may, and `Detach` wherever a link exists, an archived Assignment
-  // included, since detaching is reversible and destroys no plan data.
+  // where the link allows it, and `Detach` wherever a link exists, an archived
+  // Assignment included, since detaching is reversible and destroys no plan
+  // data. Both presses are drawn only while the link is there; an archived
+  // Assignment is history and offers neither.
   form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", [
     archived ? null : adoWriteBackButton(a),
     adoDetachButton("assignment", a.id, a.raw.link)
