@@ -23,9 +23,9 @@ log, and nothing about it needs to be.
 ## Reading a line
 
 ```
-17:01:30.219 0008 ado GET    200    54ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60?$expand=relations&api-version=7.1
+17:01:30.219 0008 ado GET    200    54ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60
 17:01:30.589 0008 api POST   200   424ms /api/ado/import
-17:01:32.641 0009 ado GET    200    44ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/classificationnodes/iterations?$depth=5&api-version=7.1
+17:01:32.641 0009 ado GET    200    44ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/classificationnodes/iterations
 17:01:32.861 0009 api POST   200   266ms /api/ado/sync
 ```
 
@@ -37,13 +37,13 @@ log, and nothing about it needs to be.
 | `POST` | The method. |
 | `200` | The status. A call that got no answer at all has `-`. |
 | `424ms` | How long it took, measured on a monotonic clock. For an `api` line that is the whole request; for an `ado` line it is the call, body included. |
-| The address | The path for `api`, the full address for `ado`. |
+| The address | The path the call was made to: for `api`, the path alone; for `ado`, the whole organisation-and-project path. Everything before the `?`, and nothing from it. |
 
 A call that never got an answer ends with the transport's own code, after the
 address:
 
 ```
-17:09:11.870 0005 ado GET    -    15021ms https://dev.azure.com/example/PACT/_apis/wit/workitems/12?api-version=7.1 ECONNRESET
+17:09:11.870 0005 ado GET    -    15021ms https://dev.azure.com/example/PACT/_apis/wit/workitems/12 ECONNRESET
 ```
 
 `ECONNRESET` is a dropped connection, `ENOTFOUND` a name that does not resolve,
@@ -58,12 +58,10 @@ one sentence.
   base64 appear in no captured line.
 - **Any request or response body.** No body is logged at all, which is what
   keeps redaction a rule rather than a hope.
-- **A credential-looking query parameter's value.** The query itself is logged,
-  because `api-version`, `$depth` and `$expand` are what make a surprising
-  answer readable. But a parameter whose name looks like a credential - `token`,
-  `key`, `secret`, `sig`, `signature`, `code`, `password`, `credential`,
-  `auth`, `access_token`, `pat` - is written as `name=redacted`, with its name
-  kept so the call is still identifiable.
+- **Any query string.** An address is logged as its path, so no parameter of
+  any kind reaches a line. `api-version`, `$depth` and `$expand` are not
+  printed, and neither is a parameter whose name looks like a credential -
+  there is no query text on a line to mask, so none can leak.
 
 ## Turning it off
 

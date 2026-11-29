@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
-import { createLog, isQuiet, requestEvent, adoEvent, formatEvent, REDACTED } from "../lib/log.mjs";
+import { createLog, isQuiet, requestEvent, adoEvent, formatEvent } from "../lib/log.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 
 const tempDir = scratch("logging");
@@ -183,24 +183,28 @@ test("the columns line up whatever the method and the length of the address", ()
   assert.equal(addressStart(short), addressStart(long));
 });
 
-/* --- the query string: kept, and masked by name -------------------------- */
+/* --- the query string: never logged ------------------------------------- */
 
-test("an ordinary query is logged as it was called", () => {
+test("an address with a query logs only its path", () => {
   const url = ORGANIZATION + "/PACT/_apis/wit/classificationnodes/iterations?$depth=5&api-version=7.1";
   const event = adoEvent({ id: "0001", method: "GET", path: url, status: 200, ms: 4 });
-  assert.equal(event.path, url);
-  assert.equal(formatEvent(event).includes("?$depth=5&api-version=7.1"), true);
+  assert.equal(event.path, ORGANIZATION + "/PACT/_apis/wit/classificationnodes/iterations");
+  assert.equal(formatEvent(event).includes("?"), false, formatEvent(event));
 });
 
-test("a credential-looking parameter is masked by name, and its value reaches no line", () => {
+test("a credential-shaped parameter reaches no line, by name or by value", () => {
   const url = ORGANIZATION + "/PACT/_apis/wit/workitems/4?sig=abc123&api-version=7.1&token=" + TOKEN;
   const line = formatEvent(adoEvent({ id: "0001", method: "GET", path: url, status: 200, ms: 4 }));
-  assert.equal(line.includes("sig=" + REDACTED), true, line);
-  assert.equal(line.includes("token=" + REDACTED), true, line);
-  assert.equal(line.includes("api-version=7.1"), true, "an ordinary parameter is kept: " + line);
-  [TOKEN, "abc123"].forEach((secret) => {
-    assert.equal(line.includes(secret), false, "a masked value is on the line: " + line);
+  ["sig", "token", "abc123", TOKEN, "api-version"].forEach((part) => {
+    assert.equal(line.includes(part), false, part + " is on the line: " + line);
   });
+});
+
+test("an address with no query is logged unchanged", () => {
+  const url = ORGANIZATION + "/PACT/_apis/wit/workitems/27";
+  const event = adoEvent({ id: "0001", method: "GET", path: url, status: 200, ms: 4 });
+  assert.equal(event.path, url);
+  assert.equal(formatEvent(event).endsWith(url), true, formatEvent(event));
 });
 
 /* --- the two boundaries, in one captured run ----------------------------- */
@@ -226,8 +230,8 @@ test("one request that calls Azure DevOps writes both lines under one id", async
     assert.equal(columns(line).method, "GET");
     assert.equal(columns(line).status, "200");
     assert.match(columns(line).rest, /^https:\/\/dev\.azure\.com\/example\//);
-    // The query is what identifies the call, so it travels.
-    assert.equal(columns(line).rest.includes("api-version="), true, line);
+    // The address is the path: no query string travels to a line.
+    assert.equal(columns(line).rest.includes("?"), false, line);
   });
 });
 

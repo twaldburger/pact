@@ -1600,8 +1600,9 @@ row's own press - in that row; and the plan is redrawn afterwards, because its
 records and their baselines have moved.
 
 **What it did in the terminal.** The server writes a line for the request and a
-line for each call it made to Azure DevOps, sharing one id, with the address
-and the status; `docs/logging.md` says how to read a line and how to silence it.
+line for each call it made to Azure DevOps, sharing one id, with the status and
+the address - the path alone, without its query string; `docs/logging.md` says
+how to read a line and how to silence it.
 
 
 ## Reset view
