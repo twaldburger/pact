@@ -1412,6 +1412,80 @@ export function hasLink(link) {
   return Number(link && link.workItemId) > 0;
 }
 
+/*
+ * Every linked record the plan holds, grouped under the Project it sits on, in
+ * the plan's own order: the Projects as the plan lists them, and inside each one
+ * the Project's own link first and then its Assignments in the order the plan
+ * holds them. The operations panel's list is drawn from this answer rather than
+ * from a query of its own, so "which items are linked, and where does each sit"
+ * has one reply.
+ *
+ * The plan handed in is the store's whole plan, archived records included: a
+ * link on an archived record still needs a way off it, and the list is the one
+ * place that offers it. An Assignment whose Project is not in the plan is left
+ * out, because the list is grouped by Project and such a record has no group to
+ * sit in - a state a plan cannot reach through the app, since deleting a Project
+ * takes its Assignments with it.
+ *
+ * A row carries the link's identity only - the item, its revision and the type
+ * and assumed marker the row's hover title reads - and never its baseline: the
+ * list needs to say which item a record is, and the agreed values are the sync's
+ * business rather than the panel's.
+ */
+export function linkGroups(plan) {
+  const source = plan || {};
+  const projects = Array.isArray(source.projects) ? source.projects : [];
+  const assignments = Array.isArray(source.assignments) ? source.assignments : [];
+  const groups = [];
+  const rowsOf = new Map();
+  projects.forEach(function (project) {
+    if (!project || !project.id) return;
+    const rows = [];
+    rowsOf.set(project.id, rows);
+    groups.push({ projectId: project.id, project: project.name || "", rows: rows });
+  });
+  projects.forEach(function (project) {
+    if (project && project.id && project.link) rowsOf.get(project.id).push(linkedRowOf("project", project));
+  });
+  assignments.forEach(function (assignment) {
+    if (!assignment || !assignment.link) return;
+    const rows = rowsOf.get(assignment.projectId);
+    if (rows) rows.push(linkedRowOf("assignment", assignment));
+  });
+  return groups.filter(function (group) { return group.rows.length > 0; });
+}
+
+// One row of that list: what the record is, and the link's identity alone.
+function linkedRowOf(kind, record) {
+  const link = record.link || {};
+  return {
+    kind: kind,
+    recordId: record.id,
+    name: typeof record.name === "string" ? record.name : "",
+    archived: record.archived === true,
+    link: {
+      workItemId: Number(link.workItemId) || 0,
+      rev: Number(link.rev) || 0,
+      workItemType: typeof link.workItemType === "string" ? link.workItemType : "",
+      datesAssumed: link.datesAssumed === true
+    }
+  };
+}
+
+/*
+ * The line above that list: how many records carry a link, and - only when a run
+ * has found one - how many of them still have a conflict. The conflict figure is
+ * passed in rather than read from the plan, because a conflict is not stored:
+ * it is what a run in this session found, and it lasts until the panel closes.
+ */
+export function linkedCountLine(count, conflicts) {
+  const items = Number(count) || 0;
+  const marked = Number(conflicts) || 0;
+  const text = items === 1 ? "1 linked item" : items + " linked items";
+  if (marked === 0) return text;
+  return text + (marked === 1 ? ", 1 with a conflict" : ", " + marked + " with a conflict");
+}
+
 // The record as a line names it - the unlink's notice, and the two sentences a
 // sync's preview carries: its own name where it has one, and the Person and
 // Project it sits on where it does not, because an Assignment's name is
@@ -1427,6 +1501,12 @@ function recordWords(facts) {
   const on = person !== "" && project !== "" ? " (" + person + " on " + project + ")" : "";
   return (name === "" ? "the Assignment" : "\"" + name + "\"") + on;
 }
+
+// The one sentence every `Unlink` explains itself with, whatever draws the press:
+// the link and its baseline go, every other field stays, and one Undo brings it
+// back - which is what makes a confirmation dialog unnecessary.
+export const UNLINK_TIP = "Unlink this record from its Azure DevOps work item: the link and its " +
+  "baseline go, everything else stays as it is. One Undo brings it back.";
 
 /*
  * What a finished unlink reads as. It names the work item that was unlinked and
@@ -1952,6 +2032,31 @@ export function syncResultLine(facts) {
   if (missing) text += ", " + missing + (missing === 1 ? " move not made" : " moves not made");
   if (gone) text += ", " + gone + (gone === 1 ? " work item gone" : " work items gone");
   return text + ".";
+}
+
+/*
+ * When the whole plan last synced, said as an age: `Last full sync: 12 minutes
+ * ago`. It is the plan's `adoSync.at`, which only a whole-plan run that applied
+ * something moves - a single record's sync leaves it alone, because the instant
+ * is a claim about every link rather than about the one somebody pressed.
+ *
+ * `now` is passed in rather than read here, so the same instant can be measured
+ * twice in one test. A plan that has never had a full run says so, and no
+ * address, count or second line is invented for it.
+ */
+export function syncAgeLine(at, now) {
+  const instant = Date.parse(at === undefined || at === null ? "" : String(at));
+  const current = Number(now);
+  if (!Number.isFinite(instant) || !Number.isFinite(current)) return "Last full sync: never";
+  const minutes = Math.floor((current - instant) / 60000);
+  if (minutes < 1) return "Last full sync: just now";
+  if (minutes === 1) return "Last full sync: 1 minute ago";
+  if (minutes < 60) return "Last full sync: " + minutes + " minutes ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours === 1) return "Last full sync: 1 hour ago";
+  if (hours < 24) return "Last full sync: " + hours + " hours ago";
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "Last full sync: 1 day ago" : "Last full sync: " + days + " days ago";
 }
 
 // A value as the conflict's own words name it: the day, the path, the title, and

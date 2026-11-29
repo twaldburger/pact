@@ -767,3 +767,153 @@ test("a closed work item produces no line at all, and no answer mentions its sta
   // Nothing was written for it, and its baseline is untouched.
   assert.equal(linkIn(app, ANNA).rev, 7);
 });
+
+/* --- one item's own run --------------------------------------------------- */
+
+/*
+ * A row's press in the operations panel is the same run as `Sync all`,
+ * restricted to the records linked to one work item: the route takes a set of
+ * ids, one comparison reads them, and the plan write is the same commit. What is
+ * checked here is the two things a restricted run must get right - it applies
+ * that item's records and nothing else, and it leaves the instant a whole-plan
+ * run records exactly where it was - plus the unfiltered default that must not
+ * have changed.
+ */
+async function rowSyncOf(app, workItemIds, resolutions) {
+  return call(app.base, "POST", "/api/ado/sync", {
+    apply: true,
+    workItemIds: workItemIds,
+    resolutions: resolutions || {}
+  });
+}
+
+test("a row's run applies its own record and leaves every other baseline alone", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "Renamed in ADO";
+  items[BEN_ITEM].title = "Ben's item renamed in ADO";
+  const app = await start({ items: items });
+  const answer = await rowSyncOf(app, [ANNA_ITEM]);
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(answer.json.applied, { fromAdo: 1, toAdo: 0, moved: 0 });
+  // The item it named moved, and only it: Ben's change was never read.
+  assert.equal(recordIn(app, ANNA).name, "Renamed in ADO");
+  assert.equal(recordIn(app, BEN).name, "My second Story");
+  assert.equal(linkIn(app, BEN).rev, 3);
+  assert.equal(linkIn(app, BEN).values.title, "My second Story");
+  // One run is still one Undo step back.
+  assert.equal(app.store.canUndo(), true);
+});
+
+test("only a whole-plan run moves the instant the plan records", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "Renamed in ADO";
+  items[BEN_ITEM].title = "Ben's item renamed in ADO";
+  const plan = basePlan({});
+  // A full run already happened, hours before this one.
+  plan.adoSync = { at: "2026-01-05T09:30:00.000Z" };
+  const app = await start({ items: items, plan: plan });
+
+  const row = await rowSyncOf(app, [ANNA_ITEM]);
+  assert.equal(row.status, 200, row.text);
+  assert.equal(stored(app).adoSync.at, plan.adoSync.at);
+  assert.equal(row.json.at, plan.adoSync.at);
+
+  // `Sync all` is the press that speaks for every link, so it is the one that
+  // moves the instant - and its answer carries the new one.
+  const all = await applyOf(app);
+  assert.equal(all.status, 200, all.text);
+  assert.deepEqual(all.json.applied, { fromAdo: 1, toAdo: 0, moved: 0 });
+  assert.equal(stored(app).adoSync.at, all.json.at);
+  assert.notEqual(all.json.at, plan.adoSync.at);
+});
+
+test("a run for an item nothing is linked to is refused, and writes nothing", async () => {
+  const app = await start({});
+  const answer = await rowSyncOf(app, [999]);
+  assert.equal(answer.status, 409);
+  assert.match(answer.json.error, /No record on the plan is linked to work item 999/);
+  assert.deepEqual(patches(app), []);
+  assert.equal(stored(app).adoSync, undefined);
+});
+
+test("a row's run asks its conflict in the same shape, and applies neither way unanswered", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "Renamed in ADO";
+  items[BEN_ITEM].title = "Ben's item renamed in ADO";
+  const app = await start({ items: items, pactRenamed: ANNA });
+  const answer = await rowSyncOf(app, [ANNA_ITEM]);
+  assert.equal(answer.status, 200, answer.text);
+  // The one conflict it found is returned for its own row, with both values, and
+  // neither was applied: PACT's title is still what the plan holds and ADO was
+  // written nothing.
+  assert.equal(answer.json.unresolved.length, 1);
+  assert.equal(answer.json.unresolved[0].recordId, ANNA);
+  assert.equal(answer.json.unresolved[0].field, "title");
+  assert.equal(answer.json.unresolved[0].pact, "Anna's new name");
+  assert.equal(answer.json.unresolved[0].ado, "Renamed in ADO");
+  assert.equal(recordIn(app, ANNA).name, "Anna's new name");
+  assert.deepEqual(patches(app), []);
+  // Ben's record was not part of the run at all.
+  assert.equal(recordIn(app, BEN).name, "My second Story");
+});
+
+/* --- the list the panel draws --------------------------------------------- */
+
+/*
+ * The linked records, grouped under their Projects in the plan's order, and the
+ * instant the whole plan last synced - read from the plan, in one local request.
+ * The stub records every call to Azure DevOps, so "none" is a fact here rather
+ * than a claim: opening the operations panel must not read fifty work items
+ * merely to draw itself.
+ */
+test("the linked list is read from the plan, grouped, and calls nothing", async () => {
+  const plan = basePlan({ projectLink: true });
+  const app = await start({ plan: plan });
+  const answer = await call(app.base, "GET", "/api/ado/links");
+  assert.equal(answer.status, 200, answer.text);
+  assert.deepEqual(app.stub.calls, [], "drawing the list called Azure DevOps");
+
+  assert.equal(answer.json.at, "");
+  const grouped = answer.json.groups;
+  // Only Projects with a link inside them are listed, in the plan's own order.
+  assert.deepEqual(grouped.map((group) => group.project), ["Atlas"]);
+  // The Project's own record first, then its Assignments in the plan's order.
+  assert.deepEqual(grouped[0].rows.map((row) => row.kind), ["project", "assignment", "assignment"]);
+  assert.deepEqual(grouped[0].rows.map((row) => row.workItemId || row.link.workItemId), [9, ANNA_ITEM, BEN_ITEM]);
+  assert.deepEqual(grouped[0].rows.map((row) => row.name), ["Atlas", "My first Story", "My second Story"]);
+  // A row carries the link's identity and never its baseline: the list says which
+  // item a record is, and the agreed values are the sync's business.
+  assert.deepEqual(Object.keys(grouped[0].rows[1].link).sort(),
+    ["datesAssumed", "rev", "workItemId", "workItemType"]);
+  assert.equal(grouped[0].rows[1].link.rev, 7);
+});
+
+test("an archived record's row is in the list, marked, and the instant is the plan's", async () => {
+  const plan = basePlan({});
+  plan.adoSync = { at: "2026-01-05T09:30:00.000Z" };
+  plan.assignments.filter((entry) => entry.id === BEN)[0].archived = true;
+  const app = await start({ plan: plan });
+  const answer = await call(app.base, "GET", "/api/ado/links");
+  assert.equal(answer.status, 200, answer.text);
+  assert.equal(answer.json.at, "2026-01-05T09:30:00.000Z");
+  const rows = answer.json.groups[0].rows;
+  assert.deepEqual(rows.map((row) => row.archived), [false, true]);
+  // The archived one is still a linked record, and still needs a way off its
+  // link, so it is listed rather than dropped.
+  assert.equal(rows[1].recordId, BEN);
+  assert.deepEqual(app.stub.calls, []);
+});
+
+test("an archived record is never part of a run, restricted or whole-plan", async () => {
+  const items = baseItems();
+  items[BEN_ITEM].title = "Ben's item renamed in ADO";
+  const plan = basePlan({});
+  plan.assignments.filter((entry) => entry.id === BEN)[0].archived = true;
+  const app = await start({ items: items, plan: plan });
+  const restricted = await rowSyncOf(app, [BEN_ITEM]);
+  assert.equal(restricted.status, 409, "an archived record's item is not a record a run reads");
+  assert.equal(recordIn(app, BEN).name, "My second Story");
+  const whole = await applyOf(app);
+  assert.equal(whole.status, 200, whole.text);
+  assert.deepEqual(whole.json.applied, { fromAdo: 0, toAdo: 0, moved: 0 });
+});

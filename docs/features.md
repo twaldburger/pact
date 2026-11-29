@@ -1284,9 +1284,14 @@ at the settings. The operations panel holds the import's field, its
 `Import` press, the offer to create a missing Person, the two presses a clashing
 Project name offers (`Use "<name>"` and `Import as a copy`), and its own line
 reporting what the import did or refused - a Project created, a Project linked,
-or the refusal's own sentence. Below the import it holds the sync: its `Sync`
-press, the preview that press draws and the `Apply` press that commits it, with
-the conflicts a person has to answer. Nothing about the URL, the token or the
+or the refusal's own sentence. Below the import it holds `Sync all` with the
+`Last full sync` line on its own row and the `Apply` press that commits what its
+preview showed, and below that the list of every linked record, grouped by
+Project, with a count line above it and each row's own `Sync` and `Unlink`. The
+two explanations that used to sit under those presses are gone: what an import
+does one item at a time, and that a sync compares field by field and writes
+nothing until Apply, are on the presses' own titles. Nothing about the URL, the
+token or the
 mapping's levels is in it: the settings are the other door. The row a linked record shows
 is in that record's own panel rather than in either of these: an Assignment's
 `ADO` row, or a Project's, with the id as the link to the work item or `not
@@ -1376,12 +1381,14 @@ the revision PACT held before it, and leaves ADO as it is: Undo is the plan's
 history, not a second write to somebody else's system.
 
 **Where the controls are.** No record's panel carries a `Write back` press.
-Writing back is what a [sync](#syncing-a-plan-with-azure-devops) does now: `Sync`
-in the `ADO` operations panel compares every linked record with its work item in
-one run and writes PACT's own moved fields back to all of them, so a press on one
-record beside it would be a second way to say one thing - and a record's panel is
-for the record rather than for the connection. The press was removed, not
-greyed and not withdrawn. The write path itself is unchanged and still here: it
+Writing back is what a [sync](#syncing-a-plan-with-azure-devops) does now: `Sync
+all` in the `ADO` operations panel compares every linked record with its work
+item in one run and writes PACT's own moved fields back to all of them, and
+`Sync` on one row of that panel's list does the same for exactly that item. A
+press in a record's panel would be a third way to say one thing - and a record's
+panel is for the record rather than for the connection. The per-item press was
+removed, not greyed and not withdrawn, and the row press is what it became. The
+write path itself is unchanged and still here: it
 is the conditional write the sync writes through, and the agent tool will publish
 through it.
 
@@ -1409,7 +1416,7 @@ recorded, never against a timestamp: the baseline is what both sides last
 agreed, so it says which side moved which field without PACT keeping a
 field-level log of its own. A run is a
 [Sync](../GLOSSARY.md#sync), and it is manual: it happens when a person presses
-`Sync` and at no other time.
+`Sync all`, or a row's own `Sync`, and at no other time.
 
 **Per field, three outcomes and a silence.** A field that moved on exactly one
 side since the baseline takes that side silently: ADO's value arrives on the
@@ -1459,7 +1466,7 @@ applied is applied, and the conflicts that were left are listed again and simply
 not applied. A conflict is a field rather than a record, so one field may wait
 while the record's others land.
 
-**A preview, then one commit.** `Sync` reads every linked item, compares, and
+**A preview, then one commit.** `Sync all` reads every linked item, compares, and
 says how it found the plan: **N from ADO, M to ADO, K conflicts**, with the
 per-field detail under it - and `, N moves` when a [re-parenting](../GLOSSARY.md#re-parent)
 offers some, because a move is a row of its own rather than a field. A preview
@@ -1521,9 +1528,48 @@ so the item that had none still has none - and the values it writes are the
 baseline's own fields.
 
 **A run records when it happened.** The plan's `adoSync.at` holds one instant -
-the moment of the last run that applied something, and no history beside it - so
-a later "changed since the last sync" query could bound itself by it rather than
-reading every item.
+the moment of the last run that compared **every** link and applied something,
+and no history beside it - so a later "changed since the last sync" query could
+bound itself by it rather than reading every item. A run restricted to one work
+item leaves it exactly where it was: the instant is a claim about every link, and
+a row nobody read must not move it. The panel draws it beside the `Sync all` press
+as `Last full sync: 12 minutes ago`, and that line is the only place the claim is
+made.
+
+**One item's own sync.** A press on one row of the list runs the very same
+comparison, the same writes and the same commit, restricted to the records linked
+to that one work item: one implementation with a filter, never a second diff. It
+is the two-way press in one go - it applies what the comparison agreed, so it is
+what the per-item `Write back` used to be, on the row of exactly the item a
+person means. A conflict it finds is asked in that row rather than in a list of
+its own: the field, PACT's value, Azure DevOps' value, and `Take PACT's` /
+`Take ADO's`, with no default. An answer is applied by the next press of that
+row's `Sync`, because the server compares afresh and applies an answer only where
+its conflict is still there. Nothing else on the plan moves, and `Last full sync`
+stays where it is.
+
+**The list is drawn from the plan.** The operations panel lists every record that
+carries a link, one row each, grouped under the Project it sits on in the plan's
+own order - the Project's own record first, then its Assignments - with the work
+item's type and its id, the id a link opening the item in a new tab, then an
+arrow and the PACT record's name. A count line above it reads `7 linked items, 1
+with a conflict`, singular and plural read as they should. Drawing it costs
+nothing: it is the plan, not a query, so there is no Azure DevOps call when the
+panel opens and no read of fifty work items, and a refused or absent connection
+still draws the whole list - it withholds the presses.
+
+**A conflict mark lasts for the panel's session.** A conflict is not stored in
+the plan and is not re-found by drawing the list, so the marks are what a run in
+this session reported: they appear when a run finds them, and they stay on their
+rows until the panel closes. Reopening it starts from a quiet list, which is the
+honest state - nothing has been compared since.
+
+**Two rows that are linked but must not be synced.** A record whose item answered
+**404** stays in the list, flagged `Gone`, with the `Unlink` press that ends the
+link and leaves the record's dates, share, tags and note exactly as they were. An
+**archived** record's row is listed too, marked `Archived`, with `Unlink` alone
+and no `Sync`: its work is history and is not rewritten, but a stale link on it
+still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
 on the plan to compare, a token that may not write (403, naming **Work Items
@@ -1534,16 +1580,24 @@ own sentence and does not stop the others; every refusal leaves the record it
 names exactly as PACT found it.
 
 **Where the controls are.** The operations panel, behind the `ADO` button in the
-top bar, holds the import and the sync. Its sync block is a `Sync` press, the
-preview line and per-field detail it draws, a row of its own per offered move and
-per Project the plan lacks, a row per gone item carrying its `Unlink`, a conflict
-box per conflict with `Take PACT's` and `Take ADO's`, and an `Apply` press. The `Sync` press follows
-the same rule as the button that opened the panel: it is withheld while the
-connection is half missing, with the reason on the press's title and in the
-app's toast, drawn with `aria-disabled` rather than `disabled` so it keeps its
-focus and its title. `Apply` is hidden until there is something it would apply.
-What a run did is reported in the panel's own line, and the plan is redrawn
-afterwards, because its records and their baselines have moved.
+top bar, holds three things and no prose. The import is a field and its `Import`
+press. Under it `Sync all` reads every linked item and draws the preview line,
+with each record's moving fields laid on that record's own row, then holds the
+`Apply` press that commits them, and carries `Last full sync: …` beside it.
+Under that is the list: the count line, the
+rows grouped by Project, and on each row its `Sync` and its `Unlink`. A conflict
+is a box in the row of the record it is on, with `Take PACT's` and `Take ADO's`.
+The whole sync block follows the same rule as the button that opened the panel:
+its presses are withheld while the connection is half missing, with the reason on
+the press's title and in the app's toast, drawn with `aria-disabled` rather than
+`disabled` so they keep their focus and their title. `Apply` is hidden until
+there is something it would apply. `Unlink` is never withheld: it is a plan write
+that calls nothing, and a link nobody can reach is exactly the one that needs
+removing. The list scrolls inside its own section rather than growing the panel,
+and a long record name truncates with an ellipsis rather than pushing a row's
+presses off it. What a run did is reported in the panel's own line, or - for a
+row's own press - in that row; and the plan is redrawn afterwards, because its
+records and their baselines have moved.
 
 
 ## Reset view

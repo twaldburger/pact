@@ -105,7 +105,7 @@ test("the mapping is chosen from two dropdowns, and the checkbox stack is gone",
   assert.doesNotMatch(APP, /el\("label", "ado__level"\)/);
 });
 
-test("the operations hold the import, and every part of it", () => {
+test("the operations hold the import, the whole-plan sync and the record list", () => {
   assert.deepEqual(idsOf(OPERATIONS), [
     "ado-import-id",
     "ado-import",
@@ -114,7 +114,10 @@ test("the operations hold the import, and every part of it", () => {
     "ado-import-offer-alt",
     "ado-sync",
     "ado-sync-apply",
-    "ado-sync-line"
+    "ado-last-sync",
+    "ado-sync-line",
+    "ado-link-count",
+    "ado-link-list"
   ]);
   // The press, the one work item per press, and the offers that are the only
   // things which send createPerson, useProject or copyProject.
@@ -124,7 +127,6 @@ test("the operations hold the import, and every part of it", () => {
   assert.match(OPERATIONS, /createPerson: choice\.createPerson === true/);
   assert.match(OPERATIONS, /useProject: choice\.useProject === true/);
   assert.match(OPERATIONS, /copyProject: choice\.copyProject === true/);
-  assert.match(OPERATIONS, /One work item at a time; its children are not imported\./);
   // The offer's own presses: one for the choice it names, one for the copy it
   // offers beside it.
   assert.match(OPERATIONS, /if \(asCopy\) return runImport\(\{ copyProject: true \}\);/);
@@ -251,35 +253,37 @@ test("the two lines of prose that name the doors name them right", () => {
   assert.match(section, /a mapping in the plan[\s\S]*and\*\* a token/);
 });
 
-test("the preview draws a move, a missing Project and a gone item, each as its own row", () => {
-  // The two edges and the 404 arrive as rows of their own rather than as fields
-  // of an item: the preview draws them after the per-field detail, before the
-  // conflicts, so a person reads what would move before being asked anything.
-  assert.match(OPERATIONS,
-    /drawSyncMoves\(syncPayload\.moves\);\s*drawSyncMissing\(syncPayload\.missing\);\s*drawSyncConflicts\(/);
-  assert.match(OPERATIONS, /drawSyncGone\(syncPayload\.gone\);/);
-  // A move's row is the rule's own words: `moved from X to Y`, its Projects both
-  // named, and the sentence saying it happens only when the run is applied.
-  assert.match(OPERATIONS, /var line = el\("p", "ado__sync-field"\);\s*line\.textContent = move\.move;/);
-  assert.match(OPERATIONS, /detail\.textContent = move\.message;/);
+test("a run's findings land on the row of the record they are about", () => {
+  // A move, a Project the plan does not have, a refusal and an item that
+  // answered 404 are all laid on the record's own row rather than collected into
+  // a second list: the row is what a person points at, so it is where a run's
+  // answer about that record is read.
+  assert.match(OPERATIONS, /function adoptResults\(payload, workItemIds\) \{/);
+  assert.match(OPERATIONS, /var state = stateOf\("assignment", move\.recordId\);\s*state\.lines\.push\(\{ text: move\.move, tone: "" \}\);/);
+  assert.match(OPERATIONS, /stateOf\(entry\.kind, entry\.recordId\)\.lines\.push\(\{ text: entry\.message, tone: "is-failed" \}\);/);
+  assert.match(OPERATIONS, /stateOf\(entry\.kind, entry\.recordId\)\.gone = entry;/);
+  // A move's row is the rule's own words - `moved from X to Y`, its Projects both
+  // named - and the sentence saying it happens only when the run is applied.
+  assert.match(OPERATIONS, /state\.lines\.push\(\{ text: move\.message, tone: "" \}\);/);
   // A Project the plan does not have is a failed-toned line and no press: there
   // is nothing to press, because a sync never creates the Project.
-  assert.match(OPERATIONS, /function drawSyncMissing\(missing\)/);
+  assert.match(OPERATIONS, /function adoptResults\(payload, workItemIds\) \{[\s\S]*\(payload\.missing \|\| \[\]\)/);
 });
 
-test("a gone item's row carries the unlink's press, and the row is read again after it", () => {
-  // The offer's own label, so the preview draws the action the panel draws and
-  // never words one twice.
-  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__unlink", entry\.offer\.label, function \(\) \{\s*unlinkFromSync\(entry\);/);
-  assert.match(OPERATIONS, /if \(entry\.offer && entry\.offer\.label\) \{/);
+test("a gone item's row stays, flagged, with the press that ends the link", () => {
+  // A record whose item answered 404 is not touched and is not dropped from the
+  // list: its row is marked, carries the run's own sentence, and offers the one
+  // press that ends a link without touching the record.
+  assert.match(OPERATIONS, /if \(state && state\.gone\) head\.appendChild\(linkFlag\("Gone"\)\);/);
+  assert.match(OPERATIONS, /if \(!row\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
   // It posts the plan write that unlinks, and nothing else: no confirmation
   // dialog, and no call to Azure DevOps.
-  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: entry\.kind, id: entry\.recordId \}\)/);
+  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
-  // Then the plan as the store holds it, and the preview read again, because the
-  // record is no longer linked and the row must come from the server's answer
+  // Then the plan as the store holds it and the list read again, because the
+  // record is no longer linked and its row must come from the server's answer
   // rather than from a redraw the panel did itself.
-  assert.match(OPERATIONS, /return refresh\(\{ keepPanel: true \}\)\.then\(function \(\) \{ runSync\(\); \}\);/);
+  assert.match(OPERATIONS, /return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
 });
 
 test("a move counts as something to apply, and a run that moved a record reads as good", () => {
@@ -287,5 +291,5 @@ test("a move counts as something to apply, and a run that moved a record reads a
   // like any field, in the same plan write.
   assert.match(OPERATIONS, /syncAnswered\(payload\) \+ moves\.length > 0;/);
   assert.match(OPERATIONS, /var moves = \(payload && payload\.moves\) \|\| \[\];/);
-  assert.match(OPERATIONS, /result\.applied\.fromAdo \+ result\.applied\.toAdo \+ \(result\.applied\.moved \|\| 0\) > 0/);
+  assert.match(OPERATIONS, /return \(Number\(applied\.fromAdo\) \|\| 0\) \+ \(Number\(applied\.toAdo\) \|\| 0\) \+/);
 });
