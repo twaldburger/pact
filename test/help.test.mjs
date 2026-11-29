@@ -40,6 +40,7 @@ import {
   searchHelp
 } from "../public/lib/help.mjs";
 import { reportDisabledControlIds, topbarMarkup } from "../public/lib/topbar.mjs";
+import { QUIET_VARIABLE } from "../lib/log.mjs";
 import { helpItem, optionDividerKeys, optionGroups, optionsItems, reportDisabledOptionKeys } from "../public/lib/options.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -302,6 +303,31 @@ test("a search with no match returns no result", () => {
 test("the panel lists at most the stated number of results", () => {
   assert.equal(HELP_RESULT_LIMIT, 40);
   assert.ok(searchHelp(documents(), "the").length > 0);
+});
+
+/* --- logging is its own section, findable as one --------------------------
+ *
+ * The terminal log used to be three paragraphs inside the sync section, so
+ * searching the panel for it answered "1 section - Syncing a plan with Azure
+ * DevOps", which is not where a reader looks. A section is the panel's own
+ * unit, so `## Logging` is what makes it addressable; these hold that it stays
+ * one section, that a search for its variable lands in it, and that the
+ * commands that start PACT at each level are in it rather than elsewhere.
+ */
+
+const LOGGING = helpSections(FEATURES).filter((section) => section.title.toLowerCase() === "logging");
+
+test("the feature reference has one Logging section, and the panel can name it", () => {
+  assert.equal(LOGGING.length, 1, "docs/features.md has no single ## Logging section for the panel to name");
+  assert.equal(LOGGING[0].anchor, "logging");
+  assert.ok(LOGGING[0].lines.length > 0, "the Logging section has no body to show");
+});
+
+test("a search for the log's variable answers with the Logging section", () => {
+  const results = searchHelp(documents(), QUIET_VARIABLE);
+  assert.ok(results.length > 0, "searching for " + QUIET_VARIABLE + " finds nothing");
+  assert.equal(results[0].doc, "features");
+  assert.equal(results[0].title, "Logging", "a search for the log's variable does not answer with its own section");
 });
 
 /* --- links between the documents ------------------------------------------ */

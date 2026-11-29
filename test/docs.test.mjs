@@ -71,6 +71,7 @@ import { DEFAULT_STEP, STEP_MIN, STEP_MAX } from "../public/lib/panels.mjs";
 import { SPRINT_LENGTH_MIN, SPRINT_LENGTH_MAX } from "../public/lib/sprints.mjs";
 import { HISTORY_LIMIT } from "../lib/plan.mjs";
 import { IMPORTED_SHARE } from "../lib/ado.mjs";
+import { BODY_LIMIT, DEFAULT_LEVEL, LEVELS, QUIET_VARIABLE, levelFrom } from "../lib/log.mjs";
 import {
   ADO_CONNECT_FIRST,
   ADO_EGRESS_ACTIONS,
@@ -490,6 +491,11 @@ const PROSE_NUMBERS = [
     section: "Importing a work item",
     owner: "IMPORTED_SHARE in lib/ado.mjs",
     phrases: [IMPORTED_SHARE + "% as its Share"]
+  },
+  {
+    section: "Logging",
+    owner: "BODY_LIMIT in lib/log.mjs",
+    phrases: ["longer than " + BODY_LIMIT + " characters"]
   }
 ];
 
@@ -592,7 +598,8 @@ const QUOTED_STRINGS = [
   { what: "the offer to use an existing Project", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").label },
   { what: "the offer to import as a copy", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").altLabel },
   { what: "the notice for a deleted Person", text: deletionNotice(PERSON, "Anna Meier", 3) },
-  { what: "the notice for a deleted Project", text: deletionNotice(PROJECT, "Atlas", 3) }
+  { what: "the notice for a deleted Project", text: deletionNotice(PROJECT, "Atlas", 3) },
+  { what: "the notice for a level that does not exist", text: levelFrom({ PACT_LOG: "verbose" }).notice }
 ];
 
 test("the strings the reference quotes are the code's own, verbatim", () => {
@@ -627,4 +634,39 @@ test("every document quotes the one list of presses that reach Azure DevOps", ()
     if (/\btoken action\b/.test(prose)) wrong.push(doc.name + ": lists a token action among the presses that reach ADO");
   }
   assert.deepEqual(wrong, []);
+});
+
+/* Guard 6: the commands that start PACT at each level are the levels the code
+   owns, spelled with the variable the code reads.
+
+   Each command is built from `QUIET_VARIABLE`, `LEVELS` and `DEFAULT_LEVEL` in
+   lib/log.mjs, so a renamed variable or a fourth level leaves the reference
+   quoting a command that starts nothing rather than passing quietly. Written
+   out in full on purpose: `PACT_LOG=debug` alone is not a command, and the
+   whole line is what a reader copies. */
+
+// One command as the reference spells it: inline, so it reads as something to
+// run rather than as prose about running it.
+function logCommand(level) {
+  return "`" + QUIET_VARIABLE + "=" + level + " node server.mjs`";
+}
+
+test("the Logging section carries the command that starts PACT at every level", () => {
+  const section = oneLine(featureSection("Logging"));
+  const missing = LEVELS.map(logCommand).filter((command) => !section.includes(command));
+  assert.deepEqual(missing, [],
+    "these logging commands are absent from docs/features.md's ## Logging section");
+
+  // The bare command is the default, so its row has to name the level that is.
+  const bare = FEATURE_TEXT.split("\n").find((line) => line.startsWith("| `node server.mjs` "));
+  assert.ok(bare, "the Logging section does not spell the bare `node server.mjs` command");
+  assert.ok(bare.includes("`" + DEFAULT_LEVEL + "`"),
+    "the bare command's row does not name the default level lib/log.mjs sets");
+});
+
+test("the Logging section says the variable goes before the command", () => {
+  const section = oneLine(featureSection("Logging"));
+  assert.ok(section.includes("`node server.mjs " + QUIET_VARIABLE + "="),
+    "the reference does not show the variable written after the command, so the wrong spelling is never named");
+  assert.match(section, /before the command/i);
 });
