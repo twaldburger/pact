@@ -63,6 +63,7 @@ function adoStub(settings) {
   const fixture = settings || {};
   const items = itemsFor(fixture.items);
   const calls = [];
+  const requests = [];
   const reply = (status, body, headers) => {
     const sent = headers || {};
     return {
@@ -72,8 +73,15 @@ function adoStub(settings) {
         : typeof body === "string" ? body : JSON.stringify(body))
     };
   };
-  const fetchImpl = async (url) => {
+  // The children an entry carries, read the way the hierarchy query would
+  // return them: forwards links only, the id taken off the url.
+  const childIdsIn = (entry) => (entry.relations || [])
+    .filter((relation) => relation.rel === "System.LinkTypes.Hierarchy-Forward")
+    .map((relation) => Number(String(relation.url).split("/").pop()))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  const fetchImpl = async (url, init) => {
     calls.push(url);
+    requests.push({ method: (init && init.method) || "GET", url: url, body: init && init.body });
     if (fixture.status && fixture.status !== 200) return reply(fixture.status, {});
     const pathname = new URL(url).pathname.replace(/^\/example/, "");
     const item = /^\/[^/]+\/_apis\/wit\/workitems\/(\d+)$/.exec(pathname);
@@ -85,6 +93,38 @@ function adoStub(settings) {
         rev: entry.rev,
         fields: entry.fields,
         relations: entry.relations || []
+      });
+    }
+    // The descendant query. Azure DevOps answers a recursive link query with the
+    // item's own row - the only one carrying no link - and then one row per
+    // hierarchy link, so the stub does the same over the fixture's own children.
+    // A case that needs ADO to refuse or to answer nothing says so with
+    // `wiql: "fail"` or `wiql: "empty"`.
+    if (pathname === "/PACT/_apis/wit/wiql") {
+      if (fixture.wiql === "fail") return reply(400, { message: "The query is not supported" });
+      if (fixture.wiql === "empty") {
+        return reply(200, { queryType: "tree", queryResultType: "workItemLink", workItemRelations: [] });
+      }
+      const asked = JSON.parse(init.body || "{}");
+      const source = Number((/Source\.\[System\.Id\] = (\d+)/.exec(String(asked.query || "")) || [])[1]);
+      const root = items.get(source);
+      const rows = [];
+      if (root) rows.push({ rel: null, source: null, target: { id: source } });
+      const queue = root ? childIdsIn(root).map((id) => ({ parent: source, id: id })) : [];
+      const seen = new Set();
+      while (queue.length) {
+        const next = queue.shift();
+        if (seen.has(next.id)) continue;
+        seen.add(next.id);
+        rows.push({ rel: "System.LinkTypes.Hierarchy-Forward", source: { id: next.parent }, target: { id: next.id } });
+        const child = items.get(next.id);
+        if (child) childIdsIn(child).forEach((id) => queue.push({ parent: next.id, id: id }));
+      }
+      return reply(200, {
+        queryType: "tree",
+        queryResultType: "workItemLink",
+        columns: [{ referenceName: "System.Id", name: "ID" }],
+        workItemRelations: rows
       });
     }
     if (/^\/_apis\/projects\/[^/]+$/.test(pathname)) return reply(200, { id: "proj-1", name: "PACT" });
@@ -102,7 +142,7 @@ function adoStub(settings) {
     }
     return reply(404, {});
   };
-  return { fetchImpl: fetchImpl, calls: calls };
+  return { fetchImpl: fetchImpl, calls: calls, requests: requests };
 }
 
 const servers = [];
@@ -927,8 +967,8 @@ test("a linked Assignment below the item warns too, and a deeper one is found th
   const warned = await importOf(app, { id: 5000 });
   assert.equal(warned.status, 409);
   assert.equal(warned.json.offer.kind, "nesting");
-  // The linked record is a grandchild: the warning names it, so the walk went
-  // past the Epic that sits directly below.
+  // The linked record is a grandchild, two levels below the item: the query
+  // reaches it without the Epic's children ever being read.
   assert.match(warned.json.error, /User Story #5002 "Export one invoice"/);
   assert.match(warned.json.error, /sits below it/);
 
@@ -948,6 +988,124 @@ const childrenOf = (base, ids) => ids.map((id) => ({
 }));
 
 const ITEM_URL = "https://dev.azure.com/example/PACT";
+
+/* --- the descendant search is one query --------------------------------- */
+
+// Two levels below one Initiative: 5001 is an Epic, and 5002 and 5003 are the
+// Stories beneath it. A subtree like this cost a read per child when the search
+// walked it.
+const subtreeItems = () => ({
+  5000: {
+    rev: 1,
+    fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative" },
+    relations: childrenOf(ITEM_URL, [5001])
+  },
+  5001: {
+    rev: 1,
+    fields: { "System.Title": "Invoices", "System.WorkItemType": "Epic", "System.Parent": 5000 },
+    relations: childrenOf(ITEM_URL, [5002, 5003])
+  },
+  5002: feature({ "System.Title": "Export one invoice", "System.WorkItemType": "User Story", "System.Parent": 5001 }),
+  5003: feature({ "System.Title": "Export every invoice", "System.WorkItemType": "User Story", "System.Parent": 5001 })
+});
+
+const withoutQuery = (url) => url.split("?")[0];
+const wiqlQueries = (app) => app.stub.requests.filter((sent) =>
+  sent.method === "POST" && /\/_apis\/wit\/wiql$/.test(withoutQuery(sent.url)));
+const itemReads = (app) => app.stub.requests.filter((sent) =>
+  sent.method === "GET" && /\/_apis\/wit\/workitems\/\d+$/.test(withoutQuery(sent.url)));
+const readIds = (app) => itemReads(app).map((sent) => Number(withoutQuery(sent.url).split("/").pop()));
+
+test("a linked descendant is found in one query, and nothing below the item is read", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; linkAssignmentFixture(plan, 5003, "User Story", "Export every invoice"); },
+    items: subtreeItems()
+  });
+  const before = app.store.get();
+  const warned = await importOf(app, { id: 5000 });
+  assert.equal(warned.status, 409, warned.text);
+  // The warning is unchanged: a real descendant, its type, its id, its title,
+  // and which side of the item it sits on.
+  assert.equal(warned.json.offer.kind, "nesting");
+  assert.equal(warned.json.offer.label, "Import anyway");
+  assert.match(warned.json.error, /User Story #5003 "Export every invoice" is already on the plan as an Assignment and sits below it/);
+  assert.deepEqual(app.store.get(), before, "nothing was written before the press");
+
+  // One query for the whole subtree, and one read for the item itself. The Epic
+  // below it and its two Stories were never read: the query answered for all
+  // three, and the plan's own record named the winner.
+  assert.equal(wiqlQueries(app).length, 1);
+  assert.deepEqual(readIds(app), [5000]);
+  const asked = JSON.parse(wiqlQueries(app)[0].body);
+  assert.match(asked.query, /FROM WorkItemLinks/);
+  assert.match(asked.query, /Source\.\[System\.Id\] = 5000/);
+  assert.match(asked.query, /MODE\(Recursive\)/);
+
+  const pressed = await importOf(app, { id: 5000, confirmNesting: true });
+  assert.equal(pressed.status, 200, pressed.text);
+  assert.equal(pressed.json.facts.projectName, "Billing");
+});
+
+test("a descendant query that fails leaves the import working, with no warning", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; linkAssignmentFixture(plan, 5003); },
+    items: subtreeItems(),
+    wiql: "fail"
+  });
+  const res = await importOf(app, { id: 5000 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "project");
+  assert.equal(res.json.facts.projectName, "Billing");
+  // It was asked once, and its refusal was the end of the matter: no retry, no
+  // walk, and nothing for the person to press.
+  assert.equal(wiqlQueries(app).length, 1);
+  assert.equal(res.json.offer, undefined);
+  assert.equal(app.store.get().assignments.some((assignment) => assignment.name === "Export every invoice"), false);
+});
+
+test("an empty descendant answer leaves the import working, with no warning", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; linkAssignmentFixture(plan, 5003); },
+    items: subtreeItems(),
+    wiql: "empty"
+  });
+  const res = await importOf(app, { id: 5000 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "project");
+  assert.equal(res.json.offer, undefined);
+  assert.equal(wiqlQueries(app).length, 1);
+});
+
+test("a subtree with nothing below the item answers with the item's own row, and nothing warns", async () => {
+  // The linked Story is on the plan, but it is not below this item: ADO answers
+  // with the item's own row alone, which is not a descendant of itself.
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; linkAssignmentFixture(plan, 5003); },
+    items: {
+      6000: {
+        rev: 1,
+        fields: { "System.Title": "Reports", "System.WorkItemType": "Initiative" },
+        relations: []
+      }
+    }
+  });
+  const res = await importOf(app, { id: 6000 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "project");
+  assert.equal(wiqlQueries(app).length, 1);
+});
+
+test("a plan with no links asks no query and reads nothing below the item", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; },
+    items: subtreeItems()
+  });
+  const res = await importOf(app, { id: 5000 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "project");
+  assert.equal(app.stub.requests.some((sent) => /\/_apis\/wit\/wiql/.test(sent.url)), false);
+  assert.deepEqual(readIds(app), [5000]);
+});
 
 test("an item whose record carries children creates exactly one record, and nothing from them", async () => {
   // The Initiative below carries an Epic, which carries a Feature and a User

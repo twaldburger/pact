@@ -1057,14 +1057,14 @@ read. **One work item per press, and its children are not imported** - the hint
 under the field says so, rather than leaving it to be discovered.
 
 **Children are never imported, and there is no exception to ask for.** A work
-item's children are read for exactly one thing: the search the nesting warning
-makes below the item, which reads a child only to reach its own, so a work item
-nested two levels down can still be found. Nothing else touches them, and
-nothing ever creates a record for one. An item whose record carries children
-becomes the one record its own type decides - a Project or an Assignment - and
-everything beneath it is left where it is: an Epic's Features are not imported
-with the Epic, and no Person arrives because a child was assigned to somebody.
-Paste each id when its turn comes.
+item's children are asked about for exactly one thing: the search the nesting
+warning makes below the item, which is one query for the whole subtree, so a
+work item nested two levels down is still found without a child being read.
+Nothing else touches them, and nothing ever creates a record for one. An item
+whose record carries children becomes the one record its own type decides - a
+Project or an Assignment - and everything beneath it is left where it is: an
+Epic's Features are not imported with the Epic, and no Person arrives because a
+child was assigned to somebody. Paste each id when its turn comes.
 
 What the import needs from ADO is a title and the item's own type: which of the
 mapping's two lists the type is in decides what the item becomes, before any
@@ -1110,8 +1110,11 @@ so - naming the linked work item, that it is an Assignment, and that the two
 records' figures overlap, so the report adds them together - and offers
 `Import anyway`. Nothing is written until that press; then the import proceeds
 exactly as it would have. The search looks at the ancestors it walks anyway and
-at the item's descendants, reading each child only to reach its own, and it stops
-rather than failing an import if ADO will not answer for a child.
+at the item's descendants, and it asks ADO about the descendants in one query
+for the whole subtree rather than reading it: the ids come back, the plan's own
+links are what they are intersected with, and no child is read at all. A query
+ADO will not answer lets the import through without the warning rather than
+failing it.
 
 A [Project](../GLOSSARY.md#project) above or below the item is context rather
 than overlap, and gets no warning at all: a Project's row in the report is the
