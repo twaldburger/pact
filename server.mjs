@@ -186,9 +186,9 @@ export function createServer(store, options) {
     env: (options && options.env) || process.env
   };
   const envLocked = !!(options && options.envLocked);
-  // The terminal's debugging log: one line per API request and one per Azure
-  // DevOps call. A test passes a log it captures; the running app gets the
-  // console's, which only `PACT_LOG=off` silences.
+  // The terminal's debugging log: one line per Azure DevOps call, and one per
+  // request that touches Azure DevOps. A test passes a log it captures; the
+  // running app gets the console's, whose level `PACT_LOG` sets.
   const log = (options && options.log) || createLog({ env: options && options.env });
   // What the plan-file panel reads: the active file, where that choice came
   // from, whether PACT_DATA fixes it, and any one-time report such as a move.
@@ -221,16 +221,18 @@ export function createServer(store, options) {
   }
 
   return http.createServer((req, res) => {
-    // This chain is the one place an API request passes, so its line is written
-    // once here rather than from each route. It is written when the response is
-    // done - `close` is reached by a request that threw or was aborted too -
-    // and measured on a monotonic clock. A request killed before any header went
+    // This chain is the one place a request passes, so its line is written once
+    // here rather than from each route. It is written when the response is done
+    // - `close` is reached by a request that threw or was aborted too - and
+    // measured on a monotonic clock. A request killed before any header went
     // out has no status to report, and says so rather than claiming a 200.
     const started = performance.now();
-    // Only an API request is logged, and only it mints an id: the page's static
-    // files would otherwise leave gaps in the sequence for a reader to wonder
-    // about.
-    const api = Boolean(req.url && req.url.startsWith("/api/"));
+    // Only a request that touches Azure DevOps keeps a line, and only it mints
+    // an id: every other call is already in the browser's Network panel, and
+    // logging it twice is noise rather than a second opinion. The page's static
+    // files would also leave gaps in the sequence for a reader to wonder about.
+    const target = String(req.url || "").split("?")[0];
+    const api = target === "/api/ado" || target.startsWith("/api/ado/");
     const requestId = api ? log.nextId() : "";
     if (api) {
       res.on("close", () => {
