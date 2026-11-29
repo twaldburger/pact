@@ -3,13 +3,13 @@
  *
  * The suite has no DOM to lay a footer out with, so what is checked here is the
  * structure the two files hand the browser: the one gap and the one edge the
- * stylesheet sets, the action group that wraps as a unit, the primary action
- * kept outside it, the order the presses are drawn in - `Unlink` left of the
- * two that destroy something, because it destroys nothing - and the words each
- * shortened button carries behind its one visible word. Whether the buttons
- * really land on one row, share a top edge and a height, and wrap deliberately
- * below the dialog's width is a measurement, not something these assertions can
- * make - it is checked against the running app.
+ * stylesheet sets, the width the edit dialogs take so all five presses fit on
+ * one row, the action group that moves as a unit, the primary action kept
+ * outside it, the order the presses are drawn in - `Unlink` left of the two that
+ * destroy something, because it destroys nothing - and the words each shortened
+ * button carries behind its one visible word. That the five presses really
+ * share one line, one top edge and one height is a measurement of the running
+ * app, made in the browser by panel-footer-measured.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,6 +20,7 @@ const STYLE = readFileSync(new URL("../public/style.css", import.meta.url), "utf
 
 const FOOT = STYLE.match(/\.panel__foot\s*\{([^}]*)\}/);
 const ACTIONS = STYLE.match(/\.panel__actions\s*\{([^}]*)\}/);
+const EDIT_PANEL = STYLE.match(/\.panel--edit\s*\{([^}]*)\}/);
 
 function declaration(rule, name) {
   // Comments inside a rule carry prose with colons and semicolons of their own,
@@ -53,7 +54,7 @@ const MILESTONE_FOOT = (() => {
 
 /* --- the one rule for every footer --------------------------------------- */
 
-test("the footer wraps at the primary action, on one gap and one edge", () => {
+test("every press in a footer takes its gap and its edge from one rule", () => {
   assert.ok(FOOT, "the .panel__foot rule is missing");
   assert.ok(ACTIONS, "the .panel__actions rule is missing");
   // One gap for both axes: a single length, not a row gap and a column gap, so
@@ -76,8 +77,36 @@ test("the footer wraps at the primary action, on one gap and one edge", () => {
 test("the footer still sticks to the panel's bottom and keeps its padding", () => {
   assert.equal(declaration(FOOT[1], "position"), "sticky");
   assert.equal(declaration(FOOT[1], "bottom"), "0");
+  // A wrapped line is still possible - a window narrower than the panel's own
+  // width leaves the footer no room - so the wrap stays, and the group above
+  // is what keeps it off the inside of the ordinary actions.
   assert.equal(declaration(FOOT[1], "flex-wrap"), "wrap");
   assert.equal(declaration(FOOT[1], "padding-bottom"), "var(--sp-5)");
+});
+
+/* --- the width that keeps the five presses on one row -------------------- */
+
+// The footer holds no size of its own: how many presses fit one line is the
+// panel's width, less its padding and its two border pixels. The edit dialogs
+// therefore take a width of their own, and the presses keep the padding every
+// other button in the app has - the width is the lever, not a trimmed press.
+test("the edit dialogs take the width their five presses need, and no press is trimmed to fit", () => {
+  assert.ok(EDIT_PANEL, "the .panel--edit rule is missing");
+  assert.equal(declaration(EDIT_PANEL[1], "width"), "24rem");
+  // The panels carrying that footer, in the script: a Person's, a Project's and
+  // an Assignment's, which is the archived one's panel too.
+  for (const [name, source] of Object.entries({ PERSON, PROJECT, ASSIGNMENT })) {
+    assert.match(source, /node\.classList\.add\("panel--edit"\);/, name + "'s panel takes no wider width");
+  }
+  assert.equal(APP.match(/classList\.add\("panel--edit"\)/g).length, 3,
+    "a panel outside the edit dialogs took the wider width");
+  // The three button classes keep the padding the rest of the app gives them:
+  // 12px each side, sp-4, so a dialog's presses look like every other press.
+  for (const cls of ["btn-ghost", "btn-danger", "btn-primary"]) {
+    const rule = STYLE.match(new RegExp("\\." + cls + "\\s*\\{([^}]*)\\}"));
+    assert.ok(rule, "." + cls + " is not in the stylesheet");
+    assert.equal(declaration(rule[1], "padding"), "var(--sp-2) var(--sp-4)");
+  }
 });
 
 // Every footer that groups its ordinary actions appends that group before the

@@ -3062,6 +3062,11 @@ function openPersonPanel(person, trigger) {
     "matches this Person by. Optional: a Person without one is never matched to imported work.";
   var node = panelShell(editing ? "Person" : "Add person",
     editing ? null : "Availability is set in steps of " + planStep + "%.");
+  // This dialog's footer holds Copy, Archive, Delete and Save, and the same
+  // panel draws a Person's record beside a Project's and an Assignment's, so it
+  // takes the edit dialogs' width: the one that keeps a linked record's fifth
+  // press, Unlink, on the same row as Save.
+  node.classList.add("panel--edit");
   var form = el("form", "form");
 
   var nameInput = input(editing ? person.name : "");
@@ -3100,8 +3105,9 @@ function openPersonPanel(person, trigger) {
   var error = errorLine(node);
 
   var foot = el("div", "panel__foot");
-  // The ordinary actions move as one group, so a footer too narrow for the
-  // whole line wraps them clear of Save rather than splitting them around it.
+  // The ordinary actions move as one group: at this dialog's width they and
+  // Save share one row, and a window too narrow for that wraps the whole group
+  // clear of Save rather than splitting it around it.
   var actions = el("div", "panel__actions");
   if (editing) {
     // Copying destroys nothing, so it carries the ordinary style, not the two
@@ -3295,6 +3301,9 @@ function openProjectPanel(project, trigger) {
   var editing = !!project;
   var node = panelShell(editing ? "Project" : "Add project",
     editing ? null : "A project exists on its own, before any person.");
+  // Five presses in this dialog's footer, Unlink among them, so the panel takes
+  // the edit dialogs' wider width and the footer holds them on one row.
+  node.classList.add("panel--edit");
   var form = el("form", "form");
 
   var nameInput = input(editing ? project.name : "");
@@ -3332,8 +3341,9 @@ function openProjectPanel(project, trigger) {
   var error = errorLine(node);
 
   var foot = el("div", "panel__foot");
-  // The ordinary actions move as one group, so a footer too narrow for the
-  // whole line wraps them clear of Save rather than splitting them around it.
+  // The ordinary actions move as one group: at this dialog's width they and
+  // Save share one row, and a window too narrow for that wraps the whole group
+  // clear of Save rather than splitting it around it.
   var actions = el("div", "panel__actions");
   if (editing) {
     // Copying destroys nothing, so it carries the ordinary style, not the two
@@ -3414,6 +3424,9 @@ function openAssignmentPanel(a, trigger) {
   var archived = !!(a.raw && a.raw.archived);
   var node = panelShell(a.project.name + " \u00b7 " + a.person.name,
     fmtRange(a.start, a.end));
+  // Five presses in this dialog's footer, Unlink among them, so the panel takes
+  // the edit dialogs' wider width and the footer holds them on one row.
+  node.classList.add("panel--edit");
 
   var form = el("form", "form");
   // The Assignment's own name, free text and optional: it says which work the

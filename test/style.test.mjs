@@ -374,12 +374,12 @@ test("a panel's footer sticks to its bottom so its actions stay reachable", () =
   // so the scrolling body cannot show in a band below the actions.
   assert.equal(declaration(PANEL_FOOT[1], "padding-bottom"), "var(--sp-5)");
   assert.equal(declaration(PANEL[1], "padding"), "var(--sp-5) var(--sp-5) 0");
-  // A panel can carry more actions than its width takes - the Assignment's
-  // Copy, Archive and Delete beside their Save - so the footer wraps onto a
-  // second line. Without it the first action is clipped out of the panel's
-  // left edge, which is a control the reader cannot press. The ordinary
-  // actions are grouped so the break falls between them and the primary; that
-  // group and its one alignment are pinned in panel-footer.test.mjs.
+  // A panel stays capped to the window, so a narrow enough one leaves its
+  // footer too little room for the presses it carries. The wrap is what keeps
+  // the first press from being clipped out of the panel's left edge; that the
+  // presses share one row at the edit dialogs' own width is measured in the
+  // browser by panel-footer-measured.test.mjs, and the group and its one
+  // alignment are pinned in panel-footer.test.mjs.
   assert.equal(declaration(PANEL_FOOT[1], "flex-wrap"), "wrap");
 });
 

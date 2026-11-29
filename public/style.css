@@ -2791,15 +2791,19 @@ down to the last row and no further. */
    content. Its own bottom padding replaces the panel's, so the panel's
    background reaches its border and the body cannot show below the actions.
 
-   A panel can hold more actions than its width takes, so the footer wraps
-   rather than clipping the first action out of its left edge. The ordinary
-   actions share one group, `.panel__actions`, that moves as a unit; the
-   primary action is a separate item after it, and both are held to the right
-   edge. A wrap therefore falls between the group and the primary, never
-   inside the group, so Save is never left sitting beside Delete. One gap for
-   both axes keeps a wrapped line the same distance from the one above as two
-   buttons are from each other, and every item takes the line's height so one
-   button class cannot draw shorter than another in the same footer. */
+   Every press a record's footer carries is one row: an edit dialog is wide
+   enough (`.panel--edit`, below) for the ordinary actions and the primary to
+   share a line, so Save sits beside Delete rather than on a line under it.
+
+   The footer still wraps, because a panel is capped against the window. Below
+   the width where its presses fit, a wrap falls at the primary action: the
+   ordinary actions share one group, `.panel__actions`, that moves as a unit,
+   the primary is a separate item after it, and both are held to the right
+   edge, so Save keeps the right edge on the line it lands on rather than the
+   first press being clipped out of the left one. One gap for both axes keeps
+   a wrapped line the same distance from the one above as two buttons are from
+   each other, and every item takes the line's height so one button class
+   cannot draw shorter than another in the same footer. */
 .panel__foot {
   position: sticky;
   bottom: 0;
@@ -2868,6 +2872,16 @@ down to the last row and no further. */
   font-size: var(--fs-data);
   color: var(--signal);
 }
+
+/* The edit dialogs - a Person's, a Project's, an Assignment's, an archived one
+   included - are wider than the default panel because their footer carries
+   five presses. Measured in the running app at 24rem: an Assignment's `Copy`,
+   `Unlink`, `Archive`, `Delete` and `Save` come to 319 of the footer's 350
+   pixels, and an archived Assignment's badge, `Unlink`, `Restore`, `Delete`
+   and `Save` to 323, so each reads as one row with room to spare. At the
+   default 20rem panel the footer holds 286 and Save drops to a line of its
+   own, which is what this width buys back. */
+.panel--edit { width: 24rem; }
 
 /* The Sprints panel's derived list: one row per sprint, in four columns -
    the name field, the derived start as plain text, the editable end date, and

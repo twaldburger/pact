@@ -98,11 +98,25 @@ now, it looks right" is not, unless you looked.
 Never turn "I wrote the value" into "it looks right", and never let a screenshot
 stand in for looking at it: a capture nobody read is a file, not a check.
 
+## One measurement is a test
+
+`test/panel-footer-measured.test.mjs` measures a dialog's footer the same way:
+it launches the Chrome or Chromium on `PATH` against a scratch profile, opens a
+Person's, a Project's, an Assignment's and an archived Assignment's footer at
+1280x800 and 1024x768, and asserts that every press shares one `offsetTop` and
+that the footer's content is one press tall. It skips, saying which piece is
+missing, where a machine has no browser - a skip there is a statement that
+nothing was measured, never a pass. Everything else the suite asserts about the
+footer is structure read from the two files, which cannot tell a row from a
+stack.
+
 ## Where the answers live
 
 - The settings the app is drawing with: `node bin/pact.mjs view`.
 - The plan's figures: `node bin/pact.mjs people`, `projects`, `capacity`, and the
   rest of the tool's reads.
 - What the screen actually drew: the page, measured or looked at.
+- Whether a dialog's footer is on one row: `node --test
+  test/panel-footer-measured.test.mjs`.
 - What each setting is: [`features.md`](features.md), under the capability it
   drives.
