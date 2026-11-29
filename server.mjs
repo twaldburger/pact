@@ -21,6 +21,7 @@ import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
 import { normalizeStep } from "./public/lib/panels.mjs";
 import { helpDocument } from "./public/lib/help.mjs";
+import { createLog } from "./lib/log.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -185,6 +186,10 @@ export function createServer(store, options) {
     env: (options && options.env) || process.env
   };
   const envLocked = !!(options && options.envLocked);
+  // The terminal's debugging log: one line per API request and one per Azure
+  // DevOps call. A test passes a log it captures; the running app gets the
+  // console's, which only `PACT_LOG=off` silences.
+  const log = (options && options.log) || createLog({ env: options && options.env });
   // What the plan-file panel reads: the active file, where that choice came
   // from, whether PACT_DATA fixes it, and any one-time report such as a move.
   const state = {
@@ -216,6 +221,28 @@ export function createServer(store, options) {
   }
 
   return http.createServer((req, res) => {
+    // This chain is the one place an API request passes, so its line is written
+    // once here rather than from each route. It is written when the response is
+    // done - `close` is reached by a request that threw or was aborted too -
+    // and measured on a monotonic clock. A request killed before any header went
+    // out has no status to report, and says so rather than claiming a 200.
+    const started = performance.now();
+    // Only an API request is logged, and only it mints an id: the page's static
+    // files would otherwise leave gaps in the sequence for a reader to wonder
+    // about.
+    const api = Boolean(req.url && req.url.startsWith("/api/"));
+    const requestId = api ? log.nextId() : "";
+    if (api) {
+      res.on("close", () => {
+        log.request({
+          id: requestId,
+          method: req.method,
+          path: req.url,
+          status: res.headersSent ? res.statusCode : "-",
+          ms: performance.now() - started
+        });
+      });
+    }
     let pathname;
     let includeArchived = false;
     try {
@@ -327,7 +354,17 @@ export function createServer(store, options) {
         // the only routes that can reach the network. No reply here carries the
         // token, and every refusal is worded by lib/ado.mjs.
         if (pathname === "/api/ado" || pathname.startsWith("/api/ado/")) {
-          const ado = { configPath: configPath, home: home, runtime: adoRuntime, fetchImpl: adoFetch, store: store };
+          // The id travels to every call this request makes, so an Azure
+          // DevOps line names the request that caused it.
+          const ado = {
+            configPath: configPath,
+            home: home,
+            runtime: adoRuntime,
+            fetchImpl: adoFetch,
+            store: store,
+            log: log,
+            requestId: requestId
+          };
           if (pathname === "/api/ado") {
             if (req.method !== "GET") return sendError(res, 405, "method not allowed");
             return sendJSON(res, 200, adoState(store, ado));
