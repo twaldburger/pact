@@ -1056,6 +1056,16 @@ form that keeps the id in the query string; a host that is neither
 read. **One work item per press, and its children are not imported** - the hint
 under the field says so, rather than leaving it to be discovered.
 
+**Children are never imported, and there is no exception to ask for.** A work
+item's children are read for exactly one thing: the search the nesting warning
+makes below the item, which reads a child only to reach its own, so a work item
+nested two levels down can still be found. Nothing else touches them, and
+nothing ever creates a record for one. An item whose record carries children
+becomes the one record its own type decides - a Project or an Assignment - and
+everything beneath it is left where it is: an Epic's Features are not imported
+with the Epic, and no Person arrives because a child was assigned to somebody.
+Paste each id when its turn comes.
+
 What the import needs from ADO is a title and the item's own type: which of the
 mapping's two lists the type is in decides what the item becomes, before any
 person is considered. An owner is needed only for an Assignment, and dates are
@@ -1082,6 +1092,15 @@ The lists are what decide a type's level; the instance's backlog ranks are not
 consulted by an import at all. That is what makes two levels on each side work:
 a Feature is an Assignment because the assignment list says so, not because of
 where its rank sits.
+
+**A closed work item is silent.** PACT plans time rather than tracking work
+state, so the item's `System.State` is not read at all - the field is not even
+named among the ones an import reads. A closed item imports, and refuses,
+exactly as an open one does: its title, type, owner, dates and iteration are
+what the plan takes, and nothing about its state reaches the plan, a panel, the
+report or a line of the app's prose. Closing work in Azure DevOps is a change to
+the work rather than to the plan, so there is nothing to report and nothing to
+ask.
 
 **Nesting is a warning, not a refusal.** An item whose ancestor or descendant is
 already on the plan as an [Assignment](../GLOSSARY.md#assignment) would put the
@@ -1174,6 +1193,15 @@ plan without one loads, validates and behaves as it did before, and a linked
 record is ordinary afterwards - same panels, same figures, same
 rules.
 
+**A copy never inherits the link.** Copying a linked Assignment, or a linked
+Project, makes an unlinked record. Two records pointing at one work item would
+both write back to it, and the second press would publish the same allocation
+twice over, so the copy carries what a copy is for - the dates, the share, the
+name, the tags, the note, or a Project's colour, tags, notes and absence mark -
+and no work item at all. The app's copy builders send explicit fields rather than
+the source entire, which is what makes this a property of the code rather than a
+habit that could be broken by a spread.
+
 **A linked record's panel names the work item, and links its id.** The `ADO` row
 appears on an Assignment's panel and on an existing Project's - always, linked
 or not, because reading that no work item is behind a record is information -
@@ -1192,13 +1220,32 @@ something real and wrong.
 
 The facts the row used to spell out are its hover title, which is where this app
 explains things: the work item's type, the revision both sides last agreed, and
-whether the dates are assumed, beside the sentence saying the row is read-only.
+whether the dates are assumed, beside the sentence saying what the row is not.
 The row itself edits nothing: an import establishes the link, a
 [write back](#writing-an-assignment-back) publishes an Assignment's allocation
-and start sprint, and a [sync](#syncing-a-plan-with-azure-devops) takes the
-fields both sides agree - none of them rewrites the link by hand, so the row is
-read-only on both records. It assumes no owner either, because a Project's link
-carries none.
+and start sprint, a [sync](#syncing-a-plan-with-azure-devops) takes the fields
+both sides agree, and `Detach` removes the link altogether - none of them
+rewrites the link by hand, so the row is read-only on both records. It assumes
+no owner either, because a Project's link carries none.
+
+**`Detach` takes the link off and keeps everything else.** The presses in the row
+act on the link rather than on the work item: `Write back` on an Assignment where
+it may be pressed, and `Detach` wherever a link exists - an Assignment's row and
+a Project's alike, an archived record's included - drawn for nothing at all when
+there is no link. `Detach` removes the record's link and the baseline it holds
+and **nothing else**: the dates, the share, the tags, the note and both ends stay
+exactly as they were, so a record stops being connected without becoming a
+different record. It is one plan write and therefore one step of
+[Undo](../GLOSSARY.md#undo), reversible in one press, and it raises no
+confirmation - the house has dropped those dialogs, and a dialog on a reversible
+change only teaches people to press through dialogs. It makes no call to Azure
+DevOps and sets no token, which is what lets it work when the item is gone, when
+the token is wrong, or when the link was made against the wrong item. Afterwards
+the row reads `not linked` again, and both presses are gone - `Write back` with
+the link, and `Detach` because there is nothing left to detach - while the app's
+toast names what was detached: `Detached User Story #17 from "Invite a colleague by
+email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.` Any
+link can be detached, not only a broken one.
 
 **Each import is one write and one Undo step.** The Person a taken offer creates
 - at the assignment level - and the Assignment land in a single write through
@@ -1241,7 +1288,9 @@ the conflicts a person has to answer. Nothing about the URL, the token or the
 mapping's levels is in it: the settings are the other door. The row a linked record shows
 is in that record's own panel rather than in either of these: an Assignment's
 `ADO` row, or a Project's, with the id as the link to the work item or `not
-linked`.
+linked`, and the presses that act on the link beside it - `Write back` on an
+Assignment where it applies, and `Detach` wherever a link exists, on either
+record.
 
 ## Writing an Assignment back
 
@@ -1328,14 +1377,21 @@ history, not a second write to somebody else's system.
 **Where the controls are.** The `Write back` press sits in the `ADO` row of an
 Assignment's panel, on the row's right beside the work item it acts on - paired
 with it rather than down in the footer with Archive and Delete. A linked
-Assignment whose dates a person decided enables it; an unlinked one and an
-assumed one are drawn withdrawn, with the reason on the press's `title` and in
-the app's toast when it is pressed. It is `aria-disabled` rather than `disabled`,
-as the bar's `ADO` button is, so it keeps its focus and its title. An archived
+Assignment whose dates a person decided enables it; an assumed one is drawn
+withdrawn, with the reason on the press's `title` and in the app's toast when it
+is pressed. An Assignment with no work item behind it carries no press at all:
+the row already reads `not linked`, and a press that cannot act would only say
+the same thing twice, so a detach makes `Write back` disappear rather than dim.
+It is `aria-disabled` rather than `disabled` while withdrawn, as the bar's `ADO`
+button is, so it keeps its focus and its title. An archived
 Assignment's row carries no such press, because an archived block is history
 rather than plan. What the write did - the comment posted or updated in place,
 and the iteration the item now sits in - is reported in the app's own line, and
 the panel closes as the plan is redrawn, because the baseline's revision moved.
+The row's other press is `Detach`, which is not a write back and needs no
+revision: it takes the link off the plan, keeps every other field, and calls
+nothing - documented under
+[Importing a work item](#importing-a-work-item) with the row it sits in.
 
 
 ## Syncing a plan with Azure DevOps
@@ -1400,8 +1456,10 @@ while the record's others land.
 
 **A preview, then one commit.** `Sync` reads every linked item, compares, and
 says how it found the plan: **N from ADO, M to ADO, K conflicts**, with the
-per-field detail under it. The preview writes nothing anywhere, to the plan or to
-ADO. `Apply` is the second press, and it compares afresh before applying - an
+per-field detail under it - and `, N moves` when a [re-parenting](../GLOSSARY.md#re-parent)
+offers some, because a move is a row of its own rather than a field. A preview
+whose only row is a move says so rather than claiming the plan agrees with
+itself. The preview writes nothing anywhere, to the plan or to ADO. `Apply` is the second press, and it compares afresh before applying - an
 answer given to a conflict that has since settled is not used - so what lands is
 what the press was shown. The whole run is **one plan write and one Undo step
 back**, and a run that applies nothing writes nothing at all, not even the record
@@ -1409,6 +1467,39 @@ of when it ran. The counts name the fields of records already linked. They carry
 no "would add" figure: linking something the plan does not have - a newly linked
 item, or one of its children - is not part of this slice, and a figure nothing
 could honestly populate is left out rather than invented.
+
+**A work item somebody re-parented is offered, never applied.** A linked
+Assignment's parent chain is read with the very walk an import places a block by,
+and resolved through the mapping's project levels to a title. When that title is
+another live Project, the preview carries a row of its own - `moved from Atlas to
+Invoices`, both Projects named - and the Assignment moves **only when the run is
+applied**: nothing in the plan moves because somebody edited Azure DevOps.
+Applying it moves the Assignment to the new Project in the same plan write as
+every arriving field, so the run is still one Undo step, and its dates, share,
+tags and note go with it unchanged; the baseline records the Project both sides
+now agree on. A chain that resolves to a title the plan has no Project for is
+**reported and moved nowhere** - the sentence names the missing Project, says the
+record stays where it is, and a sync never creates a Project as a side effect.
+A chain that reaches no project level says nothing at all, because the plan
+already says where the work is, and a Project's own link is never re-parented:
+PACT's Projects do not nest, so the level above a Project's item is context
+rather than somewhere it could move to.
+
+**A work item that is gone is flagged, with the press that ends the link.** An
+item that answers **404** has been deleted in Azure DevOps, or moved somewhere
+this token cannot see. Its record is **not** touched: it keeps its dates, its
+share, its tags and its note, and its baseline stays exactly where the import put
+it, because a read that failed must never be able to erase the record of what
+both sides agreed. The preview draws it as a row of its own, under the sentence
+counting the items that are gone, carrying the `Detach` press - which is the one
+action that ends a link without touching the record and makes no call, so it
+works for exactly this case. One gone item does not stop the rest of the run.
+
+**A closed work item is not even reported.** PACT plans time rather than tracking
+work state, so `System.State` is not read, is not compared, and is named nowhere
+in a sync's answer: an item somebody closed produces no line at all, in the
+preview or in what a run reports. Closing work is a change to the work, not to
+the plan, and a line about it would be noise dressed as information.
 
 **The write is the write back's own.** One JSON Patch per item: a `test` op
 against the baseline's revision and then the fields PACT's values move, because
@@ -1430,8 +1521,8 @@ a later "changed since the last sync" query could bound itself by it rather than
 reading every item.
 
 **Every refusal names its own cause**: no connection configured, no linked record
-on the plan to compare, an item that is gone (404), a token that may not write
-(403, naming **Work Items (write)**), an item that moved during the run (412),
+on the plan to compare, a token that may not write (403, naming **Work Items
+(write)**), an item that moved during the run (412),
 dates that would cross or fall outside the plan's period, and an item ADO holds
 without a title. A record ADO will not answer for is reported with that answer's
 own sentence and does not stop the others; every refusal leaves the record it
@@ -1439,8 +1530,9 @@ names exactly as PACT found it.
 
 **Where the controls are.** The operations panel, behind the `ADO` button in the
 top bar, holds the import and the sync. Its sync block is a `Sync` press, the
-preview line and per-field detail it draws, a conflict box per conflict with
-`Take PACT's` and `Take ADO's`, and an `Apply` press. The `Sync` press follows
+preview line and per-field detail it draws, a row of its own per offered move and
+per Project the plan lacks, a row per gone item carrying its `Detach`, a conflict
+box per conflict with `Take PACT's` and `Take ADO's`, and an `Apply` press. The `Sync` press follows
 the same rule as the button that opened the panel: it is withheld while the
 connection is half missing, with the reason on the press's title and in the
 app's toast, drawn with `aria-disabled` rather than `disabled` so it keeps its

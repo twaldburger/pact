@@ -60,6 +60,7 @@ import {
   adoRefusals,
   adoUrlFor,
   connectionLine,
+  hasLink,
   importLine,
   linkRow,
   listWords,
@@ -3191,8 +3192,13 @@ function copyPerson(person) {
  * marker - beside the sentence saying the row is read-only. A record with no
  * link and a plan with no mapping both read `not linked`: no address is ever
  * invented for one.
+ *
+ * The presses that act on the link sit in the row itself, on its right, beside
+ * the thing they act on: `Write back` where there is one, and `Detach` wherever
+ * a link exists. `actions` is one element or a list of them, and an unlinked
+ * record passes none.
  */
-function adoLinkRow(link, id, action) {
+function adoLinkRow(link, id, actions) {
   var row = linkRow(link, adoState && adoState.mapping);
   var node = el("span", "ado__link");
   node.id = id;
@@ -3211,15 +3217,59 @@ function adoLinkRow(link, id, action) {
     node.textContent = row.text;
     node.classList.add("ado__link--none");
   }
-  // A press that acts on the work item sits on the row's right, beside the
-  // thing it acts on rather than down in the footer with Delete.
+  var list = (Array.isArray(actions) ? actions : [actions]).filter(Boolean);
   var cell = node;
-  if (action) {
+  if (list.length) {
     cell = el("span", "ado__row");
     cell.appendChild(node);
-    cell.appendChild(action);
+    var group = el("span", "ado__row__actions");
+    list.forEach(function (action) { group.appendChild(action); });
+    cell.appendChild(group);
   }
   return formRow("ADO", cell, row.title);
+}
+
+/*
+ * The row's `Detach`: offered wherever a link exists - on an Assignment's row
+ * and a Project's alike, archived records included - and drawn for nothing when
+ * the record carries no work item.
+ *
+ * It is the one press in the row that reaches Azure DevOps not at all: the link
+ * and its baseline come off the plan and the item is left exactly as it is, so
+ * there is no confirmation dialog to raise. The house has dropped them because
+ * a dialog on a reversible change teaches people to press through dialogs, and
+ * this change is reversible in one Undo - which the row's own title says.
+ *
+ * It is not `row.linked` that decides, it is the link itself: a plan whose
+ * mapping was removed still holds every link it had, and detaching is a plan
+ * write rather than a call, so a link with no address to build is exactly the
+ * kind that most needs removing.
+ */
+function adoDetachButton(place, recordId, link) {
+  if (!hasLink(link)) return null;
+  var press = button("btn-ghost ado__detach", "Detach", function () {
+    detachRecord(place, recordId);
+  });
+  press.id = place + "-ado-detach";
+  press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+    "baseline go, everything else stays as it is. One Undo brings it back.");
+  return press;
+}
+
+// One detach, then the plan as the store now holds it. The panel closes for the
+// same reason a write back closes it: its copy of the record still carries the
+// link, and a second press from a record nobody holds would act on history.
+// The notice is the server's own sentence, so what was detached is named by the
+// side that did it.
+function detachRecord(place, recordId) {
+  return api("POST", "/api/ado/detach", { place: place, id: recordId }).then(function (result) {
+    closePanel(false);
+    showToast(result.line);
+    return refresh();
+  }).catch(function (err) {
+    showError(err);
+    return refresh();
+  });
 }
 
 /*
@@ -3227,13 +3277,18 @@ function adoLinkRow(link, id, action) {
  * DevOps, kept to what PACT knows - the allocation as a comment and the sprint
  * the Assignment starts in.
  *
- * Its state is a rule in public/lib/ado.mjs, drawn the way the bar's ADO button
- * is: a press that cannot work stays focusable, wears `is-disabled` and carries
- * the reason in its title, and a press while withdrawn says the same words in
- * the app's toast without calling anything. Two things stop it - an Assignment
- * with no work item behind it, and dates still assumed - and each says which.
+ * No link, no press. An unlinked Assignment's row already reads `not linked`,
+ * and a press that cannot act would only say the same thing again in the one
+ * place a reader looks for an action; detaching therefore makes `Write back`
+ * disappear rather than dim. A linked Assignment keeps the press whatever the
+ * rest says, and its state is a rule in public/lib/ado.mjs, drawn the way the
+ * bar's ADO button is: a press that cannot work stays focusable, wears
+ * `is-disabled` and carries the reason in its title, and a press while withdrawn
+ * says the same words in the app's toast without calling anything. Dates still
+ * assumed are the one thing that stops a linked press, and the reason names it.
  */
 function adoWriteBackButton(a) {
+  if (!hasLink(a.raw.link)) return null;
   var state = writeBackState(a.raw.link);
   var press = button("btn-ghost ado__writeback", "Write back", function () {
     if (!state.enabled) {
@@ -3295,8 +3350,13 @@ function openProjectPanel(project, trigger) {
 
   // A Project can carry a link, so its panel says whether one exists - and
   // always, because reading that a Project has no work item behind it is
-  // information. A new Project has nothing to link yet, so it has no row.
-  if (editing) form.appendChild(adoLinkRow(project.link, "project-ado-link"));
+  // information - with `Detach` beside it wherever a link exists. A new Project
+  // has nothing to link yet, so it has no row.
+  if (editing) {
+    form.appendChild(adoLinkRow(project.link, "project-ado-link", [
+      adoDetachButton("project", project.id, project.link)
+    ]));
+  }
 
   node.appendChild(form);
   var error = errorLine(node);
@@ -3402,9 +3462,15 @@ function openAssignmentPanel(a, trigger) {
   // item's id as a link to it, and an unlinked one reads `not linked`, because
   // which of the two a block is belongs to reading the block. The id's link is
   // read-only - the link is ADO's, established by the import and changed there
-  // rather than retyped here - and the press beside it writes back, which is an
-  // archived Assignment's history and offers no such press.
-  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", archived ? null : adoWriteBackButton(a)));
+  // rather than retyped here - and the presses beside it act on it: `Write back`
+  // where the link allows it, and `Detach` wherever a link exists, an archived
+  // Assignment included, since detaching is reversible and destroys no plan
+  // data. Both presses are drawn only while the link is there; an archived
+  // Assignment is history and offers neither.
+  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", [
+    archived ? null : adoWriteBackButton(a),
+    adoDetachButton("assignment", a.id, a.raw.link)
+  ]));
   node.appendChild(form);
   var error = errorLine(node);
 
@@ -7460,10 +7526,14 @@ function openAdoOperationsPanel(trigger) {
   }
 
   // Whether the Apply press would do anything: the fields the preview would
-  // apply straight away, plus the conflicts a person has answered.
+  // apply straight away, the conflicts a person has answered, and the moves the
+  // plan can make. A move is applied by the same press as the fields, so a run
+  // that has only a move to offer still has something to apply.
   function syncPending(payload) {
     var counts = (payload && payload.counts) || {};
-    return (Number(counts.fromAdo) || 0) + (Number(counts.toAdo) || 0) + syncAnswered(payload) > 0;
+    var moves = (payload && payload.moves) || [];
+    return (Number(counts.fromAdo) || 0) + (Number(counts.toAdo) || 0) +
+      syncAnswered(payload) + moves.length > 0;
   }
 
   function syncValueLine(field) {
@@ -7530,6 +7600,89 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
+  // The two edges, drawn as rows of their own rather than as fields of an item.
+  //
+  // A record whose work item moved to another parent is offered a move: the row
+  // says which record, the rule's own `moved from X to Y`, and that it happens
+  // only when the run is applied. A record whose chain points at a Project the
+  // plan does not have is told so and moved nowhere.
+  function drawSyncMoves(moves) {
+    (moves || []).forEach(function (move) {
+      var block = el("div", "ado__sync-item ado__sync-move");
+      var head = el("p", "ado__sync-item-head");
+      head.textContent = move.label;
+      block.appendChild(head);
+      var line = el("p", "ado__sync-field");
+      line.textContent = move.move;
+      block.appendChild(line);
+      var detail = el("p", "panel__sub");
+      detail.textContent = move.message;
+      block.appendChild(detail);
+      syncList.appendChild(block);
+    });
+  }
+
+  function drawSyncMissing(missing) {
+    (missing || []).forEach(function (entry) {
+      var block = el("div", "ado__sync-item ado__sync-missing");
+      var head = el("p", "ado__sync-item-head");
+      head.textContent = entry.label;
+      block.appendChild(head);
+      var line = el("p", "ado__line ado__syncstate is-failed");
+      line.textContent = entry.message;
+      block.appendChild(line);
+      syncList.appendChild(block);
+    });
+  }
+
+  // A record whose item answered 404. The flag carries the detach's own press:
+  // it is the one action that ends a link without touching the record, and it
+  // is exactly what this case needs, so the preview offers it rather than
+  // leaving the person to find the record's panel. The press writes the plan and
+  // calls nothing, and the preview is read again afterwards because the record
+  // is no longer linked.
+  function drawSyncGone(gone) {
+    if (!gone || gone.length === 0) return;
+    var head = el("p", "ado__sync-subhead");
+    head.textContent = gone.length === 1
+      ? "1 work item is gone from Azure DevOps"
+      : gone.length + " work items are gone from Azure DevOps";
+    syncList.appendChild(head);
+    gone.forEach(function (entry) {
+      var block = el("div", "ado__sync-item ado__sync-gone");
+      var title = el("p", "ado__sync-item-head");
+      title.textContent = entry.label;
+      block.appendChild(title);
+      var line = el("p", "ado__line ado__syncstate is-failed");
+      line.textContent = entry.message;
+      block.appendChild(line);
+      if (entry.offer && entry.offer.label) {
+        var press = button("btn-ghost ado__detach", entry.offer.label, function () {
+          detachFromSync(entry);
+        });
+        press.id = "ado-sync-detach-" + entry.recordId;
+        press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+          "baseline go, everything else stays as it is. One Undo brings it back.");
+        block.appendChild(press);
+      }
+      syncList.appendChild(block);
+    });
+  }
+
+  // One detach from the preview, then the plan as the store holds it, then the
+  // preview read again: the record is no longer linked, so its gone row is gone
+  // from the next answer rather than from a redraw the panel did itself.
+  function detachFromSync(entry) {
+    return api("POST", "/api/ado/detach", { place: entry.kind, id: entry.recordId })
+      .then(function (result) {
+        showToast(result.line);
+        return refresh({ keepPanel: true }).then(function () { runSync(); });
+      })
+      .catch(function (err) {
+        showToast(err && err.message ? err.message : "Could not detach that record.");
+      });
+  }
+
   function renderSyncPayload() {
     if (!syncPayload) return;
     syncList.textContent = "";
@@ -7548,8 +7701,11 @@ function openAdoOperationsPanel(trigger) {
         if (block.childNodes.length > 1) syncList.appendChild(block);
       });
     }
+    drawSyncMoves(syncPayload.moves);
+    drawSyncMissing(syncPayload.missing);
     drawSyncConflicts(syncConflictsOf(syncPayload));
     drawSyncRefusals(syncPayload.refused);
+    drawSyncGone(syncPayload.gone);
     syncApplyButton.hidden = !syncPending(syncPayload);
   }
 
@@ -7592,7 +7748,8 @@ function openAdoOperationsPanel(trigger) {
         syncPayload = result;
         return Promise.resolve(refresh({ keepPanel: true })).then(function () {
           drawLine(syncStateLine, {
-            className: "ado__line ado__syncstate" + (result.applied.fromAdo + result.applied.toAdo > 0 ? " is-ok" : ""),
+            className: "ado__line ado__syncstate" +
+              (result.applied.fromAdo + result.applied.toAdo + (result.applied.moved || 0) > 0 ? " is-ok" : ""),
             text: result.line,
             title: ""
           });

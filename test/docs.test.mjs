@@ -75,6 +75,7 @@ import {
   ADO_CONNECT_FIRST,
   ADO_EGRESS_ACTIONS,
   connectionLine,
+  detachLine,
   existingProjectOffer,
   linkRow,
   tokenNotice
@@ -577,6 +578,17 @@ const QUOTED_STRINGS = [
     }).text
   },
   { what: "a record with no work item", text: linkRow({}, undefined).text },
+  {
+    what: "the notice for a detached record",
+    text: detachLine({
+      place: "assignment",
+      workItemId: 17,
+      workItemType: "User Story",
+      name: "Invite a colleague by email",
+      person: "Anna Meier",
+      project: "Atlas"
+    })
+  },
   { what: "the offer to use an existing Project", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").label },
   { what: "the offer to import as a copy", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").altLabel },
   { what: "the notice for a deleted Person", text: deletionNotice(PERSON, "Anna Meier", 3) },

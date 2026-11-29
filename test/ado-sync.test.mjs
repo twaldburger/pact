@@ -288,6 +288,15 @@ test("the preview's line names the three figures, and quiet reads as quiet", () 
   // What was counted is what is said: the line built from a real diff's counts.
   assert.equal(syncPreviewLine(syncCounts([{ fields: sampleDiff() }])),
     "2 from ADO, 2 to ADO, 1 conflict.");
+  // A move is a row of its own, so it is counted apart from the fields - and a
+  // preview whose only row is a move must not claim the plan agrees with itself.
+  assert.equal(syncPreviewLine({ fromAdo: 1, toAdo: 0, conflicts: 0 }, 1), "1 from ADO, 0 to ADO, 0 conflicts, 1 move.");
+  assert.equal(syncPreviewLine({ fromAdo: 0, toAdo: 0, conflicts: 0 }, 2),
+    "Nothing to change in any field, but 2 Assignments can move.");
+  assert.equal(syncPreviewLine({ fromAdo: 0, toAdo: 0, conflicts: 0 }, 1),
+    "Nothing to change in any field, but 1 Assignment can move.");
+  assert.equal(syncPreviewLine({ fromAdo: 0, toAdo: 0, conflicts: 0 }, 0),
+    "Nothing to sync: every linked item agrees with its baseline.");
 });
 
 test("a finished sync counts what landed and what was left, apart", () => {
@@ -298,6 +307,15 @@ test("a finished sync counts what landed and what was left, apart", () => {
     unresolved: [{ field: "title" }],
     refused: [{ workItemId: 4 }]
   }), "Synced: 0 from ADO, 0 to ADO, 1 conflict left, 1 work item refused.");
+  // A record that moved, a move the plan could not make and an item that is
+  // gone are three different things, and each is counted in its own words.
+  assert.equal(syncResultLine({
+    applied: { fromAdo: 0, toAdo: 0, moved: 1 },
+    unresolved: [],
+    refused: [],
+    missing: [{ workItemId: 5 }],
+    gone: [{ workItemId: 6 }]
+  }), "Synced: 0 from ADO, 0 to ADO, 1 record moved, 1 move not made, 1 work item gone.");
 });
 
 test("a field's name and a refused date's cause are the rule's words", () => {

@@ -2950,17 +2950,30 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
-/* The ADO row's press sits on the row's right, beside the work item it acts on
-   rather than down in the footer with Delete. It is withdrawn with
+/* The ADO row's presses sit on the row's right, beside the work item they act on
+   rather than down in the footer with Delete. `Write back` is withdrawn with
    `aria-disabled` and `.is-disabled` exactly as the bar's ADO button is - still
    focusable, still answering with its reason - and it dims to the quiet ink
    `not linked` wears rather than to the bar's opacity, because a panel's ink is
-   not the bar's. */
+   not the bar's. `Detach` is never withdrawn: it exists while a link exists, and
+   nothing else decides whether it may be pressed.
+
+   The presses wrap as one group rather than squeezing the work item: a narrow
+   panel keeps `User Story 54` on its line and drops `Write back Detach` below it,
+   still on the right, instead of breaking the type away from the id it names. */
 .ado__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.ado__row__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--sp-2);
+  margin-left: auto;
 }
 
 .ado__writeback {
@@ -2971,6 +2984,10 @@ down to the last row and no further. */
   color: var(--ink-soft);
   border-color: var(--rule);
   cursor: default;
+}
+
+.ado__detach {
+  flex: none;
 }
 
 /* A choice field: one closed row naming what is chosen, drawn as a field so it

@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, clearToken, detachWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
 import { addressRefusals } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -399,6 +399,20 @@ export function createServer(store, options) {
               return writeBack(Object.assign({}, ado, {
                 assignmentId: input.assignmentId
               })).then((result) => sendJSON(res, 200, result));
+            });
+          }
+          // The detach: the link and its baseline off one record, and nothing
+          // else touched. It is the one write here that reaches nothing - the
+          // store writes the plan and no call is made - so it works with no
+          // token set, with the item deleted, and with ADO unreachable.
+          if (pathname === "/api/ado/detach") {
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then((body) => {
+              const input = body || {};
+              return sendJSON(res, 200, detachWorkItem(Object.assign({}, ado, {
+                place: input.place,
+                id: input.id
+              })));
             });
           }
           // The sync: every linked record compared field by field with the
