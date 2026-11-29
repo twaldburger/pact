@@ -1221,18 +1221,20 @@ something real and wrong.
 The facts the row used to spell out are its hover title, which is where this app
 explains things: the work item's type, the revision both sides last agreed, and
 whether the dates are assumed, beside the sentence saying what the row is not.
-The row itself edits nothing: an import establishes the link, a
-[write back](#writing-an-assignment-back) publishes an Assignment's allocation
-and start sprint, a [sync](#syncing-a-plan-with-azure-devops) takes the fields
-both sides agree, and `Detach` removes the link altogether - none of them
-rewrites the link by hand, so the row is read-only on both records. It assumes
-no owner either, because a Project's link carries none.
+The row itself edits nothing and presses nothing: an import establishes the
+link, a [sync](#syncing-a-plan-with-azure-devops) takes the fields both sides
+agree and writes PACT's back, and a `Detach` in the record's footer removes the
+link altogether - none of them rewrites the link by hand, so the row is
+read-only on both records. It assumes no owner either, because a Project's link
+carries none.
 
-**`Detach` takes the link off and keeps everything else.** The presses in the row
-act on the link rather than on the work item: `Write back` on an Assignment where
-it may be pressed, and `Detach` wherever a link exists - an Assignment's row and
-a Project's alike, an archived record's included - drawn for nothing at all when
-there is no link. `Detach` removes the record's link and the baseline it holds
+**`Detach` takes the link off and keeps everything else.** It is a plan change
+on the record rather than an Azure DevOps operation, so its press sits in the
+record's footer with `Copy`, `Archive`, `Delete` and `Save` - left of the two
+that destroy something, because it destroys nothing - and it is drawn wherever
+a link exists: an Assignment's panel and a Project's alike, an archived
+record's included, and for nothing at all when there is no link. `Detach`
+removes the record's link and the baseline it holds
 and **nothing else**: the dates, the share, the tags, the note and both ends stay
 exactly as they were, so a record stops being connected without becoming a
 different record. It is one plan write and therefore one step of
@@ -1241,8 +1243,8 @@ confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
 DevOps and sets no token, which is what lets it work when the item is gone, when
 the token is wrong, or when the link was made against the wrong item. Afterwards
-the row reads `not linked` again, and both presses are gone - `Write back` with
-the link, and `Detach` because there is nothing left to detach - while the app's
+the row reads `not linked` again and `Detach` is gone from the footer, because
+there is nothing left to detach, while the app's
 toast names what was detached: `Detached User Story #17 from "Invite a colleague by
 email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.` Any
 link can be detached, not only a broken one.
@@ -1288,9 +1290,9 @@ the conflicts a person has to answer. Nothing about the URL, the token or the
 mapping's levels is in it: the settings are the other door. The row a linked record shows
 is in that record's own panel rather than in either of these: an Assignment's
 `ADO` row, or a Project's, with the id as the link to the work item or `not
-linked`, and the presses that act on the link beside it - `Write back` on an
-Assignment where it applies, and `Detach` wherever a link exists, on either
-record.
+linked`. It is read-only and carries no press: `Detach`, the one action that acts
+on a link, sits in that record's footer with `Copy`, `Archive`, `Delete` and
+`Save`, wherever a link exists, on either record.
 
 ## Writing an Assignment back
 
@@ -1303,14 +1305,13 @@ The comment is the vehicle for the allocation because ADO has no field for it,
 and a comment a person can read is better than a field nobody owns.
 
 **An assumed date is never published.** An imported block whose dates are still
-the ones the import assumed carries the assumed marker, and the action is
-withdrawn while it does. Only values a person decided go out: ADO's own dates
-and dates a person set are not assumed, and a person setting either end of a
-linked Assignment is what clears the marker. The marker is stored rather than
-inferred, so a save that sends the same dates back leaves it as it was and only
-a real decision unblocks the write. The reason sits on the press's `title`, in
-the same visible-but-withdrawn manner as the bar's `ADO` button, and a press
-while it is withdrawn says the same words in the app's toast and calls nothing.
+the ones the import assumed carries the assumed marker, and no write is made for
+it while it does: only values a person decided go out. ADO's own dates and dates
+a person set are not assumed, and a person setting either end of a linked
+Assignment is what clears the marker. The marker is stored rather than inferred,
+so a save that sends the same dates back leaves it as it was and only a real
+decision unblocks the write. A [sync](#syncing-a-plan-with-azure-devops) gives an
+assumed date no standing either, so the rule holds whichever run writes.
 
 **One comment per work item, updated in place.** The comment's own first line is
 the marker - **Allocation, from PACT**, the words in bold rather than an HTML
@@ -1374,24 +1375,28 @@ changed-underneath guard any other plan change gets. Undo steps the plan back to
 the revision PACT held before it, and leaves ADO as it is: Undo is the plan's
 history, not a second write to somebody else's system.
 
-**Where the controls are.** The `Write back` press sits in the `ADO` row of an
-Assignment's panel, on the row's right beside the work item it acts on - paired
-with it rather than down in the footer with Archive and Delete. A linked
-Assignment whose dates a person decided enables it; an assumed one is drawn
-withdrawn, with the reason on the press's `title` and in the app's toast when it
-is pressed. An Assignment with no work item behind it carries no press at all:
-the row already reads `not linked`, and a press that cannot act would only say
-the same thing twice, so a detach makes `Write back` disappear rather than dim.
-It is `aria-disabled` rather than `disabled` while withdrawn, as the bar's `ADO`
-button is, so it keeps its focus and its title. An archived
-Assignment's row carries no such press, because an archived block is history
-rather than plan. What the write did - the comment posted or updated in place,
-and the iteration the item now sits in - is reported in the app's own line, and
-the panel closes as the plan is redrawn, because the baseline's revision moved.
-The row's other press is `Detach`, which is not a write back and needs no
-revision: it takes the link off the plan, keeps every other field, and calls
-nothing - documented under
-[Importing a work item](#importing-a-work-item) with the row it sits in.
+**Where the controls are.** No record's panel carries a `Write back` press.
+Writing back is what a [sync](#syncing-a-plan-with-azure-devops) does now: `Sync`
+in the `ADO` operations panel compares every linked record with its work item in
+one run and writes PACT's own moved fields back to all of them, so a press on one
+record beside it would be a second way to say one thing - and a record's panel is
+for the record rather than for the connection. The press was removed, not
+greyed and not withdrawn. The write path itself is unchanged and still here: it
+is the conditional write the sync writes through, and the agent tool will publish
+through it.
+
+**The comment has no press of its own.** A sync writes fields and nothing else,
+so the allocation comment described above is none of its work, and with the
+per-item press gone nothing in the app posts that comment today. A press for it -
+most likely in the `ADO` operations panel, where the connection's other
+operations already live - is a separate decision rather than part of removing
+this one.
+
+The one press a link offers in a record's panel is `Detach`, which is not a write
+back and needs no revision: it sits in the record's footer with `Copy`, `Archive`,
+`Delete` and `Save`, takes the link off the plan, keeps every other field, and
+calls nothing - documented under
+[Importing a work item](#importing-a-work-item) with the row it sits under.
 
 
 ## Syncing a plan with Azure DevOps

@@ -7,12 +7,11 @@
  * checked here is the drawing around it, read out of the script the browser is
  * handed: that an Assignment's panel carries the row and so does an existing
  * Project's - always, linked or not - that a new Project and a new Assignment
- * carry none, that the anchor is given the new-tab attributes and no other
- * window's opener, that the row's presses - the write back and the detach - sit
- * in one group and are drawn only where they act, and that the row's words are
- * the rule's rather than a second copy in the markup. The stylesheet is read for
- * the one thing a picture would have to say: the link wears the app's ink, not
- * the browser's default.
+ * carry none, that the row itself carries no press at all and that the one
+ * press a link offers, `Detach`, is drawn in the panel's footer where a link
+ * exists, and that the row's words are the rule's rather than a second copy in
+ * the markup. The stylesheet is read for the one thing a picture would have to
+ * say: the link wears the app's ink, not the browser's default.
  *
  * What this cannot do is draw it. Whether the row appears where the script says
  * and the link resolves is checked in the running app, which is where an outcome
@@ -47,11 +46,12 @@ const calls = (source) => source.match(/adoLinkRow\(/g) || [];
 
 test("an Assignment's panel carries the ADO row, linked or not", () => {
   assert.equal(calls(ASSIGNMENT).length, 1, "the Assignment panel draws the row once");
-  // The row is drawn with the presses that act on the work item beside it: the
-  // write back where there is one - an archived Assignment is history and offers
-  // none - and the detach wherever a link exists, whatever the record's state.
+  // The row is the link and nothing else: no press travels with it, because the
+  // one action a link offers is a plan change on the record and sits in the
+  // footer.
   assert.match(ASSIGNMENT,
-    /adoLinkRow\(a\.raw\.link, "assignment-ado-link", \[\s*archived \? null : adoWriteBackButton\(a\),\s*adoDetachButton\("assignment", a\.id, a\.raw\.link\)\s*\]\)/);
+    /form\.appendChild\(adoLinkRow\(a\.raw\.link, "assignment-ado-link"\)\);/);
+  assert.doesNotMatch(ASSIGNMENT, /adoLinkRow\([^)]*\[/);
   // Not behind a link: an Assignment typed onto the grid says `not linked`,
   // which is what makes the row worth reading on every one of them.
   assert.doesNotMatch(ASSIGNMENT, /if \(a\.raw\.link\)/);
@@ -70,9 +70,9 @@ test("Detach is offered wherever a link exists, and draws nothing without one", 
   assert.doesNotMatch(DETACH, /confirm\(/);
   assert.match(DETACH, /press\.setAttribute\("title", "Detach this record from its Azure DevOps work item: the link and its " \+/);
   // The two calls that draw it are both keyed on the link, so an unlinked
-  // record's row is the words alone.
-  assert.match(ASSIGNMENT, /adoDetachButton\("assignment", a\.id, a\.raw\.link\)/);
-  assert.match(PROJECT, /adoDetachButton\("project", project\.id, project\.link\)/);
+  // record's footer holds no such press. Both dialogs draw it in that footer.
+  assert.match(ASSIGNMENT, /var detach = adoDetachButton\("assignment", a\.id, a\.raw\.link\);/);
+  assert.match(PROJECT, /var detach = adoDetachButton\("project", project\.id, project\.link\);/);
 });
 
 test("the detach names its record and closes the panel it acted from", () => {
@@ -85,38 +85,38 @@ test("the detach names its record and closes the panel it acted from", () => {
   assert.doesNotMatch(APP, /Detached "|Detached this/);
 });
 
-test("the write back's press is drawn only while a link exists, and an archived Assignment offers none", () => {
-  const press = sourceFrom("function adoWriteBackButton(", "function writeBackAssignment(");
-  // No link, no press: the row already reads `not linked`, so a press that cannot
-  // act would only repeat it. A detach therefore makes `Write back` disappear
-  // rather than dim, and the detach's own press goes by the same rule.
-  assert.match(press, /if \(!hasLink\(a\.raw\.link\)\) return null;/);
-  assert.match(APP, /function adoDetachButton\(place, recordId, link\) \{\s*if \(!hasLink\(link\)\) return null;/);
-  // Its state is the rule's, not a second copy in the markup: the words, the
-  // reason and whether it may be pressed all come from writeBackState.
-  assert.match(press, /var state = writeBackState\(a\.raw\.link\);/);
-  assert.match(press, /press\.setAttribute\("title", state\.title\);/);
-  // Withdrawn with aria-disabled and `.is-disabled`, exactly as the bar's ADO
-  // button is: still focusable, still a button, still carrying its reason.
-  assert.match(press, /press\.setAttribute\("aria-disabled", state\.enabled \? "false" : "true"\);/);
-  assert.match(press, /press\.classList\.toggle\("is-disabled", !state\.enabled\);/);
-  assert.doesNotMatch(press, /press\.disabled =/);
-  // A press while withdrawn explains itself and calls nothing.
-  assert.match(press, /if \(!state\.enabled\) \{\s*showToast\(state\.title\);/);
-  // The press is drawn by the row rather than beside it, so the action travels
-  // with the thing it acts on, and it wraps as one group so a row too narrow
-  // for both presses does not split them around the work item's id.
-  assert.match(BUILDER, /cell = el\("span", "ado__row"\);/);
-  assert.match(BUILDER, /var group = el\("span", "ado__row__actions"\);/);
-  assert.match(BUILDER, /group\.appendChild\(action\);/);
+test("Detach sits in the footer, carries the record's name and the one sentence saying what it keeps", () => {
+  // In line with the family it joins: the visible word is short and an
+  // accessible name says which record it detaches, as Copy, Archive and Delete
+  // do.
+  assert.match(DETACH, /press\.setAttribute\("aria-label", "Detach " \+ place\);/);
+  // It explains itself on hover, where this app explains things: the link and
+  // its baseline go and every other field stays, which is what makes a
+  // confirmation dialog unnecessary.
+  assert.match(DETACH, /press\.setAttribute\("title", "Detach this record from its Azure DevOps work item: the link and its " \+\s*"baseline go, everything else stays as it is\. One Undo brings it back\."\);/);
+});
+
+test("the ADO row carries no press at all, and no `Write back` exists in either dialog", () => {
+  // The row is one line of text - the type and id, or `not linked` - and the
+  // builder makes nothing pressable.
+  assert.doesNotMatch(BUILDER, /button\(/);
+  assert.doesNotMatch(BUILDER, /ado__row/);
+  // Writing every linked record back is the sync's work now, so the per-item
+  // press is gone from both dialogs rather than dimmed or withdrawn - it must
+  // not come back quietly through a second copy of the words in the markup.
+  for (const [name, source] of Object.entries({ Project: PROJECT, Assignment: ASSIGNMENT })) {
+    assert.doesNotMatch(source, /Write back/i, name + " still offers a Write back press");
+    assert.doesNotMatch(source, /adoWriteBackButton|ado-write-back|ado__writeback/, name + " still wires one");
+  }
+  assert.doesNotMatch(APP, /adoWriteBackButton|ado__writeback/);
 });
 
 test("an existing Project's panel carries it too, and a new Project's does not", () => {
   assert.equal(calls(PROJECT).length, 1, "the Project panel draws the row once");
   // A Project read and saved in the panel is the one that may have a link; a
-  // new Project has nothing to link yet. A Project's link has no write back of
-  // its own, so `Detach` is the only press its row carries.
-  assert.match(PROJECT, /if \(editing\) \{\s*form\.appendChild\(adoLinkRow\(project\.link, "project-ado-link", \[\s*adoDetachButton\("project", project\.id, project\.link\)\s*\]\)\);\s*\}/);
+  // new Project has nothing to link yet. The row is the link alone, and the
+  // Press that acts on it is in the footer.
+  assert.match(PROJECT, /if \(editing\) \{\s*form\.appendChild\(adoLinkRow\(project\.link, "project-ado-link"\)\);\s*\}/);
 });
 
 test("a new Assignment carries no ADO row: nothing imported it", () => {
@@ -169,11 +169,11 @@ test("the id wears the app's ink rather than the browser's default", () => {
   assert.doesNotMatch(none[1], /text-decoration: underline/);
 });
 
-test("the row's two presses sit in one group on its right, and neither shrinks", () => {
-  const actions = /\.ado__row__actions \{([^}]*)\}/.exec(STYLE);
-  assert.ok(actions, "the row's presses have no group of their own");
-  assert.match(actions[1], /display: flex/);
-  assert.match(actions[1], /flex: none/);
+test("the row has no press group of its own, and `Detach` never shrinks", () => {
+  // The group went with the presses it held, so a reader of the row finds one
+  // line of text and no controls tucked to its right.
+  assert.doesNotMatch(STYLE, /\.ado__row\b/);
+  assert.doesNotMatch(STYLE, /ado__writeback/);
   const detach = /\.ado__detach \{([^}]*)\}/.exec(STYLE);
   assert.ok(detach, "`Detach` has no style of its own");
   assert.match(detach[1], /flex: none/);
