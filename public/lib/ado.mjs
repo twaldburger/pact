@@ -538,6 +538,7 @@ export const ADO_EGRESS_ACTIONS = Object.freeze([
   "Test connection",
   "Save mapping",
   "an import",
+  "a sync",
   "a write back"
 ]);
 
@@ -1580,4 +1581,256 @@ export function writeBackLine(facts) {
   const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
   const comment = f.comment === "edited" ? "its comment was updated in place" : "its comment was posted";
   return "Wrote back to " + item + ": " + comment + ", and its iteration is now " + f.iterationPath + ".";
+}
+
+/*
+ * --- syncing a plan with Azure DevOps --------------------------------------
+ *
+ * The two-way, as rules rather than as calls: which fields a linked record and
+ * its work item are compared on, which side moved each one, and what a person
+ * is asked when both did.
+ *
+ * The comparison is against the baseline, never against a timestamp: the link
+ * already records what both sides last agreed in each field, so that record is
+ * the whole history and PACT keeps no field-level log of its own. A field
+ * neither side moved is not mentioned at all.
+ */
+
+/*
+ * The fields a link's baseline holds and a sync compares. Nothing ADO carries
+ * that PACT does not - state, tags, story points, the owner - is compared or
+ * imported here, and `values.project` and `values.personEmail` are left out for
+ * a reason of their own: a Project's name is where the item sits rather than a
+ * field of it, and an owner is ADO's assignment rather than the work.
+ */
+export const SYNC_FIELDS = Object.freeze(["title", "start", "end", "iterationPath"]);
+
+const SYNC_LABELS = Object.freeze({
+  title: "Title",
+  start: "Start date",
+  end: "End date",
+  iterationPath: "Iteration path"
+});
+
+// A field as a person reads it in the conflict ask, and as the press's own
+// words: one name per field, so the data and the words cannot drift.
+export function syncFieldLabel(field) {
+  return SYNC_LABELS[field] || String(field || "");
+}
+
+/*
+ * A field's value as both sides are compared: the day of a date, the trimmed
+ * text of a title or a path, and null for nothing at all. So `""` and `null`
+ * never read as two different answers, and a date ADO wrote as an instant is
+ * compared by the day it lands on - the same rule the import and the write back
+ * read dates by.
+ */
+export function syncValue(field, value) {
+  if (field === "start" || field === "end") return datePart(value) || null;
+  const text = String(value === undefined || value === null ? "" : value).trim();
+  return text === "" ? null : text;
+}
+
+/*
+ * Whether PACT's value in a field is a decision that may be published, or has
+ * no standing at all.
+ *
+ * An assumed date is PACT's guess rather than a person's decision, so it is
+ * never sent to ADO and never counted against ADO's: it simply has no standing,
+ * which means it can neither move nor conflict - ADO's real date arrives
+ * silently if ADO has one, and nothing is written for that field if it has
+ * none. The iteration path is PACT's opinion on the same terms, because PACT
+ * derives it from the day its block starts rather than storing it; it is only
+ * given a value when PACT's own dates moved. An Assignment with no name has
+ * nothing to call the item in ADO, so a blank title is no standing either.
+ */
+function pactStanding(field, pactValues) {
+  const pact = pactValues || {};
+  const value = syncValue(field, pact[field]);
+  if (field === "title") return value !== null;
+  if (pact.datesAssumed) return false;
+  return value !== null;
+}
+
+/*
+ * One link's per-field diff: what each side holds, which side moved it since
+ * the baseline, and therefore what to do about it.
+ *
+ * Three outcomes and a silence. `ado` only ADO moved, so its value is taken;
+ * `pact` only PACT moved, so PACT's value is written back; `conflict` both
+ * moved, so a person is asked and the sync never chooses. A field neither side
+ * moved is absent from the answer rather than reported as agreed, because a
+ * list of everything that did not change is not a diff.
+ *
+ * `fields` is what the record and its item are compared on: an Assignment
+ * carries the four, a Project's link its title alone, and a work-item type ADO
+ * gives no end date cannot carry one, so that field is left out rather than
+ * shown as a difference that can never be written.
+ */
+export function diffLink(baseline, pactValues, adoFields, fields) {
+  const before = baseline || {};
+  const pact = pactValues || {};
+  const ado = adoFields || {};
+  const results = [];
+  (fields || SYNC_FIELDS).forEach((field) => {
+    const agreed = syncValue(field, before[field]);
+    const pactValue = syncValue(field, pact[field]);
+    const adoValue = syncValue(field, ado[field]);
+    const adoMoved = adoValue !== agreed;
+    const pactMoved = pactStanding(field, pactValues) && pactValue !== agreed;
+    if (!adoMoved && !pactMoved) return;
+    results.push({
+      field: field,
+      outcome: adoMoved && pactMoved ? "conflict" : (adoMoved ? "ado" : "pact"),
+      baseline: agreed,
+      pact: pactValue,
+      ado: adoValue
+    });
+  });
+  return results;
+}
+
+/*
+ * The fields one linked record is compared on. A Project's link holds a title
+ * and no dates, so a Project is compared on its name alone. An Assignment is
+ * compared on the title, its start, its end and the iteration path - except
+ * that a work-item type with no end field is left out, because ADO has no field
+ * to write an end date to and comparing one would report a change that can
+ * never land.
+ */
+export function syncFieldsFor(place, workItemType) {
+  if (place === "project") return ["title"];
+  const fields = ["title", "start"];
+  if (schedulingFields(workItemType).end !== "") fields.push("end");
+  fields.push("iterationPath");
+  return fields;
+}
+
+// The work-item reference name a compared field is written to, resolved per
+// type for the end date as the import reads it.
+export function syncWriteField(field, workItemType) {
+  if (field === "title") return ADO_FIELDS.title;
+  if (field === "start") return ADO_FIELDS.startDate;
+  if (field === "end") return schedulingFields(workItemType).end;
+  if (field === "iterationPath") return ADO_FIELDS.iterationPath;
+  return "";
+}
+
+/*
+ * The value a field is written with. A date goes as ADO's own instant form at
+ * midnight UTC, because that is what its date fields are and what the field
+ * then reads back as: the day, not a day shifted by this machine's zone. Every
+ * other field is written as the value it was compared as.
+ */
+export function syncWriteValue(field, value) {
+  if (field === "start" || field === "end") return syncValue(field, value) + "T00:00:00Z";
+  return syncValue(field, value);
+}
+
+/*
+ * The conditional write a sync makes, as one JSON Patch per item: the test
+ * against the revision both sides agreed, then the fields PACT's own values
+ * move. The test op is the condition - `If-Match` is silently ignored by this
+ * API - so an item somebody else changed answers 412 and is reported rather
+ * than overwritten with the newest revision.
+ */
+export function syncPatch(rev, changes) {
+  const patch = [{ op: "test", path: "/rev", value: rev }];
+  (changes || []).forEach((change) => {
+    patch.push({ op: "add", path: "/fields/" + change.field, value: change.value });
+  });
+  return patch;
+}
+
+/*
+ * The preview's figures: how many fields arrive from ADO, how many go back,
+ * and how many need a person. Counted from the same diff the preview shows, so
+ * the line and the list cannot disagree.
+ *
+ * The issue's example also counts what would be *added* - links the plan does
+ * not have, such as new children or newly linked items. Nothing in this slice
+ * creates a link, so that figure would be invented, and it is left out.
+ */
+export function syncCounts(items) {
+  const counts = { fromAdo: 0, toAdo: 0, conflicts: 0 };
+  (items || []).forEach((item) => {
+    ((item && item.fields) || []).forEach((field) => {
+      if (field.outcome === "ado") counts.fromAdo++;
+      else if (field.outcome === "pact") counts.toAdo++;
+      else if (field.outcome === "conflict") counts.conflicts++;
+    });
+  });
+  return counts;
+}
+
+// What the preview says before anything is applied: the three figures, or that
+// there is nothing to do at all.
+export function syncPreviewLine(counts) {
+  const c = counts || {};
+  const fromAdo = Number(c.fromAdo) || 0;
+  const toAdo = Number(c.toAdo) || 0;
+  const conflicts = Number(c.conflicts) || 0;
+  if (fromAdo + toAdo + conflicts === 0) {
+    return "Nothing to sync: every linked item agrees with its baseline.";
+  }
+  return fromAdo + " from ADO, " + toAdo + " to ADO, " +
+    conflicts + (conflicts === 1 ? " conflict." : " conflicts.");
+}
+
+// What a finished sync reads as, after the plan and ADO have both moved: the
+// fields that landed each way, and what was left. An unanswered conflict and a
+// refused work item are counted apart, because one is waiting for a person and
+// the other for somebody to fix a cause.
+export function syncResultLine(facts) {
+  const f = facts || {};
+  const applied = f.applied || {};
+  const fromAdo = Number(applied.fromAdo) || 0;
+  const toAdo = Number(applied.toAdo) || 0;
+  const unresolved = (f.unresolved || []).length;
+  const refused = (f.refused || []).length;
+  let text = "Synced: " + fromAdo + " from ADO, " + toAdo + " to ADO";
+  if (unresolved) text += ", " + unresolved + (unresolved === 1 ? " conflict left" : " conflicts left");
+  if (refused) text += ", " + refused + (refused === 1 ? " work item refused" : " work items refused");
+  return text + ".";
+}
+
+// A value as the conflict's own words name it: the day, the path, the title, and
+// `no iteration` for a path ADO holds none of - a blank would read as a missing
+// value rather than as the answer it is.
+export function syncValueText(field, value) {
+  const held = syncValue(field, value);
+  if (held !== null) return held;
+  return field === "iterationPath" ? "no iteration" : "not set";
+}
+
+// The one sentence a conflict is asked with: which field, what PACT has and
+// what ADO has, and that nothing is chosen for the person. The presses below it
+// are the two answers; there is deliberately no default.
+export function syncConflictQuestion(conflict) {
+  const c = conflict || {};
+  return syncFieldLabel(c.field) + ": PACT has " + syncValueText(c.field, c.pact) +
+    ", Azure DevOps has " + syncValueText(c.field, c.ado) + ".";
+}
+
+/*
+ * Why a field cannot be applied to the plan's own record, when ADO's date is
+ * the cause: taking ADO's start or end could put the block outside the plan's
+ * period, or turn its dates around, and neither is a plan PACT will write. The
+ * refusal names the item and says nothing was applied to it.
+ */
+export function syncDateRefusal(facts) {
+  const f = facts || {};
+  const item = "work item " + f.workItemId;
+  if (f.cause === "crossed") {
+    return "Azure DevOps gives " + item + " a start of " + f.start + " and an end of " + f.end +
+      ", which would put this Assignment's start after its end, so nothing was applied to it. " +
+      "Fix the dates on one side and sync again.";
+  }
+  if (f.cause === "missing") {
+    return "Azure DevOps no longer holds a " + (f.field === "end" ? "end" : "start") + " date for " +
+      item + ", and a block needs both ends, so nothing was applied to it. Set the date on one side " +
+      "and sync again.";
+  }
+  return "Azure DevOps gives " + item + " dates outside the plan's period, so nothing was applied to it. " +
+    "Widen the plan's period or archive the record, then sync again: " + f.detail;
 }
