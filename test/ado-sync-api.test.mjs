@@ -185,7 +185,14 @@ function adoStub(settings) {
         return reply(200, { id: id, rev: item.answerRev !== undefined ? item.answerRev : item.rev });
       }
       if (item.getStatus) return reply(item.getStatus, {});
-      return reply(200, { id: id, rev: item.rev, fields: fieldsOfItem(item) });
+      // The parent travels as a hierarchy-reverse relation, which is the only way
+      // this API answers it on a narrowed read: `System.Parent` is a field of the
+      // full read and not of a `$fields` one.
+      const relations = item.parent ? [{
+        rel: "System.LinkTypes.Hierarchy-Reverse",
+        url: "https://dev.azure.com/example/_apis/wit/workItems/" + item.parent
+      }] : [];
+      return reply(200, { id: id, rev: item.rev, fields: fieldsOfItem(item), relations: relations });
     }
     if (/\/comments/.test(pathname)) return reply(201, { id: 1, text: "posted" });
     return reply(404, {});
@@ -202,7 +209,6 @@ function fieldsOfItem(item) {
     "Microsoft.VSTS.Scheduling.StartDate": item.start ? item.start + "T00:00:00Z" : null,
     "Microsoft.VSTS.Scheduling.FinishDate": item.end ? item.end + "T00:00:00Z" : null
   };
-  if (item.parent) fields["System.Parent"] = item.parent;
   if (item.state) fields["System.State"] = item.state;
   Object.keys(fields).forEach((key) => {
     if (fields[key] === null) delete fields[key];

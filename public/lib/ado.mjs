@@ -1412,9 +1412,10 @@ export function hasLink(link) {
   return Number(link && link.workItemId) > 0;
 }
 
-// The record as the detach's notice names it: its own name where it has one,
-// and the Person and Project it sits on where it does not, because an
-// Assignment's name is optional and an unnamed one still has to be recognised.
+// The record as a line names it - the detach's notice, and the two sentences a
+// sync's preview carries: its own name where it has one, and the Person and
+// Project it sits on where it does not, because an Assignment's name is
+// optional and an unnamed one still has to be recognised.
 function recordWords(facts) {
   const f = facts || {};
   const name = String(f.name || "").trim();
@@ -1640,19 +1641,6 @@ export function writeBackLine(facts) {
  * instance.
  */
 
-// The record as a sync's line names it: the Assignment's own name where it has
-// one, and its Person and Project where it does not, because an Assignment's
-// name is optional.
-function syncRecordWords(facts) {
-  const f = facts || {};
-  const name = String(f.name || "").trim();
-  if (f.place === "project") return name === "" ? "the Project" : "\"" + name + "\"";
-  const person = String(f.person || "").trim();
-  const project = String(f.project || "").trim();
-  const on = person !== "" && project !== "" ? " (" + person + " on " + project + ")" : "";
-  return (name === "" ? "the Assignment" : "\"" + name + "\"") + on;
-}
-
 /*
  * Where a linked record's work item sits now, decided from the parent chain a
  * read carries and the mapping that turns a chain into a Project.
@@ -1692,7 +1680,7 @@ export function reparentOffer(facts) {
       to: ancestor.title,
       workItemId: f.workItemId,
       message: "Work item #" + f.workItemId + " now sits under " + under + ", and the plan has no Project " +
-        "of that name, so " + syncRecordWords(f) + " stays on " + (current === "" ? "its Project" : current) +
+        "of that name, so " + recordWords(f) + " stays on " + (current === "" ? "its Project" : current) +
         " and nothing is moved. Add that Project, or rename one to match, then sync again: a sync never " +
         "invents a Project."
     };
@@ -1708,7 +1696,7 @@ export function reparentOffer(facts) {
     projectId: target.id,
     workItemId: f.workItemId,
     message: "Work item #" + f.workItemId + " now sits under a parent the mapping places in " + target.name +
-      ", so " + syncRecordWords(f) + " can move there from " + (current === "" ? "its Project" : current) +
+      ", so " + recordWords(f) + " can move there from " + (current === "" ? "its Project" : current) +
       ". It moves only when the sync is applied, and its dates, share, tags and note go with it unchanged."
   };
 }
@@ -1734,7 +1722,7 @@ export function goneOffer(facts) {
     recordId: f.recordId,
     workItemId: f.workItemId,
     message: item + " is not in Azure DevOps any more: it answered 404, so there is nothing to compare " +
-      syncRecordWords(f) + " with. Nothing about the record has changed - its dates are its own and its " +
+      recordWords(f) + " with. Nothing about the record has changed - its dates are its own and its " +
       "baseline is exactly as it was - and Detach removes the link and leaves everything else in place."
   };
 }
