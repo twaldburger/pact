@@ -3031,6 +3031,112 @@ down to the last row and no further. */
 .ado__line.is-ok { color: var(--ok); }
 .ado__line.is-failed { color: var(--signal); }
 
+/* The sync's own block: the preview of what would move, and the conflicts a
+   person has to answer. It sits below the import under the same rule the import
+   uses to separate itself from the rows above it, because the two are two
+   operations rather than two halves of one. */
+.ado__sync {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--rule);
+}
+
+/* The preview's list: one block per linked record, its name in the app's ink and
+   each moving field under it in the quiet ink, because the block is the thing a
+   reader looks for and the fields are its detail. */
+.ado__sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ado__sync-list:empty { display: none; }
+
+.ado__sync-item-head {
+  margin: 0;
+  font-size: var(--fs-data);
+  font-weight: var(--fw-ui);
+  overflow-wrap: anywhere;
+}
+
+.ado__sync-field {
+  margin: 0;
+  padding-left: var(--sp-2);
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+  overflow-wrap: anywhere;
+}
+
+.ado__sync-subhead {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* A conflict: the record it is on, the one sentence naming both values, and the
+   two presses that are the only answers. The box is drawn apart from the list of
+   what will be applied, because it is the one thing the sync asks about rather
+   than does. */
+.ado__conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.ado__conflict-head {
+  margin: 0;
+  font-size: var(--fs-data);
+  font-weight: var(--fw-ui);
+  overflow-wrap: anywhere;
+}
+
+.ado__conflict-question {
+  margin: 0;
+  font-size: var(--fs-data);
+  overflow-wrap: anywhere;
+}
+
+.ado__conflict-presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* The answer taken, marked the way a chosen tick is: the app's own ink and rule
+   rather than a second colour, because an answered conflict is a state of the
+   control and not a status of the plan. */
+.ado__conflict-press.is-chosen {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: var(--fw-ui);
+}
+
+.ado__conflict-answer {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-axis);
+}
+
+/* The press that applies the preview is drawn withdrawn (aria-disabled) rather
+   than disabled, as the bar's ADO button is, and while the preview has nothing
+   it would apply it is hidden outright: a press that would write nothing is not
+   an offer. */
+.ado__sync #ado-sync[aria-disabled="true"] {
+  color: var(--ink-soft);
+  border-color: var(--rule);
+  cursor: default;
+}
+
 .planfile__path {
   display: block;
   overflow-wrap: anywhere;

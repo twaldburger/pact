@@ -111,7 +111,10 @@ test("the operations hold the import, and every part of it", () => {
     "ado-import",
     "ado-import-line",
     "ado-import-offer",
-    "ado-import-offer-alt"
+    "ado-import-offer-alt",
+    "ado-sync",
+    "ado-sync-apply",
+    "ado-sync-line"
   ]);
   // The press, the one work item per press, and the offers that are the only
   // things which send createPerson, useProject or copyProject.

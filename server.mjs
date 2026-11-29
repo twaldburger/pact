@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, detachWorkItem, importWorkItem, saveMapping, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, clearToken, detachWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
 import { addressRefusals } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -413,6 +413,23 @@ export function createServer(store, options) {
                 place: input.place,
                 id: input.id
               })));
+            });
+          }
+          // The sync: every linked record compared field by field with the
+          // baseline it was imported with. Without `apply` it is the preview and
+          // writes nothing anywhere; with it, the run applies what it agreed -
+          // the values that arrived onto the plan and PACT's own values back to
+          // ADO - as one plan change, so it is one Undo step back. `resolutions`
+          // carries only the answers a person gave to a conflict, keyed by
+          // record and field, and a field that has since settled is settled.
+          if (pathname === "/api/ado/sync") {
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then((body) => {
+              const input = body || {};
+              return syncPlan(Object.assign({}, ado, {
+                apply: input.apply === true,
+                resolutions: input.resolutions
+              })).then((result) => sendJSON(res, 200, result));
             });
           }
           return sendError(res, 404, "no such endpoint");
