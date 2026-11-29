@@ -506,7 +506,7 @@ export function noTokenMessage(token) {
  *
  * The connection has two surfaces, and each holds one kind of thing: the
  * settings - the URL, the mapping's two lists and the token - live under
- * Options, and the operations - the import now, the sync later - open from a
+ * Options, and the operations - the import and the sync - open from a
  * button in the top bar. The button is always in the bar, so it is always
  * found, and it is withheld until an operation could actually work: a mapping
  * in the plan and a token on this machine. An operation needs both halves, and

@@ -1187,9 +1187,12 @@ something real and wrong.
 The facts the row used to spell out are its hover title, which is where this app
 explains things: the work item's type, the revision both sides last agreed, and
 whether the dates are assumed, beside the sentence saying the row is read-only.
-An import establishes the link and PACT writes nothing to ADO in this slice, so
-the row is read-only on both records - and it assumes no owner, because a
-Project's link carries none.
+The row itself edits nothing: an import establishes the link, a
+[write back](#writing-an-assignment-back) publishes an Assignment's allocation
+and start sprint, and a [sync](#syncing-a-plan-with-azure-devops) takes the
+fields both sides agree - none of them rewrites the link by hand, so the row is
+read-only on both records. It assumes no owner either, because a Project's link
+carries none.
 
 **Each import is one write and one Undo step.** The Person a taken offer creates
 - at the assignment level - and the Assignment land in a single write through
