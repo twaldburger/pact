@@ -1602,13 +1602,115 @@ presses off it. What a run did is reported in the panel's own line, or - for a
 row's own press - in that row; and the plan is redrawn afterwards, because its
 records and their baselines have moved.
 
-**What it did in the terminal.** The server writes a line for the request and a
-line for each call it made to Azure DevOps, sharing one id, with the status and
-the address - the path alone, without its query string. Every other request is
-silent there, because the browser already shows it. `PACT_LOG=debug` adds the
-whole address and each call's request and response bodies;
-`docs/logging.md` says how to read a line, what never appears in one, and how to
-silence it.
+**What it did in the terminal.** Every request that touches Azure DevOps, and
+every call the server made during it, gets a line there, the two joined by one
+id. [Logging](#logging) has the command that starts PACT at each level, what a
+line holds, and what never appears in one.
+
+## Logging
+
+**What the terminal is for.** PACT writes to the terminal it was started from,
+while it runs: one line for each request that touches Azure DevOps - `/api/ado`
+and `/api/ado/*` - and one line for each call the server made to Azure DevOps
+during that request. Every other request - `/api/plan`, `/api/view`,
+`/api/plan-file`, the collections, undo, help - prints nothing at all. The split
+is deliberate: the browser already shows what the page asked for, in DevTools'
+Network panel, so the terminal shows what the server did on Azure DevOps'
+behalf, and the two halves are read apart rather than confused. The
+[command line](agent-tooling.md) calls the same endpoints with no browser in
+sight, which is the other reason a press that reaches Azure DevOps keeps its
+line. Nothing else is logged: no plan reads, no grid events, no line per static
+file. A line is an aid to reading what PACT did, not an audit trail.
+
+**One variable, three levels, and a command each.** `PACT_LOG` is read from the
+environment the server starts in, beside `PORT` and `PACT_DATA`, and it is the
+whole of the control. These are the four commands that start PACT, and the first
+runs at the default without naming a level:
+
+| Command | The level, and what it prints |
+| --- | --- |
+| `node server.mjs` | `info`, the default: one line per request that touches Azure DevOps, one line per call it made, each address as its path |
+| `PACT_LOG=off node server.mjs` | `off`: nothing at all, from either boundary |
+| `PACT_LOG=info node server.mjs` | `info`: the same as the default, said explicitly, which is what a script writes when it will not rely on a default |
+| `PACT_LOG=debug node server.mjs` | `debug`: the same lines, with each address as it was called, and each Azure DevOps call's request and response bodies beneath it |
+
+**The variable goes before the command.** Written after it -
+`node server.mjs PACT_LOG=debug` - node hands the assignment to the server as an
+argument and PACT never sees it: the run starts at the default, and that looks
+exactly like debug mode not working. A level is read once, when the server
+starts, so a new one needs the server restarted rather than the page reloaded.
+
+**Reading a line.** The time, the id, the side of the boundary, the method, the
+status, how long it took, and the address last, so a long address or a long body
+pushes nothing sideways:
+
+| Column | What it is |
+| --- | --- |
+| `17:01:30.219` | the wall clock time, to the millisecond, on this machine |
+| `0008` | the short id of the request: the app's line and every Azure DevOps call it caused carry the same one, so a run is read as a group, and a call made outside any request is given an id of its own |
+| `api` or `ado` | which side of the boundary the line is about: the app asking the server, or the server asking Azure DevOps |
+| `GET` | the method |
+| `200` | the status; a call that got no answer at all has `-` |
+| `54ms` | how long it took, measured on a monotonic clock - the whole request for an `api` line, the call and its body for an `ado` line |
+| the address | for `api`, the path alone; for `ado`, the whole organisation-and-project path. At `info`, everything before the `?` and nothing from it; at `debug`, the whole address as called, with any credential-shaped parameter masked |
+| a code after the address | present only when a call got no answer: the transport's own code, such as `ECONNRESET` |
+
+A press and the calls it caused read as one group, because they carry one id:
+
+| Time | Id | Side | Method | Status | Took | Address |
+| --- | --- | --- | --- | --- | --- | --- |
+| `17:01:30.219` | `0008` | `ado` | `GET` | `200` | `54ms` | `https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60` |
+| `17:01:30.589` | `0008` | `api` | `POST` | `200` | `424ms` | `/api/ado/import` |
+| `17:09:11.870` | `0005` | `ado` | `GET` | `-` | `15021ms` | `https://dev.azure.com/example/PACT/_apis/wit/workitems/12` `ECONNRESET` |
+
+The last is a call that got no answer, and its code is printed rather than
+wrapped in a sentence because the three are three different problems:
+`ECONNRESET` is a dropped connection, `ENOTFOUND` a name that does not resolve,
+and `TimeoutError` an instance that accepted the connection and said nothing
+back.
+
+**What `debug` adds.** The whole address, query string and all, because it is
+read beside a body: `api-version=7.1`, `$depth=5`, `$fields=...` and the other
+parameters are what a reader checks when an answer is surprising. Because a
+query is printed, a parameter whose name looks like a credential - `token`,
+`key`, `sig`, `code`, `secret`, `password`, and the variants `lib/log.mjs` lists
+- is printed as `name=redacted`: the name stays, so the call is still
+identifiable, and the value never reaches a line. At `info` no parameter of any
+kind is printed, so the masker has nothing to do there.
+
+**The bodies follow.** Each Azure DevOps call's request body and response body
+appear on their own lines beneath it, indented to the address column so a run
+stays scannable, and a body longer than 800 characters is cut and marked, so one
+that stops mid-sentence never reads as the whole answer:
+`response: {"queryType":"tree",... (truncated: 1924 of 2724 characters not shown)`.
+Bodies are printed for Azure DevOps calls only - the one place they are ever
+printed.
+
+**What never appears in a line.** Any request or response header, at every
+level - that is what keeps the token out, since it travels only in the
+`authorization` header, and a test holds a known token and asserts its value, its
+halves and its base64 appear in no captured line, at `info` and at `debug`
+alike. The query string at `info`, where an address is logged as its path. A
+credential-shaped parameter's value at `debug`, where the parameter is named and
+printed `name=redacted`. And the app's own `/api/*` request and response bodies
+at any level: the browser already shows them, and a second copy of the plan in a
+scrollback buffer buys nothing.
+
+**A consequence of `debug`, stated rather than left to be noticed.** Azure
+DevOps responses carry colleagues' email addresses in `assignedTo`, so `debug`
+puts personal data into the terminal. On the owner's own machine that is
+acceptable and was decided knowingly; it is written here so nobody meets it as a
+surprise.
+
+**A value it does not recognise.** A typo does not leave somebody without logs:
+`PACT_LOG=verbose node server.mjs` logs at `info` and says so once, at startup,
+rather than once per line, with
+`PACT_LOG: "verbose" is not a level - off, info and debug are; logging at info.`
+
+**Where the controls are.** There are none in the app. The level travels in the
+environment the server is started in, it is read once when that server starts,
+and it is the terminal the server was started from that the lines are printed
+to.
 
 
 ## Reset view
