@@ -7526,10 +7526,14 @@ function openAdoOperationsPanel(trigger) {
   }
 
   // Whether the Apply press would do anything: the fields the preview would
-  // apply straight away, plus the conflicts a person has answered.
+  // apply straight away, the conflicts a person has answered, and the moves the
+  // plan can make. A move is applied by the same press as the fields, so a run
+  // that has only a move to offer still has something to apply.
   function syncPending(payload) {
     var counts = (payload && payload.counts) || {};
-    return (Number(counts.fromAdo) || 0) + (Number(counts.toAdo) || 0) + syncAnswered(payload) > 0;
+    var moves = (payload && payload.moves) || [];
+    return (Number(counts.fromAdo) || 0) + (Number(counts.toAdo) || 0) +
+      syncAnswered(payload) + moves.length > 0;
   }
 
   function syncValueLine(field) {
@@ -7596,6 +7600,89 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
+  // The two edges, drawn as rows of their own rather than as fields of an item.
+  //
+  // A record whose work item moved to another parent is offered a move: the row
+  // says which record, the rule's own `moved from X to Y`, and that it happens
+  // only when the run is applied. A record whose chain points at a Project the
+  // plan does not have is told so and moved nowhere.
+  function drawSyncMoves(moves) {
+    (moves || []).forEach(function (move) {
+      var block = el("div", "ado__sync-item ado__sync-move");
+      var head = el("p", "ado__sync-item-head");
+      head.textContent = move.label;
+      block.appendChild(head);
+      var line = el("p", "ado__sync-field");
+      line.textContent = move.move;
+      block.appendChild(line);
+      var detail = el("p", "panel__sub");
+      detail.textContent = move.message;
+      block.appendChild(detail);
+      syncList.appendChild(block);
+    });
+  }
+
+  function drawSyncMissing(missing) {
+    (missing || []).forEach(function (entry) {
+      var block = el("div", "ado__sync-item ado__sync-missing");
+      var head = el("p", "ado__sync-item-head");
+      head.textContent = entry.label;
+      block.appendChild(head);
+      var line = el("p", "ado__line ado__syncstate is-failed");
+      line.textContent = entry.message;
+      block.appendChild(line);
+      syncList.appendChild(block);
+    });
+  }
+
+  // A record whose item answered 404. The flag carries the detach's own press:
+  // it is the one action that ends a link without touching the record, and it
+  // is exactly what this case needs, so the preview offers it rather than
+  // leaving the person to find the record's panel. The press writes the plan and
+  // calls nothing, and the preview is read again afterwards because the record
+  // is no longer linked.
+  function drawSyncGone(gone) {
+    if (!gone || gone.length === 0) return;
+    var head = el("p", "ado__sync-subhead");
+    head.textContent = gone.length === 1
+      ? "1 work item is gone from Azure DevOps"
+      : gone.length + " work items are gone from Azure DevOps";
+    syncList.appendChild(head);
+    gone.forEach(function (entry) {
+      var block = el("div", "ado__sync-item ado__sync-gone");
+      var title = el("p", "ado__sync-item-head");
+      title.textContent = entry.label;
+      block.appendChild(title);
+      var line = el("p", "ado__line ado__syncstate is-failed");
+      line.textContent = entry.message;
+      block.appendChild(line);
+      if (entry.offer && entry.offer.label) {
+        var press = button("btn-ghost ado__detach", entry.offer.label, function () {
+          detachFromSync(entry);
+        });
+        press.id = "ado-sync-detach-" + entry.recordId;
+        press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+          "baseline go, everything else stays as it is. One Undo brings it back.");
+        block.appendChild(press);
+      }
+      syncList.appendChild(block);
+    });
+  }
+
+  // One detach from the preview, then the plan as the store holds it, then the
+  // preview read again: the record is no longer linked, so its gone row is gone
+  // from the next answer rather than from a redraw the panel did itself.
+  function detachFromSync(entry) {
+    return api("POST", "/api/ado/detach", { place: entry.kind, id: entry.recordId })
+      .then(function (result) {
+        showToast(result.line);
+        return refresh({ keepPanel: true }).then(function () { runSync(); });
+      })
+      .catch(function (err) {
+        showToast(err && err.message ? err.message : "Could not detach that record.");
+      });
+  }
+
   function renderSyncPayload() {
     if (!syncPayload) return;
     syncList.textContent = "";
@@ -7614,8 +7701,11 @@ function openAdoOperationsPanel(trigger) {
         if (block.childNodes.length > 1) syncList.appendChild(block);
       });
     }
+    drawSyncMoves(syncPayload.moves);
+    drawSyncMissing(syncPayload.missing);
     drawSyncConflicts(syncConflictsOf(syncPayload));
     drawSyncRefusals(syncPayload.refused);
+    drawSyncGone(syncPayload.gone);
     syncApplyButton.hidden = !syncPending(syncPayload);
   }
 
@@ -7658,7 +7748,8 @@ function openAdoOperationsPanel(trigger) {
         syncPayload = result;
         return Promise.resolve(refresh({ keepPanel: true })).then(function () {
           drawLine(syncStateLine, {
-            className: "ado__line ado__syncstate" + (result.applied.fromAdo + result.applied.toAdo > 0 ? " is-ok" : ""),
+            className: "ado__line ado__syncstate" +
+              (result.applied.fromAdo + result.applied.toAdo + (result.applied.moved || 0) > 0 ? " is-ok" : ""),
             text: result.line,
             title: ""
           });

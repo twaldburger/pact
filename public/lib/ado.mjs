@@ -1919,34 +1919,50 @@ export function syncCounts(items) {
   return counts;
 }
 
-// What the preview says before anything is applied: the three figures, or that
-// there is nothing to do at all.
-export function syncPreviewLine(counts) {
+// What the preview says before anything is applied: the three figures, a move or
+// two, or that there is nothing to do at all. A move is a row of its own rather
+// than a field, so it is counted apart - and a preview that has only a move to
+// offer must not say the plan agrees with itself, which is why the count is a
+// parameter here rather than a fourth field of `counts`.
+export function syncPreviewLine(counts, moves) {
   const c = counts || {};
   const fromAdo = Number(c.fromAdo) || 0;
   const toAdo = Number(c.toAdo) || 0;
   const conflicts = Number(c.conflicts) || 0;
-  if (fromAdo + toAdo + conflicts === 0) {
+  const moving = Number(moves) || 0;
+  if (fromAdo + toAdo + conflicts === 0 && moving === 0) {
     return "Nothing to sync: every linked item agrees with its baseline.";
   }
-  return fromAdo + " from ADO, " + toAdo + " to ADO, " +
-    conflicts + (conflicts === 1 ? " conflict." : " conflicts.");
+  if (fromAdo + toAdo + conflicts === 0) {
+    return "Nothing to change in any field, but " + moving +
+      (moving === 1 ? " Assignment can move." : " Assignments can move.");
+  }
+  let text = fromAdo + " from ADO, " + toAdo + " to ADO, " +
+    conflicts + (conflicts === 1 ? " conflict" : " conflicts");
+  if (moving > 0) text += ", " + moving + (moving === 1 ? " move" : " moves");
+  return text + ".";
 }
 
 // What a finished sync reads as, after the plan and ADO have both moved: the
-// fields that landed each way, and what was left. An unanswered conflict and a
-// refused work item are counted apart, because one is waiting for a person and
-// the other for somebody to fix a cause.
+// fields that landed each way, a record that moved to another Project, and what
+// was left. An unanswered conflict and a refused work item are counted apart,
+// because one is waiting for a person and the other for somebody to fix a cause.
 export function syncResultLine(facts) {
   const f = facts || {};
   const applied = f.applied || {};
   const fromAdo = Number(applied.fromAdo) || 0;
   const toAdo = Number(applied.toAdo) || 0;
+  const moved = Number(applied.moved) || 0;
   const unresolved = (f.unresolved || []).length;
   const refused = (f.refused || []).length;
+  const missing = (f.missing || []).length;
+  const gone = (f.gone || []).length;
   let text = "Synced: " + fromAdo + " from ADO, " + toAdo + " to ADO";
+  if (moved) text += ", " + moved + (moved === 1 ? " record moved" : " records moved");
   if (unresolved) text += ", " + unresolved + (unresolved === 1 ? " conflict left" : " conflicts left");
   if (refused) text += ", " + refused + (refused === 1 ? " work item refused" : " work items refused");
+  if (missing) text += ", " + missing + (missing === 1 ? " move not made" : " moves not made");
+  if (gone) text += ", " + gone + (gone === 1 ? " work item gone" : " work items gone");
   return text + ".";
 }
 

@@ -202,6 +202,8 @@ function fieldsOfItem(item) {
     "Microsoft.VSTS.Scheduling.StartDate": item.start ? item.start + "T00:00:00Z" : null,
     "Microsoft.VSTS.Scheduling.FinishDate": item.end ? item.end + "T00:00:00Z" : null
   };
+  if (item.parent) fields["System.Parent"] = item.parent;
+  if (item.state) fields["System.State"] = item.state;
   Object.keys(fields).forEach((key) => {
     if (fields[key] === null) delete fields[key];
   });
@@ -275,6 +277,19 @@ function recordIn(app, id) {
   return stored(app).assignments.filter((entry) => entry.id === id)[0];
 }
 
+// A plan that carries a second Project, so a chain that resolves to a new title
+// has somewhere to move to.
+function planWithInvoices() {
+  const plan = basePlan({});
+  plan.projects.push({ id: "invoices", name: "Invoices", colour: 3, notes: "", tags: [] });
+  return plan;
+}
+
+// The parent chain's items, as ADO holds them: the Epic a story sits under, and
+// one the plan has no Project for.
+const EPIC_PARENT = 100;
+const OTHER_EPIC_PARENT = 101;
+
 const patches = (app) => app.stub.calls.filter((entry) => entry.method === "PATCH");
 const commentCalls = (app) => app.stub.calls.filter((entry) => /\/comments/.test(entry.path));
 
@@ -335,7 +350,7 @@ test("an applied run takes ADO's value onto the plan with the revision and the r
   const app = await start({ items: items });
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 1, toAdo: 0 });
+  assert.deepEqual(answer.json.applied, { fromAdo: 1, toAdo: 0, moved: 0 });
   assert.deepEqual(answer.json.unresolved, []);
   assert.equal(answer.json.at, stored(app).adoSync.at);
 
@@ -386,7 +401,7 @@ test("PACT's value is written back as one conditional patch, and no comment is p
   const app = await start({ pactRenamed: ANNA });
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 1 });
+  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 1, moved: 0 });
 
   const writes = patches(app);
   assert.equal(writes.length, 1);
@@ -427,7 +442,7 @@ test("a moved start writes the date and the iteration its day falls in", async (
   const app = await start({ pactStartMoved: ANNA });
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 2 });
+  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 2, moved: 0 });
   const patch = JSON.parse(patches(app)[0].body);
   // PACT moved the block into Sprint 02's window, and the iteration follows the
   // same date rule the write back uses: one patch carries both.
@@ -475,7 +490,7 @@ test("a conflict is offered with both values, and nothing is applied without an 
   // history: the conflict is simply listed as still open.
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 0 });
+  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 0, moved: 0 });
   assert.equal(answer.json.unresolved.length, 1);
   assert.equal(answer.json.unresolved[0].field, "title");
   assert.deepEqual(patches(app), []);
@@ -514,7 +529,7 @@ test("a 412 mid-run leaves that item's baseline untouched and applies the rest",
   const app = await start({ items: items, pactRenamed: ANNA });
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 1, toAdo: 0 });
+  assert.deepEqual(answer.json.applied, { fromAdo: 1, toAdo: 0, moved: 0 });
   assert.equal(answer.json.refused.length, 1);
   assert.equal(answer.json.refused[0].workItemId, ANNA_ITEM);
   assert.match(answer.json.refused[0].message, /412/);
@@ -532,17 +547,26 @@ test("a 412 mid-run leaves that item's baseline untouched and applies the rest",
   assert.equal(linkIn(app, BEN).values.title, "My second Story");
 });
 
-test("a work item ADO cannot read is reported with its cause and does not stop the rest", async () => {
+test("a work item that is gone is flagged with the detach offer, and does not stop the rest", async () => {
   const items = baseItems();
   items[ANNA_ITEM].getStatus = 404;
   items[BEN_ITEM].title = "Renamed in ADO";
   const app = await start({ items: items });
+  const before = structuredClone(linkIn(app, ANNA));
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.equal(answer.json.refused.length, 1);
-  assert.match(answer.json.refused[0].message, /no work item 4|404/);
+  // Gone is not a refusal about the item: the record keeps its dates and its
+  // baseline exactly as the import left them, and the flag carries the press
+  // that ends the connection.
+  assert.deepEqual(answer.json.refused, []);
+  assert.equal(answer.json.gone.length, 1);
+  assert.equal(answer.json.gone[0].workItemId, 4);
+  assert.deepEqual(answer.json.gone[0].offer, { kind: "gone", label: "Detach", recordId: ANNA, place: "assignment" });
+  assert.match(answer.json.gone[0].message, /is not in Azure DevOps any more: it answered 404/);
+  assert.deepEqual(linkIn(app, ANNA), before);
+  assert.equal(recordIn(app, ANNA).start, stored(app).assignments.find((a) => a.id === ANNA).start);
+  // The rest of the run landed.
   assert.equal(recordIn(app, BEN).name, "Renamed in ADO");
-  assert.equal(linkIn(app, ANNA).rev, 7);
   assert.deepEqual(commentCalls(app), []);
 });
 
@@ -610,4 +634,130 @@ test("the route is a POST, and only a POST", async () => {
   const app = await start();
   const answer = await call(app.base, "GET", "/api/ado/sync");
   assert.equal(answer.status, 405);
+});
+
+/* --- a work item somebody moved in ADO ----------------------------------- */
+
+test("a work item moved to another parent is offered as a move, and the plan moves only on Apply", async () => {
+  const items = baseItems();
+  // Anna's story now sits under an Epic the mapping places in Invoices.
+  items[ANNA_ITEM].parent = EPIC_PARENT;
+  items[EPIC_PARENT] = { rev: 1, title: "Invoices", type: "Epic" };
+  const app = await start({ plan: planWithInvoices(), items: items });
+
+  const preview = await previewOf(app);
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal(preview.json.moves.length, 1);
+  const move = preview.json.moves[0];
+  assert.equal(move.recordId, ANNA);
+  assert.equal(move.workItemId, ANNA_ITEM);
+  assert.equal(move.from, "Atlas");
+  assert.equal(move.to, "Invoices");
+  assert.equal(move.projectId, "invoices");
+  // The row's words are the rule's: the two Projects both named.
+  assert.equal(move.move, "moved from Atlas to Invoices");
+  assert.match(move.message, /now sits under a parent the mapping places in Invoices/);
+  assert.match(move.message, /It moves only when the sync is applied/);
+  // Nothing moved behind anybody's back: the preview wrote nothing at all.
+  assert.equal(recordIn(app, ANNA).projectId, "atlas");
+  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
+  assert.deepEqual(patches(app), []);
+
+  const applied = await applyOf(app);
+  assert.equal(applied.status, 200, applied.text);
+  assert.equal(applied.json.applied.moved, 1);
+  assert.equal(recordIn(app, ANNA).projectId, "invoices");
+  // The dates, the share, the name and the note go with it untouched, and the
+  // baseline records the Project both sides now agree on.
+  assert.equal(recordIn(app, ANNA).name, "My first Story");
+  assert.equal(recordIn(app, ANNA).start, basePlan({}).assignments.filter((entry) => entry.id === ANNA)[0].start);
+  assert.equal(linkIn(app, ANNA).values.project, "Invoices");
+  // One Undo takes the move back, because the run is one plan write.
+  const undone = await call(app.base, "POST", "/api/undo");
+  assert.equal(undone.status, 200);
+  assert.equal(recordIn(app, ANNA).projectId, "atlas");
+  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
+});
+
+test("a move to a Project the plan does not have is reported, and nothing moves", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].parent = OTHER_EPIC_PARENT;
+  items[OTHER_EPIC_PARENT] = { rev: 1, title: "Billing", type: "Epic" };
+  const app = await start({ plan: planWithInvoices(), items: items });
+
+  const preview = await previewOf(app);
+  assert.equal(preview.status, 200, preview.text);
+  assert.deepEqual(preview.json.moves, []);
+  assert.equal(preview.json.missing.length, 1);
+  const missing = preview.json.missing[0];
+  assert.equal(missing.to, "Billing");
+  assert.equal(missing.projectId, undefined, "there is nowhere to move to, so no id is offered");
+  assert.match(missing.message, /the plan has no Project of that name/);
+  assert.match(missing.message, /stays on Atlas and nothing is moved/);
+  assert.match(missing.message, /a sync never invents a Project/);
+
+  const applied = await applyOf(app);
+  assert.equal(applied.status, 200, applied.text);
+  assert.equal(applied.json.applied.moved, 0);
+  assert.equal(applied.json.missing.length, 1);
+  assert.equal(recordIn(app, ANNA).projectId, "atlas");
+  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
+  // No Project was created as a side effect of a sync: that is the promise the
+  // sentence makes, and the plan is the proof of it.
+  assert.equal(stored(app).projects.filter((project) => project.name === "Billing").length, 0);
+});
+
+test("a chain that reaches no project level moves nothing, and says nothing", async () => {
+  const items = baseItems();
+  // A parent that is itself an Assignment level: the mapping has no Project for
+  // it, so the record keeps the Project the plan gave it.
+  items[ANNA_ITEM].parent = 200;
+  items[200] = { rev: 1, title: "Some Feature", type: "Feature" };
+  const app = await start({ plan: planWithInvoices(), items: items });
+  const preview = await previewOf(app);
+  assert.equal(preview.status, 200, preview.text);
+  assert.deepEqual(preview.json.moves, []);
+  assert.deepEqual(preview.json.missing, []);
+  assert.equal(recordIn(app, ANNA).projectId, "atlas");
+});
+
+/* --- a work item that is gone, in the preview --------------------------- */
+
+test("a gone work item is a preview row of its own, with the detach offer, and the rest still previews", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].getStatus = 404;
+  items[BEN_ITEM].title = "Renamed in ADO";
+  const app = await start({ items: items });
+  const answer = await previewOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  assert.equal(answer.json.gone.length, 1);
+  assert.equal(answer.json.gone[0].recordId, ANNA);
+  assert.equal(answer.json.gone[0].offer.label, "Detach");
+  assert.match(answer.json.gone[0].message, /answered 404/);
+  // Not a refusal: the run is not stopped for the record that answered.
+  assert.deepEqual(answer.json.refused, []);
+  // Ben's change still previews, so one gone item does not hide the rest.
+  assert.equal(answer.json.counts.fromAdo, 1);
+});
+
+test("a closed work item produces no line at all, and no answer mentions its state", async () => {
+  const items = baseItems();
+  // ADO's own read carries the state; PACT never asks for it, mentions it or
+  // compares it, so nothing about the item changes because it is closed.
+  items[ANNA_ITEM].state = "Closed";
+  const app = await start({ items: items });
+  const preview = await previewOf(app);
+  assert.equal(preview.status, 200, preview.text);
+  assert.doesNotMatch(preview.text, /state/i);
+  assert.doesNotMatch(preview.text, /closed/i);
+  assert.deepEqual(preview.json.counts, { fromAdo: 0, toAdo: 0, conflicts: 0 });
+  assert.deepEqual(preview.json.moves, []);
+  assert.deepEqual(preview.json.gone, []);
+
+  const applied = await applyOf(app);
+  assert.equal(applied.status, 200, applied.text);
+  assert.doesNotMatch(applied.text, /state/i);
+  assert.doesNotMatch(applied.text, /closed/i);
+  // Nothing was written for it, and its baseline is untouched.
+  assert.equal(linkIn(app, ANNA).rev, 7);
 });

@@ -250,3 +250,42 @@ test("the two lines of prose that name the doors name them right", () => {
   assert.ok(section.includes(ADO_CONNECT_FIRST), "the section does not quote the withheld button's reason verbatim");
   assert.match(section, /a mapping in the plan[\s\S]*and\*\* a token/);
 });
+
+test("the preview draws a move, a missing Project and a gone item, each as its own row", () => {
+  // The two edges and the 404 arrive as rows of their own rather than as fields
+  // of an item: the preview draws them after the per-field detail, before the
+  // conflicts, so a person reads what would move before being asked anything.
+  assert.match(OPERATIONS,
+    /drawSyncMoves\(syncPayload\.moves\);\s*drawSyncMissing\(syncPayload\.missing\);\s*drawSyncConflicts\(/);
+  assert.match(OPERATIONS, /drawSyncGone\(syncPayload\.gone\);/);
+  // A move's row is the rule's own words: `moved from X to Y`, its Projects both
+  // named, and the sentence saying it happens only when the run is applied.
+  assert.match(OPERATIONS, /var line = el\("p", "ado__sync-field"\);\s*line\.textContent = move\.move;/);
+  assert.match(OPERATIONS, /detail\.textContent = move\.message;/);
+  // A Project the plan does not have is a failed-toned line and no press: there
+  // is nothing to press, because a sync never creates the Project.
+  assert.match(OPERATIONS, /function drawSyncMissing\(missing\)/);
+});
+
+test("a gone item's row carries the detach's press, and the row is read again after it", () => {
+  // The offer's own label, so the preview draws the action the panel draws and
+  // never words one twice.
+  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__detach", entry\.offer\.label, function \(\) \{\s*detachFromSync\(entry\);/);
+  assert.match(OPERATIONS, /if \(entry\.offer && entry\.offer\.label\) \{/);
+  // It posts the plan write that detaches, and nothing else: no confirmation
+  // dialog, and no call to Azure DevOps.
+  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/detach", \{ place: entry\.kind, id: entry\.recordId \}\)/);
+  assert.doesNotMatch(OPERATIONS, /confirm\(/);
+  // Then the plan as the store holds it, and the preview read again, because the
+  // record is no longer linked and the row must come from the server's answer
+  // rather than from a redraw the panel did itself.
+  assert.match(OPERATIONS, /return refresh\(\{ keepPanel: true \}\)\.then\(function \(\) \{ runSync\(\); \}\);/);
+});
+
+test("a move counts as something to apply, and a run that moved a record reads as good", () => {
+  // Apply appears when a move is the only thing on offer: the press applies it
+  // like any field, in the same plan write.
+  assert.match(OPERATIONS, /syncAnswered\(payload\) \+ moves\.length > 0;/);
+  assert.match(OPERATIONS, /var moves = \(payload && payload\.moves\) \|\| \[\];/);
+  assert.match(OPERATIONS, /result\.applied\.fromAdo \+ result\.applied\.toAdo \+ \(result\.applied\.moved \|\| 0\) > 0/);
+});
