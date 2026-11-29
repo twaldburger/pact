@@ -2951,12 +2951,12 @@ down to the last row and no further. */
 }
 
 /* The ADO row is one line of text: the work item's type and id, or `not linked`.
-   It carries no press of its own. `Detach`, the one action that acts on a link,
+   It carries no press of its own. `Unlink`, the one action that acts on a link,
    is a plan change on the record, so it sits in the panel's footer with Copy,
    Archive, Delete and Save and wears that family's ordinary style. It is never
    withdrawn: it exists while a link exists, and nothing else decides whether it
    may be pressed. */
-.ado__detach {
+.ado__unlink {
   flex: none;
 }
 

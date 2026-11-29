@@ -3193,7 +3193,7 @@ function copyPerson(person) {
  *
  * The row is that line of text and nothing else: it is what the row is for,
  * reading which work item a record is, and it carries no press of its own. The
- * one press that acts on a link - `Detach` - is a plan change on the record and
+ * one press that acts on a link - `Unlink` - is a plan change on the record and
  * sits in the record's footer with the record's other presses.
  */
 function adoLinkRow(link, id) {
@@ -3219,7 +3219,7 @@ function adoLinkRow(link, id) {
 }
 
 /*
- * The record's `Detach`: offered wherever a link exists - on an Assignment's
+ * The record's `Unlink`: offered wherever a link exists - on an Assignment's
  * panel and a Project's alike, archived records included - and drawn for
  * nothing when the record carries no work item.
  *
@@ -3234,29 +3234,29 @@ function adoLinkRow(link, id) {
  * title says.
  *
  * It is not `row.linked` that decides, it is the link itself: a plan whose
- * mapping was removed still holds every link it had, and detaching is a plan
+ * mapping was removed still holds every link it had, and unlinking is a plan
  * write rather than a call, so a link with no address to build is exactly the
  * kind that most needs removing.
  */
-function adoDetachButton(place, recordId, link) {
+function adoUnlinkButton(place, recordId, link) {
   if (!hasLink(link)) return null;
-  var press = button("btn-ghost ado__detach", "Detach", function () {
-    detachRecord(place, recordId);
+  var press = button("btn-ghost ado__unlink", "Unlink", function () {
+    unlinkRecord(place, recordId);
   });
-  press.id = place + "-ado-detach";
-  press.setAttribute("aria-label", "Detach " + place);
-  press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+  press.id = place + "-ado-unlink";
+  press.setAttribute("aria-label", "Unlink " + place);
+  press.setAttribute("title", "Unlink this record from its Azure DevOps work item: the link and its " +
     "baseline go, everything else stays as it is. One Undo brings it back.");
   return press;
 }
 
-// One detach, then the plan as the store now holds it. The panel closes because
+// One unlink, then the plan as the store now holds it. The panel closes because
 // its copy of the record still carries the link, and a second press from a
 // record nobody holds would act on history.
-// The notice is the server's own sentence, so what was detached is named by the
+// The notice is the server's own sentence, so what was unlinked is named by the
 // side that did it.
-function detachRecord(place, recordId) {
-  return api("POST", "/api/ado/detach", { place: place, id: recordId }).then(function (result) {
+function unlinkRecord(place, recordId) {
+  return api("POST", "/api/ado/unlink", { place: place, id: recordId }).then(function (result) {
     closePanel(false);
     showToast(result.line);
     return refresh();
@@ -3296,7 +3296,7 @@ function openProjectPanel(project, trigger) {
 
   // A Project can carry a link, so its panel says whether one exists - and
   // always, because reading that a Project has no work item behind it is
-  // information. The row is read-only: what a link offers is `Detach`, and that
+  // information. The row is read-only: what a link offers is `Unlink`, and that
   // is a plan change on the record, so it sits in the footer with the rest. A
   // new Project has nothing to link yet, so it has no row.
   if (editing) {
@@ -3318,10 +3318,10 @@ function openProjectPanel(project, trigger) {
       closePanel(false);
       copyProject(project);
     }));
-    // Detaching destroys nothing either, so it follows Copy and stays left of
+    // Unlinking destroys nothing either, so it follows Copy and stays left of
     // the two presses that do. It is drawn only while the record holds a link.
-    var detach = adoDetachButton("project", project.id, project.link);
-    if (detach) actions.appendChild(detach);
+    var unlink = adoUnlinkButton("project", project.id, project.link);
+    if (unlink) actions.appendChild(unlink);
   }
   if (editing && !project.archived) {
     var archive = namedButton("btn-danger", "Archive", "Archive project", function () {
@@ -3411,10 +3411,10 @@ function openAssignmentPanel(a, trigger) {
   // item's id as a link to it, and an unlinked one reads `not linked`, because
   // which of the two a block is belongs to reading the block. The id's link is
   // read-only - the link is ADO's, established by the import and changed there
-  // rather than retyped here - and the row carries no press: `Detach`, the one
+  // rather than retyped here - and the row carries no press: `Unlink`, the one
   // action that acts on a link, is a plan change on the record and sits in the
   // footer beside the record's other presses, an archived Assignment included,
-  // since detaching is reversible and destroys no plan data.
+  // since unlinking is reversible and destroys no plan data.
   form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link"));
   node.appendChild(form);
   var error = errorLine(node);
@@ -3425,10 +3425,10 @@ function openAssignmentPanel(a, trigger) {
     badge.textContent = "Archived";
     foot.appendChild(badge);
     // An archived Assignment is history and offers no copy, but a link it still
-    // holds can still be shed: detaching destroys nothing and is one Undo back,
+    // holds can still be shed: unlinking destroys nothing and is one Undo back,
     // so it sits left of the two presses that do end something.
-    var detach = adoDetachButton("assignment", a.id, a.raw.link);
-    if (detach) foot.appendChild(detach);
+    var unlink = adoUnlinkButton("assignment", a.id, a.raw.link);
+    if (unlink) foot.appendChild(unlink);
     var restore = button("btn-primary", "Restore", function () {
       closePanel(false);
       restoreAssignment(a.id);
@@ -3451,10 +3451,10 @@ function openAssignmentPanel(a, trigger) {
       closePanel(false);
       copyAssignment(a);
     }));
-    // Detaching destroys nothing either, so it follows Copy and stays left of
+    // Unlinking destroys nothing either, so it follows Copy and stays left of
     // Archive and Delete. It is drawn only while the record holds a link.
-    var detach = adoDetachButton("assignment", a.id, a.raw.link);
-    if (detach) actions.appendChild(detach);
+    var unlink = adoUnlinkButton("assignment", a.id, a.raw.link);
+    if (unlink) actions.appendChild(unlink);
     var archive = namedButton("btn-danger", "Archive", "Archive assignment", function () {
       closePanel(false);
       archiveAssignment(a.id);
@@ -7589,7 +7589,7 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
-  // A record whose item answered 404. The flag carries the detach's own press:
+  // A record whose item answered 404. The flag carries the unlink's own press:
   // it is the one action that ends a link without touching the record, and it
   // is exactly what this case needs, so the preview offers it rather than
   // leaving the person to find the record's panel. The press writes the plan and
@@ -7611,11 +7611,11 @@ function openAdoOperationsPanel(trigger) {
       line.textContent = entry.message;
       block.appendChild(line);
       if (entry.offer && entry.offer.label) {
-        var press = button("btn-ghost ado__detach", entry.offer.label, function () {
-          detachFromSync(entry);
+        var press = button("btn-ghost ado__unlink", entry.offer.label, function () {
+          unlinkFromSync(entry);
         });
-        press.id = "ado-sync-detach-" + entry.recordId;
-        press.setAttribute("title", "Detach this record from its Azure DevOps work item: the link and its " +
+        press.id = "ado-sync-unlink-" + entry.recordId;
+        press.setAttribute("title", "Unlink this record from its Azure DevOps work item: the link and its " +
           "baseline go, everything else stays as it is. One Undo brings it back.");
         block.appendChild(press);
       }
@@ -7623,17 +7623,17 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
-  // One detach from the preview, then the plan as the store holds it, then the
+  // One unlink from the preview, then the plan as the store holds it, then the
   // preview read again: the record is no longer linked, so its gone row is gone
   // from the next answer rather than from a redraw the panel did itself.
-  function detachFromSync(entry) {
-    return api("POST", "/api/ado/detach", { place: entry.kind, id: entry.recordId })
+  function unlinkFromSync(entry) {
+    return api("POST", "/api/ado/unlink", { place: entry.kind, id: entry.recordId })
       .then(function (result) {
         showToast(result.line);
         return refresh({ keepPanel: true }).then(function () { runSync(); });
       })
       .catch(function (err) {
-        showToast(err && err.message ? err.message : "Could not detach that record.");
+        showToast(err && err.message ? err.message : "Could not unlink that record.");
       });
   }
 

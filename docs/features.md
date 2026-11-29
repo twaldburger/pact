@@ -1223,17 +1223,17 @@ explains things: the work item's type, the revision both sides last agreed, and
 whether the dates are assumed, beside the sentence saying what the row is not.
 The row itself edits nothing and presses nothing: an import establishes the
 link, a [sync](#syncing-a-plan-with-azure-devops) takes the fields both sides
-agree and writes PACT's back, and a `Detach` in the record's footer removes the
+agree and writes PACT's back, and an `Unlink` in the record's footer removes the
 link altogether - none of them rewrites the link by hand, so the row is
 read-only on both records. It assumes no owner either, because a Project's link
 carries none.
 
-**`Detach` takes the link off and keeps everything else.** It is a plan change
+**`Unlink` takes the link off and keeps everything else.** It is a plan change
 on the record rather than an Azure DevOps operation, so its press sits in the
 record's footer with `Copy`, `Archive`, `Delete` and `Save` - left of the two
 that destroy something, because it destroys nothing - and it is drawn wherever
 a link exists: an Assignment's panel and a Project's alike, an archived
-record's included, and for nothing at all when there is no link. `Detach`
+record's included, and for nothing at all when there is no link. `Unlink`
 removes the record's link and the baseline it holds
 and **nothing else**: the dates, the share, the tags, the note and both ends stay
 exactly as they were, so a record stops being connected without becoming a
@@ -1243,11 +1243,11 @@ confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
 DevOps and sets no token, which is what lets it work when the item is gone, when
 the token is wrong, or when the link was made against the wrong item. Afterwards
-the row reads `not linked` again and `Detach` is gone from the footer, because
-there is nothing left to detach, while the app's
-toast names what was detached: `Detached User Story #17 from "Invite a colleague by
+the row reads `not linked` again and `Unlink` is gone from the footer, because
+there is nothing left to unlink, while the app's
+toast names what was unlinked: `Unlinked User Story #17 from "Invite a colleague by
 email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.` Any
-link can be detached, not only a broken one.
+link can be taken off, not only a broken one.
 
 **Each import is one write and one Undo step.** The Person a taken offer creates
 - at the assignment level - and the Assignment land in a single write through
@@ -1290,7 +1290,7 @@ the conflicts a person has to answer. Nothing about the URL, the token or the
 mapping's levels is in it: the settings are the other door. The row a linked record shows
 is in that record's own panel rather than in either of these: an Assignment's
 `ADO` row, or a Project's, with the id as the link to the work item or `not
-linked`. It is read-only and carries no press: `Detach`, the one action that acts
+linked`. It is read-only and carries no press: `Unlink`, the one action that acts
 on a link, sits in that record's footer with `Copy`, `Archive`, `Delete` and
 `Save`, wherever a link exists, on either record.
 
@@ -1392,7 +1392,7 @@ most likely in the `ADO` operations panel, where the connection's other
 operations already live - is a separate decision rather than part of removing
 this one.
 
-The one press a link offers in a record's panel is `Detach`, which is not a write
+The one press a link offers in a record's panel is `Unlink`, which is not a write
 back and needs no revision: it sits in the record's footer with `Copy`, `Archive`,
 `Delete` and `Save`, takes the link off the plan, keeps every other field, and
 calls nothing - documented under
@@ -1496,7 +1496,7 @@ this token cannot see. Its record is **not** touched: it keeps its dates, its
 share, its tags and its note, and its baseline stays exactly where the import put
 it, because a read that failed must never be able to erase the record of what
 both sides agreed. The preview draws it as a row of its own, under the sentence
-counting the items that are gone, carrying the `Detach` press - which is the one
+counting the items that are gone, carrying the `Unlink` press - which is the one
 action that ends a link without touching the record and makes no call, so it
 works for exactly this case. One gone item does not stop the rest of the run.
 
@@ -1536,7 +1536,7 @@ names exactly as PACT found it.
 **Where the controls are.** The operations panel, behind the `ADO` button in the
 top bar, holds the import and the sync. Its sync block is a `Sync` press, the
 preview line and per-field detail it draws, a row of its own per offered move and
-per Project the plan lacks, a row per gone item carrying its `Detach`, a conflict
+per Project the plan lacks, a row per gone item carrying its `Unlink`, a conflict
 box per conflict with `Take PACT's` and `Take ADO's`, and an `Apply` press. The `Sync` press follows
 the same rule as the button that opened the panel: it is withheld while the
 connection is half missing, with the reason on the press's title and in the

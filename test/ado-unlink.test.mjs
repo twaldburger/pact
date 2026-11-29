@@ -1,5 +1,5 @@
 /*
- * Detaching a record from its Azure DevOps work item: the store's own change, the
+ * Unlinking a record from its Azure DevOps work item: the store's own change, the
  * route that makes it, and what it leaves alone.
  *
  * The rule is one sentence - the link and the baseline it holds go, everything
@@ -11,7 +11,7 @@
  * both write back to it.
  *
  * Azure DevOps is never involved, which is asserted too: the stub records every
- * call, and there must be none - a detach has to work when the item is gone or
+ * call, and there must be none - an unlink has to work when the item is gone or
  * the token is wrong, so reaching ADO is precisely what it must not do.
  */
 import test, { after } from "node:test";
@@ -20,10 +20,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore, seedPlan, ValidationError } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
-import { detachLine, hasLink } from "../public/lib/ado.mjs";
+import { unlinkLine, hasLink } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 
-const tempDir = scratch("ado-detach");
+const tempDir = scratch("ado-unlink");
 
 const MAPPING = {
   organizationUrl: "https://dev.azure.com/example",
@@ -92,19 +92,19 @@ const withoutLink = (record) => {
 
 /* --- the store's own change ---------------------------------------------- */
 
-test("detaching an Assignment removes its link and its baseline, and nothing else", () => {
+test("unlinking an Assignment removes its link and its baseline, and nothing else", () => {
   const dir = tempDir();
   const store = createStore(writePlan(dir));
   const before = structuredClone(store.get().assignments[0]);
 
-  const result = store.detachAssignmentLink(before.id);
+  const result = store.unlinkAssignmentLink(before.id);
   const after = store.get().assignments[0];
 
   assert.equal(result.place, "assignment");
-  assert.deepEqual(result.link, ASSIGNMENT_LINK, "the detached link is handed back so the notice can name it");
+  assert.deepEqual(result.link, ASSIGNMENT_LINK, "the unlinked link is handed back so the notice can name it");
   assert.equal(after.link, undefined, "the link and its baseline are gone");
   // Every other field, exactly: the dates, the share, the tags, the note and
-  // both ends are what a detach keeps, and all of them are compared rather than
+  // both ends are what an unlink keeps, and all of them are compared rather than
   // trusted to the diff.
   assert.deepEqual(after, withoutLink(before));
   assert.equal(after.start, "2026-12-01");
@@ -119,13 +119,13 @@ test("detaching an Assignment removes its link and its baseline, and nothing els
   assert.deepEqual(written.assignments[0], withoutLink(before));
 });
 
-test("detaching a Project removes its link and its baseline, and nothing else", () => {
+test("unlinking a Project removes its link and its baseline, and nothing else", () => {
   const dir = tempDir();
   const store = createStore(writePlan(dir));
   const before = structuredClone(store.get().projects[0]);
   const assignmentsBefore = structuredClone(store.get().assignments);
 
-  store.detachProjectLink(before.id);
+  store.unlinkProjectLink(before.id);
   const after = store.get().projects[0];
 
   assert.deepEqual(after, withoutLink(before));
@@ -133,7 +133,7 @@ test("detaching a Project removes its link and its baseline, and nothing else", 
   assert.equal(after.colour, before.colour);
   assert.equal(after.notes, before.notes);
   assert.deepEqual(after.tags, before.tags);
-  // A Project's Assignments are untouched, because the detach is about the
+  // A Project's Assignments are untouched, because the unlink is about the
   // connection rather than the work.
   assert.deepEqual(store.get().assignments, assignmentsBefore);
 });
@@ -143,7 +143,7 @@ test("one Undo brings the link and its baseline back", () => {
   const store = createStore(writePlan(dir));
   const before = structuredClone(store.get());
 
-  store.detachAssignmentLink(before.assignments[0].id);
+  store.unlinkAssignmentLink(before.assignments[0].id);
   assert.equal(store.get().assignments[0].link, undefined);
 
   store.undo();
@@ -157,13 +157,13 @@ test("a record with no link is refused rather than written back unchanged", () =
   const dir = tempDir();
   const store = createStore(writePlan(dir));
   const project = store.get().projects[0];
-  store.detachProjectLink(project.id);
+  store.unlinkProjectLink(project.id);
   const written = fs.readFileSync(store.planFilePath(), "utf8");
-  assert.equal(store.canUndo() === true, true, "the first detach is one step of history");
+  assert.equal(store.canUndo() === true, true, "the first unlink is one step of history");
 
-  // The second detach has nothing to take: it must not record a step for a
+  // The second unlink has nothing to take: it must not record a step for a
   // change nobody made, and must say which record it meant.
-  assert.throws(() => store.detachProjectLink(project.id), (err) => {
+  assert.throws(() => store.unlinkProjectLink(project.id), (err) => {
     assert.ok(err instanceof ValidationError);
     assert.match(err.message, /that Project has no Azure DevOps work item behind it/);
     return true;
@@ -175,18 +175,18 @@ test("a record with no link is refused rather than written back unchanged", () =
 
 /* --- the rule behind the row's press ------------------------------------- */
 
-test("hasLink decides the row's Detach, and it is about the link rather than the address", () => {
+test("hasLink decides the row's Unlink, and it is about the link rather than the address", () => {
   assert.equal(hasLink(ASSIGNMENT_LINK), true);
   assert.equal(hasLink({}), false);
   assert.equal(hasLink(undefined), false);
   // An id that is not a work item is no link: a record whose id was mangled is
-  // not detachable, because there is nothing to detach.
+  // not unlinkable, because there is nothing to unlink.
   assert.equal(hasLink({ workItemId: 0 }), false);
   assert.equal(hasLink({ workItemId: "17" }), true);
 });
 
-test("the notice names what was detached, off which record, and what stayed", () => {
-  const assignment = detachLine({
+test("the notice names what was unlinked, off which record, and what stayed", () => {
+  const assignment = unlinkLine({
     place: "assignment",
     workItemId: 17,
     workItemType: "User Story",
@@ -194,22 +194,22 @@ test("the notice names what was detached, off which record, and what stayed", ()
     person: "Anna Meier",
     project: "Atlas"
   });
-  assert.match(assignment, /^Detached User Story #17 from "Invite a colleague by email" \(Anna Meier on Atlas\)/);
+  assert.match(assignment, /^Unlinked User Story #17 from "Invite a colleague by email" \(Anna Meier on Atlas\)/);
   assert.match(assignment, /its dates, share, tags and note are unchanged\.$/);
 
   // An Assignment's name is optional, so an unnamed one is recognised by where
-  // it sits rather than being left as "Detached #17".
-  const unnamed = detachLine({ place: "assignment", workItemId: 17, name: "", person: "Anna Meier", project: "Atlas" });
-  assert.match(unnamed, /^Detached work item #17 from the Assignment \(Anna Meier on Atlas\)/);
+  // it sits rather than being left as "Unlinked #17".
+  const unnamed = unlinkLine({ place: "assignment", workItemId: 17, name: "", person: "Anna Meier", project: "Atlas" });
+  assert.match(unnamed, /^Unlinked work item #17 from the Assignment \(Anna Meier on Atlas\)/);
 
-  const project = detachLine({ place: "project", workItemId: 12, workItemType: "Epic", name: "Warehouse move" });
-  assert.match(project, /^Detached Epic #12 from "Warehouse move"/);
+  const project = unlinkLine({ place: "project", workItemId: 12, workItemType: "Epic", name: "Warehouse move" });
+  assert.match(project, /^Unlinked Epic #12 from "Warehouse move"/);
   assert.match(project, /its name, colour, tags and notes are unchanged, and its Assignments stay where they are\.$/);
 });
 
 /* --- the route ----------------------------------------------------------- */
 
-// Azure DevOps, stubbed to record and to refuse: a detach that called anything
+// Azure DevOps, stubbed to record and to refuse: an unlink that called anything
 // would answer here rather than at the real instance, and the call list is the
 // assertion.
 function adoStub() {
@@ -219,7 +219,7 @@ function adoStub() {
     return {
       status: 500,
       headers: { get: () => null },
-      text: async () => JSON.stringify({ message: "a detach called Azure DevOps" })
+      text: async () => JSON.stringify({ message: "an unlink called Azure DevOps" })
     };
   };
   return { fetchImpl: fetchImpl, calls: calls };
@@ -268,19 +268,19 @@ async function call(app, method, urlPath, body) {
   return { status: res.status, text: text, json: parsed };
 }
 
-const detachOf = (app, body) => call(app, "POST", "/api/ado/detach", body);
+const unlinkOf = (app, body) => call(app, "POST", "/api/ado/unlink", body);
 
 const stored = (app) => JSON.parse(fs.readFileSync(app.planFile, "utf8"));
 
-test("the detach route takes the link off an Assignment, with no token and no call", async () => {
+test("the unlink route takes the link off an Assignment, with no token and no call", async () => {
   const app = await start();
   const before = structuredClone(app.store.get().assignments[0]);
-  const res = await detachOf(app, { place: "assignment", id: before.id });
+  const res = await unlinkOf(app, { place: "assignment", id: before.id });
 
   assert.equal(res.status, 200, res.text);
-  assert.equal(res.json.detached, true);
+  assert.equal(res.json.unlinked, true);
   assert.equal(res.json.place, "assignment");
-  assert.match(res.json.line, /^Detached User Story #17/);
+  assert.match(res.json.line, /^Unlinked User Story #17/);
   // The stub answers nothing, and it was never asked: this is the one ADO press
   // that reaches nothing at all.
   assert.deepEqual(app.stub.calls, []);
@@ -291,10 +291,10 @@ test("the detach route takes the link off an Assignment, with no token and no ca
   assert.equal(stored(app).assignments[0].start, before.start);
 });
 
-test("the same route detaches a Project's link, and one undo restores it", async () => {
+test("the same route unlinks a Project's link, and one undo restores it", async () => {
   const app = await start();
   const before = structuredClone(app.store.get().projects[0]);
-  const res = await detachOf(app, { place: "project", id: before.id });
+  const res = await unlinkOf(app, { place: "project", id: before.id });
   assert.equal(res.status, 200, res.text);
   assert.equal(res.json.place, "project");
   assert.deepEqual(stored(app).projects[0], withoutLink(before));
@@ -307,26 +307,26 @@ test("the same route detaches a Project's link, and one undo restores it", async
   assert.equal(restored.notes, before.notes);
 });
 
-test("a detach that names no record, or the wrong kind, is refused in its own words", async () => {
+test("an unlink that names no record, or the wrong kind, is refused in its own words", async () => {
   const app = await start();
   const assignment = app.store.get().assignments[0];
   const planBefore = fs.readFileSync(app.planFile, "utf8");
 
-  const noPlace = await detachOf(app, { id: assignment.id });
+  const noPlace = await unlinkOf(app, { id: assignment.id });
   assert.equal(noPlace.status, 400);
-  assert.match(noPlace.json.error, /A detach names what it acts on: an Assignment or a Project\./);
+  assert.match(noPlace.json.error, /An unlink names what it acts on: an Assignment or a Project\./);
 
-  const wrongPlace = await detachOf(app, { place: "person", id: assignment.id });
+  const wrongPlace = await unlinkOf(app, { place: "person", id: assignment.id });
   assert.equal(wrongPlace.status, 400);
   assert.match(wrongPlace.json.error, /an Assignment or a Project/);
 
-  const noRecord = await detachOf(app, { place: "assignment", id: "no-such-assignment" });
+  const noRecord = await unlinkOf(app, { place: "assignment", id: "no-such-assignment" });
   assert.equal(noRecord.status, 404);
   assert.match(noRecord.json.error, /The plan has no Assignment 'no-such-assignment'\./);
 
   // A Project named as an Assignment is a miss rather than a match in the other
   // list, so the two places never act on each other's records.
-  const crossed = await detachOf(app, { place: "assignment", id: app.store.get().projects[0].id });
+  const crossed = await unlinkOf(app, { place: "assignment", id: app.store.get().projects[0].id });
   assert.equal(crossed.status, 404);
 
   assert.equal(fs.readFileSync(app.planFile, "utf8"), planBefore, "a refusal writes nothing");
@@ -336,18 +336,18 @@ test("a detach that names no record, or the wrong kind, is refused in its own wo
 test("a record that carries no link is refused, and the plan is left alone", async () => {
   const app = await start();
   const assignment = app.store.get().assignments[0];
-  assert.equal((await detachOf(app, { place: "assignment", id: assignment.id })).status, 200);
+  assert.equal((await unlinkOf(app, { place: "assignment", id: assignment.id })).status, 200);
   const written = fs.readFileSync(app.planFile, "utf8");
 
-  const again = await detachOf(app, { place: "assignment", id: assignment.id });
+  const again = await unlinkOf(app, { place: "assignment", id: assignment.id });
   assert.equal(again.status, 400);
-  assert.match(again.json.error, /has no Azure DevOps work item behind it, so there is nothing to detach/);
+  assert.match(again.json.error, /has no Azure DevOps work item behind it, so there is nothing to unlink/);
   assert.equal(fs.readFileSync(app.planFile, "utf8"), written);
 });
 
 test("the route is a POST and nothing else", async () => {
   const app = await start();
-  const got = await call(app, "GET", "/api/ado/detach");
+  const got = await call(app, "GET", "/api/ado/unlink");
   assert.equal(got.status, 405);
 });
 

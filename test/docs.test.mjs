@@ -75,7 +75,7 @@ import {
   ADO_CONNECT_FIRST,
   ADO_EGRESS_ACTIONS,
   connectionLine,
-  detachLine,
+  unlinkLine,
   existingProjectOffer,
   linkRow,
   tokenNotice
@@ -579,8 +579,8 @@ const QUOTED_STRINGS = [
   },
   { what: "a record with no work item", text: linkRow({}, undefined).text },
   {
-    what: "the notice for a detached record",
-    text: detachLine({
+    what: "the notice for an unlinked record",
+    text: unlinkLine({
       place: "assignment",
       workItemId: 17,
       workItemType: "User Story",

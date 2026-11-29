@@ -8,15 +8,15 @@
  * handed: that an Assignment's panel carries the row and so does an existing
  * Project's - always, linked or not - that a new Project and a new Assignment
  * carry none, that the row itself carries no press at all and that the one
- * press a link offers, `Detach`, is drawn in the panel's footer where a link
+ * press a link offers, `Unlink`, is drawn in the panel's footer where a link
  * exists, and that the row's words are the rule's rather than a second copy in
  * the markup. The stylesheet is read for the one thing a picture would have to
  * say: the link wears the app's ink, not the browser's default.
  *
  * What this cannot do is draw it. Whether the row appears where the script says
  * and the link resolves is checked in the running app, which is where an outcome
- * like that has to be measured; whether a press actually detaches anything is
- * ado-detach.test.mjs's business.
+ * like that has to be measured; whether a press actually unlinks anything is
+ * ado-unlink.test.mjs's business.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -34,8 +34,8 @@ function sourceFrom(startMarker, endMarker) {
   return APP.slice(start, end);
 }
 
-const BUILDER = sourceFrom("function adoLinkRow(", "function adoDetachButton(");
-const DETACH = sourceFrom("function adoDetachButton(", "function openProjectPanel(");
+const BUILDER = sourceFrom("function adoLinkRow(", "function adoUnlinkButton(");
+const UNLINK = sourceFrom("function adoUnlinkButton(", "function openProjectPanel(");
 const PROJECT = sourceFrom("function openProjectPanel(", "function copyProject(");
 const ASSIGNMENT = sourceFrom("function openAssignmentPanel(", "function openNewAssignmentPanel(");
 const NEW_ASSIGNMENT = sourceFrom("function openNewAssignmentPanel(", "\n/* --- Sprints panel");
@@ -57,43 +57,43 @@ test("an Assignment's panel carries the ADO row, linked or not", () => {
   assert.doesNotMatch(ASSIGNMENT, /if \(a\.raw\.link\)/);
 });
 
-/* --- the detach --------------------------------------------------------- */
+/* --- the unlink --------------------------------------------------------- */
 
-test("Detach is offered wherever a link exists, and draws nothing without one", () => {
+test("Unlink is offered wherever a link exists, and draws nothing without one", () => {
   // The condition is the link itself rather than the row's address: a plan
-  // whose mapping was removed still holds every link it had, and a detach is a
+  // whose mapping was removed still holds every link it had, and an unlink is a
   // plan write rather than a call.
-  assert.match(DETACH, /if \(!hasLink\(link\)\) return null;/);
-  assert.match(DETACH, /var press = button\("btn-ghost ado__detach", "Detach", function \(\) \{\s*detachRecord\(place, recordId\);/);
+  assert.match(UNLINK, /if \(!hasLink\(link\)\) return null;/);
+  assert.match(UNLINK, /var press = button\("btn-ghost ado__unlink", "Unlink", function \(\) \{\s*unlinkRecord\(place, recordId\);/);
   // It is one press with no dialog behind it: the action is reversible in one
   // Undo and destroys no plan data, and the title says what it keeps.
-  assert.doesNotMatch(DETACH, /confirm\(/);
-  assert.match(DETACH, /press\.setAttribute\("title", "Detach this record from its Azure DevOps work item: the link and its " \+/);
+  assert.doesNotMatch(UNLINK, /confirm\(/);
+  assert.match(UNLINK, /press\.setAttribute\("title", "Unlink this record from its Azure DevOps work item: the link and its " \+/);
   // The two calls that draw it are both keyed on the link, so an unlinked
   // record's footer holds no such press. Both dialogs draw it in that footer.
-  assert.match(ASSIGNMENT, /var detach = adoDetachButton\("assignment", a\.id, a\.raw\.link\);/);
-  assert.match(PROJECT, /var detach = adoDetachButton\("project", project\.id, project\.link\);/);
+  assert.match(ASSIGNMENT, /var unlink = adoUnlinkButton\("assignment", a\.id, a\.raw\.link\);/);
+  assert.match(PROJECT, /var unlink = adoUnlinkButton\("project", project\.id, project\.link\);/);
 });
 
-test("the detach names its record and closes the panel it acted from", () => {
-  assert.match(DETACH, /return api\("POST", "\/api\/ado\/detach", \{ place: place, id: recordId \}\)/);
+test("the unlink names its record and closes the panel it acted from", () => {
+  assert.match(UNLINK, /return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: recordId \}\)/);
   // The panel's copy of the record still carries the link, exactly as it does
   // after a write back, so it closes rather than offering a second press from a
   // record nobody holds. The line is the server's own, so the side that did the
-  // detaching names what it detached.
-  assert.match(DETACH, /closePanel\(false\);\s*showToast\(result\.line\);/);
-  assert.doesNotMatch(APP, /Detached "|Detached this/);
+  // unlinking names what it unlinked.
+  assert.match(UNLINK, /closePanel\(false\);\s*showToast\(result\.line\);/);
+  assert.doesNotMatch(APP, /Unlinked "|Unlinked this/);
 });
 
-test("Detach sits in the footer, carries the record's name and the one sentence saying what it keeps", () => {
+test("Unlink sits in the footer, carries the record's name and the one sentence saying what it keeps", () => {
   // In line with the family it joins: the visible word is short and an
-  // accessible name says which record it detaches, as Copy, Archive and Delete
+  // accessible name says which record it unlinks, as Copy, Archive and Delete
   // do.
-  assert.match(DETACH, /press\.setAttribute\("aria-label", "Detach " \+ place\);/);
+  assert.match(UNLINK, /press\.setAttribute\("aria-label", "Unlink " \+ place\);/);
   // It explains itself on hover, where this app explains things: the link and
   // its baseline go and every other field stays, which is what makes a
   // confirmation dialog unnecessary.
-  assert.match(DETACH, /press\.setAttribute\("title", "Detach this record from its Azure DevOps work item: the link and its " \+\s*"baseline go, everything else stays as it is\. One Undo brings it back\."\);/);
+  assert.match(UNLINK, /press\.setAttribute\("title", "Unlink this record from its Azure DevOps work item: the link and its " \+\s*"baseline go, everything else stays as it is\. One Undo brings it back\."\);/);
 });
 
 test("the ADO row carries no press at all, and no `Write back` exists in either dialog", () => {
@@ -169,16 +169,16 @@ test("the id wears the app's ink rather than the browser's default", () => {
   assert.doesNotMatch(none[1], /text-decoration: underline/);
 });
 
-test("the row has no press group of its own, and `Detach` never shrinks", () => {
+test("the row has no press group of its own, and `Unlink` never shrinks", () => {
   // The group went with the presses it held, so a reader of the row finds one
   // line of text and no controls tucked to its right.
   assert.doesNotMatch(STYLE, /\.ado__row\b/);
   assert.doesNotMatch(STYLE, /ado__writeback/);
-  const detach = /\.ado__detach \{([^}]*)\}/.exec(STYLE);
-  assert.ok(detach, "`Detach` has no style of its own");
-  assert.match(detach[1], /flex: none/);
+  const unlink = /\.ado__unlink \{([^}]*)\}/.exec(STYLE);
+  assert.ok(unlink, "`Unlink` has no style of its own");
+  assert.match(unlink[1], /flex: none/);
   // It is never withdrawn, because it exists only while a link does: a dimmed
-  // `Detach` would be a press that says the record is linked and cannot be
-  // detached, which is no state the app has.
-  assert.doesNotMatch(STYLE, /\.ado__detach\[[^\]]*\]/);
+  // `Unlink` would be a press that says the record is linked and cannot be
+  // unlinked, which is no state the app has.
+  assert.doesNotMatch(STYLE, /\.ado__unlink\[[^\]]*\]/);
 });

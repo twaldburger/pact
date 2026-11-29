@@ -4,7 +4,7 @@
  * The suite has no DOM to lay a footer out with, so what is checked here is the
  * structure the two files hand the browser: the one gap and the one edge the
  * stylesheet sets, the action group that wraps as a unit, the primary action
- * kept outside it, the order the presses are drawn in - `Detach` left of the
+ * kept outside it, the order the presses are drawn in - `Unlink` left of the
  * two that destroy something, because it destroys nothing - and the words each
  * shortened button carries behind its one visible word. Whether the buttons
  * really land on one row, share a top edge and a height, and wrap deliberately
@@ -147,7 +147,7 @@ for (const [kind, actions] of Object.entries(ACTIONS_BY_KIND)) {
   });
 }
 
-test("Detach is drawn in both dialogs' footers, left of the two that destroy something", () => {
+test("Unlink is drawn in both dialogs' footers, left of the two that destroy something", () => {
   // A plan change on the record sits with the record's other presses, and the
   // one that destroys nothing sits before the two that do. Save keeps the
   // primary placement at the right, outside the group.
@@ -155,17 +155,17 @@ test("Detach is drawn in both dialogs' footers, left of the two that destroy som
     const group = source.match(/var actions = el\("div", "panel__actions"\);([\s\S]*?)foot\.appendChild\(actions\);/);
     assert.ok(group, "the " + kind + " dialog's footer has no action group");
     const at = (needle) => group[1].indexOf(needle);
-    const sequence = ["\"Copy\"", "adoDetachButton(", "\"Archive\"", "\"Delete\""];
+    const sequence = ["\"Copy\"", "adoUnlinkButton(", "\"Archive\"", "\"Delete\""];
     const found = sequence.map(at);
     assert.ok(found.every((offset) => offset >= 0), kind + "'s footer misses one of " + sequence.join(", "));
     assert.deepEqual(found.slice().sort((a, b) => a - b), found,
-      kind + "'s footer order is not Copy, Detach, Archive, Delete");
-    // Detach is drawn only when the record holds a link, and its press is in
+      kind + "'s footer order is not Copy, Unlink, Archive, Delete");
+    // Unlink is drawn only when the record holds a link, and its press is in
     // this group rather than anywhere else in the panel.
-    assert.match(group[1], /var detach = adoDetachButton\(/);
-    assert.match(group[1], /if \(detach\) actions\.appendChild\(detach\);/);
-    assert.equal((source.match(/adoDetachButton\(/g) || []).length, source === PROJECT ? 1 : 2,
-      kind + " draws Detach somewhere other than its footer");
+    assert.match(group[1], /var unlink = adoUnlinkButton\(/);
+    assert.match(group[1], /if \(unlink\) actions\.appendChild\(unlink\);/);
+    assert.equal((source.match(/adoUnlinkButton\(/g) || []).length, source === PROJECT ? 1 : 2,
+      kind + " draws Unlink somewhere other than its footer");
   }
   // Save is still the last thing in the footer, after the spacer, and the group
   // holds no primary press.
@@ -186,13 +186,13 @@ test("the primary action still says Save, outside the group", () => {
   }
 });
 
-test("the add form keeps its one verb, and an archived Assignment keeps its shape and gains Detach", () => {
+test("the add form keeps its one verb, and an archived Assignment keeps its shape and gains Unlink", () => {
   // A new Person or Project has nothing to copy, archive or delete, so the
   // footer holds that one button and it says what the form does.
   assert.match(PERSON, /saveButton\(editing \? "Save" : "Add person"/);
   assert.match(PROJECT, /saveButton\(editing \? "Save" : "Add project"/);
   // An archived Assignment is history: Restore and Delete, both already short,
-  // and no group of ordinary actions around them. Detach joins them on the same
+  // and no group of ordinary actions around them. Unlink joins them on the same
   // principle as in the live footer - it destroys nothing, so it comes first.
   const archived = ASSIGNMENT.slice(
     ASSIGNMENT.indexOf("if (archived) {"),
@@ -201,11 +201,11 @@ test("the add form keeps its one verb, and an archived Assignment keeps its shap
   assert.match(archived, /button\("btn-primary", "Restore"/);
   assert.match(archived, /button\("btn-danger", "Delete"/);
   assert.doesNotMatch(archived, /panel__actions/);
-  const detachAt = archived.indexOf('var detach = adoDetachButton("assignment"');
-  assert.ok(detachAt > archived.indexOf('badge.textContent = "Archived"'),
-    "an archived Assignment's footer has no Detach");
-  assert.ok(detachAt < archived.indexOf('"Restore"') && detachAt < archived.indexOf('"Delete"'),
-    "Detach must sit left of the two presses that end the record");
+  const unlinkAt = archived.indexOf('var unlink = adoUnlinkButton("assignment"');
+  assert.ok(unlinkAt > archived.indexOf('badge.textContent = "Archived"'),
+    "an archived Assignment's footer has no Unlink");
+  assert.ok(unlinkAt < archived.indexOf('"Restore"') && unlinkAt < archived.indexOf('"Delete"'),
+    "Unlink must sit left of the two presses that end the record");
 });
 
 test("the other panels' own labels are untouched", () => {
