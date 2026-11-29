@@ -2889,6 +2889,13 @@ down to the last row and no further. */
    unreadable column. */
 .panel--ado { width: 24rem; }
 
+/* The operations panel alone is wider. A row of its record list carries the work
+   item's type and id, an arrow, the PACT record's name and two presses, and the
+   owner's rule is that no press wraps away from the thing it presses: the name
+   truncates instead. This is as wide as one line of that needs at the narrowest
+   window the app is used at, and no further. */
+.panel--ado-ops { width: 34rem; }
+
 .ado__token {
   display: flex;
   flex-wrap: wrap;
@@ -2920,11 +2927,19 @@ down to the last row and no further. */
 
 .ado__import-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  /* The press, the field and the line beside them start at the same top edge, so
+     one row of a measurement agrees with what the eye reads as one line. A
+     baseline alignment - which is what this used to be - moves the quiet line
+     down by the difference in height, and the tops then disagree by a few
+     pixels. */
+  align-items: stretch;
   gap: var(--sp-2);
+  min-width: 0;
 }
 
+/* The field gives way, never its press: an import pasted as a long work-item link
+   shrinks the field rather than pushing `Import` onto a second line. */
 .ado__import-row input { flex: 1 1 8rem; min-width: 0; }
 
 /* The ADO row: the work item's type and id, or the words `not linked`, in a
@@ -3001,10 +3016,10 @@ down to the last row and no further. */
 .ado__line.is-ok { color: var(--ok); }
 .ado__line.is-failed { color: var(--signal); }
 
-/* The sync's own block: the preview of what would move, and the conflicts a
-   person has to answer. It sits below the import under the same rule the import
-   uses to separate itself from the rows above it, because the two are two
-   operations rather than two halves of one. */
+/* The sync's own block: the `Sync all` press, when the whole plan last synced,
+   and the answer that press and Apply report. It sits below the import under the
+   same rule the import uses to separate itself from the rows above it, because
+   the three sections are three operations rather than three halves of one. */
 .ado__sync {
   display: flex;
   flex-direction: column;
@@ -3014,24 +3029,140 @@ down to the last row and no further. */
   border-top: 1px solid var(--rule);
 }
 
-/* The preview's list: one block per linked record, its name in the app's ink and
-   each moving field under it in the quiet ink, because the block is the thing a
-   reader looks for and the fields are its detail. */
-.ado__sync-list {
+/* When the whole plan last synced, on the `Sync all` press's own line: it says
+   what that press did last time, so it sits beside it and never wraps below it.
+   It fills the row's height and centres its one line inside it, so it shares the
+   press's top edge and still reads level with the press's own text. */
+.ado__when {
+  display: flex;
+  align-items: center;
+  margin: 0 0 0 auto;
+  color: var(--ink-soft);
+  font-size: var(--fs-axis);
+  white-space: nowrap;
+}
+
+/* The list of every linked record. It scrolls inside its own section: the panel
+   holds three things, and a plan with fifty links must not push the two presses
+   above it off the screen. */
+.ado__links {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--rule);
 }
 
-.ado__sync-list:empty { display: none; }
-
-.ado__sync-item-head {
+.ado__links-count {
   margin: 0;
+  color: var(--ink-soft);
   font-size: var(--fs-data);
+}
+
+.ado__links-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+/* One row: the work item and the record it became on the first line, whatever a
+   run found beneath it. The first line never wraps: the presses keep their place
+   at its end and a long record name truncates with an ellipsis, because a press
+   that has slipped onto the next line is no longer the press for the row it
+   sits under. */
+.ado__links-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding-left: var(--sp-2);
+  border-left: 2px solid var(--rule);
+}
+
+/* A record whose work is history, and one whose item is gone from Azure DevOps: a
+   row that is still listed, and whose edge says why it is flagged before the
+   words beside it are read. Neither is an error in the plan - both are facts that
+   need a way off the link - so neither takes the signal colour. */
+.ado__links-row.is-archived,
+.ado__links-row.is-gone {
+  border-left-color: var(--ink-soft);
+}
+
+.ado__links-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+/* The work-item cell of a row: its type and its id are one unbroken thing, so it
+   never wraps inside itself and never gives way - the name beside it is the part
+   that truncates. Without this the whole line keeps its width and the item's own
+   box is the one that shrinks, which puts `User Story` above its id. */
+.ado__links-head .ado__link {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ado__links-arrow {
+  color: var(--ink-soft);
+  flex: none;
+}
+
+/* The record's name is the one part of the row that gives way: `min-width: 0` is
+   what lets a flex item shrink below its text, and the ellipsis says there is
+   more of it, rather than the two presses being pushed off the row. */
+.ado__links-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--fw-ui);
+}
+
+.ado__links-flag {
+  flex: none;
+  font-size: var(--fs-axis);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* The row's presses, together and never wrapped: they are one group wherever the
+   name beside them ends. */
+.ado__links-presses {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* What a row's own run answered with, in the quiet ink: the sentence belongs to
+   that row, and the panel's line above says only what `Sync all` did. */
+.ado__links-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
   overflow-wrap: anywhere;
 }
 
+/* A plan with nothing linked yet: one sentence, because an empty section under a
+   count of zero would look like a failure rather than like the first visit. */
+.ado__links-empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+}
+
+/* The preview's lines, drawn in their record's row: the field and the side it is
+   taken from in the quiet ink, because the row is the thing a reader looks for
+   and these are its detail. A refusal is the one that carries the signal colour. */
 .ado__sync-field {
   margin: 0;
   padding-left: var(--sp-2);
@@ -3039,6 +3170,8 @@ down to the last row and no further. */
   font-size: var(--fs-data);
   overflow-wrap: anywhere;
 }
+
+.ado__sync-field.is-failed { color: var(--signal); }
 
 .ado__sync-subhead {
   margin: var(--sp-2) 0 0;
@@ -3049,10 +3182,11 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
-/* A conflict: the record it is on, the one sentence naming both values, and the
-   two presses that are the only answers. The box is drawn apart from the list of
-   what will be applied, because it is the one thing the sync asks about rather
-   than does. */
+/* A conflict: the one sentence naming both values and the two presses that are
+   the only answers, asked in the row of the record it is on rather than in a list
+   of its own. The box is drawn apart from the lines above it, because it is the
+   one thing the sync asks about rather than does; the row has already named the
+   record, so the box does not name it again. */
 .ado__conflict {
   display: flex;
   flex-direction: column;
@@ -3061,13 +3195,6 @@ down to the last row and no further. */
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: var(--canvas);
-}
-
-.ado__conflict-head {
-  margin: 0;
-  font-size: var(--fs-data);
-  font-weight: var(--fw-ui);
-  overflow-wrap: anywhere;
 }
 
 .ado__conflict-question {

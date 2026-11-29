@@ -21,6 +21,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { UNLINK_TIP } from "../public/lib/ado.mjs";
 
 const APP = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const STYLE = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
@@ -34,7 +35,7 @@ function sourceFrom(startMarker, endMarker) {
   return APP.slice(start, end);
 }
 
-const BUILDER = sourceFrom("function adoLinkRow(", "function adoUnlinkButton(");
+const BUILDER = sourceFrom("function adoLinkAnchor(", "function adoUnlinkButton(");
 const UNLINK = sourceFrom("function adoUnlinkButton(", "function openProjectPanel(");
 const PROJECT = sourceFrom("function openProjectPanel(", "function copyProject(");
 const ASSIGNMENT = sourceFrom("function openAssignmentPanel(", "function openNewAssignmentPanel(");
@@ -68,7 +69,12 @@ test("Unlink is offered wherever a link exists, and draws nothing without one", 
   // It is one press with no dialog behind it: the action is reversible in one
   // Undo and destroys no plan data, and the title says what it keeps.
   assert.doesNotMatch(UNLINK, /confirm\(/);
-  assert.match(UNLINK, /press\.setAttribute\("title", "Unlink this record from its Azure DevOps work item: the link and its " \+/);
+  assert.match(UNLINK, /press\.setAttribute\("title", UNLINK_TIP\);/);
+  // The sentence itself is the rule's, because two places draw the press now -
+  // the record's footer and a row of the operations panel's list - and a second
+  // copy is what would drift.
+  assert.match(UNLINK_TIP, /^Unlink this record from its Azure DevOps work item: the link and its baseline go,/);
+  assert.match(UNLINK_TIP, /One Undo brings it back\.$/);
   // The two calls that draw it are both keyed on the link, so an unlinked
   // record's footer holds no such press. Both dialogs draw it in that footer.
   assert.match(ASSIGNMENT, /var unlink = adoUnlinkButton\("assignment", a\.id, a\.raw\.link\);/);
@@ -92,8 +98,10 @@ test("Unlink sits in the footer, carries the record's name and the one sentence 
   assert.match(UNLINK, /press\.setAttribute\("aria-label", "Unlink " \+ place\);/);
   // It explains itself on hover, where this app explains things: the link and
   // its baseline go and every other field stays, which is what makes a
-  // confirmation dialog unnecessary.
-  assert.match(UNLINK, /press\.setAttribute\("title", "Unlink this record from its Azure DevOps work item: the link and its " \+\s*"baseline go, everything else stays as it is\. One Undo brings it back\."\);/);
+  // confirmation dialog unnecessary. The words are the rule's own constant, not a
+  // copy kept here.
+  assert.match(UNLINK, /press\.setAttribute\("title", UNLINK_TIP\);/);
+  assert.match(UNLINK_TIP, /baseline go, everything else stays as it is\. One Undo brings it back\./);
 });
 
 test("the ADO row carries no press at all, and no `Write back` exists in either dialog", () => {
@@ -133,8 +141,7 @@ test("both panels name the row the same way, and the rule supplies its words", (
   assert.match(BUILDER, /var row = linkRow\(link, adoState && adoState\.mapping\);/);
   assert.match(BUILDER, /if \(row\.type\) node\.appendChild\(document\.createTextNode\(row\.type \+ " "\)\);/);
   assert.match(BUILDER, /anchor\.textContent = row\.text;/);
-  assert.match(BUILDER, /node\.setAttribute\("title", row\.title\);/);
-  // The row's own element is the span, so an unlinked record's words have it too.
+  assert.match(BUILDER, /node\.setAttribute\("title", row\.title\);/);  // The row's own element is the span, so an unlinked record's words have it too.
   assert.match(BUILDER, /var node = el\("span", "ado__link"\);/);
 });
 
@@ -149,7 +156,7 @@ test("the id opens the work item in a new tab, while the type stays plain text",
   assert.match(BUILDER, /anchor\.rel = "noopener noreferrer";/);
   // The row is a span in both states, so `not linked` is not a link to nothing
   // and takes no tab stop.
-  assert.match(BUILDER, /if \(row\.linked\) \{/);
+  assert.match(BUILDER, /if \(!row\.linked\) \{/);
   assert.match(BUILDER, /node\.classList\.add\("ado__link--none"\);/);
 });
 

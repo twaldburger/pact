@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
 import { AdoError, adoState, clearToken, unlinkWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
-import { addressRefusals } from "./public/lib/ado.mjs";
+import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
 import { normalizeStep } from "./public/lib/panels.mjs";
@@ -415,6 +415,21 @@ export function createServer(store, options) {
               })));
             });
           }
+          // The linked items the operations panel lists: every record on the
+          // plan - archived ones included - grouped under its Project in the
+          // plan's order, and the instant the whole plan last synced. It reads
+          // the plan the store already holds and calls nothing, which is what
+          // lets the panel draw its list with no Azure DevOps round trip and
+          // with no read of fifty work items: what a run finds out about an item
+          // is that run's answer, not the list's.
+          if (pathname === "/api/ado/links") {
+            if (req.method !== "GET") return sendError(res, 405, "method not allowed");
+            const plan = store.get();
+            return sendJSON(res, 200, {
+              at: (plan.adoSync && plan.adoSync.at) || "",
+              groups: linkGroups(plan)
+            });
+          }
           // The sync: every linked record compared field by field with the
           // baseline it was imported with. Without `apply` it is the preview and
           // writes nothing anywhere; with it, the run applies what it agreed -
@@ -422,13 +437,17 @@ export function createServer(store, options) {
           // ADO - as one plan change, so it is one Undo step back. `resolutions`
           // carries only the answers a person gave to a conflict, keyed by
           // record and field, and a field that has since settled is settled.
+          // `workItemIds` restricts the same run to the records linked to those
+          // items, which is what a press on one row of the panel's list sends;
+          // it is absent for the whole-plan run, so nothing else changes.
           if (pathname === "/api/ado/sync") {
             if (req.method !== "POST") return sendError(res, 405, "method not allowed");
             return readBody(req).then((body) => {
               const input = body || {};
               return syncPlan(Object.assign({}, ado, {
                 apply: input.apply === true,
-                resolutions: input.resolutions
+                resolutions: input.resolutions,
+                workItemIds: input.workItemIds
               })).then((result) => sendJSON(res, 200, result));
             });
           }

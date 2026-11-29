@@ -55,6 +55,7 @@ import { planFileItem, planFileView, withPlanSuffix } from "./lib/plan-file.mjs"
 import {
   ADO_ROW_TIPS,
   ADO_WORK_ITEM_SHAPES,
+  UNLINK_TIP,
   addressFromUrl,
   adoOperationState,
   adoRefusals,
@@ -62,10 +63,12 @@ import {
   connectionLine,
   hasLink,
   importLine,
+  linkedCountLine,
   linkRow,
   listWords,
   projectImportLine,
   readWorkItemId,
+  syncAgeLine,
   syncConflictQuestion,
   syncFieldLabel,
   syncValueText,
@@ -3181,6 +3184,45 @@ function copyPerson(person) {
 }
 
 /*
+ * The work item's id as a link to the item's own page, opening in a new tab.
+ * It is built here and nowhere else, so the dialogs' ADO row and the operations
+ * panel's list cannot disagree about a URL: the address is the mapping's, never
+ * the link's, and a plan with no mapping gets no anchor at all rather than an
+ * invented address.
+ */
+function adoLinkAnchor(link) {
+  var row = linkRow(link, adoState && adoState.mapping);
+  var anchor = el("a", "ado__link__item");
+  anchor.href = row.href;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.textContent = row.text;
+  return anchor;
+}
+
+/*
+ * The work item's type and its id, the id a link - the one shape both the
+ * dialogs' ADO row and the operations panel's list draw. The type is plain text
+ * and the id is the link, so the word that says which kind of thing this is
+ * never looks like the thing to press; a record with nothing behind it reads
+ * `not linked` in the quiet ink, because that is information rather than an
+ * error.
+ */
+function adoItemNode(link) {
+  var row = linkRow(link, adoState && adoState.mapping);
+  var node = el("span", "ado__link");
+  node.setAttribute("title", row.title);
+  if (!row.linked) {
+    node.textContent = row.text;
+    node.classList.add("ado__link--none");
+    return node;
+  }
+  if (row.type) node.appendChild(document.createTextNode(row.type + " "));
+  node.appendChild(adoLinkAnchor(link));
+  return node;
+}
+
+/*
  * The ADO row a Project's and an Assignment's panel both draw, from the one rule
  * in public/lib/ado.mjs: the work item's type and its id, with the id a link to
  * the item's own page opening in a new tab so reading the plan is not
@@ -3197,25 +3239,9 @@ function copyPerson(person) {
  * sits in the record's footer with the record's other presses.
  */
 function adoLinkRow(link, id) {
-  var row = linkRow(link, adoState && adoState.mapping);
-  var node = el("span", "ado__link");
+  var node = adoItemNode(link);
   node.id = id;
-  node.setAttribute("title", row.title);
-  if (row.linked) {
-    // The type is the row's own text and the id is the link, so the word that
-    // says which kind of thing this is never looks like the thing to press.
-    if (row.type) node.appendChild(document.createTextNode(row.type + " "));
-    var anchor = el("a", "ado__link__item");
-    anchor.href = row.href;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.textContent = row.text;
-    node.appendChild(anchor);
-  } else {
-    node.textContent = row.text;
-    node.classList.add("ado__link--none");
-  }
-  return formRow("ADO", node, row.title);
+  return formRow("ADO", node, node.getAttribute("title"));
 }
 
 /*
@@ -3245,8 +3271,7 @@ function adoUnlinkButton(place, recordId, link) {
   });
   press.id = place + "-ado-unlink";
   press.setAttribute("aria-label", "Unlink " + place);
-  press.setAttribute("title", "Unlink this record from its Azure DevOps work item: the link and its " +
-    "baseline go, everything else stays as it is. One Undo brings it back.");
+  press.setAttribute("title", UNLINK_TIP);
   return press;
 }
 
@@ -7230,17 +7255,24 @@ function openAdoSettingsPanel(trigger) {
 
 /*
  * The operations door: what the connection is for, as against how it is set up.
- * It holds the two operations - an import, which reads one pasted work item into
- * the plan, and the sync, which reads every linked item and compares each field
- * with its baseline - and neither is a setting. It is a surface of its own
- * because an operation answers with a record or a diff and never with a setting,
- * and the two are read in different moods.
+ * It holds three things and no prose: an import, which reads one pasted work
+ * item into the plan; a whole-plan sync, and the list of every linked record,
+ * each of its rows carrying its own presses. It is a surface of its own because
+ * an operation answers with a record or a diff and never with a setting, and the
+ * two are read in different moods.
  *
  * Nothing about the URL, the token or the mapping's levels is drawn here: a
  * press that needs one of them says so in this panel's own line, and changing
  * them is the settings, under Options. The bar's button says the same while it
  * is withheld, so the first visit here meets the way in rather than a blank
  * panel.
+ *
+ * The two paragraphs that used to explain the import and the sync are gone: a
+ * panel is read in short bursts, and prose above a press is read on the first
+ * visit and skipped on the tenth. What they said is on the presses' own titles,
+ * which is where this app has always explained a control - the import's title
+ * says one work item at a time and that no child is imported, and `Sync all`'s
+ * says what is compared, against what, and that nothing is written until Apply.
  *
  * The import did not change when it moved. One field and one press, one work
  * item per press, and an assignee PACT cannot match refused with an offer
@@ -7250,16 +7282,21 @@ function openAdoSettingsPanel(trigger) {
  * import a copy - two presses, each of which sends its own flag. Every call to
  * ADO is caused by a press.
  *
- * The sync is the two-way and has no field: it reads what the plan is already
- * linked to. Its preview is a reading, its Apply is the one write, and a
- * conflict is drawn with both values and a press for each, because a field both
- * sides moved is exactly the one thing the sync will not decide.
+ * The list is read from the plan - no ADO call when the panel opens and no read
+ * of fifty work items - so a plan whose connection is missing or refused still
+ * draws it, and only the presses are withheld. A conflict is not stored in the
+ * plan either: it is what a run in this session found, it is asked in its own
+ * row, and it is marked there until the panel closes.
  */
 function openAdoOperationsPanel(trigger) {
   var node = panelShell("Azure DevOps operations",
     "Import one work item by its id or the link to it, or sync every linked item with its fields. " +
     "The connection these use is set up in the Azure DevOps settings, under Options.");
   node.classList.add("panel--ado");
+  // The wider of the two ADO panels: a row of the record list carries a name and
+  // two presses, and the owner's rule is that no press ever wraps away from what
+  // it presses - so the panel is as wide as one line needs and no further.
+  node.classList.add("panel--ado-ops");
 
   var form = el("form", "form");
   var importBlock = el("div", "ado__import ado__import--sole");
@@ -7275,9 +7312,6 @@ function openAdoOperationsPanel(trigger) {
   importButton.id = "ado-import";
   importRow.appendChild(importButton);
   importBlock.appendChild(formRow("Import", importRow, ADO_IMPORT_TIP));
-  var importHint = el("p", "panel__sub");
-  importHint.textContent = "One work item at a time; its children are not imported.";
-  importBlock.appendChild(importHint);
   // The import's own line: what that press created, or what it refused. The
   // settings' token and connection lines are configuration feedback and stay
   // with the settings; this one is the operation's answer and nothing else.
@@ -7300,34 +7334,52 @@ function openAdoOperationsPanel(trigger) {
   importBlock.appendChild(offerAltButton);
   form.appendChild(importBlock);
 
-  // The sync: the other direction, and the one that reads the plan's links
-  // rather than a pasted id. One press reads every linked item and compares each
-  // field with the baseline, showing how many arrive, how many go back and how
-  // many need a person; the press that applies it is the second one, and it is
-  // one plan change, so one Undo step back. A conflict is a field both sides
-  // moved: it is drawn with both values and two presses, and it is never
-  // answered for anybody.
+  // The whole-plan sync: the other direction, and the one that reads the plan's
+  // links rather than a pasted id. One press reads every linked item and
+  // compares each field with the baseline, showing how many arrive, how many go
+  // back and how many need a person; the press that applies it is the second
+  // one, and it is one plan change, so one Undo step back. A conflict is a field
+  // both sides moved: it is drawn with both values and two presses, asked in the
+  // row of the record it is on, and never answered for anybody.
   var syncBlock = el("div", "ado__sync");
   var syncRow = el("div", "ado__import-row");
-  var syncButton = button("btn-ghost", "Sync", function () { runSync(); });
+  var syncButton = button("btn-ghost", "Sync all", function () { runSync({}); });
   syncButton.id = "ado-sync";
   syncRow.appendChild(syncButton);
   var syncApplyButton = button("btn-primary", "Apply", function () { runSync({ apply: true }); });
   syncApplyButton.id = "ado-sync-apply";
   syncApplyButton.hidden = true;
   syncRow.appendChild(syncApplyButton);
-  syncBlock.appendChild(formRow("Sync", syncRow, ADO_SYNC_TIP));
-  var syncHint = el("p", "panel__sub");
-  syncHint.textContent = "Every linked item, compared field by field with the baseline it was imported " +
-    "with. Nothing is written until Apply.";
-  syncBlock.appendChild(syncHint);
+  // When the whole plan last synced, on the press's own line rather than under
+  // it: it says what that press did last time, so it belongs beside it. Only
+  // `Sync all` moves this - a row's own sync reads one item and rewrites its
+  // baseline, so an instant above the list would be a claim about rows nobody
+  // compared. It is the plan's `adoSync.at`, so it reads as an age.
+  var lastSyncLine = el("p", "ado__when");
+  lastSyncLine.id = "ado-last-sync";
+  syncRow.appendChild(lastSyncLine);
+  syncBlock.appendChild(formRow("Sync all", syncRow, ADO_SYNC_TIP));
   var syncStateLine = el("p", "ado__line ado__syncstate");
   syncStateLine.id = "ado-sync-line";
   syncStateLine.hidden = true;
   syncBlock.appendChild(syncStateLine);
-  var syncList = el("div", "ado__sync-list");
-  syncBlock.appendChild(syncList);
   form.appendChild(syncBlock);
+
+  // The list of every linked work item, one row each, grouped under the Project
+  // its record sits on: the work item's type and id on the left, the record's
+  // name on the right of an arrow, and the row's own presses after that. A count
+  // line above it says how many are linked and how many carry a conflict a run
+  // in this session found. The list scrolls inside this section rather than
+  // stretching the panel, because the panel holds three things now and none of
+  // them may grow the other two.
+  var linksBlock = el("div", "ado__links");
+  var linksCountLine = el("p", "ado__links-count");
+  linksCountLine.id = "ado-link-count";
+  linksBlock.appendChild(linksCountLine);
+  var linksList = el("div", "ado__links-list");
+  linksList.id = "ado-link-list";
+  linksBlock.appendChild(linksList);
+  form.appendChild(linksBlock);
   node.appendChild(form);
 
   var error = errorLine(node);
@@ -7422,20 +7474,274 @@ function openAdoOperationsPanel(trigger) {
     runImport({ createPerson: true });
   }
 
-  /* The sync, in two presses. The first reads every linked item and previews
-     the diff: a field only one side moved is named with the side it is taken
-     from, and a field both sides moved is a conflict - drawn with both values
-     and two presses, never answered for anybody. The second press applies what
-     the preview showed, and a conflict left unanswered is simply not applied.
+  /* The run behind both presses. `Sync all` reads first and applies on the
+     second press, so nothing is written until Apply; a row's press applies the
+     very same comparison restricted to that one work item, because the press on
+     a row is what the per-item write back used to be, two-way. Either way the
+     plan changes once, which is what makes a run one Undo step back, and a
+     conflict left unanswered is simply not applied.
 
      The answers a person gives live here until the press that uses them: the
-     server compares afresh on the apply request, so an answer is applied only
-     where its conflict is still there. The plan then changes once, which is
-     what makes the whole run one Undo step back. */
+     server compares afresh on every apply request, so an answer is applied only
+     where its conflict is still there. */
 
   var syncPayload = null;
   var syncAnswers = {};
   var syncBusy = false;
+  // The list as the server read it, and what a run in this session found out
+  // about each of its rows: the fields it would move, the conflicts it could not
+  // decide, a move or a refusal it met, and an item it found gone. Nothing here
+  // is written to the plan: a conflict is a run's answer, not a stored fact.
+  var linkState = { at: "", groups: [] };
+  var rowState = {};
+
+  // One conflict, asked in the row of the record it is on: the field with PACT's
+  // value and ADO's value, and the two presses that are the only answers. There
+  // is deliberately no default, so a field both sides moved is never decided for
+  // anybody; the row has already named the record, so the box does not name it
+  // again.
+  function conflictBlock(conflict) {
+    var key = syncAnswerKey(conflict);
+    var chosen = syncAnswers[key] || "";
+    var box = el("div", "ado__conflict");
+    var question = el("p", "ado__conflict-question");
+    question.textContent = syncConflictQuestion(conflict);
+    box.appendChild(question);
+    var presses = el("div", "ado__conflict-presses");
+    [["pact", "Take PACT's"], ["ado", "Take ADO's"]].forEach(function (pair) {
+      var press = button("btn-ghost ado__conflict-press", pair[1], function () {
+        answerConflict(conflict, pair[0]);
+      });
+      press.setAttribute("aria-pressed", chosen === pair[0] ? "true" : "false");
+      if (chosen === pair[0]) press.classList.add("is-chosen");
+      presses.appendChild(press);
+    });
+    box.appendChild(presses);
+    if (chosen !== "") {
+      var answer = el("p", "ado__conflict-answer");
+      answer.textContent = chosen === "pact"
+        ? "PACT's value will be written to Azure DevOps."
+        : "The value from Azure DevOps will be taken.";
+      box.appendChild(answer);
+    }
+    return box;
+  }
+
+  // One answer, and the rows are redrawn so the press that was made reads as
+  // made, and so the panel's Apply appears when what is answered is now something
+  // it would apply. Pressing the same answer again takes it back: an answer is
+  // the person's, and nothing here settles one on their behalf.
+  function answerConflict(conflict, choice) {
+    var key = syncAnswerKey(conflict);
+    if (syncAnswers[key] === choice) delete syncAnswers[key];
+    else syncAnswers[key] = choice;
+    drawLinks();
+  }
+
+  /* The list of every linked record. It is read from /api/ado/links, which reads
+     the plan and calls nothing, so a refused connection still gets its list and
+     only the presses are withheld. A row keeps its conflict marks and its own
+     run's sentence until the panel closes. */
+
+  function linkedRows() {
+    var rows = [];
+    (linkState.groups || []).forEach(function (group) {
+      (group.rows || []).forEach(function (row) { rows.push(row); });
+    });
+    return rows;
+  }
+
+  function rowKeyOf(kind, recordId) {
+    return kind + ":" + recordId;
+  }
+
+  function stateOf(kind, recordId) {
+    var key = rowKeyOf(kind, recordId);
+    if (!rowState[key]) rowState[key] = { lines: [], conflicts: [], gone: null, note: "" };
+    return rowState[key];
+  }
+
+  function conflictsOn(row) {
+    var state = rowState[rowKeyOf(row.kind, row.recordId)];
+    return state ? state.conflicts : [];
+  }
+
+  // The rows a run covered: every record linked to the items it named, which is
+  // exactly the set the server's filter returns, or all of them when it named
+  // none.
+  function rowsCoveredBy(workItemIds) {
+    return linkedRows().filter(function (row) {
+      return !workItemIds || workItemIds.indexOf(Number(row.link.workItemId)) >= 0;
+    });
+  }
+
+  // One run's answer, laid on the records it read: the fields it would move, the
+  // conflicts it could not decide, the moves and refusals it met, and an item it
+  // found gone. A row the run did not read keeps what an earlier run found,
+  // because a run restricted to one item says nothing about the others.
+  function adoptResults(payload, workItemIds) {
+    rowsCoveredBy(workItemIds).forEach(function (row) {
+      delete rowState[rowKeyOf(row.kind, row.recordId)];
+    });
+    (payload.items || []).forEach(function (item) {
+      var state = stateOf(item.kind, item.recordId);
+      (item.fields || []).forEach(function (field) {
+        // A conflict is asked in the row below, as a box rather than a line.
+        if (field.outcome === "conflict") return;
+        state.lines.push({ text: syncValueLine(field), tone: "" });
+      });
+    });
+    (payload.moves || []).forEach(function (move) {
+      var state = stateOf("assignment", move.recordId);
+      state.lines.push({ text: move.move, tone: "" });
+      state.lines.push({ text: move.message, tone: "" });
+    });
+    (payload.missing || []).forEach(function (entry) {
+      stateOf(entry.kind, entry.recordId).lines.push({ text: entry.message, tone: "is-failed" });
+    });
+    (payload.refused || []).forEach(function (entry) {
+      stateOf(entry.kind, entry.recordId).lines.push({ text: entry.message, tone: "is-failed" });
+    });
+    syncConflictsOf(payload).forEach(function (conflict) {
+      stateOf(conflict.kind, conflict.recordId).conflicts.push(conflict);
+    });
+    (payload.gone || []).forEach(function (entry) {
+      stateOf(entry.kind, entry.recordId).gone = entry;
+    });
+  }
+
+  // The list, read from the plan: no ADO call, so it is drawn for a plan whose
+  // connection is refused, missing, or simply not signed in.
+  function loadLinks() {
+    return api("GET", "/api/ado/links").then(function (result) {
+      linkState = result || { at: "", groups: [] };
+      drawLinks();
+      return null;
+    }).catch(function () {
+      drawLinks();
+      return null;
+    });
+  }
+
+  function drawLinks() {
+    var rows = linkedRows();
+    var conflicted = rows.filter(function (row) { return conflictsOn(row).length > 0; }).length;
+    linksCountLine.textContent = linkedCountLine(rows.length, conflicted);
+    lastSyncLine.textContent = syncAgeLine(linkState.at, Date.now());
+    linksList.textContent = "";
+    if (rows.length === 0) {
+      var empty = el("p", "ado__links-empty");
+      empty.textContent = "No record carries a link yet: an import is what records one.";
+      linksList.appendChild(empty);
+    } else {
+      (linkState.groups || []).forEach(function (group) {
+        var head = el("p", "ado__sync-subhead");
+        head.textContent = group.project || "No Project";
+        linksList.appendChild(head);
+        (group.rows || []).forEach(function (row) { linksList.appendChild(linkBlock(row)); });
+      });
+    }
+    syncApplyButton.hidden = !syncPending(syncPayload);
+  }
+
+  function linkFlag(text) {
+    var flag = el("span", "ado__links-flag");
+    flag.textContent = text;
+    return flag;
+  }
+
+  // One row: the work item's type and id, the arrow, the record's name, its
+  // flags and its presses on the one line, then whatever the last run found - the
+  // fields it would move, the conflicts it is asking about, the move it offers -
+  // in the quiet ink beneath.
+  function linkBlock(row) {
+    var state = rowState[rowKeyOf(row.kind, row.recordId)];
+    var block = el("div", "ado__links-row");
+    if (row.archived) block.classList.add("is-archived");
+    if (state && state.gone) block.classList.add("is-gone");
+
+    var head = el("div", "ado__links-head");
+    head.appendChild(adoItemNode(row.link));
+    var arrow = el("span", "ado__links-arrow");
+    arrow.textContent = "\u2192";
+    head.appendChild(arrow);
+    var name = el("span", "ado__links-name");
+    name.textContent = row.name || "an unnamed Assignment";
+    head.appendChild(name);
+    if (row.archived) head.appendChild(linkFlag("Archived"));
+    if (state && state.gone) head.appendChild(linkFlag("Gone"));
+    head.appendChild(linkPresses(row, state));
+    block.appendChild(head);
+
+    ((state && state.lines) || []).forEach(function (line) {
+      var drawn = el("p", "ado__sync-field" + (line.tone ? " " + line.tone : ""));
+      drawn.textContent = line.text;
+      block.appendChild(drawn);
+    });
+    ((state && state.conflicts) || []).forEach(function (conflict) {
+      block.appendChild(conflictBlock(conflict));
+    });
+    if (state && state.note) {
+      var note = el("p", "ado__links-note");
+      note.textContent = state.note;
+      block.appendChild(note);
+    }
+    return block;
+  }
+
+  // A row's presses. `Sync` is that record's own two-way press: the same
+  // comparison `Sync all` runs, restricted to the one work item, applied in the
+  // press - which is what the per-item `Write back` was, on the row of exactly
+  // the item a person means. `Unlink` is the dialogs' press under the dialogs'
+  // own word and title, and it is not a write back: it takes the link and its
+  // baseline off the plan and calls nothing, so it is offered with no connection
+  // and with an item ADO no longer answers for.
+  //
+  // An archived record offers the unlink alone, because its work is history and
+  // is not rewritten; a record whose item is gone offers it alone too, because a
+  // sync of that item could only report the same 404 again.
+  function linkPresses(row, state) {
+    var presses = el("div", "ado__links-presses");
+    if (!row.archived && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
+    if (hasLink(row.link)) presses.appendChild(rowUnlinkPress(row));
+    return presses;
+  }
+
+  function rowSyncPress(row) {
+    var state = currentAdoOperationState();
+    var press = button("btn-ghost", "Sync", function () {
+      runSync({ apply: true, workItemIds: [Number(row.link.workItemId)] });
+    });
+    press.id = "ado-row-sync-" + row.recordId;
+    press.setAttribute("aria-label", "Sync " + (row.name || "this record") + " with work item " +
+      row.link.workItemId);
+    press.setAttribute("aria-disabled", state.enabled ? "false" : "true");
+    press.classList.toggle("is-disabled", !state.enabled);
+    press.title = state.enabled ? ADO_ROW_SYNC_TIP : state.title;
+    return press;
+  }
+
+  function rowUnlinkPress(row) {
+    var press = button("btn-ghost ado__unlink", "Unlink", function () { unlinkRow(row); });
+    press.id = "ado-row-unlink-" + row.recordId;
+    press.setAttribute("aria-label", "Unlink " + row.kind);
+    press.setAttribute("title", UNLINK_TIP);
+    return press;
+  }
+
+  // One unlink from the list, then the plan as the store now holds it and the
+  // list read again: the record is no longer linked, so its row comes off the
+  // server's next answer rather than off a redraw the panel did itself.
+  function unlinkRow(row) {
+    return api("POST", "/api/ado/unlink", { place: row.kind, id: row.recordId })
+      .then(function (result) {
+        showToast(result.line);
+        return refresh({ keepPanel: true }).then(loadLinks);
+      })
+      .catch(function (err) {
+        showToast(err && err.message ? err.message : "Could not unlink that record.");
+      });
+  }
 
   function drawSyncButton() {
     var state = currentAdoOperationState();
@@ -7496,176 +7802,15 @@ function openAdoOperationsPanel(trigger) {
       " \u2014 " + syncValueText(field.field, value);
   }
 
-  function conflictBlock(conflict) {
-    var key = syncAnswerKey(conflict);
-    var chosen = syncAnswers[key] || "";
-    var box = el("div", "ado__conflict");
-    var head = el("p", "ado__conflict-head");
-    head.textContent = conflict.label;
-    box.appendChild(head);
-    var question = el("p", "ado__conflict-question");
-    question.textContent = syncConflictQuestion(conflict);
-    box.appendChild(question);
-    var presses = el("div", "ado__conflict-presses");
-    [["pact", "Take PACT's"], ["ado", "Take ADO's"]].forEach(function (pair) {
-      var press = button("btn-ghost ado__conflict-press", pair[1], function () {
-        answerConflict(conflict, pair[0]);
-      });
-      press.setAttribute("aria-pressed", chosen === pair[0] ? "true" : "false");
-      if (chosen === pair[0]) press.classList.add("is-chosen");
-      presses.appendChild(press);
-    });
-    box.appendChild(presses);
-    if (chosen !== "") {
-      var answer = el("p", "ado__conflict-answer");
-      answer.textContent = chosen === "pact"
-        ? "PACT's value will be written to Azure DevOps."
-        : "The value from Azure DevOps will be taken.";
-      box.appendChild(answer);
-    }
-    return box;
-  }
-
-  // One answer, and the list is redrawn so the press that was made reads as
-  // made. Pressing the same answer again takes it back: an answer is the
-  // person's, and nothing here settles one on their behalf.
-  function answerConflict(conflict, choice) {
-    var key = syncAnswerKey(conflict);
-    if (syncAnswers[key] === choice) delete syncAnswers[key];
-    else syncAnswers[key] = choice;
-    renderSyncPayload();
-  }
-
-  function drawSyncConflicts(conflicts) {
-    if (conflicts.length === 0) return;
-    var head = el("p", "ado__sync-subhead");
-    head.textContent = conflicts.length === 1 ? "1 conflict to answer" : conflicts.length + " conflicts to answer";
-    syncList.appendChild(head);
-    conflicts.forEach(function (conflict) {
-      syncList.appendChild(conflictBlock(conflict));
-    });
-  }
-
-  function drawSyncRefusals(refused) {
-    (refused || []).forEach(function (entry) {
-      var line = el("p", "ado__line ado__syncstate is-failed");
-      line.textContent = entry.message;
-      syncList.appendChild(line);
-    });
-  }
-
-  // The two edges, drawn as rows of their own rather than as fields of an item.
-  //
-  // A record whose work item moved to another parent is offered a move: the row
-  // says which record, the rule's own `moved from X to Y`, and that it happens
-  // only when the run is applied. A record whose chain points at a Project the
-  // plan does not have is told so and moved nowhere.
-  function drawSyncMoves(moves) {
-    (moves || []).forEach(function (move) {
-      var block = el("div", "ado__sync-item ado__sync-move");
-      var head = el("p", "ado__sync-item-head");
-      head.textContent = move.label;
-      block.appendChild(head);
-      var line = el("p", "ado__sync-field");
-      line.textContent = move.move;
-      block.appendChild(line);
-      var detail = el("p", "panel__sub");
-      detail.textContent = move.message;
-      block.appendChild(detail);
-      syncList.appendChild(block);
-    });
-  }
-
-  function drawSyncMissing(missing) {
-    (missing || []).forEach(function (entry) {
-      var block = el("div", "ado__sync-item ado__sync-missing");
-      var head = el("p", "ado__sync-item-head");
-      head.textContent = entry.label;
-      block.appendChild(head);
-      var line = el("p", "ado__line ado__syncstate is-failed");
-      line.textContent = entry.message;
-      block.appendChild(line);
-      syncList.appendChild(block);
-    });
-  }
-
-  // A record whose item answered 404. The flag carries the unlink's own press:
-  // it is the one action that ends a link without touching the record, and it
-  // is exactly what this case needs, so the preview offers it rather than
-  // leaving the person to find the record's panel. The press writes the plan and
-  // calls nothing, and the preview is read again afterwards because the record
-  // is no longer linked.
-  function drawSyncGone(gone) {
-    if (!gone || gone.length === 0) return;
-    var head = el("p", "ado__sync-subhead");
-    head.textContent = gone.length === 1
-      ? "1 work item is gone from Azure DevOps"
-      : gone.length + " work items are gone from Azure DevOps";
-    syncList.appendChild(head);
-    gone.forEach(function (entry) {
-      var block = el("div", "ado__sync-item ado__sync-gone");
-      var title = el("p", "ado__sync-item-head");
-      title.textContent = entry.label;
-      block.appendChild(title);
-      var line = el("p", "ado__line ado__syncstate is-failed");
-      line.textContent = entry.message;
-      block.appendChild(line);
-      if (entry.offer && entry.offer.label) {
-        var press = button("btn-ghost ado__unlink", entry.offer.label, function () {
-          unlinkFromSync(entry);
-        });
-        press.id = "ado-sync-unlink-" + entry.recordId;
-        press.setAttribute("title", "Unlink this record from its Azure DevOps work item: the link and its " +
-          "baseline go, everything else stays as it is. One Undo brings it back.");
-        block.appendChild(press);
-      }
-      syncList.appendChild(block);
-    });
-  }
-
-  // One unlink from the preview, then the plan as the store holds it, then the
-  // preview read again: the record is no longer linked, so its gone row is gone
-  // from the next answer rather than from a redraw the panel did itself.
-  function unlinkFromSync(entry) {
-    return api("POST", "/api/ado/unlink", { place: entry.kind, id: entry.recordId })
-      .then(function (result) {
-        showToast(result.line);
-        return refresh({ keepPanel: true }).then(function () { runSync(); });
-      })
-      .catch(function (err) {
-        showToast(err && err.message ? err.message : "Could not unlink that record.");
-      });
-  }
-
-  function renderSyncPayload() {
-    if (!syncPayload) return;
-    syncList.textContent = "";
-    if (syncPayload.preview) {
-      (syncPayload.items || []).forEach(function (item) {
-        var block = el("div", "ado__sync-item");
-        var head = el("p", "ado__sync-item-head");
-        head.textContent = item.label;
-        block.appendChild(head);
-        (item.fields || []).forEach(function (field) {
-          if (field.outcome === "conflict") return;
-          var line = el("p", "ado__sync-field");
-          line.textContent = syncValueLine(field);
-          block.appendChild(line);
-        });
-        if (block.childNodes.length > 1) syncList.appendChild(block);
-      });
-    }
-    drawSyncMoves(syncPayload.moves);
-    drawSyncMissing(syncPayload.missing);
-    drawSyncConflicts(syncConflictsOf(syncPayload));
-    drawSyncRefusals(syncPayload.refused);
-    drawSyncGone(syncPayload.gone);
-    syncApplyButton.hidden = !syncPending(syncPayload);
-  }
-
   function runSync(options) {
     if (syncBusy) return;
-    var apply = !!(options && options.apply);
+    var choice = options || {};
+    var apply = choice.apply === true;
+    // A row's press names the one item it is about; `Sync all` names none, which
+    // is what makes the unfiltered run the default rather than a special case.
+    var ids = Array.isArray(choice.workItemIds) && choice.workItemIds.length > 0
+      ? choice.workItemIds.slice()
+      : null;
     var state = currentAdoOperationState();
     if (!state.enabled) {
       drawLine(syncStateLine, {
@@ -7678,47 +7823,93 @@ function openAdoOperationsPanel(trigger) {
     }
     error.clear();
     syncBusy = true;
-    if (!apply) {
+    if (!apply && !ids) {
+      // A fresh reading of the whole plan: what the last one found is spent, so
+      // its marks come off before the answer arrives rather than after it.
       syncPayload = null;
-      syncList.textContent = "";
-      syncApplyButton.hidden = true;
+      drawLinks();
     }
-    drawLine(syncStateLine, {
-      className: "ado__line ado__syncstate",
-      text: apply ? "Applying..." : "Reading the linked items...",
-      title: ""
-    });
-    api("POST", "/api/ado/sync", apply ? { apply: true, resolutions: syncAnswers } : {})
+    if (ids) {
+      // A row's press answers in its own row rather than in the panel's line: one
+      // item's sentence above the list would read as a claim about all of them.
+      drawLine(syncStateLine, null);
+      rowsCoveredBy(ids).forEach(function (row) {
+        stateOf(row.kind, row.recordId).note = "Syncing...";
+      });
+      drawLinks();
+    } else {
+      drawLine(syncStateLine, {
+        className: "ado__line ado__syncstate",
+        text: apply ? "Applying..." : "Reading the linked items...",
+        title: ""
+      });
+    }
+    var body = apply ? { apply: true, resolutions: syncAnswers } : {};
+    if (ids) body.workItemIds = ids;
+    api("POST", "/api/ado/sync", body)
       .then(function (result) {
-        if (!apply) {
-          syncPayload = result;
-          drawLine(syncStateLine, { className: "ado__line ado__syncstate", text: result.line, title: "" });
-          renderSyncPayload();
-          return null;
-        }
+        adoptResults(result, ids);
         // The answers were given to a comparison that has now been applied, so
-        // they are spent: what is still a conflict is drawn unanswered.
-        syncAnswers = {};
-        syncPayload = result;
-        return Promise.resolve(refresh({ keepPanel: true })).then(function () {
+        // the ones it covered are spent: what is still a conflict is drawn
+        // unanswered.
+        if (apply) spendAnswers(ids);
+        if (ids) {
+          // A row's own run answers in its own row: the panel's line belongs to
+          // the whole-plan press, and one item's sentence above the list would
+          // read as a claim about all of them.
+          rowsCoveredBy(ids).forEach(function (row) {
+            stateOf(row.kind, row.recordId).note = result.line;
+          });
+        } else {
+          syncPayload = result;
           drawLine(syncStateLine, {
-            className: "ado__line ado__syncstate" +
-              (result.applied.fromAdo + result.applied.toAdo + (result.applied.moved || 0) > 0 ? " is-ok" : ""),
+            className: "ado__line ado__syncstate" + (appliedSomething(result) ? " is-ok" : ""),
             text: result.line,
             title: ""
           });
-          renderSyncPayload();
-          return null;
-        });
+        }
+        if (appliedSomething(result)) {
+          // The plan's records and their baselines have moved, so the list is
+          // read again rather than redrawn from a copy that is now history - and
+          // with it the instant a full run records.
+          return Promise.resolve(refresh({ keepPanel: true })).then(loadLinks);
+        }
+        drawLinks();
+        return null;
       })
       .catch(function (err) {
+        var message = syncErrorMessage(err, apply ? "Could not apply the sync." : "Could not read the linked items.");
+        if (ids) {
+          // The row that was pressed carries the refusal, because it is the row
+          // whose item the answer is about.
+          rowsCoveredBy(ids).forEach(function (row) { stateOf(row.kind, row.recordId).note = message; });
+          drawLinks();
+          return;
+        }
         drawLine(syncStateLine, {
           className: "ado__line ado__syncstate is-failed",
-          text: syncErrorMessage(err, apply ? "Could not apply the sync." : "Could not read the linked items."),
+          text: message,
           title: ""
         });
       })
       .then(function () { syncBusy = false; });
+  }
+
+  function appliedSomething(result) {
+    var applied = (result && result.applied) || {};
+    return (Number(applied.fromAdo) || 0) + (Number(applied.toAdo) || 0) +
+      (Number(applied.moved) || 0) > 0;
+  }
+
+  // An answer belongs to the comparison it was given to. A whole-plan run has
+  // compared everything, so every answer is spent; a row's run compared the
+  // records linked to the items it named, and only their answers go.
+  function spendAnswers(workItemIds) {
+    rowsCoveredBy(workItemIds).forEach(function (row) {
+      Object.keys(syncAnswers).forEach(function (key) {
+        if (key.indexOf(row.recordId + ".") === 0) delete syncAnswers[key];
+      });
+    });
   }
 
   function syncErrorMessage(err, fallback) {
@@ -7726,6 +7917,11 @@ function openAdoOperationsPanel(trigger) {
   }
 
   drawSyncButton();
+  // The list is read once, when the panel opens, and it is a plan read: nothing
+  // here reaches Azure DevOps, and the panel is usable - the list, the count line
+  // and the `Last full sync` line all drawn - on a plan whose connection is
+  // withheld or refused.
+  loadLinks();
 
   // Enter is the Import press, and the form's submit is the same press: this
   // panel has no setting to save, so a stray Enter can write nothing else.
@@ -7845,16 +8041,27 @@ function levelPicker(label) {
 // instance yet, and says so rather than opening an empty list.
 var LEVELS_WAITING = "Test the connection to list the instance's types.";
 
-// The import row's explanation, on hover: the shapes a paste may take, and what
-// the press then does with it.
+// The import row's explanation, on hover: the shapes a paste may take, what the
+// press then reads, and the one limit a person has to know before pasting a
+// parent - what the panel used to spell out below the field.
 var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES +
-  " PACT reads the item's title, its owner, the parents that decide the Project, and its dates.";
+  " PACT reads the item's title, its owner, the parents that decide the Project, and its dates." +
+  " One work item at a time; its children are not imported.";
 
-// The sync row's explanation, on hover: what is compared, against what, and that
-// a list of every field that did not change is not what a diff is.
+// The `Sync all` row's explanation, on hover: what is compared, against what,
+// that a list of every field that did not change is not what a diff is, and that
+// the preview writes nothing - what the panel used to spell out below the press.
 var ADO_SYNC_TIP = "Reads every linked work item and compares its title, dates and iteration path with " +
   "the baseline an import recorded. A field only one side moved is taken from that side; a field both " +
-  "sides moved is a conflict, and you choose.";
+  "sides moved is a conflict, and you choose. Nothing is written until Apply.";
+
+// A row's own press, on hover: the same comparison and the same writes as `Sync
+// all`, restricted to that one work item, applied in the press - which is the
+// per-item write back this press replaced, two-way - and the one thing it
+// deliberately does not touch.
+var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the comparison Sync all runs: a " +
+  "field only one side moved is taken from that side, and a field both sides moved is asked in this " +
+  "row. Nothing else on the plan moves, and Last full sync stays where it is.";
 
 /* --- the help panel ------------------------------------------------------ */
 
