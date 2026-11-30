@@ -44,7 +44,9 @@ Designed through the `frontend-design` skill and built. The brief it was given: 
 - Forecasting and scenario planning (what if this Project moves).
 - Multi-user access and any server-side sharing.
 - Import from other planners or spreadsheets at large: one Azure DevOps work
-  item imports today, which is one shape of import rather than the general one.
+  item imports today - one at a time from the panel, or a list of ids in one
+  command from the command line - which is one shape of import rather than the
+  general one.
 
 ## Out of scope entirely
 
@@ -64,3 +66,10 @@ since, so a reader is not told in the past tense about work they can use.
   band](features.md#the-holiday-band).
 - Reports - see [the report](features.md#the-report). Exports have not landed,
   so that entry stays above on its own.
+- The Azure DevOps connection and its operations - the settings that hold the
+  connection, importing a work item, writing an Assignment back, syncing the
+  linked records and unlinking one - see [the Azure DevOps
+  settings](features.md#the-azure-devops-settings), [importing a work
+  item](features.md#importing-a-work-item), [syncing a plan with Azure
+  DevOps](features.md#syncing-a-plan-with-azure-devops), and, for the command
+  line's own three commands, [PACT's command line](agent-tooling.md#importing-and-syncing-from-azure-devops).

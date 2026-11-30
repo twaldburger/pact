@@ -410,13 +410,17 @@ export function createServer(store, options) {
           // item's name clash offers; and `confirmNesting` only by the press the
           // nesting warning carries - so no Person or Project is created behind
           // the panel's back, and no overlapping work is planned without a
-          // second confirmation.
+          // second confirmation. `preview` is the same import read and not
+          // written: it answers what ADO holds, what the import would make of it
+          // and any offer it would raise, and it is what a caller planning a
+          // batch reads before deciding to press.
           if (pathname === "/api/ado/import") {
             if (req.method !== "POST") return sendError(res, 405, "method not allowed");
             return readBody(req).then((body) => {
               const input = body || {};
               return importWorkItem(Object.assign({}, ado, {
                 id: input.id,
+                preview: input.preview === true,
                 createPerson: input.createPerson === true,
                 useExisting: input.useProject === true,
                 copyProject: input.copyProject === true,
@@ -500,8 +504,14 @@ export function createServer(store, options) {
       .catch((err) => {
         if (err instanceof AdoError) {
           // A refusal that carries an offer carries it as a field too: the panel
-          // draws the choice, and never parses it out of the sentence.
-          if (err.offer) return sendJSON(res, err.status, { error: err.message, offer: err.offer });
+          // draws the choice, and never parses it out of the sentence. A refusal
+          // about an item the plan already links carries that record beside them,
+          // so a caller can tell a namesake from the item itself.
+          if (err.offer) {
+            const body = { error: err.message, offer: err.offer };
+            if (err.linked) body.linked = err.linked;
+            return sendJSON(res, err.status, body);
+          }
           return sendError(res, err.status, err.message);
         }
         if (err instanceof PlanFileError) return sendError(res, err.status || 400, err.message);

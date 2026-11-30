@@ -1335,3 +1335,75 @@ test("an existing plan without links validates, loads and imports into", async (
   assert.equal(res.status, 200, res.text);
   assert.equal(stored(app).assignments.some((assignment) => assignment.link), true);
 });
+
+/* --- the preview --------------------------------------------------------- */
+
+/*
+ * `preview` is the same import, read and not written, and it is what the command
+ * line plans a batch with. It answers the same facts an applied import does -
+ * the level, the Person, the Project and the dates - plus what ADO holds and the
+ * record the plan already links the item to, and it writes nothing at all: no
+ * file, no history, and no id on a record that does not exist yet.
+ */
+test("a preview answers what the import would do, mints no id and writes nothing", async () => {
+  const app = await start({ items: { 1000: EPIC, 1001: feature() } });
+  const before = fs.readFileSync(app.planFile);
+  const res = await importOf(app, { id: 1001, preview: true });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.preview, true);
+  assert.equal(res.json.kind, "assignment");
+  assert.deepEqual(Object.keys(res.json.item).sort(),
+    ["assignedTo", "end", "id", "iterationPath", "rev", "start", "title", "type"]);
+  assert.equal(res.json.item.id, 1001);
+  assert.equal(res.json.item.type, "Feature");
+  assert.equal(res.json.item.title, "PDF export");
+  assert.deepEqual(res.json.item.assignedTo, { name: "Anna Meier", email: "anna@example.com" });
+  assert.equal(res.json.linked, null);
+  assert.equal(res.json.facts.projectName, "Invoices");
+  assert.equal(res.json.assignment.name, "PDF export");
+  assert.equal(res.json.assignment.id, undefined, "a previewed record carried an id");
+  assert.deepEqual(fs.readFileSync(app.planFile), before, "a preview wrote the plan");
+  assert.equal(app.store.historyDepth().undo, 0, "a preview recorded an undo step");
+});
+
+test("a preview of an item the plan already links names that record and writes nothing", async () => {
+  const app = await start({ items: { 1000: EPIC, 1001: feature() } });
+  const first = await importOf(app, { id: 1001 });
+  assert.equal(first.status, 200, first.text);
+  const before = fs.readFileSync(app.planFile);
+  // The second read is refused for an Assignment level - the same sentence an
+  // applied import gets - and a project-level item's preview names its Project.
+  const res = await importOf(app, { id: 1001, preview: true });
+  assert.equal(res.status, 409);
+  assert.match(res.json.error, /already on the plan as "PDF export"/);
+  // A project-level item is offered its namesake Project rather than refused
+  // outright, so the answer is a 409 carrying the offer - and, once that Project
+  // carries this very item's link, the record it already is.
+  const linkedProject = await importOf(app, { id: 1000, useProject: true });
+  assert.equal(linkedProject.status, 200, linkedProject.text);
+  const afterLink = fs.readFileSync(app.planFile);
+  const epic = await importOf(app, { id: 1000, preview: true });
+  assert.equal(epic.status, 409);
+  assert.equal(epic.json.offer.kind, "use-project");
+  assert.deepEqual(epic.json.linked, { id: 1000, type: "Epic", place: "Project", title: "Invoices" });
+  assert.deepEqual(fs.readFileSync(app.planFile), afterLink, "a preview wrote the plan");
+});
+
+test("a preview runs the plan's own validation, so a refusal is the one an apply gives", async () => {
+  const app = await start({
+    items: {
+      1000: EPIC,
+      1001: feature({
+        "Microsoft.VSTS.Scheduling.StartDate": "2001-01-01T00:00:00Z",
+        "Microsoft.VSTS.Scheduling.TargetDate": "2001-01-10T00:00:00Z"
+      })
+    }
+  });
+  const preview = await importOf(app, { id: 1001, preview: true });
+  const applied = await importOf(app, { id: 1001 });
+  assert.equal(preview.status, applied.status);
+  assert.equal(preview.status, 400);
+  assert.match(preview.json.error, /inside the plan's period/);
+  assert.equal(preview.json.error, applied.json.error);
+  assert.equal(stored(app).assignments.some((assignment) => assignment.link), false);
+});

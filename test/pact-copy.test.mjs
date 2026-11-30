@@ -552,7 +552,7 @@ test("no option, action or code path in a copy deletes anything", async () => {
   // The help keeps the boundary true, and says a copy is one of the writes.
   const help = await cli(["--help"]);
   assert.match(help.stdout, /The tool never deletes anything\./);
-  assert.match(help.stdout, /Nineteen commands change a plan/);
+  assert.match(help.stdout, /Twenty-one commands change a plan/);
   assert.match(help.stdout, /copy a Person, a Project or an Assignment, edit a Person or/);
   // There is no naming rule here: the app's own copy module is the one that
   // names a copy (lib/query.mjs imports it), so the two roads cannot drift.

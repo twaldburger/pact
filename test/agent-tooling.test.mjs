@@ -84,16 +84,18 @@ test("the table is one row per command, in a stated order", () => {
   assert.deepEqual(rows[0].split("|").map((cell) => cell.trim()).filter(Boolean),
     ["Command", "What it does", "Needs"]);
   const body = rows.slice(2);
-  assert.equal(body.length, 31, "one row per command the tool has");
+  assert.equal(body.length, 34, "one row per command the tool has");
   assert.equal(new Set(body.map((row) => row.split("|")[1].trim())).size, body.length,
     "two rows name the same command");
   // The order is stated in the page and in the tool: the reads first, then the
-  // writes that change a plan, then the two about how the app draws it.
+  // writes that change a plan, then the three that work Azure DevOps through the
+  // app, then the two about how the app draws it.
   const needs = body.map((row) => row.split("|")[3].trim());
   const lastRead = needs.lastIndexOf("the plan file");
   const firstWrite = needs.indexOf("the app");
   assert.ok(lastRead < firstWrite, "a write comes before a read");
-  assert.deepEqual(needs.slice(lastRead + 1).filter((need) => need !== "the app" && need !== "the app, reading only"), []);
+  const served = ["the app", "the app, reading only", "the app and ADO", "the app and ADO, reading only"];
+  assert.deepEqual(needs.slice(lastRead + 1).filter((need) => !served.includes(need)), []);
   assert.equal(needs.slice(0, lastRead + 1).every((need) => need === "the plan file"), true);
   assert.equal(needs.slice(firstWrite).includes("the plan file"), false);
 });

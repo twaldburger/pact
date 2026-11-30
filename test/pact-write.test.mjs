@@ -1499,7 +1499,7 @@ test("no action, option or code path in the tool deletes anything", async () => 
   // Milestone has no archived state for it to reach.
   const help = await cli(["--help"]);
   assert.match(help.stdout, /The tool never deletes anything\./);
-  assert.match(help.stdout, /Nineteen commands change a plan/);
+  assert.match(help.stdout, /Twenty-one commands change a plan/);
   assert.match(help.stdout, /Archiving is how work leaves a plan reversibly/);
   assert.match(help.stdout, /and no --force to\s+reach one/);
   assert.match(help.stdout, /person archive <name>/);
