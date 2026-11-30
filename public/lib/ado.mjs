@@ -1028,14 +1028,47 @@ export function existingProjectOffer(project, copyName) {
  */
 export function projectImportLine(facts) {
   const result = facts || {};
-  const type = String(result.workItemType || "").trim();
-  const item = (type === "" ? "work item" : type) + " #" + result.workItemId;
+  const item = importItemText(result);
   const name = "\"" + String(result.projectName || "").trim() + "\"";
   if (result.created) {
     return "Imported " + item + " as the new Project " + name +
       ": its link and baseline are stored on the Project, so a later sync can keep its name current.";
   }
   return "Linked " + item + " to the existing Project " + name + ": nothing was created.";
+}
+
+/*
+ * The three lines a preview reads as: what an import would do before it is
+ * written. They are the same facts and the same date rule as the lines above,
+ * said in the future, so a preview and the line that follows an applied import
+ * cannot describe one import two ways - and the command line, which has no
+ * panel to draw, reads them rather than wording them again.
+ */
+export function importPreviewLine(facts) {
+  const result = facts || {};
+  const person = result.person || {};
+  const created = person.created ? ", adding " + person.name + " as a Person with " + person.email : "";
+  return "would create the Assignment \"" + result.assignmentName + "\": " + person.name +
+    " on " + result.projectName + ", " + result.start + " to " + result.end + created + ". " +
+    importDatesText(result);
+}
+
+export function projectImportPreviewLine(facts) {
+  const result = facts || {};
+  const item = importItemText(result);
+  const name = "\"" + String(result.projectName || "").trim() + "\"";
+  if (result.created) {
+    return "would create the Project " + name + ": its link and baseline land on it, so a later sync " +
+      "can keep its name current.";
+  }
+  return "would link " + item + " to the existing Project " + name + ": nothing created.";
+}
+
+// The item a line is about, as the panel names it: its type when the link
+// recorded one, and always its id.
+function importItemText(facts) {
+  const type = String(facts.workItemType || "").trim();
+  return (type === "" ? "work item" : type) + " #" + facts.workItemId;
 }
 
 // The start date of the iteration a path names, as a date, or empty when the
@@ -1289,21 +1322,27 @@ export function importLine(facts) {
     text += " " + person.name + " was added as a Person with " + person.email +
       " and can be edited afterwards.";
   }
-  if (!result.datesAssumed) {
-    text += " The dates are the work item's own.";
-  } else if (result.source === "sprint") {
+  return text + " " + importDatesText(result);
+}
+
+// Which of the three date rules placed the block, in the words both the line
+// after an import and the line before one use: one sentence, so a preview and
+// its outcome cannot read one import differently.
+function importDatesText(facts) {
+  const result = facts || {};
+  if (!result.datesAssumed) return "The dates are the work item's own.";
+  if (result.source === "sprint") {
     const sprint = result.sprint || {};
-    text += " The dates are assumed: the work item has none, and the block sits at " + sprint.name +
+    return "The dates are assumed: the work item has none, and the block sits at " + sprint.name +
       " (" + sprint.start + " to " + sprint.end + ").";
-  } else if (result.iterationStart) {
-    text += " The dates are assumed: the work item has none, and its iteration starts on " +
+  }
+  if (result.iterationStart) {
+    return "The dates are assumed: the work item has none, and its iteration starts on " +
       result.iterationStart + ", which is in no PACT sprint, so the block is one month long, " +
       "placed inside the plan period.";
-  } else {
-    text += " The dates are assumed: the work item has none, so the block is one month long, " +
-      "placed inside the plan period.";
   }
-  return text;
+  return "The dates are assumed: the work item has none, so the block is one month long, " +
+    "placed inside the plan period.";
 }
 
 /*

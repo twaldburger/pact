@@ -35,6 +35,11 @@ so `holiday remove` edits one entry of one Location's list and destroys nothing.
 It is restorable by adding the date back, it costs one Undo step, and every
 other date of that Location is untouched.
 
+The three Azure DevOps commands add nothing to any of that. An import creates a
+record, a sync changes fields and a baseline, and neither removes anything: a
+linked record's `Unlink` - the one press that takes a link and its baseline off
+- stays in the app, where it can be seen.
+
 Deletion stays in the app, where it can be seen, and Undo takes it back. The
 boundary is deliberate, and it is not a gap waiting to be filled.
 
@@ -126,7 +131,7 @@ list would print it: a filter can hide a number, never make one up.
 
 ## Changing a plan
 
-Nineteen commands change a plan, and every one of them goes through the running
+Twenty-one commands change a plan, and every one of them goes through the running
 app. **Nothing is written without `--apply`**: each prints a preview first -
 what would be created, the old and new value, the figures before and after -
 and the preview is the default. `--dry-run` says the same thing out loud.
@@ -177,6 +182,78 @@ it asked for. A write the plan does not show exits non-zero and says it did not
 land. The preview and that read-back are the proof; a zero exit on its own is
 not.
 
+## Importing and syncing from Azure DevOps
+
+Three commands work a [Connection](../GLOSSARY.md#connection) through the app.
+None of them reaches Azure DevOps itself: the server holds the token, reads the
+plan's [Mapping](../GLOSSARY.md#mapping) and makes every call, and the tool asks
+the app's own `POST /api/ado/import` and `POST /api/ado/sync` - the routes the
+ADO operations' presses use - and prints what came back. So the two lists' level
+mapping, the nearest ancestor that names a Project, the assumed month, the
+sprint by date, the [Baseline](../GLOSSARY.md#baseline) and the nesting warning
+are the app's own rules rather than a second copy, and the token is never read
+here, never printed, and never in an answer.
+
+**`ado workitem <id>` reads, and writes nothing.** It prints what ADO holds for
+that work item - its type, its title, its owner, its iteration and its own dates
+- and what an import would make of it: which level it would land at, which
+Project it would attach to, which sprint's dates placed the block, and any
+warning or offer it would raise. It takes no `--apply` and needs none, so a
+batch is planned before anything is touched. An item whose
+[Link](../GLOSSARY.md#link) is already on the plan says so, naming the record it
+is, rather than reading as a fresh import.
+
+**`ado import <id>...` takes one id or a list, previews each one, and applies it
+with `--apply`.** Each id is its own import: a refusal does not abandon the ids
+after it, each outcome is reported as it happened - imported, refused with its
+cause, or waiting on an offer - and each applied import is one plan write and
+one Undo step back, exactly as in the app. A work item id may also be the
+browser's link to it, by the same rule the app reads one by. After writing, the
+tool reads the plan back and confirms every record it said it imported, so a
+write the plan does not show exits non-zero.
+
+**Three offers can come back from an import, and each needs its own flag.**
+
+- An item whose ancestor or descendant is already on the plan as an
+  [Assignment](../GLOSSARY.md#assignment) raises the nesting warning - the same
+  work would be planned twice - and `--anyway` accepts it.
+- A project-level item whose title a live [Project](../GLOSSARY.md#project)
+  already carries raises the choice: `--use-existing` stores the link on that
+  Project and creates nothing, `--as-copy` imports the item beside it under the
+  app's own copy name, `X (copy)`.
+- An item assigned to an email no live Person carries raises the offer to add
+  that Person, which `--create-person` answers; without it no Person is ever
+  added.
+
+Without the matching flag the item is refused and the offer is printed in words,
+because an agent must say which press it means. A flag that answers a different
+offer is an error and not a yes, and a flag with no offer in front of it is
+simply unused, so one batch can carry a flag only some of its ids need. An id
+that raises two offers in turn is asked again after each answer, and every
+refusal names the offer that came back.
+
+**`ado sync` is the comparison the app makes**, over every record the plan links
+to a work item: the counts, each field that moved and to which side, the records
+whose work item was re-parented, the items that are gone, and the ones Azure
+DevOps would not answer for. `--apply` applies what agreed - the fields only one
+side moved, in both directions - as one plan write, so the run is one Undo step
+back. A field both sides moved is a [Sync conflict](../GLOSSARY.md#sync-conflict):
+it is left exactly as it is and printed with both values, for a human to settle in
+the app, which asks for one of the two. There is deliberately no flag to resolve
+one, because nothing here may guess a side.
+
+A server that is not running is named as that and nothing else, and a record the
+token cannot read or write is reported with Azure DevOps' own refusal rather than
+skipped.
+
+The three exit differently, which is how a script reads them. `ado workitem`
+exits zero when it read the item, refused or not, because a refusal is its
+answer. `ado import` exits non-zero when any id was refused or is waiting on an
+offer, even though the ids around it were imported - and a preview that would
+import everything exits zero. `ado sync` exits non-zero when any record was
+refused. A server that is not running, or a plan the app is not holding, is an
+error for all three before any work item is read.
+
 ## Seeing what the app shows
 
 Two commands are about neither the plan nor its figures but how the app draws
@@ -210,12 +287,17 @@ at, and what to say when neither happened.
 - Change a plan with the app closed, or change a plan the app is not holding.
 - Change the plan period, the Step or the sprint cadence, or set a View key it
   does not name. The refusal says which control in the app does.
-- Reach Azure DevOps. The tool reads the plan file and calls the app; it never
-  calls ADO, never reads the connection's token, and never reads the plan's
-  [Mapping](../GLOSSARY.md#mapping) beyond passing the plan along. The
+- Settle a sync conflict. Both values are printed and the field is left alone;
+  the app is where one of them is chosen.
+- Reach Azure DevOps itself. Its three `ado` commands go through the app's own
+  routes, so every ADO read and write is the server's: the tool never calls ADO,
+  never reads the connection's token, and never reads the plan's
+  [Mapping](../GLOSSARY.md#mapping) itself. The
   connection is set up and tested in the app, from `Options` then
-  `Azure DevOps...`, and its operations - the import - open from the `ADO`
+  `Azure DevOps...`, and its operations open from the `ADO`
   button in the top bar.
+- Unlink a record. Taking a link and its baseline off stays in the app, in the
+  record's own footer.
 - Tell you what the screen looks like. Only measuring it or looking at it does.
 
 ## The commands, in full
@@ -223,45 +305,50 @@ at, and what to say when neither happened.
 The table below is generated from the tool's own list of commands, by
 `node bin/pact.mjs --help table`, and a test compares the two so that neither
 can change alone. One row per command, in one stated order: the reads that
-answer a question, then the writes that change a plan, then the two about how
+answer a question, then the writes that change a plan, then the three that work
+Azure DevOps through the app, then the two about how
 the app draws it. The Needs column is the difference that matters: a row that
 needs the plan file works from a checkout with no app running, and a row that
-needs the app is refused when nothing is serving it.
+needs the app is refused when nothing is serving it - and the three ADO rows need
+a connection set up as well, which the refusal names.
 
 <!-- command-table:begin (generated by node bin/pact.mjs --help table; edit the tool, not this block) -->
-| Command                          | What it does                                            | Needs                 |
-| -------------------------------- | ------------------------------------------------------- | --------------------- |
-| `plan`                           | the plan period, Step, counts and totals                | the plan file         |
-| `people`                         | each Person: Capacity, Allocated, Remaining, of offer   | the plan file         |
-| `person <name>`                  | one Person, and the Assignments meeting the period      | the plan file         |
-| `projects`                       | each Project: Allocated, of plan, of capacity           | the plan file         |
-| `project <name>`                 | one Project, and the Assignments meeting the period     | the plan file         |
-| `tags`                           | each tag with its FTE-days                              | the plan file         |
-| `tag <tag>`                      | one tag by name, or every tag under a tag key           | the plan file         |
-| `capacity`                       | Capacity offered against Allocated, per time bucket     | the plan file         |
-| `holidays`                       | the holidays as stored, by Location                     | the plan file         |
-| `milestones`                     | the Milestones as stored                                | the plan file         |
-| `person add <name>`              | create one Person                                       | the app               |
-| `project add <name>`             | create one Project                                      | the app               |
-| `person copy <name>`             | copy one Person, with no Assignments                    | the app               |
-| `project copy <name>`            | copy one Project, with no Assignments                   | the app               |
-| `person edit <name>`             | change one Person's fields                              | the app               |
-| `project edit <name>`            | change one Project's fields                             | the app               |
-| `assignment add <project>`       | create one Assignment                                   | the app               |
-| `assignment move <project>`      | reschedule or resize one Assignment                     | the app               |
-| `assignment copy <project>`      | duplicate one Assignment                                | the app               |
-| `person archive <name>`          | archive one Person                                      | the app               |
-| `person restore <name>`          | restore an archived Person                              | the app               |
-| `project archive <name>`         | archive one Project                                     | the app               |
-| `project restore <name>`         | restore an archived Project                             | the app               |
-| `assignment archive <project>`   | archive one Assignment                                  | the app               |
-| `assignment restore <project>`   | restore an archived Assignment                          | the app               |
-| `holiday add <location> <date>`  | add one holiday date for one Location                   | the app               |
-| `holiday remove <location> <date>` | remove one holiday date for one Location                | the app               |
-| `milestone add <name>`           | create one Milestone                                    | the app               |
-| `milestone edit <name>`          | move or change one Milestone                            | the app               |
-| `view`                           | how the app is displaying the plan, and where it serves | the app, reading only |
-| `view set <key> <value>`         | change one View setting                                 | the app               |
+| Command                          | What it does                                            | Needs                         |
+| -------------------------------- | ------------------------------------------------------- | ----------------------------- |
+| `plan`                           | the plan period, Step, counts and totals                | the plan file                 |
+| `people`                         | each Person: Capacity, Allocated, Remaining, of offer   | the plan file                 |
+| `person <name>`                  | one Person, and the Assignments meeting the period      | the plan file                 |
+| `projects`                       | each Project: Allocated, of plan, of capacity           | the plan file                 |
+| `project <name>`                 | one Project, and the Assignments meeting the period     | the plan file                 |
+| `tags`                           | each tag with its FTE-days                              | the plan file                 |
+| `tag <tag>`                      | one tag by name, or every tag under a tag key           | the plan file                 |
+| `capacity`                       | Capacity offered against Allocated, per time bucket     | the plan file                 |
+| `holidays`                       | the holidays as stored, by Location                     | the plan file                 |
+| `milestones`                     | the Milestones as stored                                | the plan file                 |
+| `person add <name>`              | create one Person                                       | the app                       |
+| `project add <name>`             | create one Project                                      | the app                       |
+| `person copy <name>`             | copy one Person, with no Assignments                    | the app                       |
+| `project copy <name>`            | copy one Project, with no Assignments                   | the app                       |
+| `person edit <name>`             | change one Person's fields                              | the app                       |
+| `project edit <name>`            | change one Project's fields                             | the app                       |
+| `assignment add <project>`       | create one Assignment                                   | the app                       |
+| `assignment move <project>`      | reschedule or resize one Assignment                     | the app                       |
+| `assignment copy <project>`      | duplicate one Assignment                                | the app                       |
+| `person archive <name>`          | archive one Person                                      | the app                       |
+| `person restore <name>`          | restore an archived Person                              | the app                       |
+| `project archive <name>`         | archive one Project                                     | the app                       |
+| `project restore <name>`         | restore an archived Project                             | the app                       |
+| `assignment archive <project>`   | archive one Assignment                                  | the app                       |
+| `assignment restore <project>`   | restore an archived Assignment                          | the app                       |
+| `holiday add <location> <date>`  | add one holiday date for one Location                   | the app                       |
+| `holiday remove <location> <date>` | remove one holiday date for one Location                | the app                       |
+| `milestone add <name>`           | create one Milestone                                    | the app                       |
+| `milestone edit <name>`          | move or change one Milestone                            | the app                       |
+| `ado workitem <id>`              | what ADO holds, and what an import would do             | the app and ADO, reading only |
+| `ado import <id>...`             | import work items, one at a time                        | the app and ADO               |
+| `ado sync`                       | compare every linked record, and apply what agrees      | the app and ADO               |
+| `view`                           | how the app is displaying the plan, and where it serves | the app, reading only         |
+| `view set <key> <value>`         | change one View setting                                 | the app                       |
 <!-- command-table:end -->
 
 The options a command takes, the JSON keys its `--json` answer carries, and the
