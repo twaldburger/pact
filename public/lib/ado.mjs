@@ -866,45 +866,90 @@ function chainSummary(chain) {
 }
 
 /*
- * The Project's name, from the chain of ancestors above the item.
+ * The Project from the chain of ancestors above the item.
  *
  * The mapping lists the work-item types a PACT Project comes from, and the
  * position of a type in the hierarchy is its level, so the Project is the
- * **nearest** ancestor whose type is in that list - never the item itself,
- * because a record cannot be its own container. An item whose own type is one
- * of the project levels does not reach here at all: `importLevel` sends it down
- * the path that makes it a Project of its own. A chain that reaches no such
- * ancestor refuses, naming every level it walked and the levels it was looking
- * for: an import that guessed a Project would put real work in the wrong place.
+ * **nearest** ancestor whose type is in that list **whose title is a live
+ * Project on the plan**. A project level the plan does not have yet is walked
+ * past rather than blocking the walk: the work still sits inside the Project
+ * above it, and refusing there would turn a plan that is merely behind into an
+ * import that cannot be made at all. Depth is unbounded - a Theme above an
+ * Initiative above an Epic resolves to whichever of them exists - and the
+ * levels stepped over come back as `skipped`, nearest first, so the line a
+ * person reads can say which level is missing and where the work went instead.
+ *
+ * Only types in that list are candidates: a title that happens to match an
+ * ancestor of some other type is not a Project, so the mapping stays the
+ * authority on what a Project is. The live Projects are passed in - the caller
+ * holds the plan - because the answer depends on the plan, and import, the
+ * sync's re-parenting offer and the command line must all ask one walk.
+ *
+ * The item itself is never its own container: an item whose own type is one of
+ * the project levels does not reach here at all, because `importLevel` sends it
+ * down the path that makes it a Project of its own.
+ *
+ * A chain with no Project anywhere above refuses, naming every level it walked
+ * and the levels it was looking for: an import that guessed a Project would put
+ * real work in the wrong place.
  */
-export function projectFromChain(chain, projectLevels) {
+export function projectFromChain(chain, projectLevels, projects) {
   const levels = mappingLevels({ projectLevels: projectLevels }, "projectLevels");
   const walked = (Array.isArray(chain) ? chain : []).filter(function (entry) {
     return entry && typeof entry === "object";
   });
-  const found = walked.filter(function (entry) {
+  // The ancestors at a project level, nearest first, each with the live Project
+  // its title names - or none, when the plan is behind and this level is not a
+  // Project yet.
+  const candidates = walked.filter(function (entry) {
     return levels.includes(String(entry.type || "").trim()) && String(entry.title || "").trim() !== "";
-  })[0];
-  if (found) {
-    return { title: String(found.title).trim(), id: found.id || 0, type: String(found.type || "").trim(), refusal: "" };
+  }).map(function (entry) {
+    return { entry: entry, project: projectForTitle(projects, entry.title) };
+  });
+  const attached = candidates.filter(function (candidate) { return candidate.project; })[0];
+  if (attached) {
+    return {
+      title: String(attached.entry.title).trim(),
+      id: attached.entry.id || 0,
+      type: String(attached.entry.type || "").trim(),
+      project: attached.project,
+      skipped: candidates.slice(0, candidates.indexOf(attached)).map(function (candidate) {
+        return {
+          id: candidate.entry.id || 0,
+          type: String(candidate.entry.type || "").trim(),
+          title: String(candidate.entry.title).trim()
+        };
+      }),
+      refusal: ""
+    };
   }
   const named = "the project levels the mapping names (" +
     listWords(levels.map(function (name) { return "'" + name + "'"; })) + ")";
+  const refused = function (message) {
+    return { title: "", id: 0, type: "", project: null, skipped: [], refusal: message };
+  };
   if (walked.length === 0) {
-    return {
-      title: "",
-      id: 0,
-      type: "",
-      refusal: "The work item has no parent, so nothing above it is at " + named +
-        ": an import needs one there to give the Assignment a Project."
-    };
+    return refused("The work item has no parent, so nothing above it is at " + named +
+      ": an import needs one there to give the Assignment a Project, and an import never invents one.");
   }
+  if (candidates.length === 0) {
+    return refused("The work item's parents are " + chainSummary(walked) + "; none is at " + named +
+      ", so the import has no Project to place the work under, and an import never invents one.");
+  }
+  // Project levels above the item, and not one of them is a Project on the plan:
+  // the walk had nothing to attach to. The nearest one is named so a reader
+  // knows which Project is missing, and so the sync can report the move it
+  // cannot make rather than saying nothing.
+  const nearest = candidates[0].entry;
   return {
-    title: "",
-    id: 0,
-    type: "",
-    refusal: "The work item's parents are " + chainSummary(walked) + "; none is at " + named +
-      ", so the import has no Project to place the work under."
+    title: String(nearest.title).trim(),
+    id: nearest.id || 0,
+    type: String(nearest.type || "").trim(),
+    project: null,
+    skipped: [],
+    refusal: "The work item's parents are " + chainSummary(walked) + ", and none of them carries " +
+      "the title of a Project on the plan; the import looked at " + named + ". Add that Project " +
+      "first, or rename one to match: an import never invents a Project."
   };
 }
 
@@ -1048,9 +1093,10 @@ export function importPreviewLine(facts) {
   const result = facts || {};
   const person = result.person || {};
   const created = person.created ? ", adding " + person.name + " as a Person with " + person.email : "";
+  const skipped = skippedProjectLevelLine(result.skipped);
   return "would create the Assignment \"" + result.assignmentName + "\": " + person.name +
-    " on " + result.projectName + ", " + result.start + " to " + result.end + created + ". " +
-    importDatesText(result);
+    " on " + result.projectName + ", " + result.start + " to " + result.end + created +
+    (skipped === "" ? ". " : "; " + skipped + ". ") + importDatesText(result);
 }
 
 export function projectImportPreviewLine(facts) {
@@ -1315,14 +1361,37 @@ export function importLine(facts) {
   const result = facts || {};
   const person = result.person || {};
   const type = String(result.workItemType || "").trim();
+  const skipped = skippedProjectLevelLine(result.skipped);
   let text = "Imported " + (type === "" ? "" : type + " ") + "#" + result.workItemId + " as \"" +
     result.assignmentName + "\": " + person.name + " on " + result.projectName + ", " +
-    result.start + " to " + result.end + ".";
+    result.start + " to " + result.end + (skipped === "" ? "." : "; " + skipped + ".");
   if (person.created) {
     text += " " + person.name + " was added as a Person with " + person.email +
       " and can be edited afterwards.";
   }
   return text + " " + importDatesText(result);
+}
+
+/*
+ * The level an import walked past, in the words the panel's line, the tool's
+ * text output and the reference all use: its own sentence, so an import that
+ * attached to a Project further up says which level is missing rather than
+ * leaving a person to wonder why the block is not where the hierarchy says.
+ * One level or several, nearest first, named by type and title; no levels
+ * skipped says nothing at all, because an import that skipped nothing has
+ * nothing extra to report.
+ */
+export function skippedProjectLevelLine(skipped) {
+  const levels = (Array.isArray(skipped) ? skipped : []).filter(function (level) {
+    return level && String(level.title || "").trim() !== "";
+  });
+  if (levels.length === 0) return "";
+  const named = listWords(levels.map(function (level) {
+    const type = String(level.type || "").trim();
+    return (type === "" ? "a project level" : type) + " \"" + String(level.title).trim() + "\"";
+  }));
+  return "its " + named + (levels.length === 1 ? " is" : " are") +
+    " not on the plan; attached to the nearest Project above it instead";
 }
 
 // Which of the three date rules placed the block, in the words both the line
@@ -1764,20 +1833,24 @@ export function writeBackLine(facts) {
  * Where a linked record's work item sits now, decided from the parent chain a
  * read carries and the mapping that turns a chain into a Project.
  *
- * The chain resolves through the mapping's project levels to a title - the very
- * rule an import places a block by, so the two cannot disagree - and that title
- * is matched against the live Projects as every title is, trimmed and without
- * case. Three answers, and the third is the one that keeps the promise:
+ * The chain resolves through the mapping's project levels to the nearest one
+ * that is a live Project on the plan - the very walk an import places a block
+ * by, so the two cannot disagree. The plan is walked afresh at every sync rather
+ * than recorded at import time, which is why nothing about a skipped level is
+ * stored: the day the Epic between the item and its Project becomes a Project,
+ * this offer names it by itself. Three answers:
  *
  * - `null`: the record is already where the chain says, or the chain reaches no
  *   project level at all. A chain that lost its project level moves nothing: the
  *   plan already says where the work is, and moving a block to nowhere would be
  *   inventing a Project.
- * - `move`: another live Project holds the title, so the offer names both ends
- *   and the press - never the sync on its own - moves the Assignment.
- * - `missing`: the title matches no Project on the plan. The offer says so and
- *   moves nothing; naming the Project is the honest outcome, and creating it as
- *   a side effect of a sync would be an invention the plan did not ask for.
+ * - `move`: another live Project is the nearest one the chain resolves to, so the
+ *   offer names both ends and the press - never the sync on its own - moves the
+ *   Assignment.
+ * - `missing`: the plan has no Project at any level above the record. The offer
+ *   says so and moves nothing; naming the Project is the honest outcome, and
+ *   creating it as a side effect of a sync would be an invention the plan did
+ *   not ask for.
  */
 export function reparentOffer(facts) {
   const f = facts || {};
@@ -1785,13 +1858,14 @@ export function reparentOffer(facts) {
   // Project's own item is context rather than a place it could move to, so a
   // Project's link is never re-parented.
   if (f.place === "project") return null;
-  const ancestor = projectFromChain(f.chain, f.projectLevels);
-  if (ancestor.refusal) return null;
+  const ancestor = projectFromChain(f.chain, f.projectLevels, f.projects);
+  // No ancestor at a project level at all: there is no Project to name, so the
+  // plan's own word stands and the sync says nothing.
+  if (ancestor.type === "") return null;
   const current = String(f.project || "").trim();
-  const target = projectForTitle(f.projects, ancestor.title);
+  const target = ancestor.project;
   if (!target) {
-    const under = (String(ancestor.type || "").trim() === "" ? "a project level" : ancestor.type) +
-      " \"" + ancestor.title + "\"";
+    const under = ancestor.type + " \"" + ancestor.title + "\"";
     return {
       kind: "missing",
       label: "moved to " + ancestor.title,
@@ -1799,7 +1873,8 @@ export function reparentOffer(facts) {
       to: ancestor.title,
       workItemId: f.workItemId,
       message: "Work item #" + f.workItemId + " now sits under " + under + ", and the plan has no Project " +
-        "of that name, so " + recordWords(f) + " stays on " + (current === "" ? "its Project" : current) +
+        "of that name at any level above it, so " + recordWords(f) + " stays on " +
+        (current === "" ? "its Project" : current) +
         " and nothing is moved. Add that Project, or rename one to match, then sync again: a sync never " +
         "invents a Project."
     };

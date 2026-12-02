@@ -189,17 +189,18 @@ None of them reaches Azure DevOps itself: the server holds the token, reads the
 plan's [Mapping](../GLOSSARY.md#mapping) and makes every call, and the tool asks
 the app's own `POST /api/ado/import` and `POST /api/ado/sync` - the routes the
 ADO operations' presses use - and prints what came back. So the two lists' level
-mapping, the nearest ancestor that names a Project, the assumed month, the
-sprint by date, the [Baseline](../GLOSSARY.md#baseline) and the nesting warning
-are the app's own rules rather than a second copy, and the token is never read
-here, never printed, and never in an answer.
+mapping, the nearest project level the plan actually has a Project for, the
+assumed month, the sprint by date, the [Baseline](../GLOSSARY.md#baseline) and
+the nesting warning are the app's own rules rather than a second copy, and the
+token is never read here, never printed, and never in an answer.
 
 **`ado workitem <id>` reads, and writes nothing.** It prints what ADO holds for
 that work item - its type, its title, its owner, its iteration and its own dates
 - and what an import would make of it: which level it would land at, which
-Project it would attach to, which sprint's dates placed the block, and any
-warning or offer it would raise. It takes no `--apply` and needs none, so a
-batch is planned before anything is touched. An item whose
+Project it would attach to and which project level it walked over to get there
+when the plan has no Project of that title, which sprint's dates placed the
+block, and any warning or offer it would raise. It takes no `--apply` and needs
+none, so a batch is planned before anything is touched. An item whose
 [Link](../GLOSSARY.md#link) is already on the plan says so, naming the record it
 is, rather than reading as a fresh import.
 

@@ -313,6 +313,22 @@ function planWithInvoices() {
   return plan;
 }
 
+// A plan whose mapping has a level above the Epic, with the Initiative's Project
+// on it and Anna's Assignment sitting there: the shape an import of an
+// Initiative leaves behind, and the Epic below it not yet a Project.
+function planWithLevels() {
+  const plan = basePlan({});
+  plan.ado = Object.assign({}, MAPPING, {
+    projectLevels: ["Initiative", "Epic"],
+    assignmentLevels: ["Feature", "User Story"]
+  });
+  plan.projects.push({ id: "billing", name: "Billing", colour: 3, notes: "", tags: [] });
+  const anna = plan.assignments.filter((entry) => entry.id === ANNA)[0];
+  anna.projectId = "billing";
+  anna.link.values.project = "Billing";
+  return plan;
+}
+
 // The parent chain's items, as ADO holds them: the Epic a story sits under, and
 // one the plan has no Project for.
 const EPIC_PARENT = 100;
@@ -878,6 +894,48 @@ test("a move to a Project the plan does not have is reported, and nothing moves"
   // No Project was created as a side effect of a sync: that is the promise the
   // sentence makes, and the plan is the proof of it.
   assert.equal(stored(app).projects.filter((project) => project.name === "Billing").length, 0);
+});
+
+test("an Epic imported after the Story moves it: the sync re-walks the chain, and offers rather than applies", async () => {
+  const items = baseItems();
+  // Anna's Story sits under an Epic under an Initiative, and both levels are in
+  // the mapping's project levels.
+  items[ANNA_ITEM].parent = 100;
+  items[100] = { rev: 1, title: "Checkout", type: "Epic", parent: 101 };
+  items[101] = { rev: 1, title: "Billing", type: "Initiative" };
+  const app = await start({ plan: planWithLevels(), items: items });
+
+  // The Epic is not a Project yet, so the walk attaches to the Initiative's
+  // Project - exactly where the Assignment already is, so nothing is offered.
+  const before = await previewOf(app);
+  assert.equal(before.status, 200, before.text);
+  assert.deepEqual(before.json.moves, []);
+  assert.deepEqual(before.json.missing, []);
+
+  // Importing the Epic makes it a Project. Nothing about the earlier sync was
+  // stored - the skipped level is not a field on the plan - so the next run
+  // walks the chain again and finds it by itself.
+  const imported = await call(app.base, "POST", "/api/ado/import", { id: 100 });
+  assert.equal(imported.status, 200, imported.text);
+  assert.equal(imported.json.facts.projectName, "Checkout");
+
+  const after = await previewOf(app);
+  assert.equal(after.status, 200, after.text);
+  assert.equal(after.json.moves.length, 1);
+  const move = after.json.moves[0];
+  const checkout = stored(app).projects.filter((project) => project.name === "Checkout" && !project.archived)[0];
+  assert.ok(checkout, "the imported Epic did not become a Project");
+  assert.equal(move.recordId, ANNA);
+  assert.equal(move.from, "Billing");
+  assert.equal(move.to, "Checkout");
+  assert.equal(move.projectId, checkout.id);
+  // An offer, not a write: the preview leaves the Assignment where it is.
+  assert.equal(recordIn(app, ANNA).projectId, "billing");
+
+  const applied = await applyOf(app);
+  assert.equal(applied.status, 200, applied.text);
+  assert.equal(applied.json.applied.moved, 1);
+  assert.equal(recordIn(app, ANNA).projectId, checkout.id);
 });
 
 test("a chain that reaches no project level moves nothing, and says nothing", async () => {

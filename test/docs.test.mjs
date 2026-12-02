@@ -79,6 +79,7 @@ import {
   unlinkLine,
   existingProjectOffer,
   linkRow,
+  skippedProjectLevelLine,
   tokenNotice
 } from "../public/lib/ado.mjs";
 import { deletionNotice } from "../public/lib/delete.mjs";
@@ -597,6 +598,10 @@ const QUOTED_STRINGS = [
   },
   { what: "the offer to use an existing Project", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").label },
   { what: "the offer to import as a copy", text: existingProjectOffer({ name: "<name>" }, "<name> (copy)").altLabel },
+  {
+    what: "the line an import that walked over a project level says",
+    text: skippedProjectLevelLine([{ id: 950, type: "Epic", title: "Checkout" }])
+  },
   { what: "the notice for a deleted Person", text: deletionNotice(PERSON, "Anna Meier", 3) },
   { what: "the notice for a deleted Project", text: deletionNotice(PROJECT, "Atlas", 3) },
   { what: "the notice for a level that does not exist", text: levelFrom({ PACT_LOG: "verbose" }).notice }

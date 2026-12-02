@@ -797,16 +797,17 @@ Importing and syncing from Azure DevOps
   Azure DevOps itself: the server holds the token, reads the plan's Mapping and
   makes every call, and the tool asks its own routes - POST /api/ado/import and
   POST /api/ado/sync, the routes the operations panel's presses use - and prints
-  what came back. So the level mapping, the nearest ancestor, the assumed month,
-  the sprint by date, the baseline and the nesting warning are the app's own
-  rules and not a second copy, and the token is never read here, never printed
-  and never in an answer.
+  what came back. So the level mapping, the nearest project level the plan has a
+  Project for, the assumed month, the sprint by date, the baseline and the
+  nesting warning are the app's own rules and not a second copy, and the token
+  is never read here, never printed and never in an answer.
 
   ado workitem <id> is the read that makes a batch plannable: what ADO holds for
   that work item - its type, its title, its owner, its iteration and its own
   dates - and what an import would make of it, which level it would land at,
-  which Project it would attach to, which sprint placed it, and any warning or
-  offer it would raise. It writes nothing, needs no --apply, and says so. An
+  which Project it would attach to and which project level it walked over when
+  the plan has no Project of that title, which sprint placed it, and any warning
+  or offer it would raise. It writes nothing, needs no --apply, and says so. An
   item whose link is already on the plan says so rather than being reported as a
   fresh import.
 
@@ -1060,12 +1061,14 @@ JSON
   "would-create", "created", "refused" or "waiting". An entry that got as far
   as an import carries "kind" ("assignment" or "project"), "facts" (the same
   facts the app's line is worded from: the item, its Person, its Project, its
-  dates and which rule placed them, whether a Person was added, and the sprint),
-  "record" (the Assignment or Project, with no id until it is written) and
-  "person" (the Person, or null). A preview adds "item" - what ADO holds: its
-  id, revision, type, title, assignedTo, start, end and iterationPath - and
-  "linked", the plan record already carrying that work item's link or null. A
-  refusal carries "message", and an entry waiting on an offer carries the offer
+  dates and which rule placed them, whether a Person was added, the sprint, and
+  "skipped", the project levels the walk stepped over because the plan has no
+  Project of that title - nearest first, each with its id, type and title, and
+  an empty list when it stepped over none), "record" (the Assignment or
+  Project, with no id until it is written) and "person" (the Person, or null).
+  A preview adds "item" - what ADO holds: its id, revision, type, title,
+  assignedTo, start, end and iterationPath - and "linked", the plan record
+  already carrying that work item's link or null. A refusal carries "message", and an entry waiting on an offer carries the offer
   as "offer" as well, with its kind, its label, its alternative label and its
   own sentence. Nothing here carries a token: the tool never asks for one.
 

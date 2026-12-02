@@ -1141,17 +1141,24 @@ on the plan unasked. An item assigned to nobody, or to a group - an identity wit
 no email - is refused at that level, and the refusal names which.
 
 **The parents decide the Project**, for an item that becomes an Assignment. The
-import walks up from the item to the **nearest** ancestor whose work-item type is
-in the mapping's project levels, and that ancestor's title names the Project:
-`Invoices` for an Epic of that name, matched against the live Projects without
-case. With two project levels the nearest one wins - an item under an Epic under
-an Initiative is placed under the Epic - because the nearer ancestor is the
-closer container. A chain that reaches no such ancestor is refused, naming every
-level it walked and the project levels it was looking for, and so is a project
-level whose title matches no Project - **an assignment-level import never invents
-a Project**, because a wrong Project puts real work in the wrong place. A mapping
-has no tag row, and no import writes a tag: a level the mapping does not name is
-refused rather than labelled.
+import walks up from the item through the ancestors whose work-item type is in
+the mapping's project levels and takes the **nearest one that is a live Project
+on the plan**, matched by title without case: `Invoices` for an Epic of that
+name. A project level the plan is behind on is **walked over rather than
+blocking the walk** - an item under an Epic under an imported Initiative is
+placed under the Initiative's Project, and the line says which level it stepped
+past: `its Epic "Checkout" is not on the plan; attached to the nearest Project
+above it instead`. Depth is unbounded, so a Theme above them resolves the same
+way, and the nearest level that exists always wins over a higher one: with both
+of them on the plan the item goes to the Epic's Project, because the nearer
+ancestor is the closer container. Nothing about a skipped level is stored: a
+sync walks the chain again with the plan in hand, so the day the Epic becomes a
+Project the move is offered by itself. A chain with **no Project at any level
+above it** is refused, naming every level it walked and the project levels it
+was looking for - **an assignment-level import never invents a Project**,
+because a wrong Project puts real work in the wrong place. A mapping has no tag
+row, and no import writes a tag: a level the mapping does not name is refused
+rather than labelled.
 
 The chain is read **one level at a time and each item once**: a parent's id is
 only known from the item below it, so a chain cannot be asked for in a single
@@ -1506,20 +1513,22 @@ could honestly populate is left out rather than invented.
 
 **A work item somebody re-parented is offered, never applied.** A linked
 Assignment's parent chain is read with the very walk an import places a block by,
-and resolved through the mapping's project levels to a title. When that title is
-another live Project, the preview carries a row of its own - `moved from Atlas to
-Invoices`, both Projects named - and the Assignment moves **only when the run is
-applied**: nothing in the plan moves because somebody edited Azure DevOps.
-Applying it moves the Assignment to the new Project in the same plan write as
-every arriving field, so the run is still one Undo step, and its dates, share,
-tags and note go with it unchanged; the baseline records the Project both sides
-now agree on. A chain that resolves to a title the plan has no Project for is
-**reported and moved nowhere** - the sentence names the missing Project, says the
-record stays where it is, and a sync never creates a Project as a side effect.
-A chain that reaches no project level says nothing at all, because the plan
-already says where the work is, and a Project's own link is never re-parented:
-PACT's Projects do not nest, so the level above a Project's item is context
-rather than somewhere it could move to.
+and resolves through the mapping's project levels to the **nearest one that is a
+live Project on the plan** - walked afresh at every sync rather than recorded at
+import time, so a level the plan has since caught up with is found by itself.
+When that Project is another one, the preview carries a row of its own - `moved
+from Atlas to Invoices`, both Projects named - and the Assignment moves **only
+when the run is applied**: nothing in the plan moves because somebody edited
+Azure DevOps. Applying it moves the Assignment to the new Project in the same
+plan write as every arriving field, so the run is still one Undo step, and its
+dates, share, tags and note go with it unchanged; the baseline records the
+Project both sides now agree on. A chain the plan has **no Project at any level
+above** is **reported and moved nowhere** - the sentence names the missing level,
+says the record stays where it is, and a sync never creates a Project as a side
+effect. A chain that reaches no project level says nothing at all, because the
+plan already says where the work is, and a Project's own link is never
+re-parented: PACT's Projects do not nest, so the level above a Project's item is
+context rather than somewhere it could move to.
 
 **A work item that is gone is flagged, with the press that ends the link.** An
 item that answers **404** has been deleted in Azure DevOps, or moved somewhere
