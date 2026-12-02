@@ -291,8 +291,60 @@ test("ado workitem reads what ADO holds and what an import would do, and writes 
     ["POST /api/ado/import"]);
 });
 
-test("ado workitem says an id is already on the plan, and writes nothing", async () => {
+// A parent link as ADO answers one: the url is where the parent's id is read.
+const parentLink = (id) => [{
+  rel: "System.LinkTypes.Hierarchy-Reverse",
+  url: "https://dev.azure.com/example/PACT/_apis/wit/workItems/" + id
+}];
+
+test("ado workitem names the project level it walked over, as a field and in its line", async () => {
   const app = await start({
+    plan: (plan) => {
+      plan.ado = Object.assign({}, MAPPING, {
+        projectLevels: ["Initiative", "Epic"],
+        assignmentLevels: ["Feature", "User Story"]
+      });
+      // The Initiative's Project is on the plan; the Epic between it and the
+      // Feature is not.
+      plan.projects.push({ id: "billing", name: "Billing", colour: 6, notes: "", tags: [] });
+    },
+    items: {
+      201: { rev: 2, fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative", "System.State": "New" } },
+      202: {
+        rev: 3,
+        fields: { "System.Title": "Checkout", "System.WorkItemType": "Epic", "System.State": "New" },
+        relations: parentLink(201)
+      },
+      203: {
+        rev: 5,
+        fields: {
+          "System.Title": "Express checkout",
+          "System.WorkItemType": "Feature",
+          "System.State": "New",
+          "System.AssignedTo": { displayName: "Anna Meier", uniqueName: "anna@example.com" }
+        },
+        relations: parentLink(202)
+      }
+    }
+  });
+  const before = app.bytes();
+
+  const text = await cli(app, ["ado", "workitem", "203"]);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /on Billing/);
+  assert.match(text.stdout,
+    /its Epic "Checkout" is not on the plan; attached to the nearest Project above it instead/);
+  assert.match(text.stdout, /Nothing written/);
+  assert.deepEqual(app.bytes(), before, "ado workitem wrote the plan");
+
+  // The same answer as a field, so a caller planning a batch reads which level
+  // the plan is behind on rather than parsing the sentence out of the line.
+  const read = JSON.parse((await cli(app, ["ado", "workitem", "203", "--json"])).stdout);
+  assert.deepEqual(read.items[0].facts.skipped, [{ id: 202, type: "Epic", title: "Checkout" }]);
+  assert.equal(read.items[0].facts.projectName, "Billing");
+});
+
+test("ado workitem says an id is already on the plan, and writes nothing", async () => {  const app = await start({
     plan: (plan) => {
       plan.assignments.push({
         id: "a-already", projectId: "invoices", personId: "anna", start: day(4), end: day(9),

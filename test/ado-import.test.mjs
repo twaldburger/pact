@@ -29,6 +29,7 @@ import {
   importLevelRefusal,
   importLine,
   importPlacement,
+  importPreviewLine,
   iterationStartFor,
   linkFacts,
   linkLabel,
@@ -44,6 +45,7 @@ import {
   projectImportLine,
   readWorkItemId,
   schedulingFields,
+  skippedProjectLevelLine,
   sprintForDate,
   unmatchedAssigneeOffer,
   workItemUrl
@@ -201,31 +203,130 @@ const epic = { id: 1000, type: "Epic", title: "Invoices" };
 const feature = { id: 1001, type: "Feature", title: "PDF export" };
 const story = { id: 1002, type: "User Story", title: "Export one invoice" };
 
+// The plan the walk is answered against. `Invoices` is the Epic's own title, so
+// the chain below attaches there; `Retired` is archived and matches nothing.
+const CHAIN_PROJECTS = [
+  { id: "p-invoices", name: "Invoices", colour: 1, notes: "", tags: [] },
+  { id: "p-billing", name: "Billing", colour: 2, notes: "", tags: [] },
+  { id: "p-platform", name: "Platform", colour: 3, notes: "", tags: [] },
+  { id: "p-retired", name: "Retired", colour: 4, notes: "", tags: [], archived: true }
+];
+
+const EPIC_LEVEL = ["Epic"];
+const TWO_LEVEL_PROJECTS = ["Initiative", "Epic"];
+const THREE_LEVEL_PROJECTS = ["Theme", "Initiative", "Epic"];
+
 test("the Project is the nearest ancestor whose type is in the project levels, and never the item", () => {
-  assert.deepEqual(projectFromChain([feature, epic], ["Epic"]),
-    { title: "Invoices", id: 1000, type: "Epic", refusal: "" });
+  assert.deepEqual(projectFromChain([feature, epic], EPIC_LEVEL, CHAIN_PROJECTS), {
+    title: "Invoices",
+    id: 1000,
+    type: "Epic",
+    project: CHAIN_PROJECTS[0],
+    skipped: [],
+    refusal: ""
+  });
   // Deeper chains still find the level: the order walked is nearest-parent
   // first, so a Feature under an Epic under anything else answers the Epic.
-  assert.equal(projectFromChain([story, feature, epic], ["Epic"]).title, "Invoices");
+  assert.equal(projectFromChain([story, feature, epic], EPIC_LEVEL, CHAIN_PROJECTS).title, "Invoices");
   // Two project levels: whichever ancestor comes first wins, so a chain with an
   // Initiative above an Epic answers the Epic.
-  assert.equal(projectFromChain([story, feature, epic], ["Initiative", "Epic"]).title, "Invoices");
+  assert.equal(projectFromChain([story, feature, epic], TWO_LEVEL_PROJECTS, CHAIN_PROJECTS).title, "Invoices");
   // With a Feature in the project levels too, the Feature is nearer than the
-  // Epic and is the Project.
-  assert.equal(projectFromChain([story, feature, epic], ["Feature", "Epic"]).title, "PDF export");
+  // Epic and, when the plan has its Project, is the one chosen.
+  const withFeatureProject = CHAIN_PROJECTS.concat([
+    { id: "p-pdf", name: "PDF export", colour: 6, notes: "", tags: [] }
+  ]);
+  const withFeature = projectFromChain([story, feature, epic], ["Feature", "Epic"], withFeatureProject);
+  assert.equal(withFeature.title, "PDF export");
+  assert.equal(withFeature.project.id, "p-pdf");
+  // A Feature level the plan has no Project for does not block the Epic above
+  // it: the Feature is the level skipped and the Epic is the Project.
+  const skippedFeature = projectFromChain([story, feature, epic], ["Feature", "Epic"], CHAIN_PROJECTS);
+  assert.equal(skippedFeature.title, "Invoices");
+  assert.deepEqual(skippedFeature.skipped, [{ id: 1001, type: "Feature", title: "PDF export" }]);
+  // Nothing was skipped by the walk that found the Epic: the level next above
+  // the item is the Project, so no line is owed.
+  assert.deepEqual(projectFromChain([story, feature, epic], EPIC_LEVEL, CHAIN_PROJECTS).skipped, []);
+});
+
+test("a project level the plan does not have is walked over, and named as skipped", () => {
+  const initiative = { id: 900, type: "Initiative", title: "Billing" };
+  const checkout = { id: 950, type: "Epic", title: "Checkout" };
+  // The Initiative is imported, the Epic between it and the Feature is not: the
+  // work still sits inside the Initiative's Project, so that is where it goes.
+  const found = projectFromChain([feature, checkout, initiative], TWO_LEVEL_PROJECTS, CHAIN_PROJECTS);
+  assert.equal(found.title, "Billing");
+  assert.equal(found.type, "Initiative");
+  assert.equal(found.project.id, "p-billing");
+  assert.equal(found.refusal, "");
+  assert.deepEqual(found.skipped, [{ id: 950, type: "Epic", title: "Checkout" }]);
+});
+
+test("depth is unbounded: a chain skips as many unimported levels as sit above it", () => {
+  const theme = { id: 800, type: "Theme", title: "Platform" };
+  const initiative = { id: 900, type: "Initiative", title: "Billing" };
+  const checkout = { id: 950, type: "Epic", title: "Checkout" };
+  // Only the top level is a Project on the plan, so the two levels between the
+  // Feature and it are stepped over - nearest first, so a line can name both.
+  const found = projectFromChain([feature, checkout, initiative, theme], THREE_LEVEL_PROJECTS,
+    [{ id: "p-platform", name: "Platform", colour: 3, notes: "", tags: [] }]);
+  assert.equal(found.title, "Platform");
+  assert.equal(found.project.id, "p-platform");
+  assert.deepEqual(found.skipped, [
+    { id: 950, type: "Epic", title: "Checkout" },
+    { id: 900, type: "Initiative", title: "Billing" }
+  ]);
+});
+
+test("of two imported levels the nearer Project wins, and nothing is skipped", () => {
+  const initiative = { id: 900, type: "Initiative", title: "Billing" };
+  const checkout = { id: 950, type: "Epic", title: "Checkout" };
+  const projects = CHAIN_PROJECTS.concat([{ id: "p-checkout", name: "Checkout", colour: 5, notes: "", tags: [] }]);
+  const found = projectFromChain([feature, checkout, initiative], TWO_LEVEL_PROJECTS, projects);
+  assert.equal(found.title, "Checkout");
+  assert.equal(found.project.id, "p-checkout");
+  assert.deepEqual(found.skipped, []);
+});
+
+test("the mapping stays authoritative: a title match on another level is no Project", () => {
+  const checkout = { id: 950, type: "Epic", title: "Checkout" };
+  // The plan has a Project named Platform and the Feature above the item is
+  // titled Platform - but a Feature is not a project level, so it is never a
+  // candidate and the chain resolves nowhere.
+  const namedAfterTheFeature = { id: 1003, type: "Feature", title: "Platform" };
+  const found = projectFromChain([namedAfterTheFeature, checkout], TWO_LEVEL_PROJECTS, CHAIN_PROJECTS);
+  assert.equal(found.project, null);
+  assert.notEqual(found.title, "Platform");
+  assert.match(found.refusal, /never invents a Project/);
 });
 
 test("a chain that reaches no project level refuses, naming every level it walked", () => {
-  const refusal = projectFromChain([story, feature], ["Epic"]).refusal;
+  const refusal = projectFromChain([story, feature], EPIC_LEVEL, CHAIN_PROJECTS).refusal;
   assert.match(refusal, /User Story 'Export one invoice'/);
   assert.match(refusal, /Feature 'PDF export'/);
   assert.match(refusal, /none is at the project levels the mapping names \('Epic'\)/);
   // Both mapped project levels are named, because either would have done.
-  assert.match(projectFromChain([story], ["Initiative", "Epic"]).refusal, /'Initiative' and 'Epic'/);
+  assert.match(projectFromChain([story], TWO_LEVEL_PROJECTS, CHAIN_PROJECTS).refusal, /'Initiative' and 'Epic'/);
   // An item with no parent at all says that instead of listing nothing.
-  const parentless = projectFromChain([], ["Epic"]).refusal;
+  const parentless = projectFromChain([], EPIC_LEVEL, CHAIN_PROJECTS).refusal;
   assert.match(parentless, /no parent/);
   assert.match(parentless, /'Epic'/);
+});
+
+test("a project level the plan has no Project for anywhere refuses, naming every level walked", () => {
+  const initiative = { id: 900, type: "Initiative", title: "Billing" };
+  const checkout = { id: 950, type: "Epic", title: "Checkout" };
+  const found = projectFromChain([feature, checkout, initiative], TWO_LEVEL_PROJECTS,
+    [{ id: "p-atlas", name: "Atlas", colour: 1, notes: "", tags: [] }]);
+  assert.equal(found.project, null);
+  assert.equal(found.refusal === "", false);
+  assert.match(found.refusal, /Feature 'PDF export'/);
+  assert.match(found.refusal, /Epic 'Checkout'/);
+  assert.match(found.refusal, /Initiative 'Billing'/);
+  assert.match(found.refusal, /never invents a Project/);
+  // An archived Project matches nothing either, so it cannot be attached to.
+  const retired = { id: 960, type: "Epic", title: "Retired" };
+  assert.notEqual(projectFromChain([story, retired], EPIC_LEVEL, CHAIN_PROJECTS).refusal, "");
 });
 
 test("a Project is matched by name, without case or surrounding spaces", () => {
@@ -624,6 +725,30 @@ test("the import's line states what it made and which date rule placed it", () =
     person: { name: "Dana Voss", email: "dana@example.com", created: true }
   }));
   assert.match(created, /Dana Voss was added as a Person with dana@example\.com/);
+});
+
+test("a line names the level it walked over, and says nothing when it walked over none", () => {
+  // One word for the skip in every place it is read: the panel's line after an
+  // import, the tool's preview before one, and the reference that quotes it.
+  const skipped = importLine(Object.assign({}, FACTS, {
+    skipped: [{ id: 950, type: "Epic", title: "Checkout" }]
+  }));
+  assert.match(skipped,
+    /its Epic "Checkout" is not on the plan; attached to the nearest Project above it instead/);
+  assert.match(importPreviewLine(Object.assign({}, FACTS, {
+    skipped: [{ id: 950, type: "Epic", title: "Checkout" }]
+  })), /its Epic "Checkout" is not on the plan/);
+  // A Project the walk found at the nearest level carries no extra sentence.
+  assert.doesNotMatch(importLine(FACTS), /not on the plan/);
+  assert.doesNotMatch(importPreviewLine(FACTS), /not on the plan/);
+  assert.equal(skippedProjectLevelLine([]), "");
+  assert.equal(skippedProjectLevelLine(undefined), "");
+  // Several levels skipped are all named, nearest first.
+  assert.equal(skippedProjectLevelLine([
+    { id: 950, type: "Epic", title: "Checkout" },
+    { id: 900, type: "Initiative", title: "Billing" }
+  ]), "its Epic \"Checkout\" and Initiative \"Billing\" are not on the plan; " +
+    "attached to the nearest Project above it instead");
 });
 
 /* --- which level the item is -------------------------------------------- */

@@ -819,6 +819,36 @@ test("the nearest project-level ancestor decides the Project, not the highest", 
   // Both ancestors are mapped project types; the Epic is nearer, so it wins.
   assert.equal(res.json.facts.projectName, "Invoices");
   assert.notEqual(res.json.facts.projectName, "Billing");
+  // Nothing was walked over: the nearest project level is a Project.
+  assert.deepEqual(res.json.facts.skipped, []);
+  assert.doesNotMatch(importLine(res.json.facts), /not on the plan/);
+});
+
+test("a project level the plan is behind on is walked over, and the line names it", async () => {
+  const app = await start({
+    plan: (plan) => { plan.ado = TWO_LEVELS; },
+    items: {
+      5000: { rev: 1, fields: { "System.Title": "Billing", "System.WorkItemType": "Initiative" } },
+      5001: { rev: 1, fields: { "System.Title": "Checkout", "System.WorkItemType": "Epic", "System.Parent": 5000 } },
+      5002: feature({ "System.Title": "Express checkout", "System.WorkItemType": "Feature", "System.Parent": 5001 })
+    }
+  });
+  // The Initiative is imported as a Project; the Epic between it and the
+  // Feature is not, and the work still sits inside the Initiative.
+  const initiative = await importOf(app, { id: 5000 });
+  assert.equal(initiative.status, 200, initiative.text);
+  assert.equal(initiative.json.facts.projectName, "Billing");
+
+  const res = await importOf(app, { id: 5002 });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.facts.projectName, "Billing");
+  // The skip is a field, so a caller reads which level is missing rather than
+  // parsing the sentence back out of the line.
+  assert.deepEqual(res.json.facts.skipped, [{ id: 5001, type: "Epic", title: "Checkout" }]);
+  assert.match(importLine(res.json.facts),
+    /its Epic "Checkout" is not on the plan; attached to the nearest Project above it instead/);
+  // A Project the plan is behind on is not invented on the way past.
+  assert.equal(app.store.get().projects.some((project) => project.name === "Checkout"), false);
 });
 
 /* --- nesting: a warning with a press behind it -------------------------- */
