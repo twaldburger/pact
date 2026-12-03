@@ -1770,8 +1770,8 @@ remembering the same folded state.
 The report reads the plan through the Filter and the two sort orders, and
 respects Show archived. It has no grid, so it makes none of the grid's writes:
 nothing is dragged and nothing is created. Its own content writes one thing, the
-by-tag view's choice of rows, which is stored in the plan so that it travels
-with the plan like the holidays.
+tags a tag view leaves out, which is stored in the plan so that it travels with
+the plan like the holidays.
 
 The bar's grid controls stay in place but are disabled on a report: `Today`, the
 row-height pair, the grid-spacing pair and Undo/Redo. The Filter, the zoom and
@@ -1783,7 +1783,7 @@ the report's own rail for its views; the zoom group for its buckets.
 
 ## The report's views
 
-There are seven, drawn one at a time, grouped in the rail by what they measure.
+There are eight, drawn one at a time, grouped in the rail by what they measure.
 All figures are [FTE-days](../GLOSSARY.md#fte-day) computed with the grid's own
 working-day rule, so a project's total in the report is the same arithmetic
 behind the number the rail shows for it - clipped to the buckets, where the rail
@@ -1805,17 +1805,43 @@ counts the whole assignment.
   as 0% or an infinity. Above 100% is over-allocation and is marked.
 - `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
+- `Tags Catalog` - the one view that is not a time series: one row per tag in
+  use at any of the three levels, with `People`, `Projects` and `Assignments`
+  columns counting the live records carrying that exact tag at each level. A
+  level a tag never appears at is a dash, not a zero. The rows are ordered by
+  key, then by tag, both case-insensitively, with the tags carrying no key in a
+  final block, and every first cell keeps the key the tag is stored with, so a
+  key's coverage is one block to scan down. `skill:Python` and `skill:python`
+  are two rows: a case variant stays visible as the small wrong row it is. A
+  Total row counts the tags listed, and under each level the records tagged,
+  rather than presenting a sum across keys. The view has no period and draws no
+  bucket columns, and says so on itself.
 
-The by-tag views are shaped by a selection of tags: two rows of chips, one for
-the keys the plan's tags carry and one for every tag the view can draw a row for.
-Ticking a key ticks all of its tags, ticking a selected one clears them, and
-nothing is ticked to begin with - the view then says so rather than guessing at a
-taxonomy. A project's FTE-days are split evenly over all of its tags, so the rows
-and one `Other tags` residual reconcile exactly with the plan total; the residual
-is what covers a tag nobody ticked and a project carrying no tag.
+The tag views share two rows of chips, one for the keys their tags carry and one
+for every tag they can list. The catalogue offers the keys and tags of all three
+levels; `FTE-days by tag` and `Allocation by tag` offer Project tags only,
+because a people or Assignments tag carries no FTE-days and a row with nothing
+under it is not a view of anything. Everything is ticked to begin with, so a
+view lists everything unless a tag is left out, and a tag added later is listed
+without being ticked again. A key's chip ticks all of its tags or clears all of
+them; leaving out every chip leaves that view with nothing to list rather than
+falling back to every tag. The chips narrow which tags are listed and never a
+listed tag's counts.
 
-**Where the controls are.** The report's rail lists the seven views; the chips in
-the by-tag views are the selection.
+A project's FTE-days are split evenly over all of its tags, so the by-tag views
+list the tags that are in and gather everything left out - a tag nobody lists,
+and a project carrying no tag - under one `Other tags` row, which is what makes
+the rows reconcile with the plan total.
+
+The choice is one setting stored in the plan, and it records the tags that are
+**off**; everything else is listed. Each view writes only the part of it that
+its own levels can offer, so a tick in the catalogue leaves the by-tag views'
+own choice standing. A plan stored in the shape this replaced - a key plus the
+tags added beside it - reads as the same rows it selected before, and is never
+written back in that shape.
+
+**Where the controls are.** The report's rail lists the eight views; the chips in
+the tag views are the choice.
 
 ## The report's time buckets
 

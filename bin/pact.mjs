@@ -753,7 +753,7 @@ The view, and how it looks
   weekend band, the holiday band, the Milestone rules, the availability lines,
   the assignment blocks, the Grid dividers, the Minimap, whether the Marker is
   drawn, the Colour palette, whether the Stack rail is folded, the report's own
-  zoom and which of its seven views is showing, and the two sort orders - and
+  zoom and which of its eight views is showing, and the two sort orders - and
   the plan-level settings a display rests on: the plan's period, its Step and
   its sprint cadence. It also prints the URL the app serves on, so an agent that
   is about to check appearance knows where to open, and the house rule that

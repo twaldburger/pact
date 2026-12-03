@@ -211,11 +211,15 @@ The one piece of text that hides everything on the grid that does not match it, 
 _Avoid_: search, find, search bar, query
 
 **Tag split**:
-The by-tag report's own choice of what its rows are, read as rows in the view's head: the set of tags that are ticked, grouped by tag key with a row per key whose tick selects or clears all of that key's tags, and a final group for the tags belonging to no key. A key is only a shortcut for selecting its tags, never a mode the table is in: the ticked tags are the rows, in the view's own size order, and one `Other tags` row gathers every tag not ticked. A project's FTE-days are split evenly over all its tags, as everywhere in the report, so that residual is what makes the rows reconcile with the plan's total; it covers a tag nobody ticked and a project carrying no tag alike. Nothing is ticked to begin with, and the set is stored in the plan beside the holidays and the tag colours, so it travels with the plan.
+The tag views' own shared choice of what they list, read as two rows of chips in the view's head: one per tag key, whose tick lists or clears all of that key's tags, and a final group for the tags belonging to no key. A key is only a shortcut for listing its tags, never a mode the table is in: a listed tag is a row, in the view's own size order, and one `Other tags` row gathers every tag not listed. A project's FTE-days are split evenly over all its tags, as everywhere in the report, so that residual is what makes the rows reconcile with the plan's total; it covers a tag nobody lists and a project carrying no tag alike. Everything is listed to begin with, and what the plan stores is the tags that are **off**, so a tag added tomorrow is listed without being ticked again. The choice is stored in the plan beside the holidays and the tag colours, so it travels with the plan; each view reads and writes only the part of it its own levels offer, so the Tags Catalog's wider keys leave the by-tag views' choice standing.
 _Avoid_: grouping, pivot key, split setting, tag filter
 
+**Tags Catalog**:
+The one report view that is not a time series: one row per tag in use at any of the three levels, with three counts beside it - the live records carrying that exact tag as a People tag, a Project tag and an Assignment tag. A level the tag never appears at is a dash rather than a zero, the rows are ordered by key then tag with the tags carrying no key last, and a case variant is its own row. It has no period and no time buckets, so the report's zoom changes nothing in it.
+_Avoid_: tag list, tag inventory, tag matrix
+
 **Report view**:
-One of the seven readings a report shows at a time - the three FTE-days views, the three Allocation views, and Allocation against capacity last - each named for its subject and its measure rather than for the shape of the table or chart that draws it. The selection is a view setting, so returning to the report resumes where it was left.
+One of the eight readings a report shows at a time - the three FTE-days views, the three Allocation views, then Allocation against capacity and the Tags Catalog last - each named for its subject and its measure rather than for the shape of the table or chart that draws it. The selection is a view setting, so returning to the report resumes where it was left.
 _Avoid_: tab, page, report tab
 
 **Time bucket**:

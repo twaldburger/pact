@@ -142,7 +142,7 @@ const INLINE_ROWS = [
 ];
 
 // Everything that must be sectioned in the reference: the whole Options menu,
-// row by row, and the report's seven views.
+// row by row, and the report's eight views.
 function capabilities() {
   return [
     ...menuCapabilities(),
