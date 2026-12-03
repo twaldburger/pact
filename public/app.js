@@ -34,7 +34,7 @@ import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
-import { reportContent, tagKeyGroups, tagKeyState, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
+import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
 import { REPORT_VIEWS, REPORT_VIEW_DEFAULT, normalizeReportView, reportViewLabel } from "./lib/report-views.mjs";
 import {
   chartCeiling,
@@ -4937,10 +4937,12 @@ function reportShareCell(value, totalColumn) {
 }
 
 // One table. The first column is sticky so a wide matrix keeps its names, and
-// every numeric column is right-aligned to its own figures.
-function reportTable(headers, rows) {
-  var wrap = el("div", "report-tablewrap");
-  var table = el("table", "report-table");
+// every numeric column is right-aligned to its own figures. A view whose table
+// is narrower than the report names a modifier: the frame wears it too, so the
+// border hugs the columns it holds rather than stretching past them.
+function reportTable(headers, rows, modifier) {
+  var wrap = el("div", "report-tablewrap" + (modifier ? " report-tablewrap--" + modifier : ""));
+  var table = el("table", "report-table" + (modifier ? " report-table--" + modifier : ""));
   var thead = el("thead");
   var hrow = el("tr");
   headers.forEach(function (h) {
@@ -5441,12 +5443,17 @@ function reportAllocationPersonSection(model) {
  * selected when all of them are, not selected otherwise - so the two rows
  * cannot disagree. A press on a key lists its whole set and a press on a listed
  * one leaves all of it out, which is the one rule the tag chips already follow
- * over a list of one. Every press is the same write, and the plan stores what
- * is OFF rather than what is on: everything else is listed, a tag added
- * tomorrow included. One stored choice serves every tag view, each reading and
- * writing the part of it the levels it is told to read can offer - so a tick in
- * the catalogue leaves the by-tag views' own choice standing. Unticking every
- * chip leaves nothing listed there, which is what that press means. */
+ * over a list of one. Each row ends with an `All` chip over the whole of what
+ * that row can express, so the lot is cleared in one press: the Keys row's All
+ * is every tag of every key - a tag carrying no key is not a key, so that row
+ * leaves it exactly as it is - and the Tags row's All is every tag the view
+ * offers, keyless ones included. Every press is the same write, and the plan
+ * stores what is OFF rather than what is on: everything else is listed, a tag
+ * added tomorrow included. One stored choice serves every tag view, each
+ * reading and writing the part of it the levels it is told to read can offer -
+ * so a tick in the catalogue leaves the by-tag views' own choice standing.
+ * Unticking every chip leaves nothing listed there, which is what that press
+ * means. */
 function reportTagSplit(levels) {
   var offered = tagChoices(data, levels);
   var selected = tagSelection(data, levels);
@@ -5489,6 +5496,17 @@ function reportTagSplit(levels) {
     });
   }
 
+  // A row's whole offering in one press, at the end of its row and in the same
+  // shape as the chips beside it. It is the tags toggled over a set, like every
+  // chip here: wholly on, the press clears the set; and with anything in the set
+  // off - one tag or all of them - it turns the whole set back on. So a partly
+  // ticked row reads unpressed, and its All clears that row rather than leaving
+  // it half off. The state is read off the stored off list, never stored twice.
+  function allChip(rowEl, tags, name) {
+    rowEl.appendChild(choice("All", null, tagKeyState(tags, selected).all ? "on" : "off",
+      name, function () { return tagToggled(selected, tags); }));
+  }
+
   // A row is its name and its chips on one line, so naming the rows costs the
   // chooser no height: the name cannot wrap onto a line of its own, and the
   // chips wrap inside the box it leaves.
@@ -5512,6 +5530,8 @@ function reportTagSplit(levels) {
         "Select or clear all " + group.key + " tags",
         function () { return tagToggled(selected, group.tags); }));
     });
+    // Every keyed tag, and only those: a tag carrying no key is left as it is.
+    allChip(keysRow, tagKeyedTags(data, levels), "Select or clear every keyed tag");
   }
 
   if (offered.length > 0) {
@@ -5521,6 +5541,8 @@ function reportTagSplit(levels) {
       tagsRow.appendChild(choice(tag, slot, selected.indexOf(tag) !== -1 ? "on" : "off",
         null, function () { return tagToggled(selected, [tag]); }));
     });
+    // Every tag the view offers, keyless ones included.
+    allChip(tagsRow, offered, "Select or clear every tag");
   }
 
   return head;
@@ -5673,7 +5695,7 @@ function reportCatalogSection(model) {
   var section = reportSection(reportViewLabel("tags-catalog"),
     "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
-  section.appendChild(reportTable(headers, rows));
+  section.appendChild(reportTable(headers, rows, "catalog"));
   section.appendChild(reportAbsencesNote());
   return section;
 }

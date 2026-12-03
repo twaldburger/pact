@@ -1062,6 +1062,43 @@ h1, h2, h3, p { margin: 0; }
 
 .report-table__tags { color: var(--ink-soft); }
 
+/* The Tags Catalog's table is four narrow columns of counts, not a matrix: 24rem
+   of content beside a report far wider than it, left-aligned like the rest of
+   the page, so each count sits near the tag it counts instead of being flung to
+   the report's edges. Fixed layout is what holds those widths: a cell cannot
+   widen its column, so the widths below are the table's own.
+   The three count columns are equal at 5.5rem. 88px is what `Assignments` takes
+   as an uppercase axis header - 68px of 11px type plus this cell's own 8px of
+   padding at each side - and a count is one or two digits, so nothing needs
+   more.
+   The tag column is 7.5rem. 120px holds the dummy plan's longest tag,
+   `Onboarding`, measured at 68px of text and 84px padded, and the owner's own
+   scheme's longest, `function:DevOps`, at 98px of text and 114px padded. It is
+   the cap as well: a longer tag is cut with an ellipsis rather than stretching
+   the table back across the report. */
+.report-table--catalog {
+  table-layout: fixed;
+  width: 24rem;
+  min-width: 0;
+}
+
+.report-table--catalog th { width: 5.5rem; }
+
+.report-table--catalog th.report-table__name { width: 7.5rem; }
+
+.report-table--catalog .report-table__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The frame hugs the columns it holds rather than stretching to the report's
+   width: the border is drawn round the table, not round an empty band beside
+   it. A viewport too narrow for 24rem still scrolls the table inside it. */
+.report-tablewrap--catalog {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .report-name {
   display: inline-flex;
   align-items: center;

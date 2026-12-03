@@ -503,6 +503,48 @@ test("a key's chip state is derived from its tags, and none is stored", () => {
   assert.equal(APP.includes("tagSplit: { key"), false, "a key is still written to the plan");
 });
 
+/* --- an All chip in each row (issue #348) -------------------------------- */
+
+test("each chip row ends with an All chip over the whole of what it offers", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const head = functionSource(APP, "reportTagSplit");
+  // One All at the end of each row: the Keys row's covers every keyed tag, the
+  // Tags row's every tag the view offers, keyless ones included.
+  assert.equal((head.match(/"All"/g) || []).length, 1, "the All chip's label is drawn more than once");
+  assert.match(head, /allChip\(keysRow, tagKeyedTags\(data, levels\), "Select or clear every keyed tag"\);/);
+  assert.match(head, /allChip\(tagsRow, offered, "Select or clear every tag"\);/);
+  // Drawn after the row's own chips, so it is the last chip in the line.
+  assert.ok(head.indexOf("keysRow.appendChild(choice(group.key") < head.indexOf("allChip(keysRow"),
+    "the All chip is drawn before the row's own chips");
+  assert.ok(head.indexOf("tagsRow.appendChild(choice(tag, slot") < head.indexOf("allChip(tagsRow"),
+    "the All chip is drawn before the row's own chips");
+  // The same chip as its neighbours, from the one chip function, and with no
+  // colour of its own.
+  assert.match(head, /function allChip\(rowEl, tags, name\) \{/);
+  assert.match(head, /rowEl\.appendChild\(choice\("All", null, /);
+  // No second clearing control beside it and no new state: pressing All twice is
+  // the same thing once more.
+  assert.equal(head.includes('"none"'), false, "a second clearing chip is drawn beside All");
+});
+
+test("an All chip reads the off list and writes only the off list", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const head = functionSource(APP, "reportTagSplit");
+  // Pressed means nothing in the row is off, unpressed means something is - the
+  // same question a key chip asks of its own tags, asked of its whole row.
+  assert.match(head, /choice\("All", null, tagKeyState\(tags, selected\)\.all \? "on" : "off",/);
+  // The press is the tags toggled over the row's set: wholly on, it clears the
+  // set; and with anything in the set off, even one tag, it turns the whole set
+  // back on. A partly cleared row clears rather than clearing the rest.
+  assert.match(head, /return tagToggled\(selected, tags\);/);
+  // Every chip still writes the one off list, and no chip stores its state:
+  // nothing here writes anything but tagSplit.off.
+  assert.equal((head.match(/api\("PATCH", "\/api\/plan", \{ tagSplit: \{ off:/g) || []).length, 1,
+    "the tag choice is written somewhere other than the one off list");
+  assert.equal(/tagSplit: \{[^}]*\b(key|all|none)\b/.test(head), false,
+    "a second field is written beside the off list");
+});
+
 test("the two rows are named inline, so the chooser gains no height", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");

@@ -377,6 +377,21 @@ export function tagChoices(plan, levels) {
 }
 
 /*
+ * Every tag the Keys row's `All` chip covers: the tags of every key the view
+ * offers, gathered from the one function that says what a key is. A tag
+ * carrying no key is no tag of this set - it is not a key, so the Keys row
+ * neither claims it nor leaves it out - which is what makes that row's All
+ * narrower than the Tags row's, the one difference between the two rows.
+ */
+export function tagKeyedTags(plan, levels) {
+  const out = [];
+  tagKeyGroups(plan, levels).forEach(function (group) {
+    group.tags.forEach(function (tag) { out.push(tag); });
+  });
+  return out;
+}
+
+/*
  * A key's tags read against the selection: how many of them are ticked, and
  * whether that is all of them. A key's chip has no state of its own, so these
  * two readings are its two states and nothing else: it is selected exactly when
