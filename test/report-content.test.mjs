@@ -2,15 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { seedPlan } from "../lib/plan.mjs";
 import { projectMeasures, sortProjects } from "../public/lib/sort.mjs";
+import { visiblePlan } from "../public/lib/visibility.mjs";
 import {
   reportBuckets,
   reportContent,
   tagChoices,
   tagKeyGroups,
   tagKeyState,
+  tagOff,
+  tagOffered,
   tagSelection,
   tagSplitRows,
-  tagToggled
+  tagToggled,
+  tagsCatalog,
+  nextTagOff,
+  TAG_CATALOG_LEVELS
 } from "../public/lib/report-content.mjs";
 
 /*
@@ -579,20 +585,34 @@ function splitFixture() {
   return plan;
 }
 
-test("nothing is selected until the owner ticks a tag", () => {
+test("every tag is listed until the owner leaves one out", () => {
   const plan = splitFixture();
-  // No stored selection, no rows: the view says so rather than guessing at a
-  // taxonomy - a most-used tag or the colour setting included.
-  const f = report(plan);
-  assert.equal(f.byTagSplit, null);
-  assert.deepEqual(tagSelection(plan), []);
+  // No stored choice means nothing is off, so the by-tag views list every
+  // Project tag the report can draw a row for - a tag added after the plan was
+  // last written included, because the choice records what is off rather than
+  // what is on.
+  assert.deepEqual(tagSelection(plan), ["api:Solar", "Testing", "api:Terra", "QA"]);
   plan.tagColours = { keys: { projects: "api" }, colours: { "api:Solar": 2 } };
-  assert.equal(report(plan).byTagSplit, null);
-  // An empty selection is no selection either, not a plan that will not open.
+  assert.deepEqual(report(plan).byTagSplit.rows.map((r) => r.tag),
+    ["Testing", "api:Solar", "QA", "api:Terra"]);
+  // An empty off list is nothing off, so it hides no row; an empty object is the
+  // shape this replaced, which selected nothing and so leaves everything off.
+  plan.tagSplit = { off: [] };
+  assert.deepEqual(tagSelection(plan), ["api:Solar", "Testing", "api:Terra", "QA"]);
   plan.tagSplit = {};
   assert.deepEqual(tagSelection(plan), []);
-  assert.equal(report(plan).byTagSplit, null);
-  plan.tagSplit = { tags: [] };
+  // A tag the plan gains after the choice was written is listed without being
+  // ticked again, which is what storing what is off buys.
+  delete plan.tagSplit;
+  plan.projects[2].tags.push("api:Now");
+  assert.equal(tagSelection(plan).includes("api:Now"), true);
+  // Leaving one out is the whole of what the stored choice records.
+  plan.tagSplit = { off: ["Testing"] };
+  assert.deepEqual(tagSelection(plan), ["api:Solar", "api:Terra", "QA", "api:Now"]);
+  // And leaving every one out lists nothing: that is what the press means, not
+  // a command to fall back to every tag.
+  plan.tagSplit = { off: ["api:Solar", "Testing", "api:Terra", "QA", "api:Now"] };
+  assert.deepEqual(tagSelection(plan), []);
   assert.equal(report(plan).byTagSplit, null);
 });
 
@@ -715,19 +735,23 @@ test("the selection's rows and residual reconcile bucket by bucket", () => {
   });
 });
 
-test("a plan carrying the shape this replaced opens with the same tags selected", () => {
+test("a plan carrying the shape this replaced opens with the same tags listed", () => {
   const plan = splitFixture();
   const now = splitFixture();
-  now.tagSplit = { tags: ["api:Solar", "api:Terra", "QA"] };
-  // The obsolete shape: a key plus the tags added beside it. Read as the tags
-  // it stood for - every api tag, plus QA - so an old plan opens with its
-  // selection intact rather than losing it or failing to load.
+  now.tagSplit = { off: ["Testing"] };
+  // The obsolete shape: a key plus the tags added beside it. Read as the tags it
+  // did not select - every Project tag it left out is off - so an old plan opens
+  // with the rows it selected before rather than losing them or failing to load.
   plan.tagSplit = { key: "api", tags: ["QA"] };
   assert.deepEqual(tagSelection(plan), ["api:Solar", "api:Terra", "QA"]);
+  assert.deepEqual(tagOff(plan), ["Testing"]);
   const f = report(plan);
   const migrated = report(now);
   assert.deepEqual(f.byTagSplit.rows.map((r) => r.tag), migrated.byTagSplit.rows.map((r) => r.tag));
   near(f.byTagSplit.other.total, migrated.byTagSplit.other.total);
+  // An old shape naming every Project tag leaves nothing off.
+  plan.tagSplit = { tags: ["api:Solar", "Testing", "api:Terra", "QA"] };
+  assert.deepEqual(tagOff(plan), []);
   // A key alone stands for its whole set.
   plan.tagSplit = { key: "api" };
   assert.deepEqual(tagSelection(plan), ["api:Solar", "api:Terra"]);
@@ -736,9 +760,9 @@ test("a plan carrying the shape this replaced opens with the same tags selected"
   plan.tagSplit = { key: "gone" };
   assert.deepEqual(tagSelection(plan), []);
   assert.equal(report(plan).byTagSplit, null);
-  // A malformed one is no selection, not a plan that will not draw.
+  // A malformed one is nothing off, not a plan that will not draw.
   plan.tagSplit = "api";
-  assert.deepEqual(tagSelection(plan), []);
+  assert.deepEqual(tagOff(plan), []);
 });
 
 test("a tag the view carries no row for adds nothing to draw", () => {
@@ -884,19 +908,18 @@ test("a bucket the plan offers nothing in shows no share rather than Infinity", 
   all.forEach((cell) => assert.ok(cell === null || Number.isFinite(cell), String(cell)));
 });
 
-test("one stored selection draws both tag views, and nothing ticked draws neither", () => {
+test("one stored choice draws both tag views, and nothing listed draws neither", () => {
   const plan = tagCapacityFixture();
   const f = report(plan);
   // The very rows the FTE-days view draws, in its own order.
   assert.deepEqual(f.allocationByTag.rows.map((r) => r.tag),
     f.byTagSplit.rows.map((r) => r.tag));
   assert.equal(f.allocationByTag.other.tag, f.byTagSplit.other.tag);
-  // The same plan read with no selection at all: no split, and no shares to
+  // The same plan with every Project tag left out: no split, and no shares to
   // read off it.
-  plan.tagSplit = {};
+  plan.tagSplit = { off: ["api:Atlas", "QA"] };
   assert.equal(report(plan).allocationByTag, null);
-  delete plan.tagSplit;
-  assert.equal(report(plan).allocationByTag, null);
+  assert.equal(report(plan).byTagSplit, null);
 });
 
 test("the allocation-by-tag rows respect the Filter and still reconcile", () => {
@@ -916,4 +939,161 @@ test("the allocation-by-tag rows respect the Filter and still reconcile", () => 
   near(narrowed.allocationByTag.total.cells[1], 0);
   near(narrowed.allocationByTag.rows[0].total + narrowed.allocationByTag.other.total,
     narrowed.planTotal / narrowed.offeredTotal);
+});
+
+/* --- the levels a tag view reads, and the one shared choice --------------- */
+
+test("a tag view reads the levels it is told to, and offers only those tags", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", tags: ["skill:Python", "squad:1", "function:QA"] },
+      { id: "ben", name: "Ben", tags: ["skill:Python", "squad:2"] }
+    ],
+    projects: [{ id: "solar", name: "Solar", tags: ["service:EVE"] }],
+    assignments: [{ id: "a1", personId: "anna", projectId: "solar", tags: ["api:Atlas"] }]
+  };
+  // The catalogue's own offering is all three levels, keys and tags alike, in
+  // the plan's own order: Projects first, then People, then Assignments.
+  assert.deepEqual(tagOffered(plan, TAG_CATALOG_LEVELS),
+    ["service:EVE", "skill:Python", "squad:1", "function:QA", "squad:2", "api:Atlas"]);
+  assert.deepEqual(tagKeyGroups(plan, TAG_CATALOG_LEVELS).map((g) => g.key),
+    ["api", "function", "service", "skill", "squad"]);
+  // The by-tag views keep offering Project tags alone, because a people or
+  // assignment tag carries no FTE-days and so has no row to become.
+  assert.deepEqual(tagOffered(plan), ["service:EVE"]);
+  assert.deepEqual(tagKeyGroups(plan).map((g) => g.key), ["service"]);
+  assert.deepEqual(tagChoices(plan), ["service:EVE"]);
+});
+
+test("one stored choice, and each view writes only the part it offers", () => {
+  const plan = {
+    people: [{ id: "anna", tags: ["skill:Python"] }],
+    projects: [{ id: "solar", tags: ["service:EVE"] }],
+    assignments: []
+  };
+  // The catalogue lists everything, so leaving the people tag out stores it.
+  const catalogOff = nextTagOff(plan, TAG_CATALOG_LEVELS, ["service:EVE"]);
+  assert.deepEqual(catalogOff, ["skill:Python"]);
+  // The by-tag views offer the Project tags alone. Their tick keeps the
+  // catalogue's own untick and replaces only the part they can offer.
+  const plan2 = Object.assign({}, plan, { tagSplit: { off: catalogOff } });
+  assert.deepEqual(nextTagOff(plan2, ["projects"], []), ["skill:Python", "service:EVE"]);
+  assert.deepEqual(nextTagOff(plan2, ["projects"], ["service:EVE"]), ["skill:Python"]);
+  // An untick at a level a view does not read leaves that view identical.
+  const before = report(plan2);
+  const after = Object.assign({}, plan2, { tagSplit: { off: ["skill:Python"] } });
+  assert.deepEqual(report(after).byTagSplit.rows.map((r) => r.tag),
+    before.byTagSplit.rows.map((r) => r.tag));
+});
+
+test("the chips narrow the rows, while a listed tag's counts stay true", () => {
+  const plan = catalogFixture();
+  plan.tagSplit = { off: ["squad:2"] };
+  const f = report(plan);
+  assert.deepEqual(f.catalog.rows.map((r) => r.tag), [
+    "function:DevOps", "function:QA", "service:EVE", "skill:Python", "skill:python", "squad:1",
+    "DevOps"
+  ]);
+  // Leaving out squad:2 removes its row and changes no other row's figures.
+  const squadOne = f.catalog.rows.find((r) => r.tag === "squad:1");
+  assert.equal(squadOne.people, 3);
+});
+
+/* --- the Tags Catalog ----------------------------------------------------- */
+
+/*
+ * A plan tagged to the owner's own scheme: `skill:`, `function:` and `squad:`
+ * on People, `service:` on Projects, plus one unkeyed tag and a case variant.
+ *   - Anna: skill:Python, function:DevOps, squad:1
+ *   - Ben: skill:Python, function:QA, squad:1
+ *   - Cleo: skill:python, function:QA, squad:1, squad:2, "DevOps"
+ *   - Solar: service:EVE, QA-adjacent none
+ *   - Terra: service:EVE
+ * Assignments: Anna carries squad:1 on one, Ben carries squad:2 on one.
+ */
+function catalogFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, tags: ["skill:Python", "function:DevOps", "squad:1"] },
+      { id: "ben", name: "Ben", availability: 100, tags: ["skill:Python", "function:QA", "squad:1"] },
+      { id: "cleo", name: "Cleo", availability: 100, tags: ["skill:python", "function:QA", "squad:1", "squad:2", "DevOps"] }
+    ],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: ["service:EVE"] },
+      { id: "terra", name: "Terra", colour: 1, tags: ["service:EVE"] },
+      { id: "leave", name: "Annual Leave", colour: 4, absence: true, tags: ["Absence"] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["squad:1"] },
+      { id: "a2", projectId: "terra", personId: "ben", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["squad:2"] },
+      { id: "a3", projectId: "leave", personId: "cleo", start: "2026-01-05", end: "2026-01-09", share: 100, tags: ["Absence"] }
+    ]
+  };
+}
+
+test("the catalogue counts each exact tag at each level, and dashes the absent ones", () => {
+  const plan = catalogFixture();
+  const f = report(plan);
+  assert.deepEqual(f.catalog.rows, [
+    { tag: "function:DevOps", key: "function", people: 1, projects: 0, assignments: 0 },
+    { tag: "function:QA", key: "function", people: 2, projects: 0, assignments: 0 },
+    { tag: "service:EVE", key: "service", people: 0, projects: 2, assignments: 0 },
+    { tag: "skill:Python", key: "skill", people: 2, projects: 0, assignments: 0 },
+    { tag: "skill:python", key: "skill", people: 1, projects: 0, assignments: 0 },
+    { tag: "squad:1", key: "squad", people: 3, projects: 0, assignments: 1 },
+    { tag: "squad:2", key: "squad", people: 1, projects: 0, assignments: 1 },
+    { tag: "DevOps", key: "", people: 1, projects: 0, assignments: 0 }
+  ]);
+  // The absence Project's tags are no row of their own, and the tags its
+  // Assignments carry are not counted: no absence contributes a record.
+  assert.equal(f.catalog.rows.some((r) => r.tag === "Absence"), false);
+});
+
+test("the catalogue's Total row counts rows and tagged records, and matches the rows", () => {
+  const plan = catalogFixture();
+  const f = report(plan);
+  const total = f.catalog.total;
+  assert.equal(total.tags, f.catalog.rows.length);
+  ["people", "projects", "assignments"].forEach((level) => {
+    const summed = f.catalog.rows.reduce((s, r) => s + r[level], 0);
+    assert.equal(total[level], summed, level);
+  });
+  assert.deepEqual(total, { tags: 8, people: 11, projects: 2, assignments: 2 });
+});
+
+test("a tag carried by an archived record follows Show archived, through the same rule", () => {
+  const plan = catalogFixture();
+  // Cleo carries skill:python and squad:2 alone, so both tags live or die with
+  // her record. The catalogue is handed the plan the app is handed and applies
+  // no rule of its own.
+  plan.people[2].archived = true;
+  const catalogOf = (visible) => reportContent(visible, visible, { zoom: "month" }).catalog;
+  const row = (catalog, tag) => catalog.rows.find((r) => r.tag === tag);
+  const shown = catalogOf(visiblePlan(plan, true));
+  const hidden = catalogOf(visiblePlan(plan, false));
+  assert.equal(row(shown, "skill:python").people, 1);
+  assert.equal(row(hidden, "skill:python"), undefined);
+  // squad:2 stays listed while hidden, because a live Assignment still carries
+  // it: the record count moves, the row does not disappear.
+  assert.equal(row(shown, "squad:2").people, 1);
+  assert.deepEqual(row(hidden, "squad:2"),
+    { tag: "squad:2", key: "squad", people: 0, projects: 0, assignments: 1 });
+  assert.equal(row(hidden, "squad:1").people, 2);
+  assert.equal(row(shown, "squad:1").people, 3);
+});
+
+test("the catalogue draws no bucket columns and no period changes its figures", () => {
+  const plan = catalogFixture();
+  const month = reportContent(wholeView(plan), plan, { zoom: "month" });
+  const day = reportContent(wholeView(plan), plan, { zoom: "day" });
+  const week = reportContent(wholeView(plan), plan, { zoom: "week" });
+  assert.deepEqual(day.catalog, month.catalog);
+  assert.deepEqual(week.catalog, month.catalog);
+  // A row is counts, and nothing shaped like a time series: no cells, no share,
+  // no total of FTE-days.
+  month.catalog.rows.forEach((row) => {
+    assert.deepEqual(Object.keys(row).sort(), ["assignments", "key", "people", "projects", "tag"]);
+  });
 });

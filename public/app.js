@@ -34,7 +34,7 @@ import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
-import { reportContent, tagKeyGroups, tagKeyState, tagChoices, tagSelection, tagToggled } from "./lib/report-content.mjs";
+import { reportContent, tagKeyGroups, tagKeyState, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
 import { REPORT_VIEWS, REPORT_VIEW_DEFAULT, normalizeReportView, reportViewLabel } from "./lib/report-views.mjs";
 import {
   chartCeiling,
@@ -299,7 +299,7 @@ var zoomButtons = [];
 // on load. Separate, so moving the grid to Day never turns the report into
 // 365 columns; the four levels are the report's time buckets.
 var reportZoom = ZOOM_DEFAULT;
-// Which of the report's seven views is showing, as the left panel's selection.
+// Which of the report's eight views is showing, as the left panel's selection.
 // One of the view settings kept in the config and restored on load; the report
 // draws this view alone. Never written to the plan.
 var reportView = REPORT_VIEW_DEFAULT;
@@ -4905,6 +4905,14 @@ function reportNumCell(value) {
   return { text: reportFigure(value), cls: "report-table__num" };
 }
 
+// A whole-number count, as the Tags Catalog prints one, or the dash a level a
+// tag never appears at reads as. Never a 0 there: a 0 under People for a
+// project-only tag would read as a fault rather than as the fact it is.
+function reportCountCell(value) {
+  var count = Math.round(Number(value) || 0);
+  return { text: count > 0 ? String(count) : "-", cls: "report-table__num" };
+}
+
 // The column carrying each row's total is marked the way the Total row is: the
 // same weight, with no rule of its own. The header and the cells take the one
 // class, which is the class the stylesheet marks.
@@ -5175,14 +5183,14 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its seven views at a time, from the plan the
+/* The report's own content: one of its eight views at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
- * writes is the by-tag view's own split, which is the owner's choice stored in
- * the plan like the holidays. The rail is drawn beside it and lists those seven
- * views - the plan's own panel, folded by the same control and remembering the
- * same collapsed state. */
+ * writes is the tags a tag view does not list - the shared chips' choice,
+ * stored in the plan like the holidays. The rail is drawn beside it and lists
+ * those eight views - the plan's own panel, folded by the same control and
+ * remembering the same collapsed state. */
 function renderReport() {
   tl.classList.add("is-report");
   // The panel is drawn whatever the Filter leaves, so an empty result never
@@ -5275,7 +5283,7 @@ function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the seven views ----------------------------------------------------- */
+/* --- the eight views ----------------------------------------------------- */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -5287,6 +5295,7 @@ function reportViewSection(model) {
   if (reportView === "allocation-by-person") return reportAllocationPersonSection(model);
   if (reportView === "allocation-by-tag") return reportAllocationTagSection(model);
   if (reportView === "allocation") return reportAllocationSection(model);
+  if (reportView === "tags-catalog") return reportCatalogSection(model);
   return reportProjectSection(model);
 }
 
@@ -5425,20 +5434,22 @@ function reportAllocationPersonSection(model) {
   return section;
 }
 
-/* The by-tag view's head: which tags its rows are, as two named rows of chips.
- * The first row is every key the plan's tags carry, the second every tag the
- * view can draw a row for, keyless ones included. Both are multi-select and
- * both start empty. A tag's own chip is the truth; a key's chip is derived from
- * its tags - selected when all of them are, not selected otherwise - so the two
- * rows cannot disagree. A press on a key selects its whole set and a press on a
- * selected one clears it, which is the one rule the tag chips already follow
- * over a list of one. Every press is the same write: the whole set of tags
- * replaces the plan's, so the choice travels with the plan and resumes after a
- * reload - one write to /api/plan, one undo step, exactly as the holidays and
- * the tag colours are set. Nothing is ticked until the owner ticks it: no
- * stored selection means no table, rather than a guess at a taxonomy. */
-function reportTagSplit() {
-  var selected = tagSelection(data);
+/* A tag view's head: which tags its rows are, as two named rows of chips. The
+ * first row is every key the tags it reads carry, the second every tag it can
+ * draw a row for, keyless ones included. Both are multi-select and both start
+ * ticked. A tag's own chip is the truth; a key's chip is derived from its tags -
+ * selected when all of them are, not selected otherwise - so the two rows
+ * cannot disagree. A press on a key lists its whole set and a press on a listed
+ * one leaves all of it out, which is the one rule the tag chips already follow
+ * over a list of one. Every press is the same write, and the plan stores what
+ * is OFF rather than what is on: everything else is listed, a tag added
+ * tomorrow included. One stored choice serves every tag view, each reading and
+ * writing the part of it the levels it is told to read can offer - so a tick in
+ * the catalogue leaves the by-tag views' own choice standing. Unticking every
+ * chip leaves nothing listed there, which is what that press means. */
+function reportTagSplit(levels) {
+  var offered = tagChoices(data, levels);
+  var selected = tagSelection(data, levels);
   var head = el("div", "report-taghead");
 
   // The chips live in one bounded, scrolling list: a plan with many tags makes
@@ -5458,7 +5469,9 @@ function reportTagSplit() {
     // drop the first one's tag.
     selected = next;
     error.clear();
-    api("PATCH", "/api/plan", { tagSplit: { tags: next } })
+    // Only this view's part of the stored choice is replaced; the tags another
+    // tag view offers keep whatever it set them to.
+    api("PATCH", "/api/plan", { tagSplit: { off: nextTagOff(data, levels, next) } })
       .then(function () { return refresh({ keepPanel: true }); })
       .catch(function (err) {
         error.set(err && err.message ? err.message : "Could not save the tags.");
@@ -5490,7 +5503,7 @@ function reportTagSplit() {
     return chips;
   }
 
-  var keys = tagKeyGroups(data);
+  var keys = tagKeyGroups(data, levels);
   if (keys.length > 0) {
     var keysRow = row("Keys", "report-tags--keys");
     keys.forEach(function (group) {
@@ -5501,10 +5514,9 @@ function reportTagSplit() {
     });
   }
 
-  var tags = tagChoices(data);
-  if (tags.length > 0) {
+  if (offered.length > 0) {
     var tagsRow = row("Tags", "report-tags--tags");
-    tags.forEach(function (tag) {
+    offered.forEach(function (tag) {
       var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
       tagsRow.appendChild(choice(tag, slot, selected.indexOf(tag) !== -1 ? "on" : "off",
         null, function () { return tagToggled(selected, [tag]); }));
@@ -5514,8 +5526,8 @@ function reportTagSplit() {
   return head;
 }
 
-// FTE-days by tag: the tags the owner ticked in the head, then one residual row
-// for everything else, so the rows reconcile with the plan total.
+// FTE-days by tag: the tags the head lists, then one residual row for
+// everything else, so the rows reconcile with the plan total.
 function reportTagSection(model) {
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
@@ -5527,7 +5539,7 @@ function reportTagSection(model) {
   var section = reportSection(reportViewLabel("by-tag"),
     "The rows are the tags you tick; ticking a key ticks all of its tags at once, " +
     "and the tags you leave out are gathered under Other tags.");
-  section.appendChild(reportTagSplit());
+  section.appendChild(reportTagSplit(["projects"]));
 
   if (!split) {
     // Nothing is ticked: the view says so rather than guessing at a taxonomy.
@@ -5577,9 +5589,9 @@ function reportAllocationTagSection(model) {
   var section = reportSection(reportViewLabel("allocation-by-tag"),
     "Each tag's FTE-days as a share of the capacity the plan offers in the same " +
     "stretch of time; above 100% is over-allocation.");
-  // The same chooser the FTE-days view draws, from the same stored selection, so
-  // a tag ticked in either view is ticked in both.
-  section.appendChild(reportTagSplit());
+  // The same chooser the FTE-days view draws, from the same stored choice, so a
+  // tag ticked in either view is ticked in both.
+  section.appendChild(reportTagSplit(["projects"]));
 
   if (!split) {
     section.appendChild(reportNothingSelected());
@@ -5620,6 +5632,51 @@ function reportAllocationSection(model) {
     { label: "Capacity", swatchClass: "report-legend__swatch--band" }
   ]));
   section.appendChild(card);
+  section.appendChild(reportAbsencesNote());
+  return section;
+}
+
+// Tags Catalog: one row per tag in use at any of the three levels, with how many
+// live records carry it at each, so a tag's level profile is one line rather
+// than three views. The chips are the same chooser the by-tag views draw, told
+// to read all three levels; they narrow which rows are listed, never a listed
+// tag's counts. A key is grouped by the rows' order and by the key every first
+// cell keeps rather than by a heading row: the report's table spans no columns,
+// so a heading would be a row of blanks. Nothing here is a time series, and the
+// view says so: it draws no bucket columns and reads no zoom, because a count
+// has no period.
+function reportCatalogSection(model) {
+  var headers = [
+    { text: "Tag", cls: "report-table__name" },
+    { text: "People", cls: "report-table__num" },
+    { text: "Projects", cls: "report-table__num" },
+    { text: "Assignments", cls: "report-table__num" }
+  ];
+  var rows = model.catalog.rows.map(function (r) {
+    return { cells: [
+      { text: r.tag, cls: "report-table__name" },
+      reportCountCell(r.people),
+      reportCountCell(r.projects),
+      reportCountCell(r.assignments)
+    ] };
+  });
+  // The foot counts rows and tagged records, worded for what it counts: adding
+  // `squad:1` to `skill:Python` is not a number, so the first cell says how many
+  // tags the numbers belong to.
+  rows.push({ cls: "report-row--total", cells: [
+    { text: model.catalog.total.tags + " tags", cls: "report-table__name" },
+    reportCountCell(model.catalog.total.people),
+    reportCountCell(model.catalog.total.projects),
+    reportCountCell(model.catalog.total.assignments)
+  ] });
+  var section = reportSection(reportViewLabel("tags-catalog"),
+    "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
+  // Prose, so a missing column is read as the rule it is rather than as a bug.
+  var noPeriod = el("p", "report__note");
+  noPeriod.textContent = "A count is not a time series: the period and the zoom change nothing here.";
+  section.appendChild(noPeriod);
+  section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
+  section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
 }

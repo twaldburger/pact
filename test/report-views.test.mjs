@@ -8,9 +8,9 @@ import {
   reportViewLabel
 } from "../public/lib/report-views.mjs";
 
-/* --- the seven views ----------------------------------------------------- */
+/* --- the eight views ----------------------------------------------------- */
 
-test("a report has seven views, in the panel's order, with the names the owner chose", () => {
+test("a report has eight views, in the panel's order, with the names the owner chose", () => {
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.label), [
     "FTE-days by project",
     "FTE-days by person",
@@ -18,7 +18,8 @@ test("a report has seven views, in the panel's order, with the names the owner c
     "Allocation by project",
     "Allocation by person",
     "Allocation by tag",
-    "Allocation against capacity"
+    "Allocation against capacity",
+    "Tags Catalog"
   ]);
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.key), [
     "by-project",
@@ -27,7 +28,8 @@ test("a report has seven views, in the panel's order, with the names the owner c
     "allocation-by-project",
     "allocation-by-person",
     "allocation-by-tag",
-    "allocation"
+    "allocation",
+    "tags-catalog"
   ]);
 });
 
@@ -39,8 +41,10 @@ test("the views are grouped by measure, each group naming project, person, tag",
   // ...then the three Allocation views, opening on the same subject...
   assert.deepEqual(REPORT_VIEWS.slice(3, 6).map((entry) => entry.key),
     ["allocation-by-project", "allocation-by-person", "allocation-by-tag"]);
-  // ...and Allocation against capacity last.
-  assert.equal(REPORT_VIEWS[REPORT_VIEWS.length - 1].key, "allocation");
+  // ...then the two views that are not time series, Allocation against capacity
+  // opening them and the Tags Catalog last.
+  assert.equal(REPORT_VIEWS[6].key, "allocation");
+  assert.equal(REPORT_VIEWS[REPORT_VIEWS.length - 1].key, "tags-catalog");
   // Every FTE-days view precedes every Allocation view, and each group's order
   // is the other's, so the two readings of one subject sit at the same distance
   // apart in both.
@@ -49,7 +53,7 @@ test("the views are grouped by measure, each group naming project, person, tag",
   });
   assert.ok(index("by-tag") < index("allocation-by-project"));
   assert.ok(index("allocation-by-tag") < index("allocation"));
-  assert.equal(REPORT_VIEWS.length, 7);
+  assert.equal(REPORT_VIEWS.length, 8);
 });
 
 test("every name says what the view shows, and no two say the same thing", () => {

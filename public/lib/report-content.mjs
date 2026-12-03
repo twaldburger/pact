@@ -31,8 +31,11 @@
  *     plan offers nothing in has no share at all, and reads as null.
  *   - A project carrying two tags splits its FTE-days evenly between them, so
  *     the tag pivot's totals reconcile exactly with the plan's.
- *   - The by-tag view's rows are the tags the owner ticked, which are stored in
- *     the plan as `tagSplit` (issues #168 and #173).
+ *   - The by-tag views' rows are the tags the plan's choice lists: every
+ *     Project tag, unless it was switched off in the shared chips, which are
+ *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
+ *   - The Tags Catalog is the one view with no time buckets: one row per tag
+ *     the view lists at any level, and how many records carry it at each.
  *   - Absences are excluded entirely: no absence Project contributes an
  *     FTE-day to any pivot or chart, and the offer is read net of the time off.
  *   - The buckets are the report's own zoom level: a month report has months,
@@ -188,13 +191,13 @@ function sum(list) {
   return list.reduce(function (s, v) { return s + v; }, 0);
 }
 
-// The project tags a project carries, deduplicated and kept in their order, so
-// a repeated tag cannot halve the split twice. A project with no tag is its own
+// The tags a record carries, deduplicated and kept in their order, so a
+// repeated tag cannot halve the split twice. A project with no tag is its own
 // row, so the tag pivot still reconciles with the plan.
-function projectTags(project) {
+function recordTags(record) {
   const seen = new Set();
   const out = [];
-  (project && Array.isArray(project.tags) ? project.tags : []).forEach(function (tag) {
+  (record && Array.isArray(record.tags) ? record.tags : []).forEach(function (tag) {
     const text = String(tag);
     if (text === "" || seen.has(text)) return;
     seen.add(text);
@@ -218,53 +221,69 @@ function sortedTags(tags) {
   return tags.slice().sort(compareTagText);
 }
 
-/* --- the tags the by-tag view splits by --------------------------------- */
+/* --- the tags a tag view offers, and the choice that narrows them -------- */
 
-// Every Project tag the plan carries that the report can draw a row for:
-// deduplicated across projects and kept in the order the plan reads them.
-// Project tags alone, because Project tags are what the by-tag pivot is made
-// of, so a tag offered here always has a row to become; an absence Project's
-// tags are left out, because no absence contributes a day to any figure and so
-// its tags are never rows. A second source - people's tags, an assignment's -
-// is another entry in `tagGroups`, not a change to the pivot.
-function planProjectTags(plan) {
+/*
+ * The three levels a typed tag can sit at, in the order the catalogue reads
+ * them. A tag view is told which levels to read: the catalogue offers all
+ * three, while the FTE-days and Allocation by-tag views offer Project tags
+ * alone, because a people or assignment tag carries no FTE-days and a row with
+ * nothing under it is not a view of anything.
+ */
+export const TAG_CATALOG_LEVELS = Object.freeze(["projects", "people", "assignments"]);
+
+// The records one level's tags are read from, as the plan stores them.
+function levelRecords(plan, level) {
+  if (level === "people") return (plan && plan.people) || [];
+  if (level === "assignments") return (plan && plan.assignments) || [];
+  if (level === "projects") return (plan && plan.projects) || [];
+  return [];
+}
+
+/*
+ * Every tag the plan's records at the given levels carry, deduplicated, in the
+ * order the plan reads them: what a tag view offering those levels can draw a
+ * row for. An absence is not a tagging - an absence Project carries time off
+ * rather than delivery, and the Assignments under it are that time off - so
+ * neither contributes a tag, exactly as no absence contributes a figure.
+ */
+export function tagOffered(plan, levels) {
+  const wanted = Array.isArray(levels) && levels.length > 0 ? levels : ["projects"];
+  const absenceIds = absenceProjectIds(plan);
   const seen = new Set();
   const out = [];
-  ((plan && plan.projects) || []).forEach(function (project) {
-    if (!project || project.absence) return;
-    projectTags(project).forEach(function (tag) {
-      if (seen.has(tag)) return;
-      seen.add(tag);
-      out.push(tag);
+  wanted.forEach(function (level) {
+    levelRecords(plan, level).forEach(function (record) {
+      if (!record) return;
+      if (level === "projects" && record.absence === true) return;
+      if (level === "assignments" && absenceIds.has(record.projectId)) return;
+      recordTags(record).forEach(function (tag) {
+        if (seen.has(tag)) return;
+        seen.add(tag);
+        out.push(tag);
+      });
     });
   });
   return out;
 }
 
 /*
- * What the plan's tag split stands for, as the set of tags the view's rows are.
- * The stored shape is that set, under `tags`.
- *
- * A plan still carrying the shape this replaced - a key plus the tags added
- * beside it - reads as the tags that shape stood for: every Project tag under
- * that key, plus the ones added beside it. Read, never written back, so an old
- * plan opens with its selection intact; the owner's next tick stores the new
- * shape. A malformed split is no selection rather than a broken draw, and the
- * server's validator never lets a saved one be malformed anyway.
+ * What the selection the tag split replaced stood for: every Project tag under
+ * its `key`, if any, then the tags added beside it. Read, never written back.
  */
-export function tagSelection(plan) {
+function legacyTagSelection(plan) {
   const split = plan && plan.tagSplit;
   if (!split || typeof split !== "object" || Array.isArray(split)) return [];
   const added = Array.isArray(split.tags) ? split.tags.filter(function (tag) {
     return typeof tag === "string" && tag.trim() !== "";
   }) : [];
   const key = typeof split.key === "string" ? split.key.trim() : "";
-  const offer = key === "" ? added : planProjectTags(plan).filter(function (tag) {
+  const wanted = key === "" ? added : tagOffered(plan, ["projects"]).filter(function (tag) {
     return isTypedTag(tag) && tagKind(tag) === key;
   }).concat(added);
   const seen = new Set();
   const out = [];
-  offer.forEach(function (tag) {
+  wanted.forEach(function (tag) {
     if (seen.has(tag)) return;
     seen.add(tag);
     out.push(tag);
@@ -273,16 +292,70 @@ export function tagSelection(plan) {
 }
 
 /*
- * The keys the by-tag view offers as its first row of chips: one entry per key
- * the plan's Project tags carry, alphabetical by key, each key's tags
- * alphabetical too, case insensitive, so a row of chips is scanned rather than
- * hunted through. A tag carrying no key is no entry here - it is a chip in the
- * second row alone, never a key of its own. This is the one function that says
- * what a key is, so a second tag source widens the chips here alone.
+ * The tags the plan's stored choice leaves switched off: the tags a tag view
+ * does not list. Everything else is listed, a tag added tomorrow included, so
+ * a plan with no stored choice has nothing off and every view lists its whole
+ * offering.
+ *
+ * One choice, two shapes. The current shape records what is off. The shape it
+ * replaced selected tags, so it reads as the tags it did not select - and it
+ * was written when Project tags were the only tags a report offered, so Project
+ * tags are the offering it converts over. A malformed split is nothing off
+ * rather than a broken draw, and the server's validator never lets a saved one
+ * be malformed anyway.
  */
-export function tagKeyGroups(plan) {
+export function tagOff(plan) {
+  const split = plan && plan.tagSplit;
+  if (!split || typeof split !== "object" || Array.isArray(split)) return [];
+  if (Array.isArray(split.off)) {
+    const seen = new Set();
+    const out = [];
+    split.off.forEach(function (tag) {
+      if (typeof tag !== "string" || tag === "" || seen.has(tag)) return;
+      seen.add(tag);
+      out.push(tag);
+    });
+    return out;
+  }
+  const selected = new Set(legacyTagSelection(plan));
+  return tagOffered(plan, ["projects"]).filter(function (tag) { return !selected.has(tag); });
+}
+
+/*
+ * The tags one view lists: what it offers, less the ones the plan's choice
+ * switched off. Each view subtracts the off list from its own offering, so a
+ * tag switched off at a level this view does not read is no business of it.
+ */
+export function tagSelection(plan, levels) {
+  const off = new Set(tagOff(plan));
+  return tagOffered(plan, levels).filter(function (tag) { return !off.has(tag); });
+}
+
+/*
+ * The off list after a tick in a view offering `levels`: the part of the stored
+ * list this view does not offer is kept as it was, and the part it does offer
+ * becomes the tags the tick left out. One stored choice serves every tag view,
+ * so a tick in the catalogue leaves the by-tag views' own choice standing.
+ */
+export function nextTagOff(plan, levels, selected) {
+  const chosen = new Set(Array.isArray(selected) ? selected : []);
+  const offered = tagOffered(plan, levels);
+  const here = new Set(offered);
+  const kept = tagOff(plan).filter(function (tag) { return !here.has(tag); });
+  return kept.concat(offered.filter(function (tag) { return !chosen.has(tag); }));
+}
+
+/*
+ * The keys a tag view offers as its first row of chips: one entry per key its
+ * tags carry, alphabetical by key, each key's tags alphabetical too, case
+ * insensitive, so a row of chips is scanned rather than hunted through. A tag
+ * carrying no key is no entry here - it is a chip in the second row alone,
+ * never a key of its own. This is the one function that says what a key is, so
+ * a view reading more levels widens its chips here alone.
+ */
+export function tagKeyGroups(plan, levels) {
   const byKind = new Map();
-  planProjectTags(plan).forEach(function (tag) {
+  tagOffered(plan, levels).forEach(function (tag) {
     if (!isTypedTag(tag)) return;
     const kind = tagKind(tag);
     if (!byKind.has(kind)) byKind.set(kind, []);
@@ -294,13 +367,13 @@ export function tagKeyGroups(plan) {
 }
 
 /*
- * Every tag the by-tag view offers, as its second row of chips: all the Project
- * tags the report can draw a row for, keyless ones included, alphabetical and
- * case insensitive. This row is the truth - a key's chip is read off it rather
- * than the other way round - so the two rows cannot disagree.
+ * Every tag a tag view offers, as its second row of chips: all the tags at the
+ * levels it reads, keyless ones included, alphabetical and case insensitive.
+ * This row is the truth - a key's chip is read off it rather than the other way
+ * round - so the two rows cannot disagree.
  */
-export function tagChoices(plan) {
-  return sortedTags(planProjectTags(plan));
+export function tagChoices(plan, levels) {
+  return sortedTags(tagOffered(plan, levels));
 }
 
 /*
@@ -378,6 +451,71 @@ export function tagSplitRows(rows, selected) {
   };
 
   return { rows: shown, other: other };
+}
+
+/* --- the Tags Catalog ----------------------------------------------------- */
+
+// Whether a record carries a tag as its exact string, so a case variant is a
+// different tag rather than the same one read twice.
+function carriesTag(record, tag) {
+  return Array.isArray(record.tags) && record.tags.indexOf(tag) !== -1;
+}
+
+function countCarrying(records, tag) {
+  return records.filter(function (record) { return carriesTag(record, tag); }).length;
+}
+
+/*
+ * The Tags Catalog: one row per tag the view lists, with how many records carry
+ * that exact tag at each of the three levels. A tag is listed from the plan,
+ * because the chip rows are the plan's too - a tag narrowed out by the Filter
+ * keeps its row - while the counts are read off the view it is handed, so an
+ * archived record and the Filter both count exactly as they count everywhere
+ * else in the report.
+ *
+ * The rows are ordered by key, then by tag, both case-insensitively, the unkeyed
+ * tags in a final block: a key's coverage is then one block to scan down, and
+ * every first cell keeps the tag's key because that is how the tag is stored.
+ * Nothing here reads the report's buckets: a count is not a time series.
+ */
+export function tagsCatalog(view, plan) {
+  const absenceIds = absenceProjectIds(plan);
+  const people = (view && view.people) || [];
+  const projects = ((view && view.projects) || []).filter(function (p) {
+    return p && p.absence !== true && !absenceIds.has(p.id);
+  });
+  const assignments = ((view && view.assignments) || []).filter(function (a) {
+    return a && !absenceIds.has(a.projectId);
+  });
+  const rows = tagSelection(plan, TAG_CATALOG_LEVELS).map(function (tag) {
+    return {
+      tag: tag,
+      key: isTypedTag(tag) ? tagKind(tag) : "",
+      people: countCarrying(people, tag),
+      projects: countCarrying(projects, tag),
+      assignments: countCarrying(assignments, tag)
+    };
+  }).sort(function (a, b) {
+    // A key names a block, and the tags carrying no key are the block after the
+    // last one; within a block the tags are alphabetical and case-insensitive,
+    // the order the chips wear.
+    if (a.key !== b.key) {
+      if (a.key === "") return 1;
+      if (b.key === "") return -1;
+      return compareTagText(a.key, b.key);
+    }
+    return compareTagText(a.tag, b.tag);
+  });
+  // The foot counts rows and the tags each level carries, so it never reads as
+  // a quantity added across keys: a record carrying three tags counts once
+  // under each.
+  const total = { tags: rows.length, people: 0, projects: 0, assignments: 0 };
+  rows.forEach(function (row) {
+    total.people += row.people;
+    total.projects += row.projects;
+    total.assignments += row.assignments;
+  });
+  return { rows: rows, total: total };
 }
 
 /*
@@ -474,7 +612,7 @@ export function reportContent(view, plan, options) {
       id: p.id,
       name: p.name,
       colour: p.colour,
-      tags: sortedTags(projectTags(p)),
+      tags: sortedTags(recordTags(p)),
       cells: cells,
       total: sum(cells)
     };
@@ -552,12 +690,15 @@ export function reportContent(view, plan, options) {
   withShare(personRows, planTotal);
   withShare(tagList, planTotal);
 
-  // --- the by-tag view's own selection ---------------------------------------
+  // --- the by-tag views' own selection ---------------------------------------
   //
-  // Shaped from the complete tag list, so the residual is what the rows need to
-  // reach the plan total rather than a second reading of the plan, and the
-  // view's total row is the pivot's own: the rows and the residual add up to it
-  // by construction.
+  // What the views list is their own offering - Project tags - less the tags
+  // the plan's stored choice switched off, so a tag nobody switched off is
+  // listed and one switched off where no by-tag view offers it changes nothing
+  // here. Shaped from the complete tag list, so the residual is what the rows
+  // need to reach the plan total rather than a second reading of the plan, and
+  // the view's total row is the pivot's own: the rows and the residual add up
+  // to it by construction.
   const tagSplit = tagSplitRows(tagList, tagSelection(plan));
   if (tagSplit) {
     if (tagSplit.other) tagSplit.other.share = planTotal > 0 ? tagSplit.other.total / planTotal : 0;
@@ -703,9 +844,12 @@ export function reportContent(view, plan, options) {
       rows: tagList,
       total: { cells: tagBuckets, total: planTotal }
     },
-    // The by-tag view's rows as the owner selected them, or null while nothing
-    // is ticked. The complete pivot above is what they are shaped from.
+    // The by-tag view's rows as the plan's choice leaves them, or null while
+    // nothing is listed. The complete pivot above is what they are shaped from.
     byTagSplit: tagSplit,
+    // The Tags Catalog: every tag the view lists, and how many records carry it
+    // at each level. No buckets and no period: a count is not a time series.
+    catalog: tagsCatalog(view, plan),
     // The same rows as shares of the plan's own capacity, or null while nothing
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,

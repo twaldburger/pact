@@ -169,7 +169,7 @@ function reportRenderSource() {
   return start >= 0 && end > start ? app.slice(start, end) : "";
 }
 
-test("the panel lists the seven views and marks the one showing", () => {
+test("the panel lists the eight views and marks the one showing", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const nav = APP.slice(APP.indexOf("function drawReportNav() {"),
     APP.indexOf("function selectReportView("));
@@ -288,7 +288,12 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
       '"and the tags you leave out are gathered under Other tags.")',
     // The bucket stays the report's own zoom word, not a fixed "month".
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
-      '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")'
+      '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")',
+    // The one view with no period says so in its own line rather than in its
+    // heading: its sentence names what a row is and what a dash means.
+    tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), ' +
+      '"Every tag in use, with the records carrying it at each level; a dash is a level the ' +
+      'tag never appears at.")'
   };
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
@@ -299,7 +304,7 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
 
 test("the line under the content says absences are left out, in every view", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // One line, defined once, so the seven views cannot drift apart on it.
+  // One line, defined once, so the eight views cannot drift apart on it.
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
   // Appended where each view builds its content: the six tables, and the chart
@@ -311,6 +316,7 @@ test("the line under the content says absences are left out, in every view", () 
     reportAllocationPersonSection: "reportTable(headers, rows)",
     reportTagSection: "reportTable(headers, rows)",
     reportAllocationTagSection: "reportTable(headers, rows)",
+    reportCatalogSection: "reportTable(headers, rows)",
     reportAllocationSection: "appendChild(card)"
   };
   Object.keys(body).forEach((name) => {
@@ -320,7 +326,7 @@ test("the line under the content says absences are left out, in every view", () 
     assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(body[name]),
       name + " puts the absences line above its content");
   });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 7,
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 8,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -432,10 +438,11 @@ test("the by-tag head offers two flat rows of chips, keys over tags", () => {
   const head = functionSource(APP, "reportTagSplit");
   assert.ok(head.length > 0, "reportTagSplit is missing");
   // The two rows come from the one function that says what a key is and the one
-  // that says what is offered, so a second tag source widens the chips there
-  // alone. The keys are drawn first and the tags under them.
-  assert.match(head, /var keys = tagKeyGroups\(data\);/);
-  assert.match(head, /var tags = tagChoices\(data\);/);
+  // that says what is offered, both told the levels the view reads, so a wider
+  // view widens the chips there alone. The keys are drawn first and the tags
+  // under them.
+  assert.match(head, /var keys = tagKeyGroups\(data, levels\);/);
+  assert.match(head, /var offered = tagChoices\(data, levels\);/);
   assert.ok(head.indexOf("report-tags--keys") < head.indexOf("report-tags--tags"),
     "the tag row is drawn above the key row");
   assert.equal((head.match(/report-tags--(keys|tags)/g) || []).length, 2, "the head is not two rows");
@@ -451,7 +458,9 @@ test("the by-tag head offers two flat rows of chips, keys over tags", () => {
   // either way the write replaces the plan's own set of tags.
   assert.match(head, /return tagToggled\(selected, group\.tags\);/);
   assert.match(head, /return tagToggled\(selected, \[tag\]\);/);
-  assert.match(head, /api\("PATCH", "\/api\/plan", \{ tagSplit: \{ tags: next \} \}\)/);
+  // The choice records what is OFF, so a press writes the tags the row leaves
+  // out - and only the part of that list its own levels can offer.
+  assert.match(head, /tagSplit: \{ off: nextTagOff\(data, levels, next\) \}/);
   // The old dropdown and the ticks it became are gone, from the script and
   // from the stylesheet both.
   ["report-split__select", "Choose a key", "tagSplitSuggestions", "report-split__field",
@@ -652,6 +661,55 @@ test("a bucket a person offers nothing in reads as the report's missing figure",
   assert.match(APP, /function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
 });
 
+/* --- the Tags Catalog (issue #345) --------------------------------------- */
+
+test("the Tags Catalog heads its three counts and draws no bucket", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportCatalogSection");
+  assert.ok(table.length > 0, "reportCatalogSection is missing");
+  const heads = table.slice(table.indexOf("var headers"), table.indexOf("var rows"));
+  assert.match(heads, /\{ text: "Tag", cls: "report-table__name" \}/);
+  ["People", "Projects", "Assignments"].forEach((name) => {
+    assert.match(heads, new RegExp('\\{ text: "' + name + '", cls: "report-table__num" \\}'), name);
+  });
+  assert.equal((heads.match(/\{ text: "([^"]*)"/g) || []).length, 4,
+    "the catalogue heads a column the rule does not name");
+  // No period: no bucket head, no zoom word and no share of delivered work.
+  assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
+  assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
+  // And the view says so itself, so a missing column is not read as a bug.
+  assert.match(table, /"A count is not a time series: the period and the zoom change nothing here\."/);
+});
+
+test("the Tags Catalog counts with a dash where a tag never appears", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const cell = functionSource(APP, "reportCountCell");
+  assert.ok(cell.length > 0, "reportCountCell is missing");
+  // A whole number, and the report's dash for a level the tag never appears at:
+  // never a 0, which would read as a fault rather than as a fact.
+  assert.match(cell, /var count = Math\.round\(Number\(value\) \|\| 0\);/);
+  assert.match(cell, /count > 0 \? String\(count\) : "-"/);
+  const table = functionSource(APP, "reportCatalogSection");
+  assert.equal((table.match(/reportCountCell\(/g) || []).length, 6,
+    "a catalogue count is drawn by some other rule");
+});
+
+test("the Tags Catalog's Total row is worded for what it counts", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportCatalogSection");
+  assert.match(table, /model\.catalog\.total\.tags \+ " tags"/);
+  assert.match(table, /cls: "report-row--total"/);
+  // The foot is one row, and it is the only one the view marks as the total.
+  assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
+});
+
+test("the Tags Catalog's chips read all three levels, the by-tag views theirs", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  assert.match(functionSource(APP, "reportCatalogSection"), /reportTagSplit\(TAG_CATALOG_LEVELS\)/);
+  // The levels are the rule's own constant rather than a list written twice.
+  assert.match(APP, /import \{[^}]*TAG_CATALOG_LEVELS[^}]*\} from "\.\/lib\/report-content\.mjs";/);
+});
+
 /* --- allocation by project (issue #169) ---------------------------------- */
 
 test("the allocation-by-project table heads the buckets and Total, and no Of plan", () => {
@@ -738,8 +796,9 @@ test("one stored selection serves both tag views, and one line says it is empty"
     const source = functionSource(APP, name);
     assert.ok(source.length > 0, name + " is missing");
     // The same chooser, writing the plan's own `tagSplit`, so a tag ticked in
-    // either view is ticked in both.
-    assert.match(source, /section\.appendChild\(reportTagSplit\(\)\);/, name);
+    // either view is ticked in both - and both offer Project tags alone,
+    // because a people or Assignment tag carries no FTE-days.
+    assert.match(source, /section\.appendChild\(reportTagSplit\(\["projects"\]\)\);/, name);
     // And the same sentence where nothing is ticked, from one definition.
     assert.match(source, /reportNothingSelected\(\)/, name);
   });
@@ -919,11 +978,11 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
 
 test("the chart is the only report view that shows a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The seven views' builders, from the section that names them to the render
+  // The eight views' builders, from the section that names them to the render
   // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the seven views");
+  const start = APP.indexOf("/* --- the eight views");
   const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the seven views are missing");
+  assert.ok(start > -1 && end > start, "the eight views are missing");
   assert.doesNotMatch(APP.slice(start, end), /milestone/i,
     "a report view other than the chart draws a milestone");
   // And no milestone reaches the figures either: the report's own content is

@@ -998,16 +998,24 @@ test("the seed leaves the report's tag split out, so an existing plan is unchang
   assert.equal(seedPlan().tagSplit, undefined);
 });
 
-test("a plan with the report's tag selection validates, and a malformed one is refused by name", () => {
+test("a plan with the report's tag choice validates, and a malformed one is refused by name", () => {
   const plan = seedPlan();
-  // The shape it stores now: the set of tags the view's rows are.
-  plan.tagSplit = { tags: ["api:Solar", "QA"] };
+  // The shape it stores now: the tags a tag view does not list.
+  plan.tagSplit = { off: ["api:Solar", "QA"] };
   assert.deepEqual(validatePlan(plan), []);
-  // No selection is no selection, not a plan that will not open.
+  // Nothing off is no choice as well as an empty one, and neither fails to open.
+  plan.tagSplit = { off: [] };
+  assert.deepEqual(validatePlan(plan), []);
   plan.tagSplit = {};
   assert.deepEqual(validatePlan(plan), []);
   plan.tagSplit = { tags: [] };
   assert.deepEqual(validatePlan(plan), []);
+  plan.tagSplit = { off: ["QA", 3] };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.off must be an array of non-empty strings"]);
+  plan.tagSplit = { off: "QA" };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.off must be an array of non-empty strings"]);
+  plan.tagSplit = { off: ["QA", ""] };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.off must be an array of non-empty strings"]);
 
   // The shape this replaced still validates, so a plan carrying it keeps
   // opening: a display setting must never stop a plan from opening.
@@ -1034,10 +1042,10 @@ test("a plan with the report's tag selection validates, and a malformed one is r
   assert.deepEqual(validatePlan(plan), ["tagSplit.tags must be an array of non-empty strings"]);
 });
 
-test("the store sets the report's tag selection and it round-trips through the plan file", () => {
+test("the store sets the report's tag choice and it round-trips through the plan file", () => {
   const file = tempFile();
   const store = createStore(file);
-  const tagSplit = { tags: ["api:Solar", "QA"] };
+  const tagSplit = { off: ["api:Solar", "QA"] };
   const set = store.setTagSplit({ tagSplit: tagSplit });
   assert.deepEqual(set.tagSplit, tagSplit);
   assert.deepEqual(store.get().tagSplit, tagSplit);
@@ -1046,21 +1054,28 @@ test("the store sets the report's tag selection and it round-trips through the p
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).tagSplit, tagSplit);
 });
 
-test("clearing or emptying the report's tag selection removes the key and a refusal writes nothing", () => {
+test("clearing or emptying the report's tag choice removes the key and a refusal writes nothing", () => {
   const file = tempFile();
   const store = createStore(file);
-  store.setTagSplit({ tagSplit: { tags: ["QA"] } });
-  // A selection holding no tags is no selection at all, the way an empty
-  // holidays list is.
-  store.setTagSplit({ tagSplit: { tags: [] } });
+  store.setTagSplit({ tagSplit: { off: ["QA"] } });
+  // A choice holding nothing off is no choice at all, the way an empty holidays
+  // list is: the plan key is dropped rather than stored as a no-op.
+  store.setTagSplit({ tagSplit: { off: [] } });
   assert.equal(store.get().tagSplit, undefined);
   store.setTagSplit({ tagSplit: {} });
   assert.equal(store.get().tagSplit, undefined);
-  store.setTagSplit({ tagSplit: { tags: ["QA"] } });
+  // The shape this replaced is still emptied and validated where it is written,
+  // so a hand-edited one is named rather than read as a taxonomy it never named.
+  store.setTagSplit({ tagSplit: { tags: [] } });
+  assert.equal(store.get().tagSplit, undefined);
+  store.setTagSplit({ tagSplit: { key: "api" } });
+  assert.deepEqual(store.get().tagSplit, { key: "api" });
+  store.setTagSplit({ tagSplit: { off: ["QA"] } });
   store.setTagSplit({ tagSplit: null });
   assert.equal(store.get().tagSplit, undefined);
 
   const before = fs.readFileSync(file, "utf8");
+  assert.throws(() => store.setTagSplit({ tagSplit: { off: ["QA", ""] } }), /array of non-empty strings/);
   assert.throws(() => store.setTagSplit({ tagSplit: { tags: ["QA", ""] } }), /array of non-empty strings/);
   assert.throws(() => store.setTagSplit({ tagSplit: { key: "api:Solar" } }), /tag kind, without a colon/);
   assert.throws(() => store.setTagSplit({ tagSplit: {}, extra: 1 }), ValidationError);
@@ -1068,13 +1083,13 @@ test("clearing or emptying the report's tag selection removes the key and a refu
   assert.equal(store.get().tagSplit, undefined);
 });
 
-test("setting the report's tag selection is one undo step, like any other change", () => {
+test("setting the report's tag choice is one undo step, like any other change", () => {
   const store = createStore(tempFile());
-  store.setTagSplit({ tagSplit: { tags: ["api:Solar"] } });
-  store.setTagSplit({ tagSplit: { tags: ["api:Solar", "QA"] } });
+  store.setTagSplit({ tagSplit: { off: ["api:Solar"] } });
+  store.setTagSplit({ tagSplit: { off: ["api:Solar", "QA"] } });
   assert.deepEqual(store.historyDepth(), { undo: 2, redo: 0 });
   store.undo();
-  assert.deepEqual(store.get().tagSplit, { tags: ["api:Solar"] });
+  assert.deepEqual(store.get().tagSplit, { off: ["api:Solar"] });
 });
 
 /* --- choosing the plan file ----------------------------------------------- */
