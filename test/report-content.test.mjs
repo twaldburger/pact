@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedPlan } from "../lib/plan.mjs";
+import { defaultScopes, filterPlan } from "../public/lib/filter.mjs";
 import { projectMeasures, sortProjects } from "../public/lib/sort.mjs";
 import { visiblePlan } from "../public/lib/visibility.mjs";
 import {
@@ -1082,6 +1083,92 @@ test("a tag carried by an archived record follows Show archived, through the sam
     { tag: "squad:2", key: "squad", people: 0, projects: 0, assignments: 1 });
   assert.equal(row(hidden, "squad:1").people, 2);
   assert.equal(row(shown, "squad:1").people, 3);
+});
+
+/*
+ * The catalogue's rows come from the plan while its counts come off the view,
+ * so the Filter once moved the numbers and left every row behind. It is held to
+ * the by-tag views' rule instead: a tag no record in the view carries is no row.
+ */
+
+function filteredCatalog(plan, query) {
+  const view = filterPlan(plan, query, defaultScopes());
+  return { view: view, catalog: reportContent(view, plan, { zoom: "month" }).catalog };
+}
+
+const tagOf = (catalog, tag) => catalog.rows.find((r) => r.tag === tag);
+
+test("a Filter matching one person lists only the tags that person's records carry", () => {
+  const plan = catalogFixture();
+  const { view, catalog } = filteredCatalog(plan, "anna");
+  assert.deepEqual(view.people.map((p) => p.id), ["anna"]);
+  // Anna's own three tags, Solar's because one of her Assignments sits on it,
+  // and that Assignment's own squad:1.
+  assert.deepEqual(catalog.rows.map((r) => r.tag),
+    ["function:DevOps", "service:EVE", "skill:Python", "squad:1"]);
+  // Everything the plan still offers and this view does not list is carried by
+  // the records the Filter removed alone.
+  const listed = new Set(catalog.rows.map((r) => r.tag));
+  assert.deepEqual(tagSelection(plan, TAG_CATALOG_LEVELS).filter((tag) => !listed.has(tag)),
+    ["function:QA", "skill:python", "squad:2", "DevOps"]);
+});
+
+test("the two tag views list the same tags under the same Filter", () => {
+  const catalogFixturePlan = catalogFixture();
+  ["anna", "terra", ""].forEach((query) => {
+    const view = filterPlan(catalogFixturePlan, query, defaultScopes());
+    const f = reportContent(view, catalogFixturePlan, { zoom: "month" });
+    // A Project tag the view carries is a row in both views; a tag no record in
+    // the view carries is in neither. The by-tag views offer Project tags, so
+    // that is the level the two can be read against one another.
+    const sorted = (tags) => tags.slice().sort();
+    assert.deepEqual(sorted(f.byTagSplit.rows.map((r) => r.tag)),
+      sorted(f.catalog.rows.filter((r) => r.projects > 0).map((r) => r.tag)), query);
+  });
+});
+
+test("a tag carried only by a project the Filter removed has no row, though its chip stays", () => {
+  const plan = catalogFixture();
+  plan.projects.push({ id: "warehouse", name: "Warehouse", colour: 2, tags: ["service:Luna"] });
+  assert.deepEqual(tagOf(report(plan).catalog, "service:Luna"),
+    { tag: "service:Luna", key: "service", people: 0, projects: 1, assignments: 0 });
+  // Anna's Filter carries Solar alone, and Warehouse is the one Project carrying
+  // service:Luna, so the tag is out of view and draws no row.
+  assert.equal(tagOf(filteredCatalog(plan, "anna").catalog, "service:Luna"), undefined);
+  // The plan still offers it, so its chip is still there to be ticked.
+  assert.ok(tagSelection(plan, TAG_CATALOG_LEVELS).includes("service:Luna"));
+});
+
+test("a tag carried at one level alone still has its row, with the levels it misses dashed", () => {
+  const plan = catalogFixture();
+  // Anna's own tag, and nobody else's: one record carries it and the catalogue
+  // has two dashes to draw beside it - not a reason to drop the row.
+  assert.deepEqual(tagOf(filteredCatalog(plan, "anna").catalog, "function:DevOps"),
+    { tag: "function:DevOps", key: "function", people: 1, projects: 0, assignments: 0 });
+  // The same rule one level down: Ben's Assignment on Terra carries squad:2
+  // alone once Cleo, the only Person carrying it, is filtered out.
+  assert.deepEqual(tagOf(filteredCatalog(plan, "terra").catalog, "squad:2"),
+    { tag: "squad:2", key: "squad", people: 0, projects: 0, assignments: 1 });
+});
+
+test("the catalogue's Total row counts the rows the Filter left", () => {
+  const plan = catalogFixture();
+  const total = filteredCatalog(plan, "anna").catalog.total;
+  const rows = filteredCatalog(plan, "anna").catalog.rows;
+  assert.equal(total.tags, rows.length);
+  ["people", "projects", "assignments"].forEach((level) => {
+    assert.equal(total[level], rows.reduce((s, r) => s + r[level], 0), level);
+  });
+  assert.deepEqual(total, { tags: 4, people: 3, projects: 1, assignments: 1 });
+});
+
+test("with no Filter the catalogue still lists every tag the plan offers", () => {
+  const plan = catalogFixture();
+  const rows = report(plan).catalog.rows;
+  const sorted = (tags) => tags.slice().sort();
+  assert.deepEqual(sorted(rows.map((r) => r.tag)), sorted(tagSelection(plan, TAG_CATALOG_LEVELS)));
+  // Including the tags only the records nobody edited yet carry.
+  assert.ok(rows.some((r) => r.tag === "DevOps"));
 });
 
 test("the catalogue draws no bucket columns and no period changes its figures", () => {

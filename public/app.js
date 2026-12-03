@@ -5640,11 +5640,12 @@ function reportAllocationSection(model) {
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views. The chips are the same chooser the by-tag views draw, told
 // to read all three levels; they narrow which rows are listed, never a listed
-// tag's counts. A key is grouped by the rows' order and by the key every first
-// cell keeps rather than by a heading row: the report's table spans no columns,
-// so a heading would be a row of blanks. Nothing here is a time series, and the
-// view says so: it draws no bucket columns and reads no zoom, because a count
-// has no period.
+// tag's counts, and the Filter narrows that list further as it does in every
+// view. A key is grouped by the rows' order and by the key every first cell
+// keeps rather than by a heading row: the report's table spans no columns, so a
+// heading would be a row of blanks. Nothing here is a time series, and the
+// heading says what a dash is. It draws no bucket columns and reads no zoom,
+// because a count has no period, and no note of its own repeats that.
 function reportCatalogSection(model) {
   var headers = [
     { text: "Tag", cls: "report-table__name" },
@@ -5671,10 +5672,6 @@ function reportCatalogSection(model) {
   ] });
   var section = reportSection(reportViewLabel("tags-catalog"),
     "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
-  // Prose, so a missing column is read as the rule it is rather than as a bug.
-  var noPeriod = el("p", "report__note");
-  noPeriod.textContent = "A count is not a time series: the period and the zoom change nothing here.";
-  section.appendChild(noPeriod);
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());

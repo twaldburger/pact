@@ -160,6 +160,21 @@ test("the report's board is the plan's: two tracks, and one collapsed rule for b
   assert.match(collapsed[1], /grid-template-columns:\s*minmax\(0, 0px\) minmax\(0, 1fr\);/);
 });
 
+// A Filter matching nothing is the report's own empty state, taken before any
+// model is built: no view has an empty state of its own to invent, the
+// catalogue included.
+test("a Filter matching nothing is the report's empty state, drawn before any view", () => {
+  const reportRender = reportRenderSource();
+  assert.ok(reportRender.length > 0, "renderReport is missing");
+  const guard = reportRender.indexOf("filterIsEmpty(view)");
+  assert.ok(guard > 0, "the report no longer asks whether the Filter left anything");
+  assert.ok(reportRender.indexOf("buildEmptyState()") > guard,
+    "the empty state is drawn after the guard, not by it");
+  assert.ok(reportRender.indexOf("reportContent(view, data") > guard,
+    "a view is built before the guard can replace it");
+  assert.equal((reportRender.match(/buildEmptyState\(\)/g) || []).length, 1);
+});
+
 // The report page's own draw, cut at the rail's section: what renderReport
 // builds and nothing of the builders beside it.
 function reportRenderSource() {
@@ -677,8 +692,9 @@ test("the Tags Catalog heads its three counts and draws no bucket", () => {
   // No period: no bucket head, no zoom word and no share of delivered work.
   assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
   assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
-  // And the view says so itself, so a missing column is not read as a bug.
-  assert.match(table, /"A count is not a time series: the period and the zoom change nothing here\."/);
+  // And the view says no more on screen than its heading and its counts: the
+  // report's absences line is the only note it carries.
+  assert.equal((table.match(/report__note/g) || []).length, 0);
 });
 
 test("the Tags Catalog counts with a dash where a tag never appears", () => {
