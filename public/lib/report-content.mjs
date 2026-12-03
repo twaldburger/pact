@@ -467,11 +467,12 @@ function countCarrying(records, tag) {
 
 /*
  * The Tags Catalog: one row per tag the view lists, with how many records carry
- * that exact tag at each of the three levels. A tag is listed from the plan,
- * because the chip rows are the plan's too - a tag narrowed out by the Filter
- * keeps its row - while the counts are read off the view it is handed, so an
- * archived record and the Filter both count exactly as they count everywhere
- * else in the report.
+ * that exact tag at each of the three levels. The chips decide which tags may be
+ * listed, from the plan as they do in every tag view; the Filter narrows that
+ * list exactly as it narrows the by-tag views, so a tag no record in the view
+ * carries draws no row. The counts are read off that same view, so an archived
+ * record and the Filter both count exactly as they count everywhere else in the
+ * report.
  *
  * The rows are ordered by key, then by tag, both case-insensitively, the unkeyed
  * tags in a final block: a key's coverage is then one block to scan down, and
@@ -495,6 +496,11 @@ export function tagsCatalog(view, plan) {
       projects: countCarrying(projects, tag),
       assignments: countCarrying(assignments, tag)
     };
+  }).filter(function (row) {
+    // A tag the view carries nowhere is carried by no record in it: no row, the
+    // way the by-tag views leave one out. Dashes are a level the tag misses,
+    // not an absent tag, so the row stands on whatever level does carry it.
+    return row.people + row.projects + row.assignments > 0;
   }).sort(function (a, b) {
     // A key names a block, and the tags carrying no key are the block after the
     // last one; within a block the tags are alphabetical and case-insensitive,
