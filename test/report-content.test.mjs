@@ -8,6 +8,7 @@ import {
   reportBuckets,
   reportContent,
   tagChoices,
+  tagKeyedTags,
   tagKeyGroups,
   tagKeyState,
   tagOff,
@@ -675,6 +676,81 @@ test("a press on a partly selected key selects all of it, and on a selected one 
   // A key's derived state after its own press: full from part, empty from full.
   assert.equal(tagKeyState(api, tagToggled(["api:Solar"], api)).all, true);
   assert.equal(tagKeyState(api, tagToggled(api, api)).count, 0);
+});
+
+test("each row's All covers what that row can express, and nothing else", () => {
+  const plan = catalogFixture();
+  // The Keys row's All is every tag of every key the view offers, gathered from
+  // the one function that says what a key is. A tag carrying no key is not a
+  // key, so the Keys row neither claims it nor clears it.
+  assert.deepEqual(tagKeyedTags(plan, TAG_CATALOG_LEVELS),
+    ["function:DevOps", "function:QA", "service:EVE", "skill:Python", "skill:python", "squad:1", "squad:2"]);
+  assert.equal(tagKeyedTags(plan, TAG_CATALOG_LEVELS).includes("DevOps"), false);
+  // The Tags row's All is every tag the view offers, keyless ones included.
+  assert.deepEqual(tagChoices(plan, TAG_CATALOG_LEVELS),
+    ["DevOps", "function:DevOps", "function:QA", "service:EVE", "skill:Python", "skill:python", "squad:1", "squad:2"]);
+  // A by-tag view offers Project tags alone, so both its Alls are that much
+  // narrower: the same rows, told a narrower set of levels.
+  assert.deepEqual(tagKeyedTags(plan, ["projects"]), ["service:EVE"]);
+  assert.deepEqual(tagChoices(plan, ["projects"]), ["service:EVE"]);
+  // An empty offering has nothing for an All to cover, which is why neither row
+  // is drawn without chips.
+  assert.deepEqual(tagKeyedTags({ people: [], projects: [] }, TAG_CATALOG_LEVELS), []);
+});
+
+test("a press on a row's All clears the row, and a second press restores it", () => {
+  const plan = catalogFixture();
+  const levels = TAG_CATALOG_LEVELS;
+  const offered = tagChoices(plan, levels);
+  // Pressed with nothing off: every tag the row offers is written off, so the
+  // plan stores exactly that set and no second field beside it.
+  const off = nextTagOff(plan, levels, tagToggled(tagSelection(plan, levels), offered));
+  assert.deepEqual(off.slice().sort(), offered.slice().sort());
+  const cleared = Object.assign({}, plan, { tagSplit: { off: off } });
+  // Every tag view lists nothing rather than falling back to every tag.
+  assert.deepEqual(report(cleared).catalog.rows, []);
+  assert.equal(report(cleared).byTagSplit, null);
+  // Pressed again with everything off: the whole offering is chosen back, and a
+  // choice with nothing off is no stored choice at all.
+  const back = nextTagOff(cleared, levels, tagToggled(tagSelection(cleared, levels), offered));
+  assert.deepEqual(back, []);
+  const restored = Object.assign({}, cleared, { tagSplit: { off: back } });
+  assert.equal(report(restored).byTagSplit.rows.length, 1);
+  assert.equal(report(restored).catalog.rows.length, offered.length);
+});
+
+test("the Keys row's All leaves a tag carrying no key exactly as it is", () => {
+  const plan = catalogFixture();
+  const levels = TAG_CATALOG_LEVELS;
+  const keyed = tagKeyedTags(plan, levels);
+  const off = nextTagOff(plan, levels, tagToggled(tagSelection(plan, levels), keyed));
+  assert.deepEqual(off.slice().sort(), keyed.slice().sort());
+  const keyedOff = Object.assign({}, plan, { tagSplit: { off: off } });
+  // The keyless tag is still listed, and only it: every keyed row is out.
+  assert.deepEqual(report(keyedOff).catalog.rows.map((r) => r.tag), ["DevOps"]);
+  // A partly cleared row reads unpressed - the pressed state is one question
+  // asked of the off list - and pressing it turns the whole row back on.
+  const partly = Object.assign({}, plan, { tagSplit: { off: ["skill:Python"] } });
+  assert.equal(tagKeyState(keyed, tagSelection(partly, levels)).all, false);
+  assert.deepEqual(nextTagOff(partly, levels, tagToggled(tagSelection(partly, levels), keyed)), []);
+});
+
+test("each row's All writes only the levels its own view offers", () => {
+  const plan = catalogFixture();
+  const offered = tagChoices(plan, TAG_CATALOG_LEVELS);
+  const catalogOff = nextTagOff(plan, TAG_CATALOG_LEVELS, []);
+  assert.deepEqual(catalogOff.slice().sort(), offered.slice().sort());
+  const allOff = Object.assign({}, plan, { tagSplit: { off: catalogOff } });
+  // The by-tag view's All pressed from nothing off turns its own Project tags
+  // back on and leaves the catalogue's people and Assignment tags off.
+  const byTag = nextTagOff(allOff, ["projects"], tagToggled(tagSelection(allOff, ["projects"]), tagChoices(allOff, ["projects"])));
+  assert.deepEqual(byTag.slice().sort(),
+    ["DevOps", "function:DevOps", "function:QA", "skill:Python", "skill:python", "squad:1", "squad:2"]);
+  // And the other way: the catalogue's All never writes a tag its own levels do
+  // not offer, so from a by-tag view's stash of off tags it clears them all.
+  const projectsOff = Object.assign({}, plan, { tagSplit: { off: ["service:EVE"] } });
+  assert.deepEqual(
+    nextTagOff(projectsOff, TAG_CATALOG_LEVELS, tagToggled(tagSelection(projectsOff, TAG_CATALOG_LEVELS), offered)), []);
 });
 
 test("the selected tags are the rows, and every other tag is Other tags", () => {

@@ -1830,6 +1830,16 @@ them; leaving out every chip leaves that view with nothing to list rather than
 falling back to every tag. The chips narrow which tags are listed and never a
 listed tag's counts.
 
+Each row ends with an `All` chip, scoped to the whole of what that row can
+express. The Keys row's `All` turns every keyed tag on or off and leaves a tag
+carrying no key exactly as it is, because a tag with no key is not a key; the
+Tags row's `All` turns every tag the view offers on or off, keyless ones
+included. Each reads pressed when nothing in its own row is off and unpressed
+when anything is. Pressing a wholly on row turns it off; pressing a row with
+anything off - one tag or every one of them - turns the whole row back on, so a
+press never leaves a row half cleared. Like every chip beside them, an `All`
+writes only the levels its own view offers.
+
 A project's FTE-days are split evenly over all of its tags, so the by-tag views
 list the tags that are in and gather everything left out - a tag nobody lists,
 and a project carrying no tag - under one `Other tags` row, which is what makes
