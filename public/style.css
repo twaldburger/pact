@@ -1126,6 +1126,15 @@ h1, h2, h3, p { margin: 0; }
   white-space: normal;
 }
 
+/* The foot's first cell names the count it totals, and a key's foot is a list
+   taller than any other row's. A cell centres its content by default, which
+   floats that name in the middle of the list; top-align the foot so the name
+   and every count line sit on the same first line. The Person rows above keep
+   the table's own alignment. */
+.report-table--coverage .report-row--total td {
+  vertical-align: top;
+}
+
 .report-tablewrap--coverage {
   width: fit-content;
   max-width: 100%;

@@ -292,7 +292,8 @@ counting towards what they are allocated. In the grid an absence is drawn
 hatched at the bottom of the row: it takes no stacked space, adds no load, and
 never triggers the over-allocation band. In the report an absence is not a row
 at all and contributes no FTE-day to any figure, which is why every report view
-says "Absences are left out" underneath. The Milestones panel does not offer
+whose figures are net of absences says "Absences are left out" underneath. The
+two count-only views carry no such line. The Milestones panel does not offer
 absence Projects as something a delivery relates to.
 
 **Where the controls are.** The `Absence` checkbox in the Project panel. The
@@ -1789,8 +1790,8 @@ the plan like the holidays.
 
 The bar's grid controls stay in place but are disabled on a report: `Today`, the
 row-height pair, the grid-spacing pair and Undo/Redo. The Filter, the zoom and
-the Options glyph stay live. Absences are left out of every figure, and each view
-says so.
+the Options glyph stay live. Absences are left out of every figure, and each
+view whose figures are net of absences says so.
 
 **Where the controls are.** The `Plan`/`Report` links at the left of the top bar;
 the report's own rail for its views; the zoom group for its buckets.
@@ -1838,7 +1839,9 @@ counts the whole assignment.
   block to scan down. `skill:Python` and `skill:python` are two rows: a case
   variant stays visible as the small wrong row it is. A Total row counts the
   tags listed, and under each level the records tagged, rather than presenting a
-  sum across keys. The view has no period and draws no bucket columns.
+  sum across keys. The view has no period and draws no bucket columns, and it
+  carries no absences line: that line is for the views whose figures are net of
+  absences.
 - `Tags by person` - the second view with no period, a matrix of who carries
   what. One row per Person, alphabetical by name, a Person carrying no tag at
   all included with a dash in every cell; one column per tag key the view
@@ -1847,15 +1850,19 @@ counts the whole assignment.
   listed. A cell holds that Person's values for the key, comma-separated,
   wrapping and growing the row when there are several. Nothing is declared and
   nothing is checked: no key is required, no dimension exists, so a key
-  somebody invents appears as a column by itself. Under each key the foot lists
-  every tag of it with the number of people carrying it, alphabetical, and the
-  number carrying none of them last - so a squad foot reads `1 (8), 2 (5),
-  none (2)` - which is where "who is missing a squad" is answered: a dash in
+  somebody invents appears as a column by itself. The foot's first cell names
+  the count it totals - `<n> people`, the way the catalogue's Total row begins
+  `<n> tags`. Under each key the foot lists every tag of it with the number of
+  people carrying it, alphabetical, and the number carrying none of them last -
+  so a squad foot reads `1 (8), 2 (5), none (2)` - which is where "who is
+  missing a squad" is answered: a dash in
   that column, counted by the foot below it. The heading counts the people
   shown and the distinct tags they carry. The Filter narrows the Person rows
   and nowhere else: the columns are what the plan's People carry, so a Filter
   that removes a Person leaves every key's question standing. It reads the
   Person tags alone - a Project's or an Assignment's tag is no column here.
+  Like the catalogue it carries no absences line: its numbers are counts of
+  carriers, not figures net of absences.
 
 The tag views share two rows of chips, one for the keys their tags carry and one
 for every tag they can list. The catalogue offers the keys and tags of all three

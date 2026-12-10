@@ -322,32 +322,39 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   assert.match(APP, /function reportBucketWord\(\) \{ return reportBucketLabel\(reportZoom\)\.toLowerCase\(\); \}/);
 });
 
-test("the line under the content says absences are left out, in every view", () => {
+test("the line under the content says absences are left out, on the views it is true of", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // One line, defined once, so the nine views cannot drift apart on it.
+  // One line, defined once, so the views that carry it cannot drift apart on it.
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
-  // Appended where each view builds its content: the seven tables, and the
-  // chart card. Below that content, never between it and the heading.
-  const body = {
+  // Appended where each figure view builds its content: the six tables whose
+  // figures are net of absences, and the chart card. Below that content, never
+  // between it and the heading.
+  const figures = {
     reportProjectSection: "reportTable(headers, rows)",
     reportPersonSection: "reportTable(headers, rows)",
     reportAllocationProjectSection: "reportTable(headers, rows)",
     reportAllocationPersonSection: "reportTable(headers, rows)",
     reportTagSection: "reportTable(headers, rows)",
     reportAllocationTagSection: "reportTable(headers, rows)",
-    reportCatalogSection: "reportTable(headers, rows)",
-    reportTagsByPersonSection: "reportTable(headers, rows",
     reportAllocationSection: "appendChild(card)"
   };
-  Object.keys(body).forEach((name) => {
+  Object.keys(figures).forEach((name) => {
     const source = functionSource(APP, name);
     assert.ok(source.length > 0, name + " is missing");
     assert.match(source, /section\.appendChild\(reportAbsencesNote\(\)\);/, name);
-    assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(body[name]),
+    assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(figures[name]),
       name + " puts the absences line above its content");
   });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 9,
+  // The two count-only views carry no line, by the owner's decision of
+  // 2026-12-10: the absences line belongs to the views whose figures are net of
+  // absences, so neither count-only view may inherit it by copy-paste.
+  ["reportCatalogSection", "reportTagsByPersonSection"].forEach((name) => {
+    const source = functionSource(APP, name);
+    assert.ok(source.length > 0, name + " is missing");
+    assert.doesNotMatch(source, /reportAbsencesNote\(/, name + " carries the absences line");
+  });
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 7,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -740,9 +747,9 @@ test("the Tags Catalog heads its three counts and draws no bucket", () => {
   // No period: no bucket head, no zoom word and no share of delivered work.
   assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
   assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
-  // And the view says no more on screen than its heading and its counts: the
-  // report's absences line is the only note it carries.
-  assert.equal((table.match(/report__note/g) || []).length, 0);
+  // And the view says no more on screen than its heading and its counts: its
+  // records are counted, never subtracted, so it carries no absences line.
+  assert.doesNotMatch(table, /reportAbsencesNote|report__note/);
 });
 
 test("the Tags Catalog counts with a dash where a tag never appears", () => {
@@ -848,9 +855,10 @@ test("the matrix's chips read the people level, and only it", () => {
 test("the matrix's foot is one row, and it lists the people carrying none last", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const table = functionSource(APP, "reportTagsByPersonSection");
-  // The catalogue's foot read across the columns: the first cell says what
-  // every number below a key counts, and the row is the view's only total.
-  assert.match(table, /var foot = \[\{ text: "Carriers", cls: "report-table__name" \}\];/);
+  // The catalogue's foot read across the columns: the first cell is the count
+  // the numbers below belong to, worded as the catalogue words its own, and the
+  // row is the view's only total.
+  assert.match(table, /var foot = \[\{ text: matrix\.people \+ " people", cls: "report-table__name" \}\];/);
   assert.match(table, /entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.
