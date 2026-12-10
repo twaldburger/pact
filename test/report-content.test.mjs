@@ -1331,7 +1331,7 @@ test("the matrix's rows are the view's people, alphabetical by name", () => {
     ["DevOps", "function:QA", "skill:python", "squad:1", "squad:2"]);
 });
 
-test("each column's foot counts its tags, alphabetical, with the people carrying none last", () => {
+test("each column's foot lists the tags a shown person carries, with the people carrying none last", () => {
   const matrix = coverageOf(coveragePlan());
   const pairs = (key) => columnOf(matrix, key).counts.map((c) => [c.value, c.people]);
   assert.deepEqual(pairs("squad"), [["1", 3], ["2", 1]]);
@@ -1342,6 +1342,12 @@ test("each column's foot counts its tags, alphabetical, with the people carrying
   // The keyless column counts the same way and dashes nobody.
   assert.deepEqual(pairs(""), [["DevOps", 1]]);
   assert.equal(columnOf(matrix, "").none, 3);
+  // Every listed tag has a carrier in the unfiltered view, so every one of them
+  // is in its key's foot, and every count is a count of somebody.
+  matrix.columns.forEach((column) => {
+    assert.deepEqual(column.counts.map((c) => c.tag), column.tags, column.label);
+    column.counts.forEach((count) => assert.ok(count.people > 0, count.tag));
+  });
   // A Person carries a value of the key or carries nothing under it, so a
   // column's counts and its "none" add up to the rows - unless somebody carries
   // two values under the one key, as Cleo does under `squad`, and counts in
@@ -1350,6 +1356,18 @@ test("each column's foot counts its tags, alphabetical, with the people carrying
     columnOf(matrix, "function").none, matrix.people);
   assert.equal(columnOf(matrix, "squad").counts.reduce((s, c) => s + c.people, 0) +
     columnOf(matrix, "squad").none, matrix.people + 1);
+});
+
+test("the heading's tag count is the number of tags the feet list", () => {
+  // The two figures are read off one list, so they agree on the whole plan and
+  // on any Filter of it, whatever the columns have lost.
+  const plan = coveragePlan();
+  const tagged = (matrix) => matrix.columns.reduce((s, c) => s + c.counts.length, 0);
+  const cases = [coverageOf(plan),
+    reportContent(filterPlan(plan, "cleo", defaultScopes()), plan, { zoom: "month" }).tagsByPerson,
+    reportContent(filterPlan(plan, "ben", defaultScopes()), plan, { zoom: "month" }).tagsByPerson,
+    reportContent(filterPlan(plan, "nobody", defaultScopes()), plan, { zoom: "month" }).tagsByPerson];
+  cases.forEach((matrix) => assert.equal(matrix.tags, tagged(matrix)));
 });
 
 test("the matrix counts the people it draws and the tags it shows", () => {
@@ -1391,7 +1409,7 @@ test("nothing listed leaves no column at all, and the People are still the rows"
   assert.equal(matrix.people, 4);
 });
 
-test("the Filter narrows the Person rows, and every key still has its whole foot", () => {
+test("the Filter narrows the Person rows, and a key's foot to the tags they carry", () => {
   const plan = coveragePlan();
   const view = filterPlan(plan, "cleo", defaultScopes());
   const matrix = reportContent(view, plan, { zoom: "month" }).tagsByPerson;
@@ -1400,14 +1418,36 @@ test("the Filter narrows the Person rows, and every key still has its whole foot
   // The columns are what the plan's People carry, so a row the Filter removed
   // takes no column with it: removing a Person is no reason to stop asking.
   assert.deepEqual(matrix.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
-  // The counts follow the rows, and a tag nobody left carries is still listed.
+  // The counts follow the rows, and a tag the one person left does not carry is
+  // no entry of the foot rather than a zero in it: `skill:Python` is nowhere in
+  // Cleo's row, so it is nowhere in `skill`'s foot.
   assert.deepEqual(columnOf(matrix, "skill").counts.map((c) => [c.value, c.people]),
-    [["Python", 0], ["python", 1]]);
-  assert.equal(columnOf(matrix, "skill").none, 0);
+    [["python", 1]]);
+  assert.deepEqual(columnOf(matrix, "squad").counts.map((c) => [c.value, c.people]),
+    [["1", 1], ["2", 1]]);
+  // She carries something under every key, so no foot ends in `none`.
+  matrix.columns.forEach((column) => assert.equal(column.none, 0, column.label));
   assert.deepEqual(coverageRow(matrix, "cleo").cells, ["QA", "python", "1, 2", "DevOps"]);
   // A tag the view carries nowhere is in no cell, so the heading counts what is
-  // shown: Cleo's own five.
+  // shown: Cleo's own five, which is exactly what the four feet list.
   assert.equal(matrix.tags, 5);
+});
+
+test("a key a shown person carries nothing under still ends in none", () => {
+  const plan = coveragePlan();
+  // Ben carries no keyless tag, so the `No key` column has nothing to count but
+  // the person carrying none of its tags - and keeps its foot for that alone.
+  const view = filterPlan(plan, "ben", defaultScopes());
+  const matrix = reportContent(view, plan, { zoom: "month" }).tagsByPerson;
+  assert.deepEqual(matrix.rows.map((r) => r.id), ["ben"]);
+  assert.deepEqual(columnOf(matrix, "").counts, []);
+  assert.equal(columnOf(matrix, "").none, 1);
+  // A key he does carry under has its own tag and no `none` at all.
+  assert.deepEqual(columnOf(matrix, "skill").counts.map((c) => [c.value, c.people]),
+    [["Python", 1]]);
+  assert.equal(columnOf(matrix, "skill").none, 0);
+  // The heading counts the tags the feet list, and the empty column lists none.
+  assert.equal(matrix.tags, 3);
 });
 
 test("a Person archived follows Show archived, through the same rule", () => {

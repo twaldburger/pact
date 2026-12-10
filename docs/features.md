@@ -1852,17 +1852,21 @@ counts the whole assignment.
   nothing is checked: no key is required, no dimension exists, so a key
   somebody invents appears as a column by itself. The foot's first cell names
   the count it totals - `<n> people`, the way the catalogue's Total row begins
-  `<n> tags`. Under each key the foot lists every tag of it with the number of
-  people carrying it, alphabetical, and the number carrying none of them last -
-  so a squad foot reads `1 (8), 2 (5), none (2)` - which is where "who is
-  missing a squad" is answered: a dash in
-  that column, counted by the foot below it. The heading counts the people
-  shown and the distinct tags they carry. The Filter narrows the Person rows
-  and nowhere else: the columns are what the plan's People carry, so a Filter
-  that removes a Person leaves every key's question standing. It reads the
-  Person tags alone - a Project's or an Assignment's tag is no column here.
-  Like the catalogue it carries no absences line: its numbers are counts of
-  carriers, not figures net of absences.
+  `<n> tags`. Under each key the foot lists the tags the people shown carry,
+  with the number carrying each, alphabetical, and the number carrying none of
+  them last - so a squad foot reads `1 (8), 2 (5), none (2)`. A tag no person
+  shown carries is absent from that key's foot rather than listed at zero, and
+  `none (n)` is drawn only when somebody shown carries nothing under the key,
+  so a Filter narrows the foot along with the rows instead of leaving a wall of
+  zeros. That is where "who is missing a squad" is answered: a dash in that
+  column, counted by the foot below it. The heading counts the people shown and
+  the tags they carry, which is the same number as the tag entries in the feet
+  below it. The Filter narrows the Person rows and the counts under them, and
+  nowhere else: the columns are what the plan's People carry, so a Filter that
+  removes a Person leaves every key's question standing even when no person
+  shown answers it. It reads the Person tags alone - a Project's or an
+  Assignment's tag is no column here. Like the catalogue it carries no absences
+  line: its numbers are counts of carriers, not figures net of absences.
 
 The tag views share two rows of chips, one for the keys their tags carry and one
 for every tag they can list. The catalogue offers the keys and tags of all three

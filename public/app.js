@@ -5765,16 +5765,19 @@ function reportTagsByPersonSection(model) {
       return { cells: cells };
     });
 
-    // The foot: the people the counts below belong to, then each key's tags
-    // with their carrier counts, the people carrying none last - the catalogue's
-    // own foot read across the columns instead of down them, its first cell a
-    // count worded the catalogue's way rather than a label.
+    // The foot: the people the counts below belong to, then each key's tags a
+    // shown person carries with their carrier counts, the people carrying none
+    // last - the catalogue's own foot read across the columns instead of down
+    // them, its first cell a count worded the catalogue's way rather than a
+    // label. The rule that drops a tag nobody shown carries is the matrix's
+    // own, so the foot here lists what `column.counts` holds and no zero: the
+    // `none` entry is drawn only when somebody shown carries nothing.
     var foot = [{ text: matrix.people + " people", cls: "report-table__name" }];
     matrix.columns.forEach(function (column) {
       var entries = column.counts.map(function (count) {
         return count.value + " (" + count.people + ")";
       });
-      entries.push("none (" + column.none + ")");
+      if (column.none > 0) entries.push("none (" + column.none + ")");
       foot.push(reportMatrixCell(entries.join(", ")));
     });
     rows.push({ cls: "report-row--total", cells: foot });
