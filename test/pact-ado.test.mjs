@@ -226,8 +226,13 @@ async function start(settings) {
     stub: stub,
     file: () => JSON.parse(fs.readFileSync(planFile, "utf8")),
     bytes: () => fs.readFileSync(planFile),
-    // The presses the tool made, as the app logged them.
-    presses: () => requests.filter((entry) => String(entry.path || "").startsWith("/api/ado"))
+    // The presses the tool made, as the app logged them: the address the server
+    // logged carries the origin it was served on, so a press is read by the path
+    // of that address rather than by its whole text.
+    presses: () => requests.map((entry) => ({
+      method: entry.method,
+      path: new URL(String(entry.path || ""), "http://localhost").pathname
+    })).filter((entry) => entry.path.startsWith("/api/ado"))
   };
 }
 

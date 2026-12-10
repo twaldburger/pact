@@ -16,6 +16,8 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
@@ -23,6 +25,7 @@ import {
   createLog,
   levelFrom,
   requestEvent,
+  requestOrigin,
   adoEvent,
   formatEvent,
   BODY_LIMIT,
@@ -111,6 +114,12 @@ async function start(options) {
   return { base: "http://127.0.0.1:" + server.address().port, lines: lines, notes: notes, stub: stub };
 }
 
+// The server's line is written on the response's `close`, which lands just
+// after the client has its answer: one turn of the event loop is enough.
+function settle() {
+  return new Promise((done) => setTimeout(done, 10));
+}
+
 async function call(base, method, urlPath, body) {
   const options = { method: method, headers: {} };
   if (body !== undefined) {
@@ -119,10 +128,66 @@ async function call(base, method, urlPath, body) {
   }
   const res = await fetch(base + urlPath, options);
   const text = await res.text();
-  // The server's line is written on the response's `close`, which lands just
-  // after the client has its answer: one turn of the event loop is enough.
-  await new Promise((done) => setTimeout(done, 10));
+  await settle();
   return { status: res.status, text: text };
+}
+
+// A request that names its own `Host`, which is what something forwarding to
+// PACT sends: the address the caller used, not the port PACT listens on. `fetch`
+// will not let a Host be set, so this goes through node's own client.
+function callNamingHost(base, host, method, urlPath, body) {
+  const at = new URL(base);
+  const headers = { host: host };
+  let payload;
+  if (body !== undefined) {
+    payload = JSON.stringify(body);
+    headers["content-type"] = "application/json";
+    headers["content-length"] = Buffer.byteLength(payload);
+  }
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: at.hostname,
+      port: at.port,
+      path: urlPath,
+      method: method,
+      setHost: false,
+      headers: headers
+    }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (part) => { text += part; });
+      res.on("end", () => resolve({ status: res.statusCode, text: text }));
+    });
+    req.on("error", reject);
+    req.end(payload);
+  }).then(async (answer) => {
+    await settle();
+    return answer;
+  });
+}
+
+// A request that arrived without a `Host` at all: a bare HTTP/1.0 one, which
+// nothing in the app sends and an origin still has to be found for.
+function callWithoutHost(base, method, urlPath) {
+  const at = new URL(base);
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(at.port), at.hostname, () => {
+      socket.write(method + " " + urlPath + " HTTP/1.0\r\n\r\n");
+    });
+    let text = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (part) => { text += part; });
+    socket.on("error", reject);
+    socket.on("end", () => resolve(text));
+  }).then(async (text) => {
+    await settle();
+    return text;
+  });
+}
+
+// The lines of one boundary, in the order they were written.
+function boundaryLines(app, boundary) {
+  return app.lines.filter((line) => columns(head(line)).boundary === boundary);
 }
 
 // The columns of one line, in the order formatEvent writes them. The padding is
@@ -234,6 +299,89 @@ test("the columns line up whatever the method and the length of the address", ()
   assert.equal(columns(short).ms, "3ms");
   assert.equal(columns(head(long)).ms, "1234ms");
   assert.equal(addressStart(short), addressStart(head(long)));
+
+  // The origin is part of the address, and the address is last: naming where a
+  // request went moves no column, on an answered line or on one whose status is
+  // a `-` because nothing came back.
+  const served = formatEvent(requestEvent({
+    at: at,
+    id: "0003",
+    method: "POST",
+    path: "http://localhost:4173/api/ado/sync",
+    status: 200,
+    ms: 620
+  }));
+  const noAnswer = formatEvent(adoEvent({ at: at, id: "0004", method: "GET", path: ORGANIZATION + "/x", ms: 1502 }));
+  assert.equal(columns(served).rest, "http://localhost:4173/api/ado/sync");
+  assert.equal(addressStart(served), addressStart(short));
+  assert.equal(columns(noAnswer).status, "-");
+  assert.equal(addressStart(noAnswer), addressStart(short));
+});
+
+/* --- the address's origin: where an api line went ------------------------ */
+
+test("the origin is the address a request was served on, not a constant", () => {
+  const request = (host, socket) => ({ headers: host ? { host: host } : {}, socket: socket });
+  const local = { localAddress: "127.0.0.1", localPort: 51234, encrypted: false };
+  // The address the caller used, whatever it is: the line says where the call
+  // went rather than where the reader assumes the server is.
+  assert.equal(requestOrigin(request("localhost:4173", local)), "http://localhost:4173");
+  assert.equal(requestOrigin(request("192.168.1.5:9000", local)), "http://192.168.1.5:9000");
+  // No Host at all: the address the connection landed on.
+  assert.equal(requestOrigin(request(undefined, local)), "http://127.0.0.1:51234");
+  assert.equal(requestOrigin(request("", local)), "http://127.0.0.1:51234");
+  // The scheme is the socket's own, and an IPv6 address is bracketed the way a
+  // URL spells one.
+  assert.equal(requestOrigin(request("", { localAddress: "::1", localPort: 4173, encrypted: true })), "https://[::1]:4173");
+  // Nothing to say is no origin: an address with no origin is still a path.
+  assert.equal(requestOrigin(request("", {})), "");
+});
+
+test("an api line names the origin the server is listening on, whatever PORT it got", async () => {
+  const app = await start();
+  assert.notEqual(new URL(app.base).port, "4173", "the default port would not test this");
+  const res = await call(app.base, "POST", "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+  assert.equal(res.status, 200);
+
+  const inbound = boundaryLines(app, "api");
+  assert.equal(inbound.length, 1, app.lines.join("\n"));
+  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/test");
+});
+
+test("a request that arrived naming port 4173 logs that origin, not the port PACT listens on", async () => {
+  const app = await start();
+  // Something in front of PACT forwards the caller's own address. The line has
+  // to name the one the press used, or it reports a port nobody asked for.
+  const res = await callNamingHost(app.base, "localhost:4173", "POST", "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+  assert.equal(res.status, 200);
+
+  const inbound = boundaryLines(app, "api");
+  assert.equal(inbound.length, 1, app.lines.join("\n"));
+  assert.equal(columns(inbound[0]).rest, "http://localhost:4173/api/ado/test");
+});
+
+test("a request that arrived without a Host is still logged with an origin", async () => {
+  const app = await start();
+  await callWithoutHost(app.base, "GET", "/api/ado");
+
+  const inbound = boundaryLines(app, "api");
+  assert.equal(inbound.length, 1, app.lines.join("\n"));
+  // The address this connection landed on: 127.0.0.1 and the port it is on, so
+  // a reader still sees where the call went rather than a bare path.
+  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado");
+});
+
+test("the query rule holds at both levels, with the origin on the address", async () => {
+  const info = await start();
+  await call(info.base, "GET", "/api/ado/links?archived=1");
+  const atInfo = columns(boundaryLines(info, "api")[0]).rest;
+  assert.equal(atInfo, info.base + "/api/ado/links");
+  assert.equal(atInfo.includes("?"), false, atInfo);
+
+  const debug = await start({ level: "debug" });
+  await call(debug.base, "GET", "/api/ado/links?archived=1");
+  const atDebug = columns(boundaryLines(debug, "api")[0]).rest;
+  assert.equal(atDebug, debug.base + "/api/ado/links?archived=1");
 });
 
 /* --- the query string: only at debug, and masked there ------------------- */
@@ -343,7 +491,9 @@ test("one request that calls Azure DevOps writes both lines under one id", async
 
   assert.equal(columns(inbound[0]).method, "POST");
   assert.equal(columns(inbound[0]).status, "200");
-  assert.equal(columns(inbound[0]).rest, "/api/ado/test");
+  // The press's line says where it went; the calls it caused keep their own
+  // whole address, organisation and project included.
+  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/test");
   outbound.forEach((line) => {
     assert.equal(columns(head(line)).method, "GET");
     assert.equal(columns(head(line)).status, "200");
@@ -380,7 +530,7 @@ test("a request that throws is still logged, with the status it sent", async () 
   const inbound = app.lines.filter((line) => columns(head(line)).boundary === "api");
   assert.equal(inbound.length, 1, app.lines.join("\n"));
   assert.equal(columns(inbound[0]).status, "500");
-  assert.equal(columns(inbound[0]).rest, "/api/ado");
+  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado");
 });
 
 test("a call with no answer logs its transport error code", async () => {
