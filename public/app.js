@@ -4960,6 +4960,7 @@ function reportTable(headers, rows, modifier) {
       var td = el("td", cell.cls || "");
       if (cell.node) td.appendChild(cell.node);
       else td.textContent = cell.text == null ? "" : cell.text;
+      if (cell.title) td.title = cell.title;
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
@@ -5658,6 +5659,18 @@ function reportAllocationSection(model) {
   return section;
 }
 
+// One tag in the catalogue's first cell, in the box that is cut when the tag is
+// longer than the column's cap. The cell itself cannot hold the cap - an
+// auto-laid-out table ignores a max-width on its cells - so the box does, and
+// the cell is then as wide as the tag up to it. The whole tag rides along as
+// the cell's title whether or not it is cut: a title that appears only past the
+// cap is one more thing to keep in step with what is drawn.
+function reportTagCell(tag) {
+  var box = el("span", "report-table__tag");
+  box.textContent = tag;
+  return { node: box, title: tag, cls: "report-table__name" };
+}
+
 // Tags Catalog: one row per tag in use at any of the three levels, with how many
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views. The chips are the same chooser the by-tag views draw, told
@@ -5677,7 +5690,7 @@ function reportCatalogSection(model) {
   ];
   var rows = model.catalog.rows.map(function (r) {
     return { cells: [
-      { text: r.tag, cls: "report-table__name" },
+      reportTagCell(r.tag),
       reportCountCell(r.people),
       reportCountCell(r.projects),
       reportCountCell(r.assignments)
@@ -5685,7 +5698,8 @@ function reportCatalogSection(model) {
   });
   // The foot counts rows and tagged records, worded for what it counts: adding
   // `squad:1` to `skill:Python` is not a number, so the first cell says how many
-  // tags the numbers belong to.
+  // tags the numbers belong to. It states its own thing, so it carries no
+  // title: there is no tag behind it to reveal.
   rows.push({ cls: "report-row--total", cells: [
     { text: model.catalog.total.tags + " tags", cls: "report-table__name" },
     reportCountCell(model.catalog.total.people),

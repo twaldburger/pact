@@ -1808,16 +1808,23 @@ counts the whole assignment.
 - `Tags Catalog` - the one view that is not a time series: one row per tag in
   use at any of the three levels, with `People`, `Projects` and `Assignments`
   columns counting the live records carrying that exact tag at each level. A
-  level a tag never appears at is a dash, not a zero. The Filter narrows it as
-  it narrows the by-tag views: a tag no record in the filtered view carries
-  draws no row, while the unfiltered view is where every tag in the plan
-  appears. The rows are ordered by key, then by tag, both case-insensitively,
-  with the tags carrying no key in a final block, and every first cell keeps
-  the key the tag is stored with, so a key's coverage is one block to scan
-  down. `skill:Python` and `skill:python` are two rows: a case variant stays
-  visible as the small wrong row it is. A Total row counts the tags listed,
-  and under each level the records tagged, rather than presenting a sum across
-  keys. The view has no period and draws no bucket columns.
+  level a tag never appears at is a dash, not a zero. The three count columns
+  are equal, and wide enough for the `Assignments` header itself. The tag column
+  grows to the longest tag the view lists: it is never narrower than 7.5rem,
+  which is what a table of short tags is, and never wider than 16rem, so one
+  long tag widens the table only as far as it needs and no further. A tag past
+  that cap is cut with an ellipsis, and every tag cell carries its whole tag as
+  its title, so hovering reads a cut name out in full; the Total row's first
+  cell states a count of tags rather than a tag and carries no title. The
+  Filter narrows it as it narrows the by-tag views: a tag no record in the
+  filtered view carries draws no row, while the unfiltered view is where every
+  tag in the plan appears. The rows are ordered by key, then by tag, both
+  case-insensitively, with the tags carrying no key in a final block, and every
+  first cell keeps the key the tag is stored with, so a key's coverage is one
+  block to scan down. `skill:Python` and `skill:python` are two rows: a case
+  variant stays visible as the small wrong row it is. A Total row counts the
+  tags listed, and under each level the records tagged, rather than presenting a
+  sum across keys. The view has no period and draws no bucket columns.
 
 The tag views share two rows of chips, one for the keys their tags carry and one
 for every tag they can list. The catalogue offers the keys and tags of all three
