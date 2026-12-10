@@ -577,10 +577,14 @@ function personName(person) {
  *
  * A cell holds the Person's own tags for that key as their values, in the order
  * the tag list is read in, and is empty - a dash - when they carry none. A
- * column's `counts` are its tags with the number of those People carrying each
- * exact one, and its `none` is how many of them carry no listed tag of it at
- * all, so a squad footer reads `1 (8), 2 (5), none (2)`. The tags counted are
- * the listed ones, so an unticked tag is in no cell and in no count.
+ * column's `counts` are the tags a shown Person actually carries, with the
+ * number of them carrying each exact one, and its `none` is how many of them
+ * carry no listed tag of it at all, so a squad footer reads `1 (8), 2 (5), none
+ * (2)`. A listed tag nobody shown carries is no entry of the footer: after a
+ * Filter it would only pile the zeros up, so it is absent from the foot rather
+ * than listed at zero. `none` is the last entry, and absent too when everybody
+ * shown carries something. The tags counted are the listed ones, so an unticked
+ * tag is in no cell and in no count.
  *
  * Nothing here reads the report's buckets or its zoom: a count of carriers is
  * not a time series, and no period changes a figure.
@@ -628,18 +632,21 @@ export function tagsByPerson(view, plan) {
     };
   });
 
-  // A column's footer, and the heading's own figure: the distinct tags actually
-  // drawn in a cell. A listed tag no shown Person carries is in a footer's list
-  // without being shown.
+  // A column's footer, and the heading's own figure, which are the same number
+  // by construction: `tagsShown` is what the foot below it counts, so the two
+  // cannot drift. A listed tag no shown Person carries keeps its cell empty and
+  // leaves the foot, and the people carrying none are the foot's last entry.
   let tagsShown = 0;
   columns.forEach(function (column) {
     column.counts = column.tags.map(function (tag) {
       return { tag: tag, value: tagWord(tag), people: countCarrying(people, tag) };
-    });
+    }).filter(function (count) { return count.people > 0; });
+    // Read off the listed tags rather than the counted ones: a tag nobody shown
+    // carries is carried by nobody at all, so it can move no one into `none`.
     column.none = people.filter(function (person) {
       return !tagsOf(person).some(function (tag) { return column.tags.indexOf(tag) !== -1; });
     }).length;
-    tagsShown += column.counts.filter(function (count) { return count.people > 0; }).length;
+    tagsShown += column.counts.length;
   });
 
   return { columns: columns, rows: rows, people: rows.length, tags: tagsShown };

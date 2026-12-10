@@ -859,7 +859,10 @@ test("the matrix's foot is one row, and it lists the people carrying none last",
   // the numbers below belong to, worded as the catalogue words its own, and the
   // row is the view's only total.
   assert.match(table, /var foot = \[\{ text: matrix\.people \+ " people", cls: "report-table__name" \}\];/);
-  assert.match(table, /entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
+  // The tags come from the rule's own list, which holds no tag nobody shown
+  // carries, and `none` is the last entry - drawn only when it counts somebody.
+  assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
+  assert.match(table, /if \(column\.none > 0\) entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.
   assert.doesNotMatch(table, /REPORT_TOTAL_COL/);
