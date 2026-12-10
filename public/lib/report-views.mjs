@@ -1,11 +1,11 @@
 /*
- * PACT report views: the eight views a report shows one at a time, and the rule
+ * PACT report views: the nine views a report shows one at a time, and the rule
  * for which one a stored selection names.
  *
  * The list is the report's navigation panel, in its order: the views grouped by
  * what they measure - the three FTE-days views, then the three Allocation
- * views, then the two views that are not time series - Allocation against
- * capacity, and the Tags Catalog last. Both FTE-days and Allocation groups name
+ * views, then Allocation against capacity, and the two tag views last - the
+ * Tags Catalog, then Tags by person. Both FTE-days and Allocation groups name
  * their subject in the same order, project first, so the two can be read
  * subject by subject. Each label names what the view shows - its subject and
  * its measure - rather than the shape of the chart or table that draws it,
@@ -25,7 +25,8 @@ export const REPORT_VIEWS = Object.freeze([
   Object.freeze({ key: "allocation-by-person", label: "Allocation by person" }),
   Object.freeze({ key: "allocation-by-tag", label: "Allocation by tag" }),
   Object.freeze({ key: "allocation", label: "Allocation against capacity" }),
-  Object.freeze({ key: "tags-catalog", label: "Tags Catalog" })
+  Object.freeze({ key: "tags-catalog", label: "Tags Catalog" }),
+  Object.freeze({ key: "tags-by-person", label: "Tags by person" })
 ]);
 
 // A report opens on its first view: the plan's FTE-days by project.

@@ -258,7 +258,7 @@ test("one view is drawn at a time, and the selection decides which", () => {
     APP.indexOf("// The bucket headings every matrix shares"));
   assert.ok(chooser.length > 0, "reportViewSection is missing");
   ["by-person", "by-tag", "allocation-by-project", "allocation-by-person", "allocation-by-tag",
-    "allocation"].forEach((key) => {
+    "allocation", "tags-catalog", "tags-by-person"].forEach((key) => {
     assert.match(chooser, new RegExp(`reportView === "${key}"`), key + " has no section");
   });
   assert.match(chooser, /return reportProjectSection\(model\);/);
@@ -308,7 +308,12 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
     // heading: its sentence names what a row is and what a dash means.
     tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), ' +
       '"Every tag in use, with the records carrying it at each level; a dash is a level the ' +
-      'tag never appears at.")'
+      'tag never appears at.")',
+    // The matrix's two figures lead, so the counts sit above the table rather
+    // than in a foot: the sentence then names what a dash is.
+    tagsByPerson: 'reportSection(reportViewLabel("tags-by-person"), ' +
+      'matrix.people + " people, " + matrix.tags + " tags; a dash is a person carrying " + ' +
+      '"no tag with that key.")'
   };
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
@@ -319,11 +324,11 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
 
 test("the line under the content says absences are left out, in every view", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // One line, defined once, so the eight views cannot drift apart on it.
+  // One line, defined once, so the nine views cannot drift apart on it.
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
-  // Appended where each view builds its content: the six tables, and the chart
-  // card. Below that content, never between it and the heading.
+  // Appended where each view builds its content: the seven tables, and the
+  // chart card. Below that content, never between it and the heading.
   const body = {
     reportProjectSection: "reportTable(headers, rows)",
     reportPersonSection: "reportTable(headers, rows)",
@@ -332,6 +337,7 @@ test("the line under the content says absences are left out, in every view", () 
     reportTagSection: "reportTable(headers, rows)",
     reportAllocationTagSection: "reportTable(headers, rows)",
     reportCatalogSection: "reportTable(headers, rows)",
+    reportTagsByPersonSection: "reportTable(headers, rows",
     reportAllocationSection: "appendChild(card)"
   };
   Object.keys(body).forEach((name) => {
@@ -341,7 +347,7 @@ test("the line under the content says absences are left out, in every view", () 
     assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(body[name]),
       name + " puts the absences line above its content");
   });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 8,
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 9,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -785,6 +791,93 @@ test("the Tags Catalog's chips read all three levels, the by-tag views theirs", 
   assert.match(APP, /import \{[^}]*TAG_CATALOG_LEVELS[^}]*\} from "\.\/lib\/report-content\.mjs";/);
 });
 
+/* --- Tags by person (issue #355) ----------------------------------------- */
+
+// The matrix is the catalogue's table and heading with a key where the
+// catalogue has a tag: one rule draws both, so there is no second kind of table
+// to keep in step with the first.
+test("Tags by person heads one column per key it lists, and draws no bucket", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportTagsByPersonSection");
+  assert.ok(table.length > 0, "reportTagsByPersonSection is missing");
+  // The Person column, then one head per column the rule handed over: the keys
+  // are read off the plan and never written into the view.
+  assert.match(table, /\{ text: "Person", cls: "report-table__name" \}/);
+  assert.match(table, /matrix\.columns\.map\(function \(column\) \{ return \{ text: column\.label \}; \}\)/);
+  assert.doesNotMatch(table, /"(function|service|skill|squad|No key)"/, "a key is named in the view");
+  // No period: no bucket head, no zoom word and no share of delivered work.
+  assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
+  assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
+});
+
+test("a cell with nothing under its key reads as the report's dash", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const cell = functionSource(APP, "reportMatrixCell");
+  assert.ok(cell.length > 0, "reportMatrixCell is missing");
+  // One empty cell, one dash - the report's own missing figure rather than a
+  // blank that could be mistaken for a value nobody wrote.
+  assert.match(cell, /box\.textContent = text === "" \? "-" : text;/);
+  // And the cell is plain text, not the TAGS column's chip: the values are
+  // read, not coloured.
+  assert.doesNotMatch(cell, /reportTagChip|report-tag|swatch/);
+});
+
+test("Tags by person says nothing is selected with the catalogue's own note", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportTagsByPersonSection");
+  // One choice, one sentence: no column listed is the same state the by-tag
+  // views draw, so it is the same note rather than a second wording of it.
+  assert.match(table, /if \(matrix\.columns\.length === 0\) \{/);
+  assert.match(table, /section\.appendChild\(reportNothingSelected\(\)\);/);
+  assert.equal((table.match(/reportNothingSelected\(\)/g) || []).length, 1);
+  // The state is the rule's own: no column at all is no tag listed.
+  const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
+  assert.match(content, /return \{ columns: columns, rows: rows, people: rows\.length, tags: tagsShown \};/);
+});
+
+test("the matrix's chips read the people level, and only it", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  // The level is the same one the rule reads, and the chip is the chooser every
+  // tag view already draws: this view stores no choice of its own.
+  assert.match(functionSource(APP, "reportTagsByPersonSection"), /reportTagSplit\(\["people"\]\)/);
+  const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
+  const matrix = content.slice(content.indexOf("export function tagsByPerson("));
+  assert.match(matrix.slice(0, matrix.indexOf("\n}\n")), /const levels = \["people"\];/);
+});
+
+test("the matrix's foot is one row, and it lists the people carrying none last", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportTagsByPersonSection");
+  // The catalogue's foot read across the columns: the first cell says what
+  // every number below a key counts, and the row is the view's only total.
+  assert.match(table, /var foot = \[\{ text: "Carriers", cls: "report-table__name" \}\];/);
+  assert.match(table, /entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
+  assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
+  // Never the FTE tables' Total head: this row sums nothing.
+  assert.doesNotMatch(table, /REPORT_TOTAL_COL/);
+});
+
+test("the matrix is the catalogue's table, wearing a modifier of its own", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportTagsByPersonSection");
+  // One table builder, told that this view's cells wrap; no table is written
+  // by hand here.
+  assert.match(table, /section\.appendChild\(reportTable\(headers, rows, "coverage"\)\);/);
+  assert.doesNotMatch(table, /createElement\("table"\)|el\("table"/);
+  // Its heading is the report's own section, and its cells are the report's
+  // own cells, so the two views cannot drift apart on either.
+  assert.match(table, /var section = reportSection\(reportViewLabel\("tags-by-person"\)/);
+  assert.match(table, /reportNameCell\(row\.name/);
+  // The frame hugs the columns and the values wrap inside them, as the
+  // catalogue's frame hugs its four.
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  const box = STYLE.match(/\.report-table--coverage \.report-table__values\s*\{([^}]*)\}/);
+  assert.ok(box, "the matrix cell's rule is missing");
+  assert.match(box[1], /white-space:\s*normal;/);
+  assert.match(box[1], /max-width:\s*12rem;/);
+  assert.match(STYLE, /\.report-tablewrap--coverage\s*\{[^}]*width:\s*fit-content;/);
+});
+
 /* --- allocation by project (issue #169) ---------------------------------- */
 
 test("the allocation-by-project table heads the buckets and Total, and no Of plan", () => {
@@ -913,10 +1006,14 @@ test("each person table marks a person with the colour the grid marks them with"
   // people key keeps no swatch rather than wearing a wrong one.
   assert.doesNotMatch(person, /reportNameCell\(r\.name, null\)/);
   // The share table beside it is the third caller, and resolves the slot the
-  // same way, so the pair of person tables cannot disagree either.
+  // same way, so the pair of person tables cannot disagree either - as does the
+  // tags-by-person matrix, the one table that names a Person and is no measure
+  // of their work.
   assert.match(functionSource(APP, "reportAllocationPersonSection"),
     /reportNameCell\(r\.name, personSlot\(r\.tags, tagKeyMap, tagSlotMap\)\)/);
-  assert.equal((APP.match(/personSlot\(/g) || []).length, 3,
+  assert.match(functionSource(APP, "reportTagsByPersonSection"),
+    /reportNameCell\(row\.name, personSlot\(row\.tags, tagKeyMap, tagSlotMap\)\)/);
+  assert.equal((APP.match(/personSlot\(/g) || []).length, 4,
     "a caller resolves a person's colour some other way");
 });
 
@@ -1053,11 +1150,11 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
 
 test("the chart is the only report view that shows a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The eight views' builders, from the section that names them to the render
+  // The nine views' builders, from the section that names them to the render
   // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the eight views");
+  const start = APP.indexOf("/* --- the nine views");
   const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the eight views are missing");
+  assert.ok(start > -1 && end > start, "the nine views are missing");
   assert.doesNotMatch(APP.slice(start, end), /milestone/i,
     "a report view other than the chart draws a milestone");
   // And no milestone reaches the figures either: the report's own content is

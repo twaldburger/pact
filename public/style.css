@@ -1109,6 +1109,28 @@ h1, h2, h3, p { margin: 0; }
   max-width: 100%;
 }
 
+/* The Tags by person matrix: one row per Person and one column per tag key, so
+   a cell holds a Person's values for that key and the foot below the column
+   lists every tag of it. Both wrap, because a person may carry several values
+   under one key and a key's foot is longer than any single one of them: the box
+   caps the column, so a long list grows its row rather than the table, and the
+   table itself hugs the columns it holds as the catalogue's does. The Person
+   column keeps the base rule's single line: a name is one name. */
+.report-table--coverage {
+  min-width: 0;
+}
+
+.report-table--coverage .report-table__values {
+  display: block;
+  max-width: 12rem;
+  white-space: normal;
+}
+
+.report-tablewrap--coverage {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .report-name {
   display: inline-flex;
   align-items: center;

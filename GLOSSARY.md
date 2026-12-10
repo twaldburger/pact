@@ -215,11 +215,15 @@ The tag views' own shared choice of what they list, read as two rows of chips in
 _Avoid_: grouping, pivot key, split setting, tag filter
 
 **Tags Catalog**:
-The one report view that is not a time series: one row per tag in use at any of the three levels, with three counts beside it - the live records carrying that exact tag as a People tag, a Project tag and an Assignment tag. A level the tag never appears at is a dash rather than a zero, the rows are ordered by key then tag with the tags carrying no key last, and a case variant is its own row. It has no period and no time buckets, so the report's zoom changes nothing in it.
+The first of the two report views with no period: one row per tag in use at any of the three levels, with three counts beside it - the live records carrying that exact tag as a People tag, a Project tag and an Assignment tag. A level the tag never appears at is a dash rather than a zero, the rows are ordered by key then tag with the tags carrying no key last, and a case variant is its own row. It has no period and no time buckets, so the report's zoom changes nothing in it.
 _Avoid_: tag list, tag inventory, tag matrix
 
+**Tags by person**:
+The report view that answers who carries what: one row per [Person](#person), alphabetical by name, one column per [tag key](#tag-key) in use on the people it shows, and one `No key` column last whenever a keyless tag is listed. A cell holds that Person's tags for the key as their values in plain text, comma-separated, wrapping and growing the row when there are several, and a dash where they carry none - a Person carrying no tags at all is still a row, and that is the widest gap the view exists to show. Under each key the foot lists every tag of it with the number of people carrying it, alphabetical, and the number carrying none of them last. Nothing is declared: no key is required, no dimension exists, no completeness is checked, and a key somebody invents appears as a column by itself. The [Filter](#filter) narrows the People and the [tag split](#tag-split) the tags - a tag left out is in no cell and in no count, and a key whose every tag is left out takes its column and its foot with it. It has no period: a count of carriers is not a time series.
+_Avoid_: coverage grid, tag matrix, skills matrix, required tags, completeness rule
+
 **Report view**:
-One of the eight readings a report shows at a time - the three FTE-days views, the three Allocation views, then Allocation against capacity and the Tags Catalog last - each named for its subject and its measure rather than for the shape of the table or chart that draws it. The selection is a view setting, so returning to the report resumes where it was left.
+One of the nine readings a report shows at a time - the three FTE-days views, the three Allocation views, then Allocation against capacity, the Tags Catalog and Tags by person last - each named for its subject and its measure rather than for the shape of the table or chart that draws it. The selection is a view setting, so returning to the report resumes where it was left.
 _Avoid_: tab, page, report tab
 
 **Time bucket**:

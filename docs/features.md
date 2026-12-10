@@ -1797,7 +1797,7 @@ the report's own rail for its views; the zoom group for its buckets.
 
 ## The report's views
 
-There are eight, drawn one at a time, grouped in the rail by what they measure.
+There are nine, drawn one at a time, grouped in the rail by what they measure.
 All figures are [FTE-days](../GLOSSARY.md#fte-day) computed with the grid's own
 working-day rule, so a project's total in the report is the same arithmetic
 behind the number the rail shows for it - clipped to the buckets, where the rail
@@ -1819,7 +1819,7 @@ counts the whole assignment.
   as 0% or an infinity. Above 100% is over-allocation and is marked.
 - `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
-- `Tags Catalog` - the one view that is not a time series: one row per tag in
+- `Tags Catalog` - the first view that is not a time series: one row per tag in
   use at any of the three levels, with `People`, `Projects` and `Assignments`
   columns counting the live records carrying that exact tag at each level. A
   level a tag never appears at is a dash, not a zero. The three count columns
@@ -1839,17 +1839,35 @@ counts the whole assignment.
   variant stays visible as the small wrong row it is. A Total row counts the
   tags listed, and under each level the records tagged, rather than presenting a
   sum across keys. The view has no period and draws no bucket columns.
+- `Tags by person` - the second view with no period, a matrix of who carries
+  what. One row per Person, alphabetical by name, a Person carrying no tag at
+  all included with a dash in every cell; one column per tag key the view
+  lists, alphabetical like the catalogue's key groups (`function`, `service`,
+  `skill`, `squad`), plus one `No key` column last whenever a keyless tag is
+  listed. A cell holds that Person's values for the key, comma-separated,
+  wrapping and growing the row when there are several. Nothing is declared and
+  nothing is checked: no key is required, no dimension exists, so a key
+  somebody invents appears as a column by itself. Under each key the foot lists
+  every tag of it with the number of people carrying it, alphabetical, and the
+  number carrying none of them last - so a squad foot reads `1 (8), 2 (5),
+  none (2)` - which is where "who is missing a squad" is answered: a dash in
+  that column, counted by the foot below it. The heading counts the people
+  shown and the distinct tags they carry. The Filter narrows the Person rows
+  and nowhere else: the columns are what the plan's People carry, so a Filter
+  that removes a Person leaves every key's question standing. It reads the
+  Person tags alone - a Project's or an Assignment's tag is no column here.
 
 The tag views share two rows of chips, one for the keys their tags carry and one
 for every tag they can list. The catalogue offers the keys and tags of all three
 levels; `FTE-days by tag` and `Allocation by tag` offer Project tags only,
 because a people or Assignments tag carries no FTE-days and a row with nothing
-under it is not a view of anything. Everything is ticked to begin with, so a
-view lists everything unless a tag is left out, and a tag added later is listed
-without being ticked again. A key's chip ticks all of its tags or clears all of
-them; leaving out every chip leaves that view with nothing to list rather than
-falling back to every tag. The chips narrow which tags are listed and never a
-listed tag's counts.
+under it is not a view of anything; `Tags by person` offers Person tags only,
+because a Person is the only thing its rows are. Everything is ticked to begin
+with, so a view lists everything unless a tag is left out, and a tag added later
+is listed without being ticked again. A key's chip ticks all of its tags or
+clears all of them; leaving out every chip leaves that view with nothing to list
+rather than falling back to every tag. The chips narrow which tags are listed and
+never a listed tag's counts.
 
 Each row ends with an `All` chip, scoped to the whole of what that row can
 express. The Keys row's `All` turns every keyed tag on or off and leaves a tag
@@ -1873,7 +1891,7 @@ own choice standing. A plan stored in the shape this replaced - a key plus the
 tags added beside it - reads as the same rows it selected before, and is never
 written back in that shape.
 
-**Where the controls are.** The report's rail lists the eight views; the chips in
+**Where the controls are.** The report's rail lists the nine views; the chips in
 the tag views are the choice.
 
 ## The report's time buckets

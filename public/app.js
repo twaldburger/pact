@@ -5186,7 +5186,7 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its eight views at a time, from the plan the
+/* The report's own content: one of its nine views at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
@@ -5286,7 +5286,7 @@ function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the eight views ----------------------------------------------------- */
+/* --- the nine views ----------------------------------------------------- */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -5299,6 +5299,7 @@ function reportViewSection(model) {
   if (reportView === "allocation-by-tag") return reportAllocationTagSection(model);
   if (reportView === "allocation") return reportAllocationSection(model);
   if (reportView === "tags-catalog") return reportCatalogSection(model);
+  if (reportView === "tags-by-person") return reportTagsByPersonSection(model);
   return reportProjectSection(model);
 }
 
@@ -5671,6 +5672,16 @@ function reportTagCell(tag) {
   return { node: box, title: tag, cls: "report-table__name" };
 }
 
+// One cell of the tags-by-person matrix: a Person's values under one key, or
+// the report's dash when they carry none, in the box that wraps them onto the
+// lines the column can hold rather than running wide. The foot's own cells
+// wrap the same way, because a key's whole tag list is longer than a value.
+function reportMatrixCell(text) {
+  var box = el("span", "report-table__values");
+  box.textContent = text === "" ? "-" : text;
+  return { node: box };
+}
+
 // Tags Catalog: one row per tag in use at any of the three levels, with how many
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views. The chips are the same chooser the by-tag views draw, told
@@ -5710,6 +5721,61 @@ function reportCatalogSection(model) {
     "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
   section.appendChild(reportTable(headers, rows, "catalog"));
+  section.appendChild(reportAbsencesNote());
+  return section;
+}
+
+// Tags by person: a matrix of who carries what - one row per Person, one column
+// per tag key the view lists, the keyless tags under a final `No key` column,
+// and each column's own foot counting the people who carry each of its tags. A
+// cell holds the Person's values for that key, comma-separated, so a dash is a
+// Person carrying no tag with that key - the gap the view exists to show - and
+// several values wrap and grow the row rather than becoming a count. The chips
+// are the same chooser the other tag views draw, told the one level this view
+// reads: a tag left out is in no cell and in no count, and a key whose every
+// tag is left out takes its column and its foot with it. Nothing here is a time
+// series: the Filter narrows the Person rows and the chips narrow the tags, and
+// the report's zoom changes no figure.
+function reportTagsByPersonSection(model) {
+  var matrix = model.tagsByPerson;
+  var section = reportSection(reportViewLabel("tags-by-person"),
+    matrix.people + " people, " + matrix.tags + " tags; a dash is a person carrying " +
+    "no tag with that key.");
+  // Only this view's offering is written: the catalogue's wider choice and the
+  // by-tag views' Project tags keep whatever they were set to.
+  section.appendChild(reportTagSplit(["people"]));
+
+  if (matrix.columns.length === 0) {
+    section.appendChild(reportNothingSelected());
+  } else {
+    // One column per key, in the order the keys were given, and the report's
+    // own dash wherever a Person carries nothing under one.
+    var headers = [{ text: "Person", cls: "report-table__name" }].concat(
+      matrix.columns.map(function (column) { return { text: column.label }; }));
+    var rows = matrix.rows.map(function (row) {
+      // Marked with the Person's own colour slot, as the by-person tables mark
+      // them, so the report names a person the same way in both.
+      var cells = [{ node: reportNameCell(row.name, personSlot(row.tags, tagKeyMap, tagSlotMap)),
+        cls: "report-table__name" }];
+      row.cells.forEach(function (text) { cells.push(reportMatrixCell(text)); });
+      return { cells: cells };
+    });
+
+    // The foot: what every number below a key counts, then that key's tags with
+    // their carrier counts, the people carrying none last - the catalogue's own
+    // foot read across the columns instead of down them.
+    var foot = [{ text: "Carriers", cls: "report-table__name" }];
+    matrix.columns.forEach(function (column) {
+      var entries = column.counts.map(function (count) {
+        return count.value + " (" + count.people + ")";
+      });
+      entries.push("none (" + column.none + ")");
+      foot.push(reportMatrixCell(entries.join(", ")));
+    });
+    rows.push({ cls: "report-row--total", cells: foot });
+
+    section.appendChild(reportTable(headers, rows, "coverage"));
+  }
   section.appendChild(reportAbsencesNote());
   return section;
 }
