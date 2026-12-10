@@ -34,8 +34,11 @@
  *   - The by-tag views' rows are the tags the plan's choice lists: every
  *     Project tag, unless it was switched off in the shared chips, which are
  *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
- *   - The Tags Catalog is the one view with no time buckets: one row per tag
- *     the view lists at any level, and how many records carry it at each.
+ *   - Two views have no time buckets, because neither is a series. The Tags
+ *     Catalog draws one row per tag the view lists at any level, with how many
+ *     records carry it at each; Tags by person draws one row per Person and one
+ *     column per tag key, with the tags a person carries and how many people
+ *     carry each of them.
  *   - Absences are excluded entirely: no absence Project contributes an
  *     FTE-day to any pivot or chart, and the offer is read net of the time off.
  *   - The buckets are the report's own zoom level: a month report has months,
@@ -46,7 +49,7 @@
  * down rather than hunted through.
  */
 import { absencesFor, absenceProjectIds, workingDays } from "./workdays.mjs";
-import { isTypedTag, tagKind } from "./tags.mjs";
+import { isTypedTag, tagKind, tagValue } from "./tags.mjs";
 
 const DAY_MS = 86400000;
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -539,6 +542,109 @@ export function tagsCatalog(view, plan) {
   return { rows: rows, total: total };
 }
 
+/* --- Tags by person ------------------------------------------------------- */
+
+/*
+ * A tag as a matrix cell shows it: the value under the column's key, and the
+ * whole tag in the `No key` column, where there is no key to take off - so
+ * `skill:Python` under `skill` is `Python`, while `DevOps` and `api:` are
+ * themselves among the keyless tags.
+ */
+function tagWord(tag) {
+  return isTypedTag(tag) ? tagValue(tag) : tag;
+}
+
+// The name a Person is ordered and read by, whether or not the plan stores one.
+function personName(person) {
+  const name = person && person.name;
+  return name == null ? "" : String(name);
+}
+
+/*
+ * Tags by person: a matrix of who carries what, read off the People the view
+ * shows and the Person tags the chips leave listed.
+ *
+ * Rows are the view's own People - the Filter has already narrowed them and the
+ * visible plan already holds or hides the archived ones - in alphabetical
+ * order, and a Person carrying no tag at all is still a row, every cell a dash.
+ *
+ * Columns are keys, not tags: one per key the view lists, alphabetical like the
+ * catalogue's key groups, plus one `No key` column last whenever any keyless tag
+ * is listed. Nothing is configured anywhere - a key somebody invents appears by
+ * itself, and `tagKeyGroups` is what decides a key is a key. A key whose every
+ * tag is unticked is no column and no footer, which is what collapsing a key
+ * means here.
+ *
+ * A cell holds the Person's own tags for that key as their values, in the order
+ * the tag list is read in, and is empty - a dash - when they carry none. A
+ * column's `counts` are its tags with the number of those People carrying each
+ * exact one, and its `none` is how many of them carry no listed tag of it at
+ * all, so a squad footer reads `1 (8), 2 (5), none (2)`. The tags counted are
+ * the listed ones, so an unticked tag is in no cell and in no count.
+ *
+ * Nothing here reads the report's buckets or its zoom: a count of carriers is
+ * not a time series, and no period changes a figure.
+ */
+export function tagsByPerson(view, plan) {
+  const levels = ["people"];
+  const selected = new Set(tagSelection(plan, levels));
+
+  const columns = tagKeyGroups(plan, levels).map(function (group) {
+    return {
+      key: group.key,
+      label: group.key,
+      tags: group.tags.filter(function (tag) { return selected.has(tag); })
+    };
+  }).filter(function (column) { return column.tags.length > 0; });
+
+  const keyless = tagChoices(plan, levels).filter(function (tag) {
+    return !isTypedTag(tag) && selected.has(tag);
+  });
+  if (keyless.length > 0) columns.push({ key: "", label: "No key", tags: keyless });
+
+  // A Person's own tags, read as the chips leave them: what their row and a
+  // footer count alike.
+  function tagsOf(person) {
+    return sortedTags(recordTags(person)).filter(function (tag) { return selected.has(tag); });
+  }
+
+  function underColumn(tag, column) {
+    return column.key === "" ? !isTypedTag(tag) : isTypedTag(tag) && tagKind(tag) === column.key;
+  }
+
+  const people = ((view && view.people) || []).filter(function (person) { return !!person; });
+  const rows = people.slice().sort(function (a, b) {
+    return compareTagText(personName(a), personName(b));
+  }).map(function (person) {
+    const tags = tagsOf(person);
+    return {
+      id: person.id,
+      name: personName(person),
+      tags: tags,
+      cells: columns.map(function (column) {
+        return tags.filter(function (tag) { return underColumn(tag, column); })
+          .map(tagWord).join(", ");
+      })
+    };
+  });
+
+  // A column's footer, and the heading's own figure: the distinct tags actually
+  // drawn in a cell. A listed tag no shown Person carries is in a footer's list
+  // without being shown.
+  let tagsShown = 0;
+  columns.forEach(function (column) {
+    column.counts = column.tags.map(function (tag) {
+      return { tag: tag, value: tagWord(tag), people: countCarrying(people, tag) };
+    });
+    column.none = people.filter(function (person) {
+      return !tagsOf(person).some(function (tag) { return column.tags.indexOf(tag) !== -1; });
+    }).length;
+    tagsShown += column.counts.filter(function (count) { return count.people > 0; }).length;
+  });
+
+  return { columns: columns, rows: rows, people: rows.length, tags: tagsShown };
+}
+
 /*
  * The whole report: the buckets, the three pivots and the chart, from a
  * filtered view and the plan it was filtered from.
@@ -871,6 +977,9 @@ export function reportContent(view, plan, options) {
     // The Tags Catalog: every tag the view lists, and how many records carry it
     // at each level. No buckets and no period: a count is not a time series.
     catalog: tagsCatalog(view, plan),
+    // Tags by person: one row per Person, one column per tag key, and each
+    // column's footer counts. The other count with no period.
+    tagsByPerson: tagsByPerson(view, plan),
     // The same rows as shares of the plan's own capacity, or null while nothing
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,

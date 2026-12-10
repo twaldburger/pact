@@ -105,9 +105,9 @@ const ALIASES = new Map([
   // The Plan file panel and the plan's own file are one section, named for the
   // file and the panel together.
   ["Plan file...", "the plan and its file"],
-  // The seven report views are documented together, in one section that lists
-  // all seven, rather than one section each; the label still has to be listed
-  // in that section's own text.
+  // The report views are documented together, in one section that lists them
+  // all, rather than one section each; the label still has to be listed in that
+  // section's own text.
   ...REPORT_VIEWS.map((view) => [view.label, "the report's views"])
 ]);
 

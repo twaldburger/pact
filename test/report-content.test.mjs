@@ -1260,3 +1260,186 @@ test("the catalogue draws no bucket columns and no period changes its figures", 
     assert.deepEqual(Object.keys(row).sort(), ["assignments", "key", "people", "projects", "tag"]);
   });
 });
+
+/* --- Tags by person ------------------------------------------------------- */
+
+/*
+ * The matrix reads the People of the view and their own tags. The catalogue's
+ * own plan is the fixture, with a fourth Person carrying nothing at all: Anna,
+ * Ben and Cleo carry `skill:`, `function:` and `squad:` values, Cleo one
+ * keyless tag, and Dana no tag - the widest gap the view exists to show. The
+ * Assignments carry tags too, which are no column here: a Person does not carry
+ * their Assignment's tags.
+ */
+function coveragePlan() {
+  const plan = catalogFixture();
+  plan.people.push({ id: "dana", name: "Dana", availability: 100, tags: [] });
+  return plan;
+}
+
+const coverageOf = (plan) => report(plan).tagsByPerson;
+const columnOf = (matrix, key) => matrix.columns.find((c) => c.key === key);
+const coverageRow = (matrix, id) => matrix.rows.find((r) => r.id === id);
+
+test("the matrix's columns are the keys in use, alphabetical, with No key last", () => {
+  const matrix = coverageOf(coveragePlan());
+  assert.deepEqual(matrix.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
+  assert.deepEqual(matrix.columns.map((c) => c.key), ["function", "skill", "squad", ""]);
+  // Alphabetical whatever order the People store their tags in: nothing is
+  // declared, so the columns are read off what is in use.
+  const shuffled = coveragePlan();
+  shuffled.people[0].tags = ["squad:1", "DevOps", "skill:Python", "function:DevOps"];
+  assert.deepEqual(coverageOf(shuffled).columns.map((c) => c.label),
+    ["function", "skill", "squad", "No key"]);
+  // A Person's Assignment tags are no key of this matrix's: `service:` is a
+  // Project tag and `squad:` on an Assignment is not the Person's own.
+  shuffled.assignments[0].tags = ["service:Luna"];
+  assert.equal(columnOf(coverageOf(shuffled), "service"), undefined);
+});
+
+test("the No key column is there for a keyless tag and gone when nobody carries one", () => {
+  const plan = coveragePlan();
+  const withKeyless = coverageOf(plan);
+  assert.deepEqual(columnOf(withKeyless, "").tags, ["DevOps"]);
+  // Cleo is the only Person carrying one; strip it and the column goes with it.
+  plan.people[2].tags = plan.people[2].tags.filter((tag) => tag !== "DevOps");
+  const without = coverageOf(plan);
+  assert.deepEqual(without.columns.map((c) => c.label), ["function", "skill", "squad"]);
+  assert.equal(coverageRow(without, "cleo").cells.length, 3);
+});
+
+test("a cell holds the person's values for one key, and is empty where it carries none", () => {
+  const matrix = coverageOf(coveragePlan());
+  // The value under the key rather than the whole tag, and several values in
+  // one cell when the Person carries them.
+  assert.deepEqual(coverageRow(matrix, "cleo").cells, ["QA", "python", "1, 2", "DevOps"]);
+  assert.deepEqual(coverageRow(matrix, "anna").cells, ["DevOps", "Python", "1", ""]);
+  // A Person carrying no tag at all is still a row, and every cell of it is the
+  // empty one the view draws as a dash.
+  assert.deepEqual(coverageRow(matrix, "dana").cells, ["", "", "", ""]);
+});
+
+test("the matrix's rows are the view's people, alphabetical by name", () => {
+  const plan = coveragePlan();
+  plan.people.push({ id: "zoe", name: "Zoe", availability: 100, tags: ["squad:2"] });
+  const matrix = coverageOf(plan);
+  assert.deepEqual(matrix.rows.map((r) => r.name), ["Anna", "Ben", "Cleo", "Dana", "Zoe"]);
+  assert.equal(matrix.people, 5);
+  // The row carries the Person's own listed tags, which is what the name cell's
+  // own colour mark reads.
+  assert.deepEqual(coverageRow(matrix, "cleo").tags,
+    ["DevOps", "function:QA", "skill:python", "squad:1", "squad:2"]);
+});
+
+test("each column's foot counts its tags, alphabetical, with the people carrying none last", () => {
+  const matrix = coverageOf(coveragePlan());
+  const pairs = (key) => columnOf(matrix, key).counts.map((c) => [c.value, c.people]);
+  assert.deepEqual(pairs("squad"), [["1", 3], ["2", 1]]);
+  assert.equal(columnOf(matrix, "squad").none, 1);
+  // A case variant is its own count, as it is its own row in the catalogue.
+  assert.deepEqual(pairs("skill"), [["Python", 2], ["python", 1]]);
+  assert.equal(columnOf(matrix, "skill").none, 1);
+  // The keyless column counts the same way and dashes nobody.
+  assert.deepEqual(pairs(""), [["DevOps", 1]]);
+  assert.equal(columnOf(matrix, "").none, 3);
+  // A Person carries a value of the key or carries nothing under it, so a
+  // column's counts and its "none" add up to the rows - unless somebody carries
+  // two values under the one key, as Cleo does under `squad`, and counts in
+  // each.
+  assert.equal(columnOf(matrix, "function").counts.reduce((s, c) => s + c.people, 0) +
+    columnOf(matrix, "function").none, matrix.people);
+  assert.equal(columnOf(matrix, "squad").counts.reduce((s, c) => s + c.people, 0) +
+    columnOf(matrix, "squad").none, matrix.people + 1);
+});
+
+test("the matrix counts the people it draws and the tags it shows", () => {
+  const matrix = coverageOf(coveragePlan());
+  assert.equal(matrix.people, 4);
+  // The eight tags listed, less the Project-only one nobody's Person carries:
+  // two `function:` values, two `skill:`, two `squad:` and one keyless.
+  assert.equal(matrix.tags, 7);
+});
+
+test("an unticked tag leaves the cells and the counts, and an unticked key its column", () => {
+  const plan = coveragePlan();
+  const off = (tags) => Object.assign({}, plan, { tagSplit: { off: tags } });
+  // One value of `squad` left out: the cells, the counts and the People
+  // carrying it all lose it, and the column stays.
+  const one = coverageOf(off(["squad:2"]));
+  assert.deepEqual(columnOf(one, "squad").tags, ["squad:1"]);
+  assert.deepEqual(columnOf(one, "squad").counts.map((c) => [c.value, c.people]), [["1", 3]]);
+  assert.deepEqual(coverageRow(one, "cleo").cells, ["QA", "python", "1", "DevOps"]);
+  assert.equal(columnOf(one, "squad").none, 1);
+  // Every tag of a key left out: the column and its foot are gone together.
+  const whole = coverageOf(off(["squad:1", "squad:2"]));
+  assert.equal(columnOf(whole, "squad"), undefined);
+  assert.deepEqual(whole.columns.map((c) => c.label), ["function", "skill", "No key"]);
+  assert.deepEqual(coverageRow(whole, "anna").cells, ["DevOps", "Python", ""]);
+  // The heading's own figure follows: two squad values are shown no longer.
+  assert.equal(one.tags, 6);
+  assert.equal(whole.tags, 5);
+});
+
+test("nothing listed leaves no column at all, and the People are still the rows", () => {
+  const plan = coveragePlan();
+  const allOff = Object.assign({}, plan, { tagSplit: { off: tagChoices(plan, ["people"]) } });
+  const matrix = coverageOf(allOff);
+  assert.deepEqual(matrix.columns, []);
+  assert.equal(matrix.tags, 0);
+  // The view hides its tags, not its subjects: the rows are still there for the
+  // view to say nothing is selected above.
+  assert.equal(matrix.people, 4);
+});
+
+test("the Filter narrows the Person rows, and every key still has its whole foot", () => {
+  const plan = coveragePlan();
+  const view = filterPlan(plan, "cleo", defaultScopes());
+  const matrix = reportContent(view, plan, { zoom: "month" }).tagsByPerson;
+  assert.deepEqual(matrix.rows.map((r) => r.id), ["cleo"]);
+  assert.equal(matrix.people, 1);
+  // The columns are what the plan's People carry, so a row the Filter removed
+  // takes no column with it: removing a Person is no reason to stop asking.
+  assert.deepEqual(matrix.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
+  // The counts follow the rows, and a tag nobody left carries is still listed.
+  assert.deepEqual(columnOf(matrix, "skill").counts.map((c) => [c.value, c.people]),
+    [["Python", 0], ["python", 1]]);
+  assert.equal(columnOf(matrix, "skill").none, 0);
+  assert.deepEqual(coverageRow(matrix, "cleo").cells, ["QA", "python", "1, 2", "DevOps"]);
+  // A tag the view carries nowhere is in no cell, so the heading counts what is
+  // shown: Cleo's own five.
+  assert.equal(matrix.tags, 5);
+});
+
+test("a Person archived follows Show archived, through the same rule", () => {
+  const plan = coveragePlan();
+  // Cleo carries the keyless tag and one squad value alone, so both go with her
+  // record; Ben's `function:QA` stays offered and carried.
+  plan.people[2].archived = true;
+  const matrixOf = (visible) => reportContent(visible, visible, { zoom: "month" }).tagsByPerson;
+  const shown = matrixOf(visiblePlan(plan, true));
+  const hidden = matrixOf(visiblePlan(plan, false));
+  assert.equal(shown.people, 4);
+  assert.equal(hidden.people, 3);
+  assert.equal(hidden.rows.some((r) => r.id === "cleo"), false);
+  // A key only her tags carried is no column, and the `No key` column goes with
+  // the one keyless tag the visible plan no longer carries.
+  assert.deepEqual(hidden.columns.map((c) => c.label), ["function", "skill", "squad"]);
+  assert.deepEqual(columnOf(hidden, "function").counts.map((c) => [c.value, c.people]),
+    [["DevOps", 1], ["QA", 1]]);
+  assert.deepEqual(columnOf(hidden, "squad").counts.map((c) => [c.value, c.people]), [["1", 2]]);
+  // Shown is the whole plan: the same columns the unfiltered matrix has.
+  assert.deepEqual(shown.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
+});
+
+test("no zoom and no period changes the matrix", () => {
+  const plan = coveragePlan();
+  const month = reportContent(wholeView(plan), plan, { zoom: "month" });
+  const day = reportContent(wholeView(plan), plan, { zoom: "day" });
+  const week = reportContent(wholeView(plan), plan, { zoom: "week" });
+  assert.deepEqual(day.tagsByPerson, month.tagsByPerson);
+  assert.deepEqual(week.tagsByPerson, month.tagsByPerson);
+  // Nothing in it is shaped like a time series: no cells, no share, no total.
+  month.tagsByPerson.rows.forEach((row) => {
+    assert.deepEqual(Object.keys(row).sort(), ["cells", "id", "name", "tags"]);
+  });
+});
