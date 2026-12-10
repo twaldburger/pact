@@ -4983,9 +4983,11 @@ function reportSection(title, sub) {
   return sec;
 }
 
-/* The one line under every view's content: the fact about the figures that
- * neither the heading nor the column heads say. Only one view shows at a time,
- * so it is on screen once. */
+/* The line under a figure view's content: the fact about the figures that
+ * neither the heading nor the column heads say. Only the views whose figures
+ * are net of absences carry it; the two count-only views carry no line, and
+ * which views carry it is pinned by a test rather than by copy-paste. Only one
+ * view shows at a time, so it is on screen once. */
 function reportAbsencesNote() {
   var note = el("p", "report__note");
   note.textContent = "Absences are left out.";
@@ -5691,7 +5693,9 @@ function reportMatrixCell(text) {
 // keeps rather than by a heading row: the report's table spans no columns, so a
 // heading would be a row of blanks. Nothing here is a time series, and the
 // heading says what a dash is. It draws no bucket columns and reads no zoom,
-// because a count has no period, and no note of its own repeats that.
+// because a count has no period, and it carries no absences line: that line is
+// for the views whose figures are net of absences (owner's decision,
+// 2026-12-10).
 function reportCatalogSection(model) {
   var headers = [
     { text: "Tag", cls: "report-table__name" },
@@ -5721,7 +5725,6 @@ function reportCatalogSection(model) {
     "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
   section.appendChild(reportTable(headers, rows, "catalog"));
-  section.appendChild(reportAbsencesNote());
   return section;
 }
 
@@ -5735,7 +5738,8 @@ function reportCatalogSection(model) {
 // reads: a tag left out is in no cell and in no count, and a key whose every
 // tag is left out takes its column and its foot with it. Nothing here is a time
 // series: the Filter narrows the Person rows and the chips narrow the tags, and
-// the report's zoom changes no figure.
+// the report's zoom changes no figure. It carries no absences line either: its
+// numbers are counts of carriers, not figures net of absences.
 function reportTagsByPersonSection(model) {
   var matrix = model.tagsByPerson;
   var section = reportSection(reportViewLabel("tags-by-person"),
@@ -5761,10 +5765,11 @@ function reportTagsByPersonSection(model) {
       return { cells: cells };
     });
 
-    // The foot: what every number below a key counts, then that key's tags with
-    // their carrier counts, the people carrying none last - the catalogue's own
-    // foot read across the columns instead of down them.
-    var foot = [{ text: "Carriers", cls: "report-table__name" }];
+    // The foot: the people the counts below belong to, then each key's tags
+    // with their carrier counts, the people carrying none last - the catalogue's
+    // own foot read across the columns instead of down them, its first cell a
+    // count worded the catalogue's way rather than a label.
+    var foot = [{ text: matrix.people + " people", cls: "report-table__name" }];
     matrix.columns.forEach(function (column) {
       var entries = column.counts.map(function (count) {
         return count.value + " (" + count.people + ")";
@@ -5776,7 +5781,6 @@ function reportTagsByPersonSection(model) {
 
     section.appendChild(reportTable(headers, rows, "coverage"));
   }
-  section.appendChild(reportAbsencesNote());
   return section;
 }
 
