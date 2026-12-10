@@ -1491,8 +1491,8 @@ read **once**, because the run remembers what it already holds - and only within
 that press: the memory is made for the request and thrown away with it, so a
 second press reads Azure DevOps again, which is what makes its numbers
 trustworthy. A press is therefore a call or two rather than one per item, and the
-terminal log still prints one line per call - `docs/logging.md` - so the saving
-is visible. The list answers only what it can: an id that is gone comes back
+terminal log still prints one line per call - [Logging](#logging) - so the
+saving is visible. The list answers only what it can: an id that is gone comes back
 from its own read, so the `Unlink` flag below is drawn from the same **404** it
 always was, and an instance that refuses the list outright costs every id its
 own read - no worse than before.
@@ -1659,7 +1659,7 @@ runs at the default without naming a level:
 
 | Command | The level, and what it prints |
 | --- | --- |
-| `node server.mjs` | `info`, the default: one line per request that touches Azure DevOps, one line per call it made, each address as its path |
+| `node server.mjs` | `info`, the default: one line per request that touches Azure DevOps, one line per call it made, each address whole and without its query |
 | `PACT_LOG=off node server.mjs` | `off`: nothing at all, from either boundary |
 | `PACT_LOG=info node server.mjs` | `info`: the same as the default, said explicitly, which is what a script writes when it will not rely on a default |
 | `PACT_LOG=debug node server.mjs` | `debug`: the same lines, with each address as it was called, and each Azure DevOps call's request and response bodies beneath it |
@@ -1682,7 +1682,7 @@ pushes nothing sideways:
 | `GET` | the method |
 | `200` | the status; a call that got no answer at all has `-` |
 | `54ms` | how long it took, measured on a monotonic clock - the whole request for an `api` line, the call and its body for an `ado` line |
-| the address | for `api`, the path alone; for `ado`, the whole organisation-and-project path. At `info`, everything before the `?` and nothing from it; at `debug`, the whole address as called, with any credential-shaped parameter masked |
+| the address | for `api`, the origin it went to and the path; for `ado`, the whole organisation-and-project path. At `info`, everything before the `?` and nothing from it; at `debug`, the whole address as called, with any credential-shaped parameter masked |
 | a code after the address | present only when a call got no answer: the transport's own code, such as `ECONNRESET` |
 
 A press and the calls it caused read as one group, because they carry one id:
@@ -1690,7 +1690,7 @@ A press and the calls it caused read as one group, because they carry one id:
 | Time | Id | Side | Method | Status | Took | Address |
 | --- | --- | --- | --- | --- | --- | --- |
 | `17:01:30.219` | `0008` | `ado` | `GET` | `200` | `54ms` | `https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60` |
-| `17:01:30.589` | `0008` | `api` | `POST` | `200` | `424ms` | `/api/ado/import` |
+| `17:01:30.589` | `0008` | `api` | `POST` | `200` | `424ms` | `http://localhost:4173/api/ado/import` |
 | `17:09:11.870` | `0005` | `ado` | `GET` | `-` | `15021ms` | `https://dev.azure.com/example/PACT/_apis/wit/workitems/12` `ECONNRESET` |
 
 The last is a call that got no answer, and its code is printed rather than
@@ -1698,6 +1698,20 @@ wrapped in a sentence because the three are three different problems:
 `ECONNRESET` is a dropped connection, `ENOTFOUND` a name that does not resolve,
 and `TimeoutError` an instance that accepted the connection and said nothing
 back.
+
+**Where an `api` line's origin comes from.** The address the request itself
+named, which is its `Host` header, so a press that reached PACT through
+something forwarding to it reads as the address it was asked on rather than the
+port PACT happens to listen on. A request that arrived without one - a bare
+HTTP/1.0 request, which nothing in the app sends - falls back to the address the
+connection landed on. The scheme is the socket's own, so TLS in front of PACT
+reads `https`: neither a port, nor a hostname, nor a scheme is a constant, and
+the line follows whatever `PORT` the server started on.
+
+The origin joins the address the query rule already governs, so both levels keep
+their rule, and nothing else about the line changes: the columns, the ids and
+the join between a press and its calls are as they were, because the address is
+the line's last column and a longer one pushes nothing sideways.
 
 **What `debug` adds.** The whole address, query string and all, because it is
 read beside a body: `api-version=7.1`, `$depth=5`, `$fields=...` and the other

@@ -21,7 +21,7 @@ import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
 import { normalizeStep } from "./public/lib/panels.mjs";
 import { helpDocument } from "./public/lib/help.mjs";
-import { createLog } from "./lib/log.mjs";
+import { createLog, requestOrigin } from "./lib/log.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -231,15 +231,21 @@ export function createServer(store, options) {
     // an id: every other call is already in the browser's Network panel, and
     // logging it twice is noise rather than a second opinion. The page's static
     // files would also leave gaps in the sequence for a reader to wonder about.
-    const target = String(req.url || "").split("?")[0];
+    const called = String(req.url || "");
+    const target = called.split("?")[0];
     const api = target === "/api/ado" || target.startsWith("/api/ado/");
     const requestId = api ? log.nextId() : "";
     if (api) {
+      // The address, before the response is gone: the origin is this request's
+      // own - the address the caller used, or the one it arrived on - so the
+      // line says where the call went without a lookup, and follows the port
+      // rather than asserting one.
+      const origin = requestOrigin(req);
       res.on("close", () => {
         log.request({
           id: requestId,
           method: req.method,
-          path: req.url,
+          path: origin + called,
           status: res.headersSent ? res.statusCode : "-",
           ms: performance.now() - started
         });
