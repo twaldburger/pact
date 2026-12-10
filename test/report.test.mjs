@@ -761,6 +761,23 @@ test("the Tags Catalog's Total row is worded for what it counts", () => {
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
 });
 
+test("every catalogue tag cell titles its whole tag, and the foot does not", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportCatalogSection");
+  // One rule draws a tag row's first cell, so no row can carry a title the
+  // others do not: the cell titles its own tag, cut at the cap or not.
+  assert.match(table, /reportTagCell\(r\.tag\)/);
+  assert.equal((table.match(/reportTagCell\(/g) || []).length, 1,
+    "a tag row's first cell is drawn by some other rule");
+  const cell = functionSource(APP, "reportTagCell");
+  assert.ok(cell.length > 0, "reportTagCell is missing");
+  assert.match(cell, /return \{ node: box, title: tag, cls: "report-table__name" \};/);
+  // The table puts a cell's title on the cell, which is where a hover finds it.
+  assert.match(functionSource(APP, "reportTable"), /if \(cell\.title\) td\.title = cell\.title;/);
+  // The foot states its own figure, not a tag, so it carries no title at all.
+  assert.doesNotMatch(table, /text: model\.catalog\.total\.tags \+ " tags"[^}]*title/);
+});
+
 test("the Tags Catalog's chips read all three levels, the by-tag views theirs", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   assert.match(functionSource(APP, "reportCatalogSection"), /reportTagSplit\(TAG_CATALOG_LEVELS\)/);

@@ -1065,20 +1065,23 @@ h1, h2, h3, p { margin: 0; }
 /* The Tags Catalog's table is four narrow columns of counts, not a matrix: 24rem
    of content beside a report far wider than it, left-aligned like the rest of
    the page, so each count sits near the tag it counts instead of being flung to
-   the report's edges. Fixed layout is what holds those widths: a cell cannot
-   widen its column, so the widths below are the table's own.
+   the report's edges.
    The three count columns are equal at 5.5rem. 88px is what `Assignments` takes
    as an uppercase axis header - 68px of 11px type plus this cell's own 8px of
    padding at each side - and a count is one or two digits, so nothing needs
-   more.
-   The tag column is 7.5rem. 120px holds the dummy plan's longest tag,
-   `Onboarding`, measured at 68px of text and 84px padded, and the owner's own
-   scheme's longest, `function:DevOps`, at 98px of text and 114px padded. It is
-   the cap as well: a longer tag is cut with an ellipsis rather than stretching
-   the table back across the report. */
+   more, and nothing below widens them.
+   The tag column is as wide as the longest tag it holds, between 7.5rem and
+   16rem. The header's own width is the floor: 120px holds the dummy plan's
+   longest tag, `Onboarding`, at 68px of text and 84px padded, and the owner's
+   own scheme's longest, `function:DevOps`, at 98px of text and 114px padded. A
+   longer tag widens the column only as far as it needs, and past the 16rem cap
+   it is cut with an ellipsis and its whole string is on the cell's title. So a
+   table of short tags is the 24rem those columns come to, and a table holding
+   one long tag is that 24rem plus what the tag adds, no further than the cap.
+   The table is laid out automatic, not fixed with a width of its own: a fixed
+   layout cannot be as wide as its content and no wider at the same time, and
+   reading the tags' width here is what spares measuring the text in script. */
 .report-table--catalog {
-  table-layout: fixed;
-  width: 24rem;
   min-width: 0;
 }
 
@@ -1086,7 +1089,14 @@ h1, h2, h3, p { margin: 0; }
 
 .report-table--catalog th.report-table__name { width: 7.5rem; }
 
-.report-table--catalog .report-table__name {
+/* The box is cut, not the cell: an auto-laid-out table ignores a max-width on
+   its cells, so the text sits in a block whose intrinsic width the table reads
+   as the column's widest tag. Its cap is the column's 16rem less this cell's
+   own 8px of padding at each side, which is what makes the column 16rem and
+   not the text inside it. */
+.report-table--catalog .report-table__tag {
+  display: block;
+  max-width: calc(16rem - 2 * var(--sp-3));
   overflow: hidden;
   text-overflow: ellipsis;
 }
