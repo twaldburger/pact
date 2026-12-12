@@ -124,6 +124,117 @@ test("a two-tag project splits its FTE-days evenly between its tags", () => {
   near(testing.cells[0], 8.5);
 });
 
+/*
+ * Tag weights: a trailing `:<whole number>` on a typed tag is a weight, and a
+ * Project's weights are the shares of its own FTE-days. January's 22 weekdays
+ * make the arithmetic checkable by hand, and the rows must still sum to the
+ * project's own days and the report's totals still tie.
+ */
+function weightedFixture(projects) {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: projects,
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+}
+
+test("a weighted key splits a project's FTE-days by its weights, and the rows still tie", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  const f = report(plan);
+  near(f.planTotal, 22);
+  const eve = f.byTag.rows.find((r) => r.tag === "api:EVE");
+  const hpls = f.byTag.rows.find((r) => r.tag === "api:HPLS");
+  near(eve.total, 22 * 0.3);
+  near(hpls.total, 22 * 0.7);
+  near(eve.cells[0], 6.6);
+  near(hpls.cells[0], 15.4);
+  // The rows sum to the project's own days, and every total still ties.
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), f.byTag.total.total);
+  near(f.byTag.total.total, f.planTotal);
+  near(f.byTag.rows.reduce((s, r) => s + r.share, 0), 1);
+  // One row per identity, not one per stored percentage.
+  assert.deepEqual(f.byTag.rows.map((r) => r.tag), ["api:HPLS", "api:EVE"]);
+  // Allocation by tag is the same split, read over the plan's own capacity.
+  near(f.allocationByTag.rows.find((r) => r.tag === "api:EVE").total, (22 * 0.3) / f.offeredTotal);
+});
+
+test("a weighted key and an unweighted tag split by the weights against one unit", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70", "Testing"] }
+  ]);
+  const f = report(plan);
+  // The weights are the statement; an unweighted tag of another key weighs one,
+  // so the split is 30, 70 and 1 out of 101 of the project's days.
+  near(f.byTag.rows.find((r) => r.tag === "api:EVE").total, 22 * 30 / 101);
+  near(f.byTag.rows.find((r) => r.tag === "api:HPLS").total, 22 * 70 / 101);
+  near(f.byTag.rows.find((r) => r.tag === "Testing").total, 22 / 101);
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
+});
+
+test("two weighted keys share the record evenly and weight within, so the rows still tie", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70", "service:Build:100"] }
+  ]);
+  const f = report(plan);
+  // Both keys total 100, so each claims half the project and its own weights
+  // divide that half: the rows still add up to the project's own days.
+  near(f.byTag.rows.find((r) => r.tag === "api:EVE").total, 22 * 0.15);
+  near(f.byTag.rows.find((r) => r.tag === "api:HPLS").total, 22 * 0.35);
+  near(f.byTag.rows.find((r) => r.tag === "service:Build").total, 22 * 0.5);
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
+});
+
+test("a plan's by-tag views name the tag, never the percentage, where a tag groups", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  // The chips and the catalogue read the identities the records carry.
+  assert.deepEqual(tagChoices(plan, ["projects"]), ["api:EVE", "api:HPLS"]);
+  assert.deepEqual(tagKeyGroups(plan, ["projects"]), [{ key: "api", tags: ["api:EVE", "api:HPLS"] }]);
+  const f = report(plan);
+  assert.deepEqual(f.byTagSplit.rows.map((r) => r.label), ["api:HPLS", "api:EVE"]);
+  assert.deepEqual(f.catalog.rows.map((r) => r.tag), ["api:EVE", "api:HPLS"]);
+  assert.equal(f.catalog.rows.find((r) => r.tag === "api:EVE").projects, 1);
+});
+
+/*
+ * Where the number is shown: the Tags by person cells, where a Person's weight
+ * explains what the rest of their availability is, and nowhere a tag groups.
+ */
+function personWeightsFixture() {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  plan.people = [
+    { id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: ["function:Architect:30", "function:Lead:20", "squad:Atlas"] },
+    { id: "ben", name: "Ben", availability: 50, location: "Berlin", tags: ["function:Architect:30", "squad:Atlas"] }
+  ];
+  return plan;
+}
+
+test("a Tags by person cell shows a weight beside the value, and the foot counts the tag alone", () => {
+  const plan = personWeightsFixture();
+  const f = report(plan);
+  const anna = f.tagsByPerson.rows.find((r) => r.name === "Anna");
+  const ben = f.tagsByPerson.rows.find((r) => r.name === "Ben");
+  const functionColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "function");
+  const squadColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "squad");
+  assert.equal(anna.cells[functionColumn], "Architect 30%, Lead 20%");
+  assert.equal(ben.cells[functionColumn], "Architect 30%");
+  // An unweighted tag of another key reads as itself, with no figure.
+  assert.equal(anna.cells[squadColumn], "Atlas");
+  // The foot counts carriers of the tag, where no single weight could be read.
+  const foot = f.tagsByPerson.columns[functionColumn].counts.map((c) => c.value + " (" + c.people + ")");
+  assert.deepEqual(foot, ["Architect (2)", "Lead (1)"]);
+  // A Person's weight weights no figure: the report's split is the Project's.
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
+});
+
 /* --- absences contribute nothing ------------------------------------------ */
 
 test("absences contribute no FTE-days to any pivot or chart", () => {

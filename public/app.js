@@ -97,6 +97,7 @@ import {
   TAG_LEVEL_LABELS,
   isTypedTag,
   tagKind,
+  tagWithWeight,
   tagKeys,
   tagColourSlots,
   assignmentSlot,
@@ -2954,7 +2955,10 @@ function tagEditor(initial, suggest, onChange) {
     tags.forEach(function (tag) {
       var chip = el("span", "chip");
       var text = el("span", "chip__text");
-      text.textContent = tag;
+      // The number belongs where it explains: a weighted tag reads `api:EVE 30%`
+      // in the field that holds it, while the report's chips - where a tag
+      // groups rather than explains - keep the tag alone.
+      text.textContent = tagWithWeight(tag);
       var remove = el("button", "chip__remove");
       remove.type = "button";
       remove.textContent = "\u00d7";

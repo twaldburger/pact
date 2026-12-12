@@ -29,8 +29,9 @@
  *     every row, so the rows and the Other tags residual add up to the plan's
  *     own utilisation - the figure the allocation chart plots. A bucket the
  *     plan offers nothing in has no share at all, and reads as null.
- *   - A project carrying two tags splits its FTE-days evenly between them, so
- *     the tag pivot's totals reconcile exactly with the plan's.
+ *   - A project's FTE-days are split over its tags by their weights where a key
+ *     is weighted and evenly where it is not, so the tag pivot's totals
+ *     reconcile exactly with the plan's whatever the weights say.
  *   - The by-tag views' rows are the tags the plan's choice lists: every
  *     Project tag, unless it was switched off in the shared chips, which are
  *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
@@ -49,7 +50,7 @@
  * down rather than hunted through.
  */
 import { absencesFor, absenceProjectIds, workingDays } from "./workdays.mjs";
-import { isTypedTag, tagKind, tagValue } from "./tags.mjs";
+import { isTypedTag, tagKind, tagReading, tagValue } from "./tags.mjs";
 
 const DAY_MS = 86400000;
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -194,19 +195,43 @@ function sum(list) {
   return list.reduce(function (s, v) { return s + v; }, 0);
 }
 
-// The tags a record carries, deduplicated and kept in their order, so a
-// repeated tag cannot halve the split twice. A project with no tag is its own
-// row, so the tag pivot still reconciles with the plan.
-function recordTags(record) {
+// The tags a record carries as they read, deduplicated by identity and kept in
+// their order, so a repeated tag cannot halve the split twice. `api:EVE:30` is
+// the tag `api:EVE` carrying 30, which is what every row, chip and count here
+// names; a project with no tag is still its own row, so the tag pivot
+// reconciles with the plan.
+function recordTagReadings(record) {
   const seen = new Set();
   const out = [];
   (record && Array.isArray(record.tags) ? record.tags : []).forEach(function (tag) {
-    const text = String(tag);
-    if (text === "" || seen.has(text)) return;
-    seen.add(text);
-    out.push(text);
+    const reading = tagReading(tag);
+    if (reading.identity === "" || seen.has(reading.identity)) return;
+    seen.add(reading.identity);
+    out.push(reading);
   });
   return out;
+}
+
+function recordTags(record) {
+  return recordTagReadings(record).map(function (reading) { return reading.identity; });
+}
+
+/*
+ * How one record's FTE-days are split over its tags: a weighted tag weighs its
+ * number and a tag carrying none weighs one, so each tag's share is its weight
+ * over the sum of them. An unweighted record is therefore the even split it has
+ * always been, and a single weighted key's weights are the shares of the
+ * record's own days - which is what makes the rows sum to it and the report's
+ * totals tie. A record mixing a weighted key with an unweighted one splits by
+ * the weights against those unit tags: converting a key is a deliberate edit,
+ * and the report states the split the tags it was given describe.
+ */
+function tagShares(readings) {
+  const weights = readings.map(function (reading) {
+    return reading.weight === null ? 1 : reading.weight;
+  });
+  const total = weights.reduce(function (s, weight) { return s + weight; }, 0);
+  return weights.map(function (weight) { return total > 0 ? weight / total : 0; });
 }
 
 // The order a row's tag list is shown in: alphabetical and case-insensitive,
@@ -473,10 +498,10 @@ export function tagSplitRows(rows, selected) {
 
 /* --- the Tags Catalog ----------------------------------------------------- */
 
-// Whether a record carries a tag as its exact string, so a case variant is a
-// different tag rather than the same one read twice.
+// Whether a record carries a tag, read by identity, so a weight never hides
+// the tag it belongs to and a case variant stays a different tag.
 function carriesTag(record, tag) {
-  return Array.isArray(record.tags) && record.tags.indexOf(tag) !== -1;
+  return recordTags(record).indexOf(tag) !== -1;
 }
 
 function countCarrying(records, tag) {
@@ -554,6 +579,18 @@ function tagWord(tag) {
   return isTypedTag(tag) ? tagValue(tag) : tag;
 }
 
+/*
+ * A tag as a matrix cell shows it: the value under the column's key and, when
+ * the tag carries one, its weight as a percentage - `EVE 30%`. The number
+ * belongs in the cell because that is where it explains what the Person does
+ * with the rest of their availability; the foot below counts carriers of the
+ * tag, where no single weight could be stated.
+ */
+function readingWord(reading) {
+  const word = tagWord(reading.identity);
+  return reading.weight === null ? word : word + " " + reading.weight + "%";
+}
+
 // The name a Person is ordered and read by, whether or not the plan stores one.
 function personName(person) {
   const name = person && person.name;
@@ -607,9 +644,13 @@ export function tagsByPerson(view, plan) {
   if (keyless.length > 0) columns.push({ key: "", label: "No key", tags: keyless });
 
   // A Person's own tags, read as the chips leave them: what their row and a
-  // footer count alike.
+  // footer count alike, with the weight each carries beside it.
+  function readingsOf(person) {
+    return recordTagReadings(person).filter(function (reading) { return selected.has(reading.identity); });
+  }
+
   function tagsOf(person) {
-    return sortedTags(recordTags(person)).filter(function (tag) { return selected.has(tag); });
+    return sortedTags(readingsOf(person).map(function (reading) { return reading.identity; }));
   }
 
   function underColumn(tag, column) {
@@ -620,14 +661,16 @@ export function tagsByPerson(view, plan) {
   const rows = people.slice().sort(function (a, b) {
     return compareTagText(personName(a), personName(b));
   }).map(function (person) {
-    const tags = tagsOf(person);
+    const readings = readingsOf(person).sort(function (a, b) {
+      return compareTagText(a.identity, b.identity);
+    });
     return {
       id: person.id,
       name: personName(person),
-      tags: tags,
+      tags: sortedTags(readings.map(function (reading) { return reading.identity; })),
       cells: columns.map(function (column) {
-        return tags.filter(function (tag) { return underColumn(tag, column); })
-          .map(tagWord).join(", ");
+        return readings.filter(function (reading) { return underColumn(reading.identity, column); })
+          .map(readingWord).join(", ");
       })
     };
   });
@@ -740,13 +783,18 @@ export function reportContent(view, plan, options) {
     });
   }
 
+  // Each Project's tags as they read, kept for the pivot below: the rows name
+  // the identities and the split reads the weights beside them.
+  const projectReadings = new Map();
   const projectRows = projects.map(function (p) {
     const cells = projectCells[p.id] || zeros(bucketCount);
+    const readings = recordTagReadings(p);
+    projectReadings.set(p.id, readings);
     return {
       id: p.id,
       name: p.name,
       colour: p.colour,
-      tags: sortedTags(recordTags(p)),
+      tags: sortedTags(readings.map(function (reading) { return reading.identity; })),
       cells: cells,
       total: sum(cells)
     };
@@ -767,7 +815,7 @@ export function reportContent(view, plan, options) {
     };
   });
 
-  // --- the tag pivot: each project's FTE-days split evenly over its tags -----
+  // --- the tag pivot: each project's FTE-days split over its tags by weight ---
   const tagRows = new Map();
   function tagRow(key, label) {
     if (!tagRows.has(key)) {
@@ -782,12 +830,16 @@ export function reportContent(view, plan, options) {
     return tagRows.get(key);
   }
   projectRows.forEach(function (row) {
-    const tags = row.tags.length > 0 ? row.tags : [""];
-    const each = 1 / tags.length;
-    tags.forEach(function (tag) {
+    const readings = projectReadings.get(row.id) || [];
+    // A project carrying no tag is one row of its own, so nothing is lost: it
+    // weighs what any lone unweighted tag does, all of the project's days.
+    const tags = readings.length > 0 ? readings : [{ identity: "", weight: null }];
+    const shares = tagShares(tags);
+    tags.forEach(function (reading, i) {
+      const tag = reading.identity;
       const target = tagRow(tag, tag === "" ? "Untagged" : tag);
       target.projects += 1;
-      for (let i = 0; i < bucketCount; i++) target.cells[i] += row.cells[i] * each;
+      for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
     });
   });
   const tagList = Array.from(tagRows.values()).map(function (r) {

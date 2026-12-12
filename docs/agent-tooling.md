@@ -155,7 +155,9 @@ and the preview is the default. `--dry-run` says the same thing out loud.
   Capacity and Allocated either side. Tags are **added and removed, never
   replaced** - `--tag` adds one, `--untag` removes one, and the preview prints
   the resulting tag list in full - so no tag somebody else added is dropped
-  silently. There is no `--tags` to replace the list.
+  silently. There is no `--tags` to replace the list. A key whose tags carry
+  weights is converted in one edit - several `--tag` and `--untag` in the same
+  command - because the plan refuses a half-weighted key.
 - `assignment add <project>` creates one Assignment on a Person over `--from`
   and `--to` at `--share`; `assignment move <project>` reschedules or resizes
   one. Over-allocation is allowed and stated before it is made, never refused.

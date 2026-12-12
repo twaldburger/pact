@@ -33,12 +33,16 @@ A short free-text label on a Project, for grouping and filtering projects later.
 _Avoid_: label, keyword, category, or an unqualified "tag"
 
 **Typed tag**:
-A free-text tag with a kind written before a colon and a value after it, as in `api: Stellar`. It is a convention rather than a schema: nothing is validated, an untyped tag like `DevOps` is untouched by it, and a kind with no value after it - `api:` - is not a typed tag. Its kind is what colour by key colours.
+A free-text tag with a kind written before a colon and a value after it, as in `api: Stellar`. It is a convention rather than a schema: nothing is validated, an untyped tag like `DevOps` is untouched by it, and a kind with no value after it - `api:` - is not a typed tag. A trailing `:<whole number>` on one is a [Tag weight](#tag-weight) rather than part of its value. Its kind is what colour by key colours.
 _Avoid_: namespaced tag, prefixed tag, key-value tag
 
 **Tag key**:
 The kind a typed tag carries before its colon - `api` in `api: Stellar` - and the unit colour by key chooses, one key per level: Projects, People and Assignments. The values under a chosen key take palette slots, and in the report's by-tag view a key's chip ticks or clears all of its tags at once.
 _Avoid_: tag type, prefix, namespace, category
+
+**Tag weight**:
+A whole number written after a typed tag's value, as in `api:EVE:30`, stating what share of the record's days the tag accounts for. It is not part of the tag: `api:EVE:30` groups under `api:EVE`, so the chips, the catalogue, the colour slots and the Filter all read the tag alone. A key on a record is either wholly weighted or wholly unweighted, and a half-weighted key is refused when the plan is saved. A Project's weighted key totals exactly 100, because its weights are the shares of its own FTE-days; a Person's totals at most their Availability and never zero, because a Person's percentages are absolute like their Availability. A Person's weight is stored and displayed and weights no figure. Only a typed tag carries one, and only a whole number is a weight.
+_Avoid_: percentage tag, weighted tag, allocation figure, tag percentage
 
 **Calendar day**:
 A single day as the plan counts it, however it is worked: one column of the Timeline at Day zoom, and the unit a Plan period, a sprint's length and an Assignment's date range are stated in. It is the raw span, weekends, holidays and absences included, where a Working day is the day the plan counts as worked.
@@ -211,7 +215,7 @@ The one piece of text that hides everything on the grid that does not match it, 
 _Avoid_: search, find, search bar, query
 
 **Tag split**:
-The tag views' own shared choice of what they list, read as two rows of chips in the view's head: one per tag key, whose tick lists or clears all of that key's tags; a second row of every tag the view offers, keyless ones included, one chip each; and an `All` chip at the end of each row, covering the whole of what that row can express - the keys' tags alone for the Keys row, so a tag carrying no key is left exactly as it is, and every offered tag for the Tags row. A key is only a shortcut for listing its tags, never a mode the table is in: a listed tag is a row, in the view's own size order, and one `Other tags` row gathers every tag not listed. A project's FTE-days are split evenly over all its tags, as everywhere in the report, so that residual is what makes the rows reconcile with the plan's total; it covers a tag nobody lists and a project carrying no tag alike. Everything is listed to begin with, and what the plan stores is the tags that are **off**, so a tag added tomorrow is listed without being ticked again. The choice is stored in the plan beside the holidays and the tag colours, so it travels with the plan; each view reads and writes only the part of it its own levels offer, so the Tags Catalog's wider keys leave the by-tag views' choice standing.
+The tag views' own shared choice of what they list, read as two rows of chips in the view's head: one per tag key, whose tick lists or clears all of that key's tags; a second row of every tag the view offers, keyless ones included, one chip each; and an `All` chip at the end of each row, covering the whole of what that row can express - the keys' tags alone for the Keys row, so a tag carrying no key is left exactly as it is, and every offered tag for the Tags row. A key is only a shortcut for listing its tags, never a mode the table is in: a listed tag is a row, in the view's own size order, and one `Other tags` row gathers every tag not listed. A project's FTE-days are split over all its tags - by [Tag weight](#tag-weight) where a key is weighted and evenly where it is not, as everywhere in the report - so that residual is what makes the rows reconcile with the plan's total; it covers a tag nobody lists and a project carrying no tag alike. Everything is listed to begin with, and what the plan stores is the tags that are **off**, so a tag added tomorrow is listed without being ticked again. The choice is stored in the plan beside the holidays and the tag colours, so it travels with the plan; each view reads and writes only the part of it its own levels offer, so the Tags Catalog's wider keys leave the by-tag views' choice standing.
 _Avoid_: grouping, pivot key, split setting, tag filter
 
 **Tags Catalog**:
