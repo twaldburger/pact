@@ -13,6 +13,12 @@
  * is everything after it, trimmed at their outer spaces, exactly as the
  * Filter's parseFilterTerm reads a `field: value` term.
  *
+ * A typed tag can also carry a weight: a trailing `:<whole number>`, as in
+ * `api:EVE:30`. The weight is not part of the tag - the tag is `api:EVE`, which
+ * is what chips, the catalogue, the colour slots and the Filter read - so
+ * tagReading below is the one place that tells a tag's text, its weight and its
+ * identity apart, and every rule here derives identity from it.
+ *
  * The colours themselves are plan data: the three colour-by-key choices and a
  * slot per typed tag. They travel with the plan, absent until configured, and
  * live in the same ten palette slots the Projects use.
@@ -44,7 +50,8 @@ export function tagKind(tag) {
 }
 
 // The value of a tag: everything after the first colon, trimmed, or "" when the
-// tag carries no colon.
+// tag carries no colon. A weight suffix is part of it here, because this is the
+// raw reading of the text; tagReading below is what takes the weight off.
 export function tagValue(tag) {
   const text = String(tag == null ? "" : tag);
   const colon = text.indexOf(":");
@@ -55,11 +62,63 @@ export function isTypedTag(tag) {
   return tagKind(tag) !== "" && tagValue(tag) !== "";
 }
 
+// A weight suffix: a colon and whole digits at the end of the tag's text.
+const WEIGHT_SUFFIX = /:(\d+)$/;
+
+/*
+ * How one tag reads: the text as stored, its kind and value, the identity it
+ * groups under and the weight it carries, or null when it carries none.
+ *
+ * `api:EVE:30` reads as the tag `api:EVE` carrying 30, so its identity is
+ * `api:EVE` and its stored text keeps the suffix. Only a typed tag carries a
+ * weight, and only a whole number is a weight: `api::30` has a value of `:30`
+ * and so nothing to weight, while `api:EVE:3.5`, `api:EVE:+30` and
+ * `api:EVE:beta` keep their last segment as part of the value. A tag carrying
+ * no weight reads as itself, exactly as it always has.
+ */
+export function tagReading(tag) {
+  const text = String(tag == null ? "" : tag);
+  const plain = { tag: text, kind: tagKind(text), value: tagValue(text), identity: text, weight: null };
+  if (plain.kind === "" || plain.value === "") return plain;
+  const trimmed = text.trim();
+  const suffix = WEIGHT_SUFFIX.exec(trimmed);
+  if (!suffix) return plain;
+  const identity = trimmed.slice(0, suffix.index);
+  // Only what is still a typed tag once the suffix is off can carry a weight:
+  // `api::30` would leave `api:`, which is a kind with no value.
+  if (!isTypedTag(identity)) return plain;
+  return {
+    tag: text,
+    kind: tagKind(identity),
+    value: tagValue(identity),
+    identity: identity,
+    weight: Number(suffix[1])
+  };
+}
+
+// The tag a tag groups under, with any weight taken off.
+export function tagIdentity(tag) {
+  return tagReading(tag).identity;
+}
+
+// The weight a tag carries, or null when it carries none.
+export function tagWeight(tag) {
+  return tagReading(tag).weight;
+}
+
+// A tag as the field that holds it and the Tags by person cells show it - the
+// tag and, when it carries one, its weight as a percentage: `api:EVE 30%`.
+export function tagWithWeight(tag) {
+  const reading = tagReading(tag);
+  return reading.weight === null ? reading.identity : reading.identity + " " + reading.weight + "%";
+}
+
 /*
  * How one term reads one tag, the rule `tag <term>` resolves with and the one a
- * `--tag` filter narrows by: "tag" when the term is the tag's own text, "key"
- * when the term is the kind of a typed tag - so a key names its whole family -
- * and "" when it is neither. Case is ignored on both sides.
+ * `--tag` filter narrows by: "tag" when the term is the tag's own text with any
+ * weight taken off, "key" when the term is the kind of a typed tag - so a key
+ * names its whole family - and "" when it is neither. Case is ignored on both
+ * sides.
  *
  * The two answers are distinct because the caller's precedence needs them: a
  * plan that carries a tag named `api` beside tags typed `api:Solar` has an exact
@@ -68,8 +127,9 @@ export function isTypedTag(tag) {
 export function tagTermMatch(term, tag) {
   const wanted = String(term == null ? "" : term).trim().toLowerCase();
   if (wanted === "") return "";
-  if (String(tag == null ? "" : tag).trim().toLowerCase() === wanted) return "tag";
-  if (isTypedTag(tag) && tagKind(tag).trim().toLowerCase() === wanted) return "key";
+  const identity = tagIdentity(tag);
+  if (identity.trim().toLowerCase() === wanted) return "tag";
+  if (isTypedTag(identity) && tagKind(identity).trim().toLowerCase() === wanted) return "key";
   return "";
 }
 
@@ -82,7 +142,8 @@ export function tagUnderKey(tags, key) {
   if (typeof key !== "string" || key === "") return "";
   const list = Array.isArray(tags) ? tags : [];
   for (let i = 0; i < list.length; i += 1) {
-    if (tagKind(list[i]) === key && tagValue(list[i]) !== "") return String(list[i]);
+    const identity = tagIdentity(list[i]);
+    if (tagKind(identity) === key && tagValue(identity) !== "") return identity;
   }
   return "";
 }
@@ -112,9 +173,9 @@ export function tagsUnderKeys(keys, tags) {
     if (typeof kind === "string" && kind !== "") chosen.add(kind);
   });
   if (chosen.size === 0) return [];
-  return (Array.isArray(tags) ? tags : []).filter(function (tag) {
+  return (Array.isArray(tags) ? tags : []).map(tagIdentity).filter(function (tag) {
     return isTypedTag(tag) && chosen.has(tagKind(tag));
-  }).map(String);
+  });
 }
 
 /*
@@ -248,7 +309,8 @@ export function planTypedTags(plan) {
   function collect(list) {
     (Array.isArray(list) ? list : []).forEach(function (item) {
       (item && Array.isArray(item.tags) ? item.tags : []).forEach(function (tag) {
-        if (isTypedTag(tag)) seen.add(String(tag));
+        const identity = tagIdentity(tag);
+        if (isTypedTag(identity)) seen.add(identity);
       });
     });
   }
@@ -268,11 +330,12 @@ export function planTypedTags(plan) {
  */
 export function tagKindGroups(tags) {
   const groups = new Map();
-  (Array.isArray(tags) ? tags : []).forEach(function (tag) {
+  (Array.isArray(tags) ? tags : []).forEach(function (raw) {
+    const tag = tagIdentity(raw);
     if (!isTypedTag(tag)) return;
     const kind = tagKind(tag);
     if (!groups.has(kind)) groups.set(kind, []);
-    groups.get(kind).push({ tag: String(tag), value: tagValue(tag) });
+    groups.get(kind).push({ tag: tag, value: tagValue(tag) });
   });
   return Array.from(groups.keys()).sort(function (a, b) {
     const x = a.toLowerCase();
