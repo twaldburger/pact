@@ -299,8 +299,8 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
       '"Each tag\'s FTE-days as a share of the capacity the plan offers in the same " + ' +
       '"stretch of time; above 100% is over-allocation.")',
     byTag: 'reportSection(reportViewLabel("by-tag"), ' +
-      '"The rows are the tags you tick; ticking a key ticks all of its tags at once, " + ' +
-      '"and the tags you leave out are gathered under Other tags.")',
+      '"The rows are the tags you tick, one block per key; each key counts every " + ' +
+      '"project\'s days, so a block closes on its own subtotal.")',
     // The bucket stays the report's own zoom word, not a fixed "month".
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
       '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")',
@@ -955,18 +955,44 @@ test("a tag's share wears the person view's over-allocation and missing figure",
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const table = functionSource(APP, "reportAllocationTagSection");
   assert.ok(table.length > 0, "reportAllocationTagSection is missing");
-  // The very cell the person view draws, in all four places a figure lands: the
-  // same whole-percentage rounding, the same signal mark past 100%, the same
-  // dash where the plan offers nothing. No second share style beside it.
-  assert.equal((table.match(/reportShareCell\(/g) || []).length, 4,
+  // The very cell the person view draws, wherever a figure lands: a key's rows,
+  // its subtotal and the view's total. The same whole-percentage rounding, the
+  // same signal mark past 100%, the same dash where the plan offers nothing. No
+  // second share style beside it.
+  assert.equal((table.match(/reportShareCell\(/g) || []).length, 6,
     "a tag's figure is drawn by some other rule");
   assert.match(table, /r\.cells\.forEach\(function \(v\) \{ cells\.push\(reportShareCell\(v\)\); \}\);/);
   assert.match(table, /cells\.push\(reportShareCell\(r\.total, true\)\);/);
+  assert.match(table, /block\.total\.cells\.forEach\(function \(v\) \{ subtotal\.push\(reportShareCell\(v\)\); \}\);/);
+  assert.match(table, /subtotal\.push\(reportShareCell\(block\.total\.total, true\)\);/);
   assert.match(table, /split\.total\.cells\.forEach\(function \(v\) \{ totalCells\.push\(reportShareCell\(v\)\); \}\);/);
   assert.match(table, /totalCells\.push\(reportShareCell\(split\.total\.total, true\)\);/);
   // And a tag is marked as the TAGS column and the FTE-days view mark it: its
   // own colour slot where it has one, nothing where it has none.
   assert.match(table, /reportNameCell\(r\.label, r\.slot\)/);
+});
+
+test("both tag tables draw one block per key, a subtotal closing each", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  ["reportTagSection", "reportAllocationTagSection"].forEach((name) => {
+    const table = functionSource(APP, name);
+    assert.ok(table.length > 0, name + " is missing");
+    // The blocks are the pivot's own, in its own order, and the table draws each
+    // one's heading, its rows, its residual and its subtotal before the plan's
+    // own Total row: a key is a dimension of the plan's days, so the rows cannot
+    // be drawn as one flat list.
+    assert.match(table, /split\.blocks\.forEach\(function \(block\) \{/, name + " draws no blocks");
+    assert.match(table, /reportTagBlockRow\(block\.label, headers\.length\)/, name + " heads no block");
+    assert.match(table, /cls: "report-row--subtotal"/, name + " closes no block");
+    assert.match(table, /text: block\.label \+ " total"/, name + " names no subtotal");
+    assert.match(table, /cls: "report-row--total"/, name + " draws no Total row");
+    assert.doesNotMatch(table, /split\.rows\.map/, name + " still draws one flat list");
+  });
+  // And the stylesheet marks the two rows: the key as a heading, the subtotal
+  // weighted and held off the rows above by a pale rule.
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
+  assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
 });
 
 test("one stored selection serves both tag views, and one line says it is empty", () => {

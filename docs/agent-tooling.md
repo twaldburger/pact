@@ -73,7 +73,9 @@ network.
 - `projects` and `project <name>` - the same on the Project side: Allocated, and
   its share of the plan and of what the plan offers.
 - `tags` and `tag <tag>` - each tag's FTE-days; a tag key names every tag under
-  it.
+  it. A tag's figure is the days of the Projects carrying it, counted under its
+  own key, so tags of different keys overlap and their rows do not add up; a
+  key's own figures are its dimension of the plan's days.
 - `capacity` - Capacity offered against Allocated, per time bucket.
 - `holidays` and `milestones` - those records as they are stored.
 
@@ -155,7 +157,9 @@ and the preview is the default. `--dry-run` says the same thing out loud.
   Capacity and Allocated either side. Tags are **added and removed, never
   replaced** - `--tag` adds one, `--untag` removes one, and the preview prints
   the resulting tag list in full - so no tag somebody else added is dropped
-  silently. There is no `--tags` to replace the list.
+  silently. There is no `--tags` to replace the list. A key whose tags carry
+  weights is converted in one edit - several `--tag` and `--untag` in the same
+  command - because the plan refuses a half-weighted key.
 - `assignment add <project>` creates one Assignment on a Person over `--from`
   and `--to` at `--share`; `assignment move <project>` reschedules or resizes
   one. Over-allocation is allowed and stated before it is made, never refused.
