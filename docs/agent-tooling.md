@@ -73,7 +73,9 @@ network.
 - `projects` and `project <name>` - the same on the Project side: Allocated, and
   its share of the plan and of what the plan offers.
 - `tags` and `tag <tag>` - each tag's FTE-days; a tag key names every tag under
-  it.
+  it. A tag's figure is the days of the Projects carrying it, counted under its
+  own key, so tags of different keys overlap and their rows do not add up; a
+  key's own figures are its dimension of the plan's days.
 - `capacity` - Capacity offered against Allocated, per time bucket.
 - `holidays` and `milestones` - those records as they are stored.
 

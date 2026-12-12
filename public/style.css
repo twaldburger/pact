@@ -1044,6 +1044,24 @@ h1, h2, h3, p { margin: 0; }
   border-top: var(--base) solid var(--rule-strong);
 }
 
+/* A by-tag view draws one block per key, because a key is a dimension of its
+   own: the key heads its rows rather than sitting as a row of figures, so the
+   heading wears the table head's small caps and soft ink and carries no number.
+   Its subtotal closes the block above a pale rule, weighted like a Total cell,
+   so the block reads as one thing while the plan's own Total row above keeps
+   the only strong rule in the table. */
+.report-row--group td {
+  color: var(--ink-soft);
+  font-weight: var(--fw-title);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.report-row--subtotal td {
+  font-weight: var(--fw-title);
+  border-top: var(--base) solid var(--rule);
+}
+
 /* The column carrying each row's total wears the Total row's weight, so the two
    totals read as one figure. No rule of its own: the owner reads a leading rule
    as a hard edge, and the weight alone is the mark. */

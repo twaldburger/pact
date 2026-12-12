@@ -5556,8 +5556,20 @@ function reportTagSplit(levels) {
   return head;
 }
 
-// FTE-days by tag: the tags the head lists, then one residual row for
-// everything else, so the rows reconcile with the plan total.
+// One block's heading in a by-tag table: the key over its rows, and no figure
+// beside it, because the block's own subtotal closes it. The heading wears the
+// head's small caps and soft ink, and its empty cells keep every row's columns
+// aligned with the head's.
+function reportTagBlockRow(label, columns) {
+  var cells = [{ text: label, cls: "report-table__name" }];
+  for (var i = 1; i < columns; i += 1) cells.push({ text: "", cls: "report-table__num" });
+  return { cells: cells, cls: "report-row--group" };
+}
+
+// FTE-days by tag: one block per key, a subtotal closing each, and the plan's
+// own total under them all. A key is a dimension of its own, so every block
+// counts the same plan's days once and the blocks do not add up; the subtotal
+// says what its own dimension came to.
 function reportTagSection(model) {
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
@@ -5567,8 +5579,8 @@ function reportTagSection(model) {
     ]);
   var split = model.byTagSplit;
   var section = reportSection(reportViewLabel("by-tag"),
-    "The rows are the tags you tick; ticking a key ticks all of its tags at once, " +
-    "and the tags you leave out are gathered under Other tags.");
+    "The rows are the tags you tick, one block per key; each key counts every " +
+    "project's days, so a block closes on its own subtotal.");
   section.appendChild(reportTagSplit(["projects"]));
 
   if (!split) {
@@ -5583,8 +5595,17 @@ function reportTagSection(model) {
       return cells;
     }
 
-    var rows = split.rows.map(function (r) { return { cells: cellsFor(r) }; });
-    if (split.other) rows.push({ cells: cellsFor(split.other) });
+    var rows = [];
+    split.blocks.forEach(function (block) {
+      rows.push(reportTagBlockRow(block.label, headers.length));
+      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
+      if (block.other) rows.push({ cells: cellsFor(block.other) });
+      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
+      block.total.cells.forEach(function (v) { subtotal.push(reportNumCell(v)); });
+      subtotal.push(reportTotalCell(block.total.total));
+      subtotal.push({ text: "", cls: "report-table__num" });
+      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
+    });
     var totalCells = [{ text: "Total", cls: "report-table__name" }];
     model.byTag.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
     totalCells.push(reportTotalCell(model.byTag.total.total));
@@ -5604,12 +5625,12 @@ function reportNothingSelected() {
   return note;
 }
 
-// Allocation by tag: the FTE-days view's own rows - the tags ticked in the head
-// and the Other tags residual - as a share of the capacity the whole plan offers
-// in the same bucket, and of everything it offers over the period in the Total
-// column. One denominator for every row, so the rows reconcile with the total
-// row they sit under rather than with 100%, and no second percentage column sits
-// beside it. Above 100% is a tag whose projects occupy more than the whole team
+// Allocation by tag: the FTE-days view's own blocks, row for row and subtotal
+// for subtotal, as a share of the capacity the whole plan offers in the same
+// bucket and of everything it offers over the period in the Total column. One
+// denominator throughout, so a key's subtotal is that dimension's share of the
+// plan's capacity rather than 100%, and no second percentage column sits beside
+// it. Above 100% is a tag whose projects occupy more than the whole team
 // together: the same over-allocation mark, decided on the same whole figure.
 function reportAllocationTagSection(model) {
   var headers = [{ text: "Tag", cls: "report-table__name" }]
@@ -5633,8 +5654,16 @@ function reportAllocationTagSection(model) {
       return cells;
     }
 
-    var rows = split.rows.map(function (r) { return { cells: cellsFor(r) }; });
-    if (split.other) rows.push({ cells: cellsFor(split.other) });
+    var rows = [];
+    split.blocks.forEach(function (block) {
+      rows.push(reportTagBlockRow(block.label, headers.length));
+      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
+      if (block.other) rows.push({ cells: cellsFor(block.other) });
+      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
+      block.total.cells.forEach(function (v) { subtotal.push(reportShareCell(v)); });
+      subtotal.push(reportShareCell(block.total.total, true));
+      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
+    });
     var totalCells = [{ text: "Total", cls: "report-table__name" }];
     split.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
     totalCells.push(reportShareCell(split.total.total, true));

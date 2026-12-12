@@ -234,13 +234,17 @@ test("the fixture's hand-checkable figures are the ones printed", () => {
   assert.deepEqual(tags.tags.map((tag) => tag.tag).sort(),
     ["Testing", "api:Solar", "api:Stellar"]);
   const solar = tags.tags.find((tag) => tag.tag === "api:Solar");
-  // Solar's 24 FTE-days split over its two tags.
-  near(solar.allocated, 12);
+  // Solar's 24 FTE-days all land under api, since api:Solar is that key's only
+  // tag; Testing is a dimension of its own and takes all 24 beside them.
+  near(solar.allocated, 24);
+  near(tags.tags.find((tag) => tag.tag === "Testing").allocated, 24);
 
   const key = okJSON(["tag", "api", "--plan", PLAN, "--period", "2026-11"]);
   assert.equal(key.match, "key");
-  near(key.allocated, 15.2);
-  near(key.ofPlan, 15.2 / 27.2);
+  // The api key divides every Project's days across its own tags, so the key is
+  // the plan's own days: Solar's 24 and Borealis's 3.2.
+  near(key.allocated, 27.2);
+  near(key.ofPlan, 1);
 
   const sprint = okJSON(["people", "--plan", PLAN, "--period", "Sprint 2"]);
   assert.deepEqual(sprint.period, {

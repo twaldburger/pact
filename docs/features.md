@@ -1829,7 +1829,9 @@ counts the whole assignment.
   [time bucket](#the-reports-time-buckets), plus a Total column, an `Of plan`
   share and a Total row. The by-person view adds `Of offer`: a Person's FTE-days
   against the FTE-days they offer over the period, so someone at 80% can reach
-  100%.
+  100%. The by-tag view's rows are one block per key - see the split below -
+  each block closing on its own subtotal, and its Total row is the plan's own
+  days.
 - `Allocation by project`, `Allocation by person`, `Allocation by tag` - the
   same rows read as shares. By project and by tag, every row divides by the
   capacity the whole plan offers in the same stretch, so the rows add up to the
@@ -1917,13 +1919,26 @@ anything off - one tag or every one of them - turns the whole row back on, so a
 press never leaves a row half cleared. Like every chip beside them, an `All`
 writes only the levels its own view offers.
 
-A project's FTE-days are split over all of its tags: by their weights where a
-key is weighted, and evenly where it is not. A weighted key's weights are the
-shares of the project's own days, and a tag carrying no weight weighs one, so an
-unweighted record is the even split it has always been. The by-tag views list the
-tags that are in and gather everything left out - a tag nobody lists, and a
-project carrying no tag - under one `Other tags` row, which is what makes the
-rows reconcile with the plan total whatever the weights say.
+A key on a project is a dimension of its own, and each key divides all of that
+project's FTE-days across that key's own tags: by their weights where the key is
+weighted, evenly where it is not. An unweighted project with `api:EVE` and
+`skill:Java` therefore puts all of its days under api to EVE and all of them
+under skill to Java rather than half under each, and a single tag under a key is
+silently the whole of it. A weighted key's weights are the shares of the
+project's days under that key, so weights totalling 100 read as percentages of
+the project. A keyless tag belongs to a `No key` dimension of its own.
+
+The two by-tag views draw those dimensions as blocks: one block per key, in the
+catalogue's alphabetical order with `No key` last, a block's tags in the view's
+size order and a subtotal line closing it. Because every key counts the same
+days, the blocks do not add up; each block's subtotal is the FTE-days of the
+projects carrying a tag of that key, which is the plan's own days when every
+project carries it, and the table's Total row is the plan's own days. A project
+carrying no tag at all takes part in no key's dimension, so it is one `Untagged`
+row drawn last in the `No key` block, beside the keyless tags. Within a block the
+tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
+in the `No key` block), which is what makes each block reconcile with its own
+subtotal.
 
 The choice is one setting stored in the plan, and it records the tags that are
 **off**; everything else is listed. Each view writes only the part of it that
