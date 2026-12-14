@@ -897,8 +897,12 @@ test("the matrix's foot is one row, and it lists the people carrying none last",
   assert.match(table, /var foot = \[\{ text: matrix\.people \+ " people", cls: "report-table__name" \}\];/);
   // The tags come from the rule's own list, which holds no tag nobody shown
   // carries, and `none` is the last entry - drawn only when it counts somebody.
+  // Each entry its own element - so an entry can explain its count - and the
+  // `none` entry the last of them, drawn only when it counts somebody.
   assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
-  assert.match(table, /if \(column\.none > 0\) entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
+  assert.match(table, /return \{ text: count\.value \+ " \(" \+ count\.people \+ "\)", title: count\.title \};/);
+  assert.match(table, /if \(column\.none > 0\) entries\.push\(\{ text: "none \(" \+ column\.none \+ "\)" \}\);/);
+  assert.match(table, /foot\.push\(reportMatrixEntries\(entries\)\);/);
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.
   assert.doesNotMatch(table, /REPORT_TOTAL_COL/);

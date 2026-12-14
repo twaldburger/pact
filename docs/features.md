@@ -1903,13 +1903,17 @@ counts the whole assignment.
   the count it totals - `<n> people`, the way the catalogue's Total row begins
   `<n> tags`. Under each key the foot lists the tags the people shown carry,
   with the number carrying each, alphabetical, and the number carrying none of
-  them last - so a squad foot reads `1 (8), 2 (5), none (2)`. Weights stay out
-  of the foot: it counts people carrying a tag, and two of them may carry the
-  same tag at different weights. A tag no person
-  shown carries is absent from that key's foot rather than listed at zero, and
-  `none (n)` is drawn only when somebody shown carries nothing under the key,
-  so a Filter narrows the foot along with the rows instead of leaving a wall of
-  zeros. That is where "who is missing a squad" is answered: a dash in that
+  them last - so a squad foot reads `1 (8), 2 (5), none (2)`. The entry states
+  its count alone; hovering it states the capacity behind that count: the
+  people, the FTE their weights add up to at the report's own decimal, then how
+  many gave no weight at all - `1 person, 0.6 FTE` or `3 people, 0.6 FTE,
+  1 without a weight`, since a weight is an absolute percentage of a full-time
+  person. An entry whose carriers all gave no weight has no figure to state and
+  keeps no title, and `none (n)` names no tag so it carries none either. A tag
+  no person shown carries is absent from that key's foot rather than listed at
+  zero, and `none (n)` is drawn only when somebody shown carries nothing under
+  the key, so a Filter narrows the foot along with the rows instead of leaving
+  a wall of zeros. That is where "who is missing a squad" is answered: a dash in that
   column, counted by the foot below it. The heading counts the people shown and
   the tags they carry, which is the same number as the tag entries in the feet
   below it. The Filter narrows the Person rows and the counts under them, and

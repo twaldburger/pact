@@ -266,6 +266,11 @@ function projectCount(n) {
   return n + (n === 1 ? " project" : " projects");
 }
 
+// The same for People, whose plural is not made by adding an s.
+function peopleCount(n) {
+  return n + (n === 1 ? " person" : " people");
+}
+
 /*
  * How the Projects behind a by-tag row split it, as the row's own hover text:
  * the weights they gave it, largest first, each with the number of Projects
@@ -761,6 +766,14 @@ export function tagsByPerson(view, plan) {
     };
   });
 
+  // The reading a Person's own tag list gives a tag, by identity: the weight
+  // their foot entry's figure is read from, and null when they carry none.
+  function readingOf(person, tag) {
+    return recordTagReadings(person).filter(function (reading) {
+      return reading.identity === tag;
+    })[0] || null;
+  }
+
   // A column's footer, and the heading's own figure, which are the same number
   // by construction: `tagsShown` is what the foot below it counts, so the two
   // cannot drift. A listed tag no shown Person carries keeps its cell empty and
@@ -768,7 +781,34 @@ export function tagsByPerson(view, plan) {
   let tagsShown = 0;
   columns.forEach(function (column) {
     column.counts = column.tags.map(function (tag) {
-      return { tag: tag, value: tagWord(tag), people: countCarrying(people, tag) };
+      const carriers = people.filter(function (person) { return carriesTag(person, tag); });
+      // The capacity the carriers add up to: a weight is an absolute percentage
+      // of a full-time person, so 60 is 0.6 FTE. A carrier with no weight adds
+      // nothing but is still counted, so the title and the count describe the
+      // same people.
+      let fte = 0;
+      let weighted = 0;
+      carriers.forEach(function (person) {
+        const reading = readingOf(person, tag);
+        if (reading === null || reading.weight === null) return;
+        fte += reading.weight / 100;
+        weighted += 1;
+      });
+      const withoutWeight = carriers.length - weighted;
+      return {
+        tag: tag,
+        value: tagWord(tag),
+        people: carriers.length,
+        fte: fte,
+        withoutWeight: withoutWeight,
+        // The entry explains its own count on hover: the people, the FTE their
+        // weights add up to at the report's own decimal, then how many gave no
+        // weight at all. A count no carrier weighted has nothing to state, and
+        // the `none` entry names no tag, so neither carries a title.
+        title: weighted === 0 ? "" : peopleCount(carriers.length) + ", " +
+          reportFigure(fte) + " FTE" +
+          (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "")
+      };
     }).filter(function (count) { return count.people > 0; });
     // Read off the listed tags rather than the counted ones: a tag nobody shown
     // carries is carried by nobody at all, so it can move no one into `none`.

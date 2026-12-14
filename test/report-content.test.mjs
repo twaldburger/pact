@@ -354,6 +354,75 @@ test("a project's tags print as stored while everything that keys a tag reads th
   assert.equal(plan.byTagSplit.blocks[0].rows.some((row) => row.tag.includes(":80")), false);
 });
 
+/* --- what a foot entry's count is worth ----------------------------------- */
+
+/*
+ * A People-only plan for the matrix's foot: one tag carried weighted by one
+ * person, one carried weighted by two whose weights add up, one carried
+ * weighted by two and plain by one, and one carried by plain carriers only.
+ * Availability is left at 100 so the foot's figure is the weights themselves.
+ */
+function footWeightFixture() {
+  return {
+    people: [
+      { id: "p-60", name: "Sixty", availability: 100, tags: ["function:Solo:60"] },
+      { id: "p-40", name: "Forty", availability: 100, tags: ["function:Pair:40", "function:Mixed:40"] },
+      { id: "p-20", name: "Twenty", availability: 100, tags: ["function:Pair:20", "function:Mixed:20"] },
+      { id: "p-plain", name: "Plain", availability: 100, tags: ["function:Mixed", "function:Plain"] },
+      { id: "p-plain2", name: "Plain Two", availability: 100, tags: ["function:Plain"] }
+    ],
+    projects: [],
+    assignments: []
+  };
+}
+
+function footEntry(report, key, tag) {
+  const column = report.tagsByPerson.columns.find(function (entry) { return entry.key === key; });
+  return column.counts.find(function (count) { return count.tag === tag; });
+}
+
+test("a foot entry names the capacity behind its count on hover", () => {
+  const plan = report(footWeightFixture());
+  // One weighted carrier: the count, then its weight at the report's own
+  // decimal - 60% of a full-time person is 0.6 FTE.
+  assert.equal(footEntry(plan, "function", "function:Solo").title, "1 person, 0.6 FTE");
+  // Two weighted carriers, their weights added up: 40 + 20 is 0.6.
+  const pair = footEntry(plan, "function", "function:Pair");
+  assert.equal(pair.people, 2);
+  assert.equal(pair.title, "2 people, 0.6 FTE");
+  // A mixed column: the weights that were given, then how many gave none - the
+  // plain carrier is still one of the three the count states.
+  const mixed = footEntry(plan, "function", "function:Mixed");
+  assert.equal(mixed.people, 3);
+  assert.equal(mixed.title, "3 people, 0.6 FTE, 1 without a weight");
+  // Every carrier plain is no weight to state, so the entry keeps no title.
+  assert.equal(footEntry(plan, "function", "function:Plain").title, "");
+  // The entry still states the count it always did.
+  assert.equal(footEntry(plan, "function", "function:Plain").people, 2);
+  assert.equal(footEntry(plan, "function", "function:Plain").value, "Plain");
+});
+
+test("the foot's capacity is summed over the carriers its count counts", () => {
+  const plan = report(footWeightFixture());
+  // The figure and the count describe the same people: the filtered view is
+  // the one the foot is built from, so hiding a carrier hides their weight too.
+  const view = {
+    people: footWeightFixture().people.filter(function (person) { return person.id !== "p-60"; }),
+    projects: [],
+    assignments: []
+  };
+  const narrowed = reportContent(view, footWeightFixture(), { zoom: "month" });
+  const solo = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+    .counts.find(function (count) { return count.tag === "function:Solo"; });
+  // Sixty is the only carrier, and the Filter took her out of view: no row and
+  // no entry, rather than a figure nobody counted.
+  assert.equal(solo, undefined);
+  const pair = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+    .counts.find(function (count) { return count.tag === "function:Pair"; });
+  assert.equal(pair.people, 2);
+  assert.equal(pair.title, "2 people, 0.6 FTE");
+});
+
 /* --- absences contribute nothing ------------------------------------------ */
 
 test("absences contribute no FTE-days to any pivot or chart", () => {

@@ -5801,6 +5801,23 @@ function reportMatrixCell(text) {
   return { node: box };
 }
 
+// A matrix foot cell, built from its entries: one inline element each, so an
+// entry can explain the count it states on hover while the commas between them
+// stay the plain text they always were. The box is the matrix's own cell, so the
+// foot draws exactly as the cells above it do.
+function reportMatrixEntries(entries) {
+  var box = el("span", "report-table__values");
+  entries.forEach(function (entry, i) {
+    if (i > 0) box.appendChild(document.createTextNode(", "));
+    var item = el("span", "report-table__entry");
+    item.textContent = entry.text;
+    if (entry.title) item.title = entry.title;
+    box.appendChild(item);
+  });
+  if (entries.length === 0) box.textContent = "-";
+  return { node: box };
+}
+
 // Tags Catalog: one row per tag in use at any of the three levels, with how many
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views. The chips are the same chooser the by-tag views draw, told
@@ -5892,10 +5909,10 @@ function reportTagsByPersonSection(model) {
     var foot = [{ text: matrix.people + " people", cls: "report-table__name" }];
     matrix.columns.forEach(function (column) {
       var entries = column.counts.map(function (count) {
-        return count.value + " (" + count.people + ")";
+        return { text: count.value + " (" + count.people + ")", title: count.title };
       });
-      if (column.none > 0) entries.push("none (" + column.none + ")");
-      foot.push(reportMatrixCell(entries.join(", ")));
+      if (column.none > 0) entries.push({ text: "none (" + column.none + ")" });
+      foot.push(reportMatrixEntries(entries));
     });
     rows.push({ cls: "report-row--total", cells: foot });
 
