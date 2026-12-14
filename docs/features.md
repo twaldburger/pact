@@ -1956,7 +1956,13 @@ carrying no tag at all takes part in no key's dimension, so it is one `Untagged`
 row drawn last in the `No key` block, beside the keyless tags. Within a block the
 tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
 in the `No key` block), which is what makes each block reconcile with its own
-subtotal.
+subtotal. Hovering that residual row's label says what it folds away, as the
+label's own title: `Switched off:` then each folded tag with its own FTE-days,
+one decimal like the cells beside it, in the block's size order and
+comma-separated - so a residual reads `Switched off: Testing 175.9, QA 157.7`.
+A folded tag with no FTE-days is left out of the list, and a residual with
+nothing left to list keeps no title. The figures are the folded tags' own
+totals, never the residual's sum.
 
 The choice is one setting stored in the plan, and it records the tags that are
 **off**; everything else is listed. Each view writes only the part of it that

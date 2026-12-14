@@ -54,6 +54,7 @@
  * down rather than hunted through.
  */
 import { absencesFor, absenceProjectIds, workingDays } from "./workdays.mjs";
+import { reportFigure } from "./report.mjs";
 import { isTypedTag, tagKind, tagReading, tagValue } from "./tags.mjs";
 
 const DAY_MS = 86400000;
@@ -516,12 +517,20 @@ export function tagSplitRows(rows, selected) {
       otherTotal += row.total;
       row.cells.forEach(function (value, i) { otherCells[i] += value; });
     });
+    // The residual says what it folds away when the row is hovered: the tags
+    // the chips switched off, each with its own figure, in the block's size
+    // order. A tag with no days is left out - it explains nothing - and a
+    // residual with nothing left to list keeps no title at all.
+    const folded = rest.filter(function (row) { return Math.abs(row.total) >= 1e-9; });
     const other = Math.abs(otherTotal) < 1e-9 ? null : {
       tag: "",
       label: key === "" ? "Other tags" : "Other " + key + " tags",
       slot: null,
       cells: otherCells,
-      total: otherTotal
+      total: otherTotal,
+      title: folded.length === 0 ? "" : "Switched off: " + folded.map(function (row) {
+        return row.label + " " + reportFigure(row.total);
+      }).join(", ")
     };
     if (rowsHere.length === 0 && !other) return;
     const cells = zeros(bucketCount);
@@ -1040,6 +1049,7 @@ export function reportContent(view, plan, options) {
       tag: r.tag,
       label: r.label,
       slot: r.slot,
+      title: r.title || "",
       cells: r.cells.map(shareOfCapacity),
       total: offeredTotal > 0 ? r.total / offeredTotal : null
     };

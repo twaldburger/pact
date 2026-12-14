@@ -727,8 +727,12 @@ test("a bucket a person offers nothing in reads as the report's missing figure",
   // the person was free.
   assert.match(cell, /if \(typeof value !== "number" \|\| !isFinite\(value\)\) return \{ text: "-", cls: cls \};/);
   assert.ok(cell.indexOf('text: "-"') < cell.indexOf("Math.round"), "the dash is decided after the rounding");
-  // One missing figure in the report, not a second convention beside it.
-  assert.match(APP, /function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
+  // One missing figure in the report, not a second convention beside it: the
+  // rule lives in the report's own module and the app draws with it.
+  const RULES = fs.readFileSync(path.join(PUBLIC, "lib", "report.mjs"), "utf8");
+  assert.match(RULES, /export function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
+  assert.doesNotMatch(APP, /function reportFigure\(/, "the app keeps a second figure rule");
+  assert.match(APP, /reportFigure, FILTER_HANDOFF_KEY/s, "the app does not import the report's figure rule");
 });
 
 /* --- the Tags Catalog (issue #345) --------------------------------------- */
@@ -967,9 +971,12 @@ test("a tag's share wears the person view's over-allocation and missing figure",
   assert.match(table, /subtotal\.push\(reportShareCell\(block\.total\.total, true\)\);/);
   assert.match(table, /split\.total\.cells\.forEach\(function \(v\) \{ totalCells\.push\(reportShareCell\(v\)\); \}\);/);
   assert.match(table, /totalCells\.push\(reportShareCell\(split\.total\.total, true\)\);/);
-  // And a tag is marked as the TAGS column and the FTE-days view mark it: its
-  // own colour slot where it has one, nothing where it has none.
-  assert.match(table, /reportNameCell\(r\.label, r\.slot\)/);
+  // And a tag is marked as the TAGS column and the FTE-days view mark it: the
+  // one name cell, whose colour slot is the tag's own where it has one.
+  assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/);
+  const name = functionSource(APP, "reportTagNameCell");
+  assert.ok(name.length > 0, "reportTagNameCell is missing");
+  assert.match(name, /reportNameCell\(r\.label, r\.slot\)/);
 });
 
 test("both tag tables draw one block per key, a subtotal closing each", () => {
@@ -993,6 +1000,23 @@ test("both tag tables draw one block per key, a subtotal closing each", () => {
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
   assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
+});
+
+test("a residual row's label carries the tags it folds away as its own title", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  // The label element itself carries the title, so hovering the row name
+  // explains it, and no title is set without one to explain.
+  const name = functionSource(APP, "reportTagNameCell");
+  assert.ok(name.length > 0, "reportTagNameCell is missing");
+  assert.match(name, /if \(r\.title\) label\.title = r\.title;/);
+  // Both by-tag tables draw their rows through that one name cell, so the
+  // residual reads the same in the FTE-days and the allocation views.
+  ["reportTagSection", "reportAllocationTagSection"].forEach((view) => {
+    const table = functionSource(APP, view);
+    assert.ok(table.length > 0, view + " is missing");
+    assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/, view + " draws its own name cell");
+    assert.doesNotMatch(table, /reportNameCell\(/, view + " keeps a second name cell");
+  });
 });
 
 test("one stored selection serves both tag views, and one line says it is empty", () => {

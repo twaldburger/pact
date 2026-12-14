@@ -33,7 +33,7 @@ import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, ente
 import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
-import { reportBucketLabel, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
+import { reportBucketLabel, reportFigure, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
 import { REPORT_VIEWS, REPORT_VIEW_DEFAULT, normalizeReportView, reportViewLabel } from "./lib/report-views.mjs";
 import {
@@ -4917,12 +4917,6 @@ function buildEmptyState() {
 
 // A report figure, one decimal, with a middot for a value too small to read -
 // the convention the mockup's tables drew.
-function reportFigure(value) {
-  if (!isFinite(value)) return "-";
-  if (Math.abs(value) < 0.05) return "\u00b7";
-  return (Math.round(value * 10) / 10).toFixed(1);
-}
-
 function reportPercent(fraction) {
   return Math.round((Number(fraction) || 0) * 100) + "%";
 }
@@ -5632,6 +5626,15 @@ function reportTagSplit(levels) {
   return head;
 }
 
+// A by-tag row's name cell: the label, and - for a residual row - the tags it
+// folds away as the label's own title, so hovering the row name explains what
+// the figure beside it is made of. No title is set without one to explain.
+function reportTagNameCell(r) {
+  var label = reportNameCell(r.label, r.slot);
+  if (r.title) label.title = r.title;
+  return { node: label, cls: "report-table__name" };
+}
+
 // One block's heading in a by-tag table: the key over its rows, and no figure
 // beside it, because the block's own subtotal closes it. The heading wears the
 // head's small caps and soft ink, and its empty cells keep every row's columns
@@ -5664,7 +5667,7 @@ function reportTagSection(model) {
     section.appendChild(reportNothingSelected());
   } else {
     function cellsFor(r) {
-      var cells = [{ node: reportNameCell(r.label, r.slot), cls: "report-table__name" }];
+      var cells = [reportTagNameCell(r)];
       r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
       cells.push(reportTotalCell(r.total));
       cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
@@ -5724,7 +5727,7 @@ function reportAllocationTagSection(model) {
     section.appendChild(reportNothingSelected());
   } else {
     function cellsFor(r) {
-      var cells = [{ node: reportNameCell(r.label, r.slot), cls: "report-table__name" }];
+      var cells = [reportTagNameCell(r)];
       r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
       cells.push(reportShareCell(r.total, true));
       return cells;

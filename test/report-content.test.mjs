@@ -947,6 +947,52 @@ test("each key's residual is what that block's subtotal needs to close", () => {
   without.blocks.forEach((block) => near(block.total.total, 19.5));
 });
 
+test("a residual row names the tags it folds away, each with its own figure", () => {
+  const plan = splitFixture();
+  // A Project carrying a tag and no work is a tag with no days: it is folded
+  // away with the rest, and left out of the list because it explains nothing.
+  plan.projects.push({ id: "idle", name: "Idle", colour: 2, tags: ["api:Terra"] });
+  plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
+  const split = report(plan).byTagSplit;
+  // The api block folds api:Terra's 2.5 days into its residual, and says so in
+  // the label's own title, in the block's size order and at the cells' one
+  // decimal. The Idle Project's copy of the same tag adds no days and is not
+  // listed twice.
+  assert.equal(split.blocks[0].other.label, "Other api tags");
+  assert.equal(split.blocks[0].other.title, "Switched off: api:Terra 2.5");
+  // The No key block folds the keyless tags under its own spelling of the label.
+  assert.equal(split.blocks[1].other.label, "Other tags");
+  assert.equal(split.blocks[1].other.title, "Switched off: Testing 17.0, QA 2.5");
+  // The title lists the folded tags' own totals, never the residual's sum.
+  near(split.blocks[1].other.total, 19.5);
+  // The allocation view draws the same residual rows, so it carries the same
+  // explanations.
+  plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
+  const allocation = report(plan).allocationByTag;
+  assert.deepEqual(
+    allocation.blocks.map((block) => block.other && block.other.title),
+    report(plan).byTagSplit.blocks.map((block) => block.other && block.other.title));
+  // Every listed figure is one decimal, as the cells beside it are.
+  assert.match(split.blocks[1].other.title, /Testing 17\.0, QA 2\.5$/);
+});
+
+test("a residual with nothing folded into it keeps no title", () => {
+  const plan = splitFixture();
+  // Every tag ticked: no residual row at all, and so no title to carry.
+  plan.tagSplit = { off: [] };
+  const split = report(plan).byTagSplit;
+  split.blocks.forEach((block) => assert.equal(block.other, null));
+  // A tag the plan weights to zero is a pivot row with no days: folded away on
+  // its own it is no residual row at all, so no empty title can appear.
+  const zero = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:0", "api:HPLS:100"] }
+  ]);
+  zero.tagSplit = { off: ["api:EVE"] };
+  const drawn = report(zero).byTagSplit;
+  assert.equal(drawn.blocks[0].other, null);
+  assert.deepEqual(drawn.blocks[0].rows.map((r) => r.tag), ["api:HPLS"]);
+});
+
 test("the selection's rows and residual reconcile bucket by bucket", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "QA"] };

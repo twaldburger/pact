@@ -12,6 +12,10 @@
  * storage, under `FILTER_HANDOFF_KEY`, and consumed on the next load - so a
  * plain reload still loses it exactly as it does today, while a move between
  * the two views carries it.
+ *
+ * And the report's one missing figure, which its cells and the figures a row
+ * explains on hover are both drawn with, so the table and its own explanation
+ * cannot print a number two ways.
  */
 import { ZOOM_DEFAULT } from "./timeline.mjs";
 
@@ -57,4 +61,15 @@ export function parseFilterHandoff(raw) {
     clean[key] = scopes[key] === true;
   });
   return { query: query, scopes: clean };
+}
+
+/*
+ * A figure as the report prints one: the dash when there is no figure at all,
+ * the middle dot for a value too small to be a tenth of an FTE-day, and one
+ * decimal otherwise - the same reading in a cell and in a row's own hover text.
+ */
+export function reportFigure(value) {
+  if (!isFinite(value)) return "-";
+  if (Math.abs(value) < 0.05) return "\u00b7";
+  return (Math.round(value * 10) / 10).toFixed(1);
 }
