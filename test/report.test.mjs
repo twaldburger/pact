@@ -901,7 +901,10 @@ test("the matrix's foot is one row, and it lists the people carrying none last",
   // `none` entry the last of them, drawn only when it counts somebody.
   assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
   assert.match(table, /return \{ text: count\.value \+ " \(" \+ count\.people \+ "\)", title: count\.title \};/);
+  // The `none` entry names no tag, so it is pushed without a title: only the
+  // counted entries get an object with one.
   assert.match(table, /if \(column\.none > 0\) entries\.push\(\{ text: "none \(" \+ column\.none \+ "\)" \}\);/);
+  assert.match(functionSource(APP, "reportMatrixEntries"), /if \(entry\.title\) item\.title = entry\.title;/);
   assert.match(table, /foot\.push\(reportMatrixEntries\(entries\)\);/);
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.

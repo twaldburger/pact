@@ -1908,12 +1908,14 @@ counts the whole assignment.
   people, the FTE their weights add up to at the report's own decimal, then how
   many gave no weight at all - `1 person, 0.6 FTE` or `3 people, 0.6 FTE,
   1 without a weight`, since a weight is an absolute percentage of a full-time
-  person. An entry whose carriers all gave no weight has no figure to state and
-  keeps no title, and `none (n)` names no tag so it carries none either. A tag
-  no person shown carries is absent from that key's foot rather than listed at
-  zero, and `none (n)` is drawn only when somebody shown carries nothing under
-  the key, so a Filter narrows the foot along with the rows instead of leaving
-  a wall of zeros. That is where "who is missing a squad" is answered: a dash in that
+  person. An entry whose carriers all gave no weight states the third form -
+  `3 people, no weights` - because an entry that stayed silent beside the ones
+  that speak would read as a fault rather than as the head-count it is;
+  `none (n)` names no tag and carries no title. A tag no person shown carries
+  is absent from that key's foot rather than listed at zero, and `none (n)` is
+  drawn only when somebody shown carries nothing under the key, so a Filter
+  narrows the foot along with the rows instead of leaving a wall of zeros. That
+  is where "who is missing a squad" is answered: a dash in that
   column, counted by the foot below it. The heading counts the people shown and
   the tags they carry, which is the same number as the tag entries in the feet
   below it. The Filter narrows the Person rows and the counts under them, and

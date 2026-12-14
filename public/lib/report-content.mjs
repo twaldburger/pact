@@ -803,11 +803,14 @@ export function tagsByPerson(view, plan) {
         withoutWeight: withoutWeight,
         // The entry explains its own count on hover: the people, the FTE their
         // weights add up to at the report's own decimal, then how many gave no
-        // weight at all. A count no carrier weighted has nothing to state, and
-        // the `none` entry names no tag, so neither carries a title.
-        title: weighted === 0 ? "" : peopleCount(carriers.length) + ", " +
-          reportFigure(fte) + " FTE" +
-          (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "")
+        // weight at all. A count no carrier weighted says so plainly - `3
+        // people, no weights` - because an entry that stayed silent beside the
+        // ones that speak would read as a fault rather than as a statement. The
+        // `none` entry names no tag and carries no title.
+        title: weighted === 0
+          ? peopleCount(carriers.length) + ", no weights"
+          : peopleCount(carriers.length) + ", " + reportFigure(fte) + " FTE" +
+            (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "")
       };
     }).filter(function (count) { return count.people > 0; });
     // Read off the listed tags rather than the counted ones: a tag nobody shown

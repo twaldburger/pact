@@ -368,7 +368,7 @@ function footWeightFixture() {
       { id: "p-60", name: "Sixty", availability: 100, tags: ["function:Solo:60"] },
       { id: "p-40", name: "Forty", availability: 100, tags: ["function:Pair:40", "function:Mixed:40"] },
       { id: "p-20", name: "Twenty", availability: 100, tags: ["function:Pair:20", "function:Mixed:20"] },
-      { id: "p-plain", name: "Plain", availability: 100, tags: ["function:Mixed", "function:Plain"] },
+      { id: "p-plain", name: "Plain", availability: 100, tags: ["function:Mixed", "function:Plain", "function:Single"] },
       { id: "p-plain2", name: "Plain Two", availability: 100, tags: ["function:Plain"] }
     ],
     projects: [],
@@ -395,8 +395,11 @@ test("a foot entry names the capacity behind its count on hover", () => {
   const mixed = footEntry(plan, "function", "function:Mixed");
   assert.equal(mixed.people, 3);
   assert.equal(mixed.title, "3 people, 0.6 FTE, 1 without a weight");
-  // Every carrier plain is no weight to state, so the entry keeps no title.
-  assert.equal(footEntry(plan, "function", "function:Plain").title, "");
+  // Every carrier plain is a head-count and says so, rather than staying
+  // silent beside the entries that speak.
+  assert.equal(footEntry(plan, "function", "function:Plain").title, "2 people, no weights");
+  // The same third form in the singular.
+  assert.equal(footEntry(plan, "function", "function:Single").title, "1 person, no weights");
   // The entry still states the count it always did.
   assert.equal(footEntry(plan, "function", "function:Plain").people, 2);
   assert.equal(footEntry(plan, "function", "function:Plain").value, "Plain");
