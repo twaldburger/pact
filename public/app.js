@@ -5574,10 +5574,11 @@ function reportTagSplit(levels) {
     });
   }
 
-  // A row's whole offering in one press, at the end of its row and in the same
-  // shape as the chips beside it. It is the tags toggled over a set, like every
-  // chip here: wholly on, the press clears the set; and with anything in the set
-  // off - one tag or all of them - it turns the whole set back on. So a partly
+  // A row's whole offering in one press, at the front of its row and in the same
+  // shape as the chips beside it: a whole row can be switched without scrolling
+  // past every chip first. It is the tags toggled over a set, like every chip
+  // here: wholly on, the press clears the set; and with anything in the set off
+  // - one tag or all of them - it turns the whole set back on. So a partly
   // ticked row reads unpressed, and its All clears that row rather than leaving
   // it half off. The state is read off the stored off list, never stored twice.
   function allChip(rowEl, tags, name) {
@@ -5602,25 +5603,25 @@ function reportTagSplit(levels) {
   var keys = tagKeyGroups(data, levels);
   if (keys.length > 0) {
     var keysRow = row("Keys", "report-tags--keys");
+    // Every keyed tag, and only those: a tag carrying no key is left as it is.
+    allChip(keysRow, tagKeyedTags(data, levels), "Select or clear every keyed tag");
     keys.forEach(function (group) {
       var state = tagKeyState(group.tags, selected);
       keysRow.appendChild(choice(group.key, null, state.all ? "on" : "off",
         "Select or clear all " + group.key + " tags",
         function () { return tagToggled(selected, group.tags); }));
     });
-    // Every keyed tag, and only those: a tag carrying no key is left as it is.
-    allChip(keysRow, tagKeyedTags(data, levels), "Select or clear every keyed tag");
   }
 
   if (offered.length > 0) {
     var tagsRow = row("Tags", "report-tags--tags");
+    // Every tag the view offers, keyless ones included.
+    allChip(tagsRow, offered, "Select or clear every tag");
     offered.forEach(function (tag) {
       var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
       tagsRow.appendChild(choice(tag, slot, selected.indexOf(tag) !== -1 ? "on" : "off",
         null, function () { return tagToggled(selected, [tag]); }));
     });
-    // Every tag the view offers, keyless ones included.
-    allChip(tagsRow, offered, "Select or clear every tag");
   }
 
   return head;

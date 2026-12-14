@@ -518,19 +518,20 @@ test("a key's chip state is derived from its tags, and none is stored", () => {
 
 /* --- an All chip in each row (issue #348) -------------------------------- */
 
-test("each chip row ends with an All chip over the whole of what it offers", () => {
+test("each chip row opens with an All chip over the whole of what it offers", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const head = functionSource(APP, "reportTagSplit");
-  // One All at the end of each row: the Keys row's covers every keyed tag, the
-  // Tags row's every tag the view offers, keyless ones included.
+  // One All at the front of each row: the Keys row's covers every keyed tag,
+  // the Tags row's every tag the view offers, keyless ones included.
   assert.equal((head.match(/"All"/g) || []).length, 1, "the All chip's label is drawn more than once");
   assert.match(head, /allChip\(keysRow, tagKeyedTags\(data, levels\), "Select or clear every keyed tag"\);/);
   assert.match(head, /allChip\(tagsRow, offered, "Select or clear every tag"\);/);
-  // Drawn after the row's own chips, so it is the last chip in the line.
-  assert.ok(head.indexOf("keysRow.appendChild(choice(group.key") < head.indexOf("allChip(keysRow"),
-    "the All chip is drawn before the row's own chips");
-  assert.ok(head.indexOf("tagsRow.appendChild(choice(tag, slot") < head.indexOf("allChip(tagsRow"),
-    "the All chip is drawn before the row's own chips");
+  // Drawn before the row's own chips, so it is the first chip in the line: a
+  // whole row is switched without scrolling past every chip.
+  assert.ok(head.indexOf("allChip(keysRow") < head.indexOf("keysRow.appendChild(choice(group.key"),
+    "the All chip is not the first chip of the Keys row");
+  assert.ok(head.indexOf("allChip(tagsRow") < head.indexOf("tagsRow.appendChild(choice(tag, slot"),
+    "the All chip is not the first chip of the Tags row");
   // The same chip as its neighbours, from the one chip function, and with no
   // colour of its own.
   assert.match(head, /function allChip\(rowEl, tags, name\) \{/);
@@ -538,6 +539,21 @@ test("each chip row ends with an All chip over the whole of what it offers", () 
   // No second clearing control beside it and no new state: pressing All twice is
   // the same thing once more.
   assert.equal(head.includes('"none"'), false, "a second clearing chip is drawn beside All");
+});
+
+test("the All chip is the first chip appended to each row", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const head = functionSource(APP, "reportTagSplit");
+  // Read the row's draws in the order the function appends them: the All chip
+  // first, then the row's own chips - for both rows the head offers.
+  [["keysRow", "keysRow.appendChild(choice(group.key"], ["tagsRow", "tagsRow.appendChild(choice(tag, slot"]]
+    .forEach(([rowName, firstOwn]) => {
+      const all = head.indexOf("allChip(" + rowName);
+      const own = head.indexOf(firstOwn);
+      assert.notEqual(all, -1, rowName + " draws no All chip");
+      assert.notEqual(own, -1, rowName + " draws no chip of its own");
+      assert.ok(all < own, rowName + " draws its All chip after its own chips");
+    });
 });
 
 test("an All chip reads the off list and writes only the off list", () => {
