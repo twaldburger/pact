@@ -29,11 +29,11 @@ import {
   normalizeStep,
   stepSettingRefusal
 } from "./lib/panels.mjs";
-import { offeredTags, tickToggled, commitLabel, committedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
+import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
 import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
-import { reportBucketLabel, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
+import { reportBucketLabel, reportFigure, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
 import { REPORT_VIEWS, REPORT_VIEW_DEFAULT, normalizeReportView, reportViewLabel } from "./lib/report-views.mjs";
 import {
@@ -2944,17 +2944,97 @@ function tagEditor(initial, suggest, onChange) {
   // the chips around it cannot drop its focus.
   chips.appendChild(input);
 
+  // The chip being renamed, and the one input that rename is typed in. Both are
+  // null while no chip is open, and like the add input the edit input stays
+  // where it is while a redraw runs, so the caret it carries is never dropped.
+  var editing = null;
+  var editInput = null;
+
+  function buttonFor(tag) {
+    var found = null;
+    Array.prototype.slice.call(chips.querySelectorAll(".chip__text")).forEach(function (button) {
+      if (found === null && button.dataset.tag === tag) found = button;
+    });
+    return found;
+  }
+
+  // Clicking a chip's text renames that tag in place: the text becomes an input
+  // holding the whole stored tag, selected so typing replaces it and a click
+  // puts the caret where it landed. Enter commits and Escape or a blur cancels;
+  // the × beside it still removes, and the picker still adds.
+  function beginEdit(tag, chip, textButton) {
+    if (editing !== null) return;
+    var mine = document.createElement("input");
+    mine.type = "text";
+    mine.className = "chip__edit";
+    mine.value = tag;
+    mine.size = Math.max(4, tag.length);
+    mine.setAttribute("aria-label", "Edit tag " + tag);
+    editing = tag;
+    editInput = mine;
+
+    // The commit runs exactly the rules typing runs - the text as stored and
+    // trimmed, added to the list the old tag was removed from - so a variant
+    // differing only by case is the same tag and the list stays sorted. Empty
+    // text cancels rather than removing: the × is the control that removes.
+    function finish(commit, refocus) {
+      if (editInput !== mine) return;
+      var next = String(mine.value).trim();
+      editing = null;
+      editInput = null;
+      if (commit && next !== "") {
+        tags = renamedTags(tags, tag, next);
+        if (onChange) onChange(tags.slice());
+      }
+      render();
+      if (commit) input.focus();
+      else if (refocus) {
+        var again = buttonFor(tag);
+        if (again) again.focus();
+        else input.focus();
+      }
+    }
+
+    mine.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(true, false);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false, true);
+      }
+    });
+    // A blur is a cancel, and leaves the focus where the pointer put it.
+    mine.addEventListener("blur", function () { finish(false, false); });
+
+    chip.replaceChild(mine, textButton);
+    mine.focus();
+    mine.select();
+  }
+
   function render() {
     // The chips are rebuilt around the input, which never leaves the DOM:
     // re-appending a focused element drops its focus, so a run of tags can be
     // typed without the mouse, and removing a chip keeps the caret in place.
+    // The chip being renamed is left exactly where it is for the same reason.
     Array.prototype.slice.call(chips.querySelectorAll(".chip")).forEach(function (chip) {
+      if (editInput !== null && chip.contains(editInput)) return;
       chip.remove();
     });
     tags.forEach(function (tag) {
+      if (editing === tag && editInput !== null) return;
       var chip = el("span", "chip");
-      var text = el("span", "chip__text");
+      // A chip reads the tag as it is stored, weight and all: this is the field
+      // that holds `api:Lunar:50`, so that is what it shows. The report's Tags
+      // by person cells are where a weight is read as a percentage.
+      var text = el("button", "chip__text");
+      text.type = "button";
       text.textContent = tag;
+      text.dataset.tag = tag;
+      text.setAttribute("aria-label", "Edit tag " + tag);
+      text.addEventListener("click", function () { beginEdit(tag, chip, text); });
       var remove = el("button", "chip__remove");
       remove.type = "button";
       remove.textContent = "\u00d7";
@@ -4837,12 +4917,6 @@ function buildEmptyState() {
 
 // A report figure, one decimal, with a middot for a value too small to read -
 // the convention the mockup's tables drew.
-function reportFigure(value) {
-  if (!isFinite(value)) return "-";
-  if (Math.abs(value) < 0.05) return "\u00b7";
-  return (Math.round(value * 10) / 10).toFixed(1);
-}
-
 function reportPercent(fraction) {
   return Math.round((Number(fraction) || 0) * 100) + "%";
 }
@@ -4887,16 +4961,20 @@ function reportTagChip(tag, slot, choice) {
   return chip;
 }
 
-function reportTagList(tags) {
+// A project's tags as the TAGS column draws them: the text the record stores -
+// `api:Lunar:80` - with the colour of the identity it groups under, because the
+// slot is keyed by the tag, never by what its field happens to say.
+function reportTagList(tags, labels) {
   if (!tags || tags.length === 0) {
     var none = el("span", "report-tag report-tag--none");
     none.textContent = "none";
     return none;
   }
   var wrap = el("span", "report-tags");
-  tags.forEach(function (tag) {
+  tags.forEach(function (tag, i) {
     var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
-    wrap.appendChild(reportTagChip(tag, slot));
+    var text = labels && labels[i] ? labels[i] : tag;
+    wrap.appendChild(reportTagChip(text, slot));
   });
   return wrap;
 }
@@ -5331,7 +5409,7 @@ function reportProjectSection(model) {
     r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
     cells.push(reportTotalCell(r.total));
     cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
-    cells.push({ node: reportTagList(r.tags), cls: "report-table__tags" });
+    cells.push({ node: reportTagList(r.tags, r.tagLabels), cls: "report-table__tags" });
     return { cells: cells };
   });
   var totalCells = [{ text: "Total", cls: "report-table__name" }];
@@ -5500,10 +5578,11 @@ function reportTagSplit(levels) {
     });
   }
 
-  // A row's whole offering in one press, at the end of its row and in the same
-  // shape as the chips beside it. It is the tags toggled over a set, like every
-  // chip here: wholly on, the press clears the set; and with anything in the set
-  // off - one tag or all of them - it turns the whole set back on. So a partly
+  // A row's whole offering in one press, at the front of its row and in the same
+  // shape as the chips beside it: a whole row can be switched without scrolling
+  // past every chip first. It is the tags toggled over a set, like every chip
+  // here: wholly on, the press clears the set; and with anything in the set off
+  // - one tag or all of them - it turns the whole set back on. So a partly
   // ticked row reads unpressed, and its All clears that row rather than leaving
   // it half off. The state is read off the stored off list, never stored twice.
   function allChip(rowEl, tags, name) {
@@ -5528,32 +5607,53 @@ function reportTagSplit(levels) {
   var keys = tagKeyGroups(data, levels);
   if (keys.length > 0) {
     var keysRow = row("Keys", "report-tags--keys");
+    // Every keyed tag, and only those: a tag carrying no key is left as it is.
+    allChip(keysRow, tagKeyedTags(data, levels), "Select or clear every keyed tag");
     keys.forEach(function (group) {
       var state = tagKeyState(group.tags, selected);
       keysRow.appendChild(choice(group.key, null, state.all ? "on" : "off",
         "Select or clear all " + group.key + " tags",
         function () { return tagToggled(selected, group.tags); }));
     });
-    // Every keyed tag, and only those: a tag carrying no key is left as it is.
-    allChip(keysRow, tagKeyedTags(data, levels), "Select or clear every keyed tag");
   }
 
   if (offered.length > 0) {
     var tagsRow = row("Tags", "report-tags--tags");
+    // Every tag the view offers, keyless ones included.
+    allChip(tagsRow, offered, "Select or clear every tag");
     offered.forEach(function (tag) {
       var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
       tagsRow.appendChild(choice(tag, slot, selected.indexOf(tag) !== -1 ? "on" : "off",
         null, function () { return tagToggled(selected, [tag]); }));
     });
-    // Every tag the view offers, keyless ones included.
-    allChip(tagsRow, offered, "Select or clear every tag");
   }
 
   return head;
 }
 
-// FTE-days by tag: the tags the head lists, then one residual row for
-// everything else, so the rows reconcile with the plan total.
+// A by-tag row's name cell: the label, and - for a residual row - the tags it
+// folds away as the label's own title, so hovering the row name explains what
+// the figure beside it is made of. No title is set without one to explain.
+function reportTagNameCell(r) {
+  var label = reportNameCell(r.label, r.slot);
+  if (r.title) label.title = r.title;
+  return { node: label, cls: "report-table__name" };
+}
+
+// One block's heading in a by-tag table: the key over its rows, and no figure
+// beside it, because the block's own subtotal closes it. The heading wears the
+// head's small caps and soft ink, and its empty cells keep every row's columns
+// aligned with the head's.
+function reportTagBlockRow(label, columns) {
+  var cells = [{ text: label, cls: "report-table__name" }];
+  for (var i = 1; i < columns; i += 1) cells.push({ text: "", cls: "report-table__num" });
+  return { cells: cells, cls: "report-row--group" };
+}
+
+// FTE-days by tag: one block per key, a subtotal closing each, and the plan's
+// own total under them all. A key is a dimension of its own, so every block
+// counts the same plan's days once and the blocks do not add up; the subtotal
+// says what its own dimension came to.
 function reportTagSection(model) {
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
@@ -5563,8 +5663,8 @@ function reportTagSection(model) {
     ]);
   var split = model.byTagSplit;
   var section = reportSection(reportViewLabel("by-tag"),
-    "The rows are the tags you tick; ticking a key ticks all of its tags at once, " +
-    "and the tags you leave out are gathered under Other tags.");
+    "The rows are the tags you tick, one block per key; each key counts every " +
+    "project's days, so a block closes on its own subtotal.");
   section.appendChild(reportTagSplit(["projects"]));
 
   if (!split) {
@@ -5572,15 +5672,24 @@ function reportTagSection(model) {
     section.appendChild(reportNothingSelected());
   } else {
     function cellsFor(r) {
-      var cells = [{ node: reportNameCell(r.label, r.slot), cls: "report-table__name" }];
+      var cells = [reportTagNameCell(r)];
       r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
       cells.push(reportTotalCell(r.total));
       cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
       return cells;
     }
 
-    var rows = split.rows.map(function (r) { return { cells: cellsFor(r) }; });
-    if (split.other) rows.push({ cells: cellsFor(split.other) });
+    var rows = [];
+    split.blocks.forEach(function (block) {
+      rows.push(reportTagBlockRow(block.label, headers.length));
+      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
+      if (block.other) rows.push({ cells: cellsFor(block.other) });
+      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
+      block.total.cells.forEach(function (v) { subtotal.push(reportNumCell(v)); });
+      subtotal.push(reportTotalCell(block.total.total));
+      subtotal.push({ text: "", cls: "report-table__num" });
+      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
+    });
     var totalCells = [{ text: "Total", cls: "report-table__name" }];
     model.byTag.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
     totalCells.push(reportTotalCell(model.byTag.total.total));
@@ -5600,12 +5709,12 @@ function reportNothingSelected() {
   return note;
 }
 
-// Allocation by tag: the FTE-days view's own rows - the tags ticked in the head
-// and the Other tags residual - as a share of the capacity the whole plan offers
-// in the same bucket, and of everything it offers over the period in the Total
-// column. One denominator for every row, so the rows reconcile with the total
-// row they sit under rather than with 100%, and no second percentage column sits
-// beside it. Above 100% is a tag whose projects occupy more than the whole team
+// Allocation by tag: the FTE-days view's own blocks, row for row and subtotal
+// for subtotal, as a share of the capacity the whole plan offers in the same
+// bucket and of everything it offers over the period in the Total column. One
+// denominator throughout, so a key's subtotal is that dimension's share of the
+// plan's capacity rather than 100%, and no second percentage column sits beside
+// it. Above 100% is a tag whose projects occupy more than the whole team
 // together: the same over-allocation mark, decided on the same whole figure.
 function reportAllocationTagSection(model) {
   var headers = [{ text: "Tag", cls: "report-table__name" }]
@@ -5623,14 +5732,22 @@ function reportAllocationTagSection(model) {
     section.appendChild(reportNothingSelected());
   } else {
     function cellsFor(r) {
-      var cells = [{ node: reportNameCell(r.label, r.slot), cls: "report-table__name" }];
+      var cells = [reportTagNameCell(r)];
       r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
       cells.push(reportShareCell(r.total, true));
       return cells;
     }
 
-    var rows = split.rows.map(function (r) { return { cells: cellsFor(r) }; });
-    if (split.other) rows.push({ cells: cellsFor(split.other) });
+    var rows = [];
+    split.blocks.forEach(function (block) {
+      rows.push(reportTagBlockRow(block.label, headers.length));
+      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
+      if (block.other) rows.push({ cells: cellsFor(block.other) });
+      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
+      block.total.cells.forEach(function (v) { subtotal.push(reportShareCell(v)); });
+      subtotal.push(reportShareCell(block.total.total, true));
+      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
+    });
     var totalCells = [{ text: "Total", cls: "report-table__name" }];
     split.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
     totalCells.push(reportShareCell(split.total.total, true));
@@ -5681,6 +5798,23 @@ function reportTagCell(tag) {
 function reportMatrixCell(text) {
   var box = el("span", "report-table__values");
   box.textContent = text === "" ? "-" : text;
+  return { node: box };
+}
+
+// A matrix foot cell, built from its entries: one inline element each, so an
+// entry can explain the count it states on hover while the commas between them
+// stay the plain text they always were. The box is the matrix's own cell, so the
+// foot draws exactly as the cells above it do.
+function reportMatrixEntries(entries) {
+  var box = el("span", "report-table__values");
+  entries.forEach(function (entry, i) {
+    if (i > 0) box.appendChild(document.createTextNode(", "));
+    var item = el("span", "report-table__entry");
+    item.textContent = entry.text;
+    if (entry.title) item.title = entry.title;
+    box.appendChild(item);
+  });
+  if (entries.length === 0) box.textContent = "-";
   return { node: box };
 }
 
@@ -5775,10 +5909,10 @@ function reportTagsByPersonSection(model) {
     var foot = [{ text: matrix.people + " people", cls: "report-table__name" }];
     matrix.columns.forEach(function (column) {
       var entries = column.counts.map(function (count) {
-        return count.value + " (" + count.people + ")";
+        return { text: count.value + " (" + count.people + ")", title: count.title };
       });
-      if (column.none > 0) entries.push("none (" + column.none + ")");
-      foot.push(reportMatrixCell(entries.join(", ")));
+      if (column.none > 0) entries.push({ text: "none (" + column.none + ")" });
+      foot.push(reportMatrixEntries(entries));
     });
     rows.push({ cls: "report-row--total", cells: foot });
 

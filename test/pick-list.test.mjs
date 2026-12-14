@@ -48,9 +48,11 @@ test("the tick list is built once, and both controls are that build", () => {
     "the tick list is built more than once");
   assert.match(TAGS, /var picker = tickPicker\(\{/, "the tag field does not use the shared list");
   assert.match(LEVELS, /var picker = tickPicker\(\{/, "the mapping list does not use the shared list");
-  // Neither control keeps a list, a row or a key of its own.
+  // Neither control keeps a list, a row or a key of its own. The tag field's
+  // own keys are the two a chip rename needs (Enter commits, Escape cancels);
+  // the list's keys stay in the shared builder.
   [["the tag field", TAGS], ["the mapping list", LEVELS]].forEach(([what, source]) => {
-    assert.doesNotMatch(source, /addEventListener\("keydown"/, what + " handles its own keys");
+    assert.doesNotMatch(source, /(?:control|input)\.addEventListener\("keydown"/, what + " handles the list's keys");
     assert.doesNotMatch(source, /el\("button", "filter__hit"\)/, what + " draws its own rows");
     assert.doesNotMatch(source, /placePopover|aria-activedescendant/, what + " places or announces its own list");
   });
@@ -112,6 +114,50 @@ test("the ticks are seeded where the list opens and dropped where it closes", ()
 
 test("a click away closes and takes nothing, and a typed field still commits its text", () => {
   assert.match(BUILDER, /control\.addEventListener\("blur", function \(\) \{\s*if \(typed\) commitTyped\(\);\s*else close\(\);/);
+});
+
+/* --- a chip: the tag as stored, and its text as the rename --------------- */
+
+test("a chip reads the tag as it is stored, weight and all", () => {
+  // The field holds `api:Lunar:50`, so that is what the chip says; the report's
+  // Tags by person cells are where a weight is read as a percentage.
+  assert.match(TAGS, /textContent = tag;/);
+  assert.doesNotMatch(TAGS, /tagWithWeight|%"/, "the chip still renders a percentage");
+});
+
+test("a chip's text is the button that renames the tag in place", () => {
+  // A button, not a span, and its accessible name says which tag it edits.
+  assert.match(TAGS, /var text = el\("button", "chip__text"\);/);
+  assert.match(TAGS, /text\.setAttribute\("aria-label", "Edit tag " \+ tag\);/);
+  // Clicking the text opens the edit; the × beside it still removes, and never
+  // opens one.
+  assert.match(TAGS, /text\.addEventListener\("click", function \(\) \{ beginEdit\(tag, chip, text\); \}\);/);
+  assert.match(TAGS, /remove\.addEventListener\("click", function \(\) \{\s*tags = withoutTag\(tags, tag\);/);
+  // The edit is an input in the chip's own place, holding the whole stored tag,
+  // with its text selected so typing replaces it and its caret at the end.
+  assert.match(TAGS, /mine\.value = tag;/);
+  assert.match(TAGS, /chip\.replaceChild\(mine, textButton\);/);
+  assert.match(TAGS, /mine\.focus\(\);\s*mine\.select\(\);/);
+  // Enter commits, Escape and a blur cancel.
+  assert.match(TAGS, /if \(event\.key === "Enter"\) \{[\s\S]*?finish\(true, false\);/);
+  assert.match(TAGS, /\} else if \(event\.key === "Escape"\) \{[\s\S]*?finish\(false, true\);/);
+  assert.match(TAGS, /mine\.addEventListener\("blur", function \(\) \{ finish\(false, false\); \}\);/);
+  // The commit is the typing rule, and the same callback an add or a removal
+  // calls; a blank rename changes nothing.
+  assert.match(TAGS, /tags = renamedTags\(tags, tag, next\);/);
+  assert.match(TAGS, /if \(commit && next !== ""\)/);
+  assert.match(TAGS, /if \(onChange\) onChange\(tags\.slice\(\)\);/);
+  // No second validation anywhere in the field: a rename that would leave a key
+  // half weighted is refused when the panel saves.
+  assert.doesNotMatch(TAGS, /validatePlan|validation|half weighted/);
+});
+
+test("a redraw leaves the chip being renamed, and its caret, where they are", () => {
+  // The row is rebuilt around the add input, which never leaves the DOM; the
+  // chip being renamed is skipped for the same reason, so a paint cannot drop
+  // the caret the edit is carrying.
+  assert.match(TAGS, /if \(editInput !== null && chip\.contains\(editInput\)\) return;/);
+  assert.match(TAGS, /if \(editing === tag && editInput !== null\) return;/);
 });
 
 /* --- the mapping list's own half ---------------------------------------- */

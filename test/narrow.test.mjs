@@ -202,6 +202,63 @@ test("a --tag term is resolved by the rule tag <key> already resolves with", () 
   assert.deepEqual(names(projects.projects), ["Solar", "Borealis"]);
 });
 
+/* --- a weighted tag ------------------------------------------------------- */
+
+/*
+ * A November plan where one tag exists plain and weighted at every level: a
+ * Project's `api:Lunar` beside an `api:Lunar:100`, a Person's `skill:Backend`
+ * beside a `skill:Backend:40`. A weightless term reaches every record carrying
+ * the tag; a term carrying a weight reaches only the record carrying it.
+ */
+function weightedFixture() {
+  return {
+    range: { start: "2026-11-01", end: "2026-11-30" },
+    people: [
+      { id: "anna", name: "Anna Meier", location: "Berlin", availability: 100, tags: ["skill:Backend"], note: "" },
+      { id: "ben", name: "Ben Falk", location: "Berlin", availability: 100, tags: ["skill:Backend:40"], note: "" }
+    ],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: ["api:Lunar"], notes: "" },
+      { id: "borealis", name: "Borealis", colour: 3, tags: ["api:Lunar:100"], notes: "" }
+    ],
+    assignments: [
+      { id: "a-solar-anna", projectId: "solar", personId: "anna", start: "2026-11-02", end: "2026-11-06", share: 100, tags: [], note: "" },
+      { id: "a-borealis-ben", projectId: "borealis", personId: "ben", start: "2026-11-09", end: "2026-11-13", share: 100, tags: [], note: "" }
+    ],
+    holidays: [],
+    milestones: []
+  };
+}
+
+const WEIGHTED_PLAN = path.join(scratchDir(), "weighted.pact.json");
+fs.writeFileSync(WEIGHTED_PLAN, JSON.stringify(weightedFixture(), null, 2) + "\n");
+
+test("a --tag term carrying a weight narrows to exactly that tag at that weight", () => {
+  function weighted(command, tag) {
+    const result = cli([command, "--plan", WEIGHTED_PLAN, "--period", "2026-11",
+      "--tag", tag, "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  // The identity keeps matching every weight, as a weightless term always has.
+  assert.deepEqual(names(weighted("projects", "api:Lunar").projects), ["Solar", "Borealis"]);
+  assert.deepEqual(names(weighted("people", "skill:Backend").people), ["Anna Meier", "Ben Falk"]);
+  // The weighted term names the one record carrying it, and no other weight.
+  assert.deepEqual(names(weighted("projects", "api:Lunar:100").projects), ["Borealis"]);
+  assert.deepEqual(names(weighted("people", "skill:Backend:40").people), ["Ben Falk"]);
+  assert.deepEqual(weighted("projects", "api:Lunar:40").projects, []);
+  // A key still names the whole family, weighted members included.
+  assert.deepEqual(names(weighted("projects", "api").projects), ["Solar", "Borealis"]);
+});
+
+test("tag <term> resolves a weighted term to the tag the weight belongs to", () => {
+  // A row names a tag as it groups, so the read answers the identity row: a
+  // weight narrows records, by `tagTermMatch`, not a row of the report.
+  const row = query.tag(weightedFixture(), "2026-11", "api:Lunar:100");
+  assert.equal(row.match, "tag");
+  assert.deepEqual(row.tags.map((entry) => entry.tag), ["api:Lunar"]);
+});
+
 /* --- where each flag applies --------------------------------------------- */
 
 test("projects take --tag and --top, and their figures are the report's", () => {

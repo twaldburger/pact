@@ -555,7 +555,11 @@ finds `skill:DevOps` and `skill:Data`. It reaches the numbered neighbour too,
 so `person tag: skill:DevOps` finds `skill:DevOps-2` beside `skill:DevOps`, but
 never a bare `DevOps`, which is what the colon asks to be spared. A value
 without a colon keeps the loose rule, so `person tag: devops` still finds
-`DevOps`, `skill:DevOps` and `skill:DevOps-2`.
+`DevOps`, `skill:DevOps` and `skill:DevOps-2`. A value that carries a
+[weight](../GLOSSARY.md#tag-weight) names that tag at that weight exactly, so
+`project tag: api:Lunar:50` finds only the records carrying it, while
+`project tag: api:Lunar` finds every weight of that tag - the weight is read as
+a figure beside the tag, never as part of its name.
 
 The text before a colon that names no field is not a field name, so the whole
 term is read as plain text: the plan's own typed vocabulary can be searched as
@@ -574,7 +578,10 @@ forces it into view. Milestone tags are their own vocabulary, reachable only by
 Typing offers the plan's own vocabulary as a keyboard-navigable list of at most
 eight rows: `Search everywhere` first for a plain term, then the values that
 would match, each labelled with its source and how many things selecting it
-would leave. Arrow keys move, Enter applies, and choosing a prefix keeps the
+would leave. A tag is offered as its identity, once, however many records carry
+it weighted and however many carry it plain: `api:Lunar` already includes the
+record carrying `api:Lunar:50`, so no weighted variant sits beside it in the
+list, and a weighted tag stays available to whoever types it in full. Arrow keys move, Enter applies, and choosing a prefix keeps the
 caret in the field and offers that field's own values. Matching is drawn from
 the areas being looked in, which is why Milestones are offered by their prefixes
 instead of by a plain term.
@@ -842,6 +849,37 @@ after it, the part before is its [key](../GLOSSARY.md#tag-key) and the part afte
 its value, so `api: Stellar` is a tag of key `api` with value `Stellar`. Nothing
 is validated and nothing is enforced; `DevOps` is an ordinary untyped tag and
 `api:` is not a typed tag at all, because nothing follows the colon.
+
+A typed tag can also carry a [weight](../GLOSSARY.md#tag-weight): a trailing
+`:<whole number>`, as in `api:EVE:30`. The number is not part of the tag - the
+tag is `api:EVE` - so the chips, the catalogue, the colour slots and the Filter
+all read the tag alone, and `api:EVE:30` and `api:HPLS:70` are the two tags
+`api:EVE` and `api:HPLS` with their figures beside them. Only a typed tag
+carries one, and only a whole number is a weight: `api::30` has no value left to
+weigh, and `api:EVE:3.5` or `api:EVE:beta` keep their last segment as part of
+the value. There is no control for it: a weight is typed in the tag field, which
+shows the tag as it is stored - `api:EVE:30` - because that is what the field
+holds. The percentage form belongs to the report's Tags by person cells, where a
+weight is read against the rest of a Person's Availability.
+
+A key on a record is either wholly weighted or wholly unweighted, so converting
+a key means replacing its tags in a single edit. A half-weighted key is refused
+when the plan is saved, naming the record and the tag: a Project's weighted key
+must total exactly 100, and a Person's must total at most their Availability and
+more than zero. A Project's weights are the shares of its own FTE-days; a
+Person's are stored and displayed and weight no report figure, because the tag
+views with figures read Project tags alone. The plan's percentage step governs
+what the editor offers and never what a stored weight may be, exactly as it
+governs no other stored value: lowering or raising it later invalidates nothing.
+
+A chip's text is the control that renames its tag in place: clicking it turns the
+text into an input holding the whole stored tag, selected so typing replaces it,
+with `Enter` committing and `Escape` or a click away cancelling. The commit is
+the typing rule over the list the old tag was removed from, so a variant
+differing only by case is the same tag and the list stays sorted; empty text
+cancels rather than removing, and the `×` still removes. A rename that would
+leave a key half weighted is stored as typed and refused when the panel saves,
+in the plan validator's words - the field keeps no second validation.
 
 The tag field offers the vocabulary of its own editor as you type, from the
 same fixed dropdown the Filter uses, and several tags can be taken from it at
@@ -1809,7 +1847,13 @@ counts the whole assignment.
   [time bucket](#the-reports-time-buckets), plus a Total column, an `Of plan`
   share and a Total row. The by-person view adds `Of offer`: a Person's FTE-days
   against the FTE-days they offer over the period, so someone at 80% can reach
-  100%.
+  100%. The by-tag view's rows are one block per key - see the split below -
+  each block closing on its own subtotal, and its Total row is the plan's own
+  days. The by-project view's `Tags` column prints each project's own tags as
+  the record stores them, weight and all (`api:Lunar:80`), each wearing the
+  colour of the identity it groups under: the weight is shown where the record's
+  field holds it, while every figure and every chip that groups a tag still
+  reads the identity.
 - `Allocation by project`, `Allocation by person`, `Allocation by tag` - the
   same rows read as shares. By project and by tag, every row divides by the
   capacity the whole plan offers in the same stretch, so the rows add up to the
@@ -1823,7 +1867,9 @@ counts the whole assignment.
 - `Tags Catalog` - the first view that is not a time series: one row per tag in
   use at any of the three levels, with `People`, `Projects` and `Assignments`
   columns counting the live records carrying that exact tag at each level. A
-  level a tag never appears at is a dash, not a zero. The three count columns
+  tag is read without its weight, so `api:EVE` counts every record carrying it
+  at any weight and no row is split per percentage. A level a tag never appears
+  at is a dash, not a zero. The three count columns
   are equal, and wide enough for the `Assignments` header itself. The tag column
   grows to the longest tag the view lists: it is never narrower than 7.5rem,
   which is what a table of short tags is, and never wider than 16rem, so one
@@ -1848,17 +1894,28 @@ counts the whole assignment.
   lists, alphabetical like the catalogue's key groups (`function`, `service`,
   `skill`, `squad`), plus one `No key` column last whenever a keyless tag is
   listed. A cell holds that Person's values for the key, comma-separated,
-  wrapping and growing the row when there are several. Nothing is declared and
+  wrapping and growing the row when there are several, and a weight rides beside
+  its value in brackets as `Architect (30%)` - the figure explains what the rest
+  of that Person's Availability does, so it is shown where a person's tags are
+  read rather than where they group. Nothing is declared and
   nothing is checked: no key is required, no dimension exists, so a key
   somebody invents appears as a column by itself. The foot's first cell names
   the count it totals - `<n> people`, the way the catalogue's Total row begins
   `<n> tags`. Under each key the foot lists the tags the people shown carry,
   with the number carrying each, alphabetical, and the number carrying none of
-  them last - so a squad foot reads `1 (8), 2 (5), none (2)`. A tag no person
-  shown carries is absent from that key's foot rather than listed at zero, and
-  `none (n)` is drawn only when somebody shown carries nothing under the key,
-  so a Filter narrows the foot along with the rows instead of leaving a wall of
-  zeros. That is where "who is missing a squad" is answered: a dash in that
+  them last - so a squad foot reads `1 (8), 2 (5), none (2)`. The entry states
+  its count alone; hovering it states the capacity behind that count: the
+  people, the FTE their weights add up to at the report's own decimal, then how
+  many gave no weight at all - `1 person, 0.6 FTE` or `3 people, 0.6 FTE,
+  1 without a weight`, since a weight is an absolute percentage of a full-time
+  person. An entry whose carriers all gave no weight states the third form -
+  `3 people, no weights` - because an entry that stayed silent beside the ones
+  that speak would read as a fault rather than as the head-count it is;
+  `none (n)` names no tag and carries no title. A tag no person shown carries
+  is absent from that key's foot rather than listed at zero, and `none (n)` is
+  drawn only when somebody shown carries nothing under the key, so a Filter
+  narrows the foot along with the rows instead of leaving a wall of zeros. That
+  is where "who is missing a squad" is answered: a dash in that
   column, counted by the foot below it. The heading counts the people shown and
   the tags they carry, which is the same number as the tag entries in the feet
   below it. The Filter narrows the Person rows and the counts under them, and
@@ -1880,8 +1937,8 @@ clears all of them; leaving out every chip leaves that view with nothing to list
 rather than falling back to every tag. The chips narrow which tags are listed and
 never a listed tag's counts.
 
-Each row ends with an `All` chip, scoped to the whole of what that row can
-express. The Keys row's `All` turns every keyed tag on or off and leaves a tag
+Each row opens with an `All` chip, scoped to the whole of what that row can
+express, so a whole row is switched without scrolling past every chip first. The Keys row's `All` turns every keyed tag on or off and leaves a tag
 carrying no key exactly as it is, because a tag with no key is not a key; the
 Tags row's `All` turns every tag the view offers on or off, keyless ones
 included. Each reads pressed when nothing in its own row is off and unpressed
@@ -1890,10 +1947,42 @@ anything off - one tag or every one of them - turns the whole row back on, so a
 press never leaves a row half cleared. Like every chip beside them, an `All`
 writes only the levels its own view offers.
 
-A project's FTE-days are split evenly over all of its tags, so the by-tag views
-list the tags that are in and gather everything left out - a tag nobody lists,
-and a project carrying no tag - under one `Other tags` row, which is what makes
-the rows reconcile with the plan total.
+A key on a project is a dimension of its own, and each key divides all of that
+project's FTE-days across that key's own tags: by their weights where the key is
+weighted, evenly where it is not. An unweighted project with `api:EVE` and
+`skill:Java` therefore puts all of its days under api to EVE and all of them
+under skill to Java rather than half under each, and a single tag under a key is
+silently the whole of it. A weighted key's weights are the shares of the
+project's days under that key, so weights totalling 100 read as percentages of
+the project. A keyless tag belongs to a `No key` dimension of its own.
+
+The two by-tag views draw those dimensions as blocks: one block per key, in the
+catalogue's alphabetical order with `No key` last, a block's tags in the view's
+size order and a subtotal line closing it. Because every key counts the same
+days, the blocks do not add up; each block's subtotal is the FTE-days of the
+projects carrying a tag of that key, which is the plan's own days when every
+project carries it, and the table's Total row is the plan's own days. A project
+carrying no tag at all takes part in no key's dimension, so it is one `Untagged`
+row drawn last in the `No key` block, beside the keyless tags. Within a block the
+tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
+in the `No key` block), which is what makes each block reconcile with its own
+subtotal. Hovering that residual row's label says what it folds away, as the
+label's own title: `Switched off:` then each folded tag with its own FTE-days,
+one decimal like the cells beside it, in the block's size order and
+comma-separated - so a residual reads `Switched off: Testing 175.9, QA 157.7`.
+A folded tag with no FTE-days is left out of the list, and a residual with
+nothing left to list keeps no title. The figures are the folded tags' own
+totals, never the residual's sum.
+
+A tag row's own name explains the weights behind its figure the same way: the
+weights its projects gave it, largest first, each with the number of projects
+that gave it, then the projects whose key carries no weights and so split it
+evenly - `80 on 1 project, even split on 4 projects`, or `80 on 3 projects,
+50 on 1 project, even split on 2 projects`. The numbers are whole, with no
+percent sign; two projects giving one weight are one clause; the count is the
+projects the pivot summed into that row, so it reconciles with its block. A row
+every project split evenly has no weight to explain and keeps no title, and the
+`Untagged` and residual rows are left alone.
 
 The choice is one setting stored in the plan, and it records the tags that are
 **off**; everything else is listed. Each view writes only the part of it that

@@ -299,8 +299,8 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
       '"Each tag\'s FTE-days as a share of the capacity the plan offers in the same " + ' +
       '"stretch of time; above 100% is over-allocation.")',
     byTag: 'reportSection(reportViewLabel("by-tag"), ' +
-      '"The rows are the tags you tick; ticking a key ticks all of its tags at once, " + ' +
-      '"and the tags you leave out are gathered under Other tags.")',
+      '"The rows are the tags you tick, one block per key; each key counts every " + ' +
+      '"project\'s days, so a block closes on its own subtotal.")',
     // The bucket stays the report's own zoom word, not a fixed "month".
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
       '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")',
@@ -518,19 +518,20 @@ test("a key's chip state is derived from its tags, and none is stored", () => {
 
 /* --- an All chip in each row (issue #348) -------------------------------- */
 
-test("each chip row ends with an All chip over the whole of what it offers", () => {
+test("each chip row opens with an All chip over the whole of what it offers", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const head = functionSource(APP, "reportTagSplit");
-  // One All at the end of each row: the Keys row's covers every keyed tag, the
-  // Tags row's every tag the view offers, keyless ones included.
+  // One All at the front of each row: the Keys row's covers every keyed tag,
+  // the Tags row's every tag the view offers, keyless ones included.
   assert.equal((head.match(/"All"/g) || []).length, 1, "the All chip's label is drawn more than once");
   assert.match(head, /allChip\(keysRow, tagKeyedTags\(data, levels\), "Select or clear every keyed tag"\);/);
   assert.match(head, /allChip\(tagsRow, offered, "Select or clear every tag"\);/);
-  // Drawn after the row's own chips, so it is the last chip in the line.
-  assert.ok(head.indexOf("keysRow.appendChild(choice(group.key") < head.indexOf("allChip(keysRow"),
-    "the All chip is drawn before the row's own chips");
-  assert.ok(head.indexOf("tagsRow.appendChild(choice(tag, slot") < head.indexOf("allChip(tagsRow"),
-    "the All chip is drawn before the row's own chips");
+  // Drawn before the row's own chips, so it is the first chip in the line: a
+  // whole row is switched without scrolling past every chip.
+  assert.ok(head.indexOf("allChip(keysRow") < head.indexOf("keysRow.appendChild(choice(group.key"),
+    "the All chip is not the first chip of the Keys row");
+  assert.ok(head.indexOf("allChip(tagsRow") < head.indexOf("tagsRow.appendChild(choice(tag, slot"),
+    "the All chip is not the first chip of the Tags row");
   // The same chip as its neighbours, from the one chip function, and with no
   // colour of its own.
   assert.match(head, /function allChip\(rowEl, tags, name\) \{/);
@@ -538,6 +539,21 @@ test("each chip row ends with an All chip over the whole of what it offers", () 
   // No second clearing control beside it and no new state: pressing All twice is
   // the same thing once more.
   assert.equal(head.includes('"none"'), false, "a second clearing chip is drawn beside All");
+});
+
+test("the All chip is the first chip appended to each row", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const head = functionSource(APP, "reportTagSplit");
+  // Read the row's draws in the order the function appends them: the All chip
+  // first, then the row's own chips - for both rows the head offers.
+  [["keysRow", "keysRow.appendChild(choice(group.key"], ["tagsRow", "tagsRow.appendChild(choice(tag, slot"]]
+    .forEach(([rowName, firstOwn]) => {
+      const all = head.indexOf("allChip(" + rowName);
+      const own = head.indexOf(firstOwn);
+      assert.notEqual(all, -1, rowName + " draws no All chip");
+      assert.notEqual(own, -1, rowName + " draws no chip of its own");
+      assert.ok(all < own, rowName + " draws its All chip after its own chips");
+    });
 });
 
 test("an All chip reads the off list and writes only the off list", () => {
@@ -592,6 +608,18 @@ test("the two rows are named inline, so the chooser gains no height", () => {
   assert.match(label[1], /letter-spacing: 0\.02em;/);
 });
 
+test("the by-project TAGS column prints the stored tag, coloured by its identity", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const list = functionSource(APP, "reportTagList");
+  assert.ok(list.length > 0, "reportTagList is missing");
+  // The text is the record's own tag - weight and all - while the colour is
+  // looked up by the identity the tag groups under, so no weight ever keys a
+  // slot. A list without labels falls back on the identities it was handed.
+  assert.match(list, /var slot = Object\.prototype\.hasOwnProperty\.call\(tagSlotMap, tag\) \? tagSlotMap\[tag\] : null;/);
+  assert.match(list, /var text = labels && labels\[i\] \? labels\[i\] : tag;/);
+  assert.match(list, /reportTagChip\(text, slot\)/);
+});
+
 test("the TAGS column and the two chip rows are one chip, not two drawings", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const chip = functionSource(APP, "reportTagChip");
@@ -612,7 +640,9 @@ test("the TAGS column and the two chip rows are one chip, not two drawings", () 
   assert.equal(/setProperty\(/.test(chip), false, "the chip still sets a colour of its own");
   // One drawing, two callers: the TAGS column and the head both build the chip
   // through this function, and nothing else builds a `.report-tag`.
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(tag, slot\)/);
+  // The list hands the chip the text it draws - the stored tag, weight and all -
+  // with the colour of the identity behind it.
+  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
   assert.match(functionSource(APP, "reportTagSplit"), /return reportTagChip\(tag, slot, \{/);
   assert.equal((APP.match(/el\("span", "report-tag"\)/g) || []).length, 1,
     "a second chip drawing is built beside reportTagChip");
@@ -634,7 +664,9 @@ test("the chip takes its width from its text in both places", () => {
   assert.equal((STYLE.match(/^\.report-tags\s*\{/gm) || []).length, 1,
     "the list of chips is styled more than once");
   assert.match(STYLE, /\.report-taghead\s*\{/);
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(tag, slot\)/);
+  // The list hands the chip the text it draws - the stored tag, weight and all -
+  // with the colour of the identity behind it.
+  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
   assert.match(functionSource(APP, "reportTagSplit"), /el\("div", "report-taghead"\)/);
 });
 
@@ -727,8 +759,12 @@ test("a bucket a person offers nothing in reads as the report's missing figure",
   // the person was free.
   assert.match(cell, /if \(typeof value !== "number" \|\| !isFinite\(value\)\) return \{ text: "-", cls: cls \};/);
   assert.ok(cell.indexOf('text: "-"') < cell.indexOf("Math.round"), "the dash is decided after the rounding");
-  // One missing figure in the report, not a second convention beside it.
-  assert.match(APP, /function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
+  // One missing figure in the report, not a second convention beside it: the
+  // rule lives in the report's own module and the app draws with it.
+  const RULES = fs.readFileSync(path.join(PUBLIC, "lib", "report.mjs"), "utf8");
+  assert.match(RULES, /export function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
+  assert.doesNotMatch(APP, /function reportFigure\(/, "the app keeps a second figure rule");
+  assert.match(APP, /reportFigure, FILTER_HANDOFF_KEY/s, "the app does not import the report's figure rule");
 });
 
 /* --- the Tags Catalog (issue #345) --------------------------------------- */
@@ -861,8 +897,15 @@ test("the matrix's foot is one row, and it lists the people carrying none last",
   assert.match(table, /var foot = \[\{ text: matrix\.people \+ " people", cls: "report-table__name" \}\];/);
   // The tags come from the rule's own list, which holds no tag nobody shown
   // carries, and `none` is the last entry - drawn only when it counts somebody.
+  // Each entry its own element - so an entry can explain its count - and the
+  // `none` entry the last of them, drawn only when it counts somebody.
   assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
-  assert.match(table, /if \(column\.none > 0\) entries\.push\("none \(" \+ column\.none \+ "\)"\);/);
+  assert.match(table, /return \{ text: count\.value \+ " \(" \+ count\.people \+ "\)", title: count\.title \};/);
+  // The `none` entry names no tag, so it is pushed without a title: only the
+  // counted entries get an object with one.
+  assert.match(table, /if \(column\.none > 0\) entries\.push\(\{ text: "none \(" \+ column\.none \+ "\)" \}\);/);
+  assert.match(functionSource(APP, "reportMatrixEntries"), /if \(entry\.title\) item\.title = entry\.title;/);
+  assert.match(table, /foot\.push\(reportMatrixEntries\(entries\)\);/);
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.
   assert.doesNotMatch(table, /REPORT_TOTAL_COL/);
@@ -955,18 +998,64 @@ test("a tag's share wears the person view's over-allocation and missing figure",
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const table = functionSource(APP, "reportAllocationTagSection");
   assert.ok(table.length > 0, "reportAllocationTagSection is missing");
-  // The very cell the person view draws, in all four places a figure lands: the
-  // same whole-percentage rounding, the same signal mark past 100%, the same
-  // dash where the plan offers nothing. No second share style beside it.
-  assert.equal((table.match(/reportShareCell\(/g) || []).length, 4,
+  // The very cell the person view draws, wherever a figure lands: a key's rows,
+  // its subtotal and the view's total. The same whole-percentage rounding, the
+  // same signal mark past 100%, the same dash where the plan offers nothing. No
+  // second share style beside it.
+  assert.equal((table.match(/reportShareCell\(/g) || []).length, 6,
     "a tag's figure is drawn by some other rule");
   assert.match(table, /r\.cells\.forEach\(function \(v\) \{ cells\.push\(reportShareCell\(v\)\); \}\);/);
   assert.match(table, /cells\.push\(reportShareCell\(r\.total, true\)\);/);
+  assert.match(table, /block\.total\.cells\.forEach\(function \(v\) \{ subtotal\.push\(reportShareCell\(v\)\); \}\);/);
+  assert.match(table, /subtotal\.push\(reportShareCell\(block\.total\.total, true\)\);/);
   assert.match(table, /split\.total\.cells\.forEach\(function \(v\) \{ totalCells\.push\(reportShareCell\(v\)\); \}\);/);
   assert.match(table, /totalCells\.push\(reportShareCell\(split\.total\.total, true\)\);/);
-  // And a tag is marked as the TAGS column and the FTE-days view mark it: its
-  // own colour slot where it has one, nothing where it has none.
-  assert.match(table, /reportNameCell\(r\.label, r\.slot\)/);
+  // And a tag is marked as the TAGS column and the FTE-days view mark it: the
+  // one name cell, whose colour slot is the tag's own where it has one.
+  assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/);
+  const name = functionSource(APP, "reportTagNameCell");
+  assert.ok(name.length > 0, "reportTagNameCell is missing");
+  assert.match(name, /reportNameCell\(r\.label, r\.slot\)/);
+});
+
+test("both tag tables draw one block per key, a subtotal closing each", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  ["reportTagSection", "reportAllocationTagSection"].forEach((name) => {
+    const table = functionSource(APP, name);
+    assert.ok(table.length > 0, name + " is missing");
+    // The blocks are the pivot's own, in its own order, and the table draws each
+    // one's heading, its rows, its residual and its subtotal before the plan's
+    // own Total row: a key is a dimension of the plan's days, so the rows cannot
+    // be drawn as one flat list.
+    assert.match(table, /split\.blocks\.forEach\(function \(block\) \{/, name + " draws no blocks");
+    assert.match(table, /reportTagBlockRow\(block\.label, headers\.length\)/, name + " heads no block");
+    assert.match(table, /cls: "report-row--subtotal"/, name + " closes no block");
+    assert.match(table, /text: block\.label \+ " total"/, name + " names no subtotal");
+    assert.match(table, /cls: "report-row--total"/, name + " draws no Total row");
+    assert.doesNotMatch(table, /split\.rows\.map/, name + " still draws one flat list");
+  });
+  // And the stylesheet marks the two rows: the key as a heading, the subtotal
+  // weighted and held off the rows above by a pale rule.
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
+  assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
+});
+
+test("a residual row's label carries the tags it folds away as its own title", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  // The label element itself carries the title, so hovering the row name
+  // explains it, and no title is set without one to explain.
+  const name = functionSource(APP, "reportTagNameCell");
+  assert.ok(name.length > 0, "reportTagNameCell is missing");
+  assert.match(name, /if \(r\.title\) label\.title = r\.title;/);
+  // Both by-tag tables draw their rows through that one name cell, so the
+  // residual reads the same in the FTE-days and the allocation views.
+  ["reportTagSection", "reportAllocationTagSection"].forEach((view) => {
+    const table = functionSource(APP, view);
+    assert.ok(table.length > 0, view + " is missing");
+    assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/, view + " draws its own name cell");
+    assert.doesNotMatch(table, /reportNameCell\(/, view + " keeps a second name cell");
+  });
 });
 
 test("one stored selection serves both tag views, and one line says it is empty", () => {
@@ -993,7 +1082,7 @@ test("the by-project table carries the project's tags, and the by-person table h
   // The by-project table keeps the tags column: the head class, the list helper,
   // and the empty cell on the Total row.
   assert.match(project, /\{ text: "Tags", cls: "report-table__tags" \}/);
-  assert.match(project, /cells\.push\(\{ node: reportTagList\(r\.tags\), cls: "report-table__tags" \}\);/);
+  assert.match(project, /cells\.push\(\{ node: reportTagList\(r\.tags, r\.tagLabels\), cls: "report-table__tags" \}\);/);
   assert.match(project, /totalCells\.push\(\{ text: "", cls: "report-table__tags" \}\);/);
   // The by-person table ends at Of offer: the owner asked for the column back
   // out (#166), so no head, no row cell and no Total-row placeholder remain.

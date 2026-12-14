@@ -286,6 +286,118 @@ test("the validator accepts project tags and refuses a bad array by name", () =>
   assert.deepEqual(validatePlan(plan), ["projects.tags must be an array of strings"]);
 });
 
+/*
+ * The weight rule on a saved plan: a key on a record is either wholly weighted
+ * or wholly unweighted, whole numbers only, and a weighted key totals what its
+ * record's own kind demands - exactly 100 on a Project, and at most the Person's
+ * Availability and more than zero on a Person. The refusal names the record and
+ * the tag, and the percentage step is never consulted.
+ */
+test("a weighted key is accepted when its whole numbers total what the record demands", () => {
+  const plan = seedPlan();
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:70"];
+  assert.deepEqual(validatePlan(plan), []);
+  // A key's figures are its own: two keys, each weighting to 100, are two keys
+  // the report splits across, not one key over-weighted.
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:70", "service:Build:100"];
+  assert.deepEqual(validatePlan(plan), []);
+  // A Person's weights are absolute, in the units of their Availability: 30 + 20
+  // on a 60% Person leaves ten points unattributed and is valid, and so is a
+  // key totalling exactly their Availability.
+  plan.people[0].availability = 60;
+  plan.people[0].tags = ["function:Architect:30", "function:Lead:20"];
+  assert.deepEqual(validatePlan(plan), []);
+  plan.people[0].tags = ["function:Architect:30", "function:Lead:30"];
+  assert.deepEqual(validatePlan(plan), []);
+  // An unweighted key beside a weighted one is valid: the rule is per key.
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:70", "platform:Cloud"];
+  assert.deepEqual(validatePlan(plan), []);
+  // The step governs what the editor offers, never what a stored weight is.
+  plan.step = 10;
+  plan.projects[0].tags = ["api:EVE:33", "api:HPLS:67"];
+  assert.deepEqual(validatePlan(plan), []);
+  // Neither an Assignment nor a Milestone weights anything, so neither is held
+  // to the rule: its tags are read for their identity alone.
+  plan.assignments[0].tags = ["work:Release:30"];
+  plan.milestones = [{ id: "m1", name: "Launch", date: plan.range.start, colour: 1, tags: ["phase:One:30"] }];
+  assert.deepEqual(validatePlan(plan), []);
+});
+
+test("the plan refuses a half-weighted key, naming the record and the tag", () => {
+  const plan = seedPlan();
+  plan.people[0].availability = 100;
+  plan.projects[0].name = "Atlas";
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Project 'Atlas' has 'api:EVE:30' weighted and 'api:HPLS' not, under the key 'api': " +
+    "every tag of a key is weighted or none is."
+  ]);
+  plan.projects[0].tags = ["api:EVE", "api:HPLS:70"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Project 'Atlas' has 'api:HPLS:70' weighted and 'api:EVE' not, under the key 'api': " +
+    "every tag of a key is weighted or none is."
+  ]);
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:70"];
+  plan.people[0].name = "Cara";
+  plan.people[0].tags = ["function:Architect:30", "function:Lead"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Person 'Cara' has 'function:Architect:30' weighted and 'function:Lead' not, under the key " +
+    "'function': every tag of a key is weighted or none is."
+  ]);
+});
+
+test("the plan refuses a weighted key whose total is not what its record demands", () => {
+  const plan = seedPlan();
+  plan.projects[0].name = "Atlas";
+  // A Project's weights are the shares of its own FTE-days, so they total 100.
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:60"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Project 'Atlas' weights 'api:EVE:30' and 'api:HPLS:60' under the key 'api' to 90, not 100: " +
+    "a weighted key totals exactly 100."
+  ]);
+  plan.projects[0].tags = ["api:EVE:30", "api:HPLS:80"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Project 'Atlas' weights 'api:EVE:30' and 'api:HPLS:80' under the key 'api' to 110, not 100: " +
+    "a weighted key totals exactly 100."
+  ]);
+  // Zero is a total like any other, and a Project's one is not 100 either.
+  plan.projects[0].tags = ["api:EVE:0", "api:HPLS:0"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Project 'Atlas' weights 'api:EVE:0' and 'api:HPLS:0' under the key 'api' to 0, not 100: " +
+    "a weighted key totals exactly 100."
+  ]);
+  // A Person's weights are absolute, so they total at most their Availability
+  // and never zero.
+  plan.projects[0].tags = [];
+  plan.people[0].name = "Cara";
+  plan.people[0].availability = 60;
+  plan.people[0].tags = ["function:Architect:30", "function:Lead:40"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Person 'Cara' weights 'function:Architect:30' and 'function:Lead:40' under the key 'function' " +
+    "to 70, above their availability of 60: a weighted key totals at most a Person's availability."
+  ]);
+  plan.people[0].tags = ["function:Architect:0", "function:Lead:0"];
+  assert.deepEqual(validatePlan(plan), [
+    "The Person 'Cara' weights 'function:Architect:0' and 'function:Lead:0' under the key 'function' " +
+    "to 0: a weighted key totals more than zero."
+  ]);
+});
+
+test("a write that would leave a key half-weighted is refused and nothing is written", () => {
+  const file = tempFile();
+  const store = createStore(file);
+  const project = store.createProject({ name: "Atlas", notes: "", tags: ["api:EVE:30", "api:HPLS:70"] });
+  const before = fs.readFileSync(file, "utf8");
+  assert.throws(() => store.updateProject(project.id, { tags: ["api:EVE:30", "api:HPLS", "api:Ops"] }),
+    /has 'api:EVE:30' weighted and 'api:HPLS' not/);
+  // The refusal writes nothing, and the running plan is the one it was.
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  assert.deepEqual(store.get().projects.find((p) => p.id === project.id).tags, ["api:EVE:30", "api:HPLS:70"]);
+  // Converting the key in a single edit is what the rule asks for, and lands.
+  const converted = store.updateProject(project.id, { tags: ["api:EVE:60", "api:HPLS:30", "api:Ops:10"] });
+  assert.deepEqual(converted.tags, ["api:EVE:60", "api:HPLS:30", "api:Ops:10"]);
+});
+
 test("a Project's absence mark round-trips and is validated", () => {
   const file = tempFile();
   const store = createStore(file);

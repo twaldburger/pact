@@ -59,6 +59,15 @@ function report(plan, view, options) {
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " != " + b);
 
+// Every row a by-tag view draws, block by block, in the order it draws them:
+// the tags the blocks list, with the untagged row as `""`. A block's residual
+// row is not a tag, so it is not here.
+function drawnTags(model) {
+  return model.byTagSplit.blocks.reduce(function (out, block) {
+    return out.concat(block.rows.map(function (row) { return row.tag; }));
+  }, []);
+}
+
 /* --- the buckets ---------------------------------------------------------- */
 
 test("the report's zoom level drives the buckets", () => {
@@ -101,27 +110,320 @@ test("each pivot's totals reconcile with the plan total", () => {
   near(f.byProject.total.cells.reduce((s, v) => s + v, 0), 17);
   near(f.byTag.total.cells.reduce((s, v) => s + v, 0), 17);
   near(f.byPerson.total.cells.reduce((s, v) => s + v, 0), 17);
-  // The tag pivot's own rows sum to its total row.
-  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), f.byTag.total.total);
+  // A key's block counts those same days once, so the blocks do not add up; each
+  // one closes on the record's own days, and the view's Total row is the plan's.
+  assert.deepEqual(f.byTagSplit.blocks.map((b) => b.label), ["api", "No key"]);
+  f.byTagSplit.blocks.forEach((block) => near(block.total.total, 17));
 });
 
-test("the Of plan column sums to 100%", () => {
+test("the Of plan column sums to 100% per pivot, and once per key on the tag pivot", () => {
   const plan = fixture();
   const f = report(plan);
   near(f.byProject.rows.reduce((s, r) => s + r.share, 0), 1);
   near(f.byPerson.rows.reduce((s, r) => s + r.share, 0), 1);
-  near(f.byTag.rows.reduce((s, r) => s + r.share, 0), 1);
+  // Each key is a dimension of the plan's own days, so the tag rows' shares add
+  // to one per key the view lists: api and No key for this plan.
+  near(f.byTag.rows.reduce((s, r) => s + r.share, 0), 2);
+  f.byTagSplit.blocks.forEach((block) => {
+    near(block.rows.reduce((s, r) => s + r.share, 0), 1);
+  });
 });
 
-test("a two-tag project splits its FTE-days evenly between its tags", () => {
+test("each key divides a project's FTE-days across its own tags", () => {
   const plan = fixture();
   const f = report(plan);
+  // Solar's two tags are of different dimensions: api:Solar is the api key's
+  // only tag and Testing carries no key, so each takes all 17 days rather than
+  // half of a pool.
   const solar = f.byTag.rows.find((r) => r.tag === "api:Solar");
   const testing = f.byTag.rows.find((r) => r.tag === "Testing");
-  near(solar.total, 8.5);
-  near(testing.total, 8.5);
-  near(solar.cells[0], 8.5);
-  near(testing.cells[0], 8.5);
+  near(solar.total, 17);
+  near(testing.total, 17);
+  near(solar.cells[0], 17);
+  near(testing.cells[0], 17);
+});
+
+/*
+ * Tag weights: a trailing `:<whole number>` on a typed tag is a weight, and a
+ * Project's weights are the shares of its own FTE-days. January's 22 weekdays
+ * make the arithmetic checkable by hand, and the rows must still sum to the
+ * project's own days and the report's totals still tie.
+ */
+function weightedFixture(projects) {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: projects,
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+}
+
+test("a weighted key splits a project's FTE-days by its weights, and the rows still tie", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  const f = report(plan);
+  near(f.planTotal, 22);
+  const eve = f.byTag.rows.find((r) => r.tag === "api:EVE");
+  const hpls = f.byTag.rows.find((r) => r.tag === "api:HPLS");
+  near(eve.total, 22 * 0.3);
+  near(hpls.total, 22 * 0.7);
+  near(eve.cells[0], 6.6);
+  near(hpls.cells[0], 15.4);
+  // The rows sum to the project's own days, and every total still ties.
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), f.byTag.total.total);
+  near(f.byTag.total.total, f.planTotal);
+  near(f.byTag.rows.reduce((s, r) => s + r.share, 0), 1);
+  // One row per identity, not one per stored percentage.
+  assert.deepEqual(f.byTag.rows.map((r) => r.tag), ["api:HPLS", "api:EVE"]);
+  // Allocation by tag is the same split, read over the plan's own capacity.
+  near(f.allocationByTag.blocks.find((b) => b.key === "api").rows
+    .find((r) => r.tag === "api:EVE").total, (22 * 0.3) / f.offeredTotal);
+});
+
+test("a weighted key and a keyless tag each take the project's own days", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70", "Testing"] }
+  ]);
+  const f = report(plan);
+  // The api key divides all 22 days 30/70, and the keyless tag is a dimension of
+  // its own, so it takes all 22 too rather than a share of one pooled split.
+  near(f.byTag.rows.find((r) => r.tag === "api:EVE").total, 6.6);
+  near(f.byTag.rows.find((r) => r.tag === "api:HPLS").total, 15.4);
+  near(f.byTag.rows.find((r) => r.tag === "Testing").total, 22);
+  // Both blocks close on the plan's own days.
+  f.byTagSplit.blocks.forEach((block) => near(block.total.total, 22));
+});
+
+test("two keys each divide the record's days, so each block closes on the plan's total", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70", "service:Build:100"] }
+  ]);
+  const f = report(plan);
+  // Each key is a dimension of the whole record: api's weights divide the 22
+  // days between its two tags and service's single tag takes them all.
+  near(f.byTag.rows.find((r) => r.tag === "api:EVE").total, 6.6);
+  near(f.byTag.rows.find((r) => r.tag === "api:HPLS").total, 15.4);
+  near(f.byTag.rows.find((r) => r.tag === "service:Build").total, 22);
+  f.byTagSplit.blocks.forEach((block) => near(block.total.total, 22));
+});
+
+test("a plan's by-tag views name the tag, never the percentage, where a tag groups", () => {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  // The chips and the catalogue read the identities the records carry.
+  assert.deepEqual(tagChoices(plan, ["projects"]), ["api:EVE", "api:HPLS"]);
+  assert.deepEqual(tagKeyGroups(plan, ["projects"]), [{ key: "api", tags: ["api:EVE", "api:HPLS"] }]);
+  const f = report(plan);
+  assert.deepEqual(f.byTagSplit.blocks.map((b) => b.label), ["api"]);
+  assert.deepEqual(f.byTagSplit.blocks[0].rows.map((r) => r.label), ["api:HPLS", "api:EVE"]);
+  assert.deepEqual(f.catalog.rows.map((r) => r.tag), ["api:EVE", "api:HPLS"]);
+  assert.equal(f.catalog.rows.find((r) => r.tag === "api:EVE").projects, 1);
+});
+
+/*
+ * Where the number is shown: the Tags by person cells, where a Person's weight
+ * explains what the rest of their availability is, and nowhere a tag groups.
+ */
+function personWeightsFixture() {
+  const plan = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] }
+  ]);
+  plan.people = [
+    { id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: ["function:Architect:30", "function:Lead:20", "squad:Atlas"] },
+    { id: "ben", name: "Ben", availability: 50, location: "Berlin", tags: ["function:Architect:30", "squad:Atlas"] }
+  ];
+  return plan;
+}
+
+test("a Tags by person cell shows a weight beside the value, and the foot counts the tag alone", () => {
+  const plan = personWeightsFixture();
+  const f = report(plan);
+  const anna = f.tagsByPerson.rows.find((r) => r.name === "Anna");
+  const ben = f.tagsByPerson.rows.find((r) => r.name === "Ben");
+  const functionColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "function");
+  const squadColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "squad");
+  assert.equal(anna.cells[functionColumn], "Architect (30%), Lead (20%)");
+  assert.equal(ben.cells[functionColumn], "Architect (30%)");
+  // An unweighted tag of another key reads as itself, with no figure.
+  assert.equal(anna.cells[squadColumn], "Atlas");
+  // The foot counts carriers of the tag, where no single weight could be read.
+  const foot = f.tagsByPerson.columns[functionColumn].counts.map((c) => c.value + " (" + c.people + ")");
+  assert.deepEqual(foot, ["Architect (2)", "Lead (1)"]);
+  // A Person's weight weights no figure: the report's split is the Project's.
+  near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
+});
+
+/* --- what a by-tag row's figure is made of --------------------------------- */
+
+/*
+ * A January plan built to read one row's hover text: projects whose api key is
+ * weighted at one weight, at two weights, and projects carrying the same tag
+ * under an unweighted key, so the row is fed by weights and by even splits at
+ * once. Every project is one full day on Anna, so each finds a row.
+ */
+function weightTitleFixture(projects) {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: projects,
+    assignments: projects.map(function (project, i) {
+      return {
+        id: "a-" + project.id, projectId: project.id, personId: "anna",
+        start: "2026-01-" + String(i + 5).padStart(2, "0"),
+        end: "2026-01-" + String(i + 5).padStart(2, "0"),
+        share: 100, tags: [], note: ""
+      };
+    })
+  };
+}
+
+function weighted(plan, tag) {
+  return plan.byTag.rows.find(function (row) { return row.tag === tag; });
+}
+
+test("a by-tag row's name explains the weights behind its figure", () => {
+  // One weighted Project and four even ones: the weight first, the even split
+  // last, whole numbers and no percent sign, and 'project' singular once.
+  const mixed = report(weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] },
+    { id: "even-3", name: "Even Three", colour: 3, tags: ["api:Lunar"] },
+    { id: "even-4", name: "Even Four", colour: 4, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(mixed, "api:Lunar").title, "80 on 1 project, even split on 4 projects");
+  // A row with one weight only, and the same weight from two Projects grouped
+  // into one clause, with several weights in descending order.
+  const several = report(weightTitleFixture([
+    { id: "a", name: "A", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "b", name: "B", colour: 1, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "c", name: "C", colour: 2, tags: ["api:Lunar:50", "api:HPLS:50"] },
+    { id: "even-1", name: "Even One", colour: 3, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(several, "api:Lunar").title, "80 on 2 projects, 50 on 1 project, even split on 1 project");
+  // Every feeder split evenly is no weight to explain: the row keeps no title.
+  const even = report(weightTitleFixture([
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(even, "api:Lunar").title, "");
+});
+
+test("the count in a row's title is the Projects the pivot summed into it", () => {
+  const source = weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] }
+  ]);
+  // One tag switched off, so the block has the residual whose own title must
+  // stay the one it already had.
+  source.tagSplit = { off: ["api:HPLS"] };
+  const plan = report(source);
+  const row = weighted(plan, "api:Lunar");
+  assert.equal(row.projects, 3);
+  assert.equal(row.title, "80 on 1 project, even split on 2 projects");
+  // The two views draw the same row objects, so the Allocation view carries the
+  // same explanation rather than a second reading of the plan.
+  const drawn = plan.byTagSplit.blocks[0].rows.find(function (entry) { return entry.tag === "api:Lunar"; });
+  assert.equal(drawn.title, row.title);
+  const allocated = plan.allocationByTag.blocks[0].rows.find(function (entry) { return entry.tag === "api:Lunar"; });
+  assert.equal(allocated.title, row.title);
+  // The residual rows keep their own explanation, and the Untagged row - no tag
+  // of a key - carries none.
+  assert.match(plan.byTagSplit.blocks[0].other.title, /^Switched off: api:HPLS /);
+  assert.equal(weighted(plan, "api:HPLS").title, "20 on 1 project");
+});
+
+test("a project's tags print as stored while everything that keys a tag reads the identity", () => {
+  const plan = report(weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] }
+  ]));
+  const project = plan.byProject.rows[0];
+  // The column prints what the record stores, in the order the identities sort.
+  assert.deepEqual(project.tagLabels, ["api:HPLS:20", "api:Lunar:80"]);
+  // The identities stay beside them, and they are what the pivot, the slots and
+  // the by-tag rows read: no stored text becomes a key of its own.
+  assert.deepEqual(project.tags, ["api:HPLS", "api:Lunar"]);
+  // The pivot's rows are size-ordered, and every one of them is an identity.
+  assert.deepEqual(plan.byTag.rows.map((row) => row.tag), ["api:Lunar", "api:HPLS"]);
+  assert.equal(plan.byTag.rows.some((row) => row.tag.includes(":80")), false);
+  assert.equal(plan.byTagSplit.blocks[0].rows.some((row) => row.tag.includes(":80")), false);
+});
+
+/* --- what a foot entry's count is worth ----------------------------------- */
+
+/*
+ * A People-only plan for the matrix's foot: one tag carried weighted by one
+ * person, one carried weighted by two whose weights add up, one carried
+ * weighted by two and plain by one, and one carried by plain carriers only.
+ * Availability is left at 100 so the foot's figure is the weights themselves.
+ */
+function footWeightFixture() {
+  return {
+    people: [
+      { id: "p-60", name: "Sixty", availability: 100, tags: ["function:Solo:60"] },
+      { id: "p-40", name: "Forty", availability: 100, tags: ["function:Pair:40", "function:Mixed:40"] },
+      { id: "p-20", name: "Twenty", availability: 100, tags: ["function:Pair:20", "function:Mixed:20"] },
+      { id: "p-plain", name: "Plain", availability: 100, tags: ["function:Mixed", "function:Plain", "function:Single"] },
+      { id: "p-plain2", name: "Plain Two", availability: 100, tags: ["function:Plain"] }
+    ],
+    projects: [],
+    assignments: []
+  };
+}
+
+function footEntry(report, key, tag) {
+  const column = report.tagsByPerson.columns.find(function (entry) { return entry.key === key; });
+  return column.counts.find(function (count) { return count.tag === tag; });
+}
+
+test("a foot entry names the capacity behind its count on hover", () => {
+  const plan = report(footWeightFixture());
+  // One weighted carrier: the count, then its weight at the report's own
+  // decimal - 60% of a full-time person is 0.6 FTE.
+  assert.equal(footEntry(plan, "function", "function:Solo").title, "1 person, 0.6 FTE");
+  // Two weighted carriers, their weights added up: 40 + 20 is 0.6.
+  const pair = footEntry(plan, "function", "function:Pair");
+  assert.equal(pair.people, 2);
+  assert.equal(pair.title, "2 people, 0.6 FTE");
+  // A mixed column: the weights that were given, then how many gave none - the
+  // plain carrier is still one of the three the count states.
+  const mixed = footEntry(plan, "function", "function:Mixed");
+  assert.equal(mixed.people, 3);
+  assert.equal(mixed.title, "3 people, 0.6 FTE, 1 without a weight");
+  // Every carrier plain is a head-count and says so, rather than staying
+  // silent beside the entries that speak.
+  assert.equal(footEntry(plan, "function", "function:Plain").title, "2 people, no weights");
+  // The same third form in the singular.
+  assert.equal(footEntry(plan, "function", "function:Single").title, "1 person, no weights");
+  // The entry still states the count it always did.
+  assert.equal(footEntry(plan, "function", "function:Plain").people, 2);
+  assert.equal(footEntry(plan, "function", "function:Plain").value, "Plain");
+});
+
+test("the foot's capacity is summed over the carriers its count counts", () => {
+  const plan = report(footWeightFixture());
+  // The figure and the count describe the same people: the filtered view is
+  // the one the foot is built from, so hiding a carrier hides their weight too.
+  const view = {
+    people: footWeightFixture().people.filter(function (person) { return person.id !== "p-60"; }),
+    projects: [],
+    assignments: []
+  };
+  const narrowed = reportContent(view, footWeightFixture(), { zoom: "month" });
+  const solo = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+    .counts.find(function (count) { return count.tag === "function:Solo"; });
+  // Sixty is the only carrier, and the Filter took her out of view: no row and
+  // no entry, rather than a figure nobody counted.
+  assert.equal(solo, undefined);
+  const pair = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+    .counts.find(function (count) { return count.tag === "function:Pair"; });
+  assert.equal(pair.people, 2);
+  assert.equal(pair.title, "2 people, 0.6 FTE");
 });
 
 /* --- absences contribute nothing ------------------------------------------ */
@@ -295,9 +597,9 @@ test("sorting a row's tags changes no figure", () => {
     near(other.share, row.share);
     assert.deepEqual(other.cells, row.cells);
   });
-  // The even split still divides the same FTE-days the same way.
-  near(g.byTag.rows.find((r) => r.tag === "api:Solar").total, 8.5);
-  near(g.byTag.rows.find((r) => r.tag === "Testing").total, 8.5);
+  // The key still divides the same FTE-days the same way.
+  near(g.byTag.rows.find((r) => r.tag === "api:Solar").total, 17);
+  near(g.byTag.rows.find((r) => r.tag === "Testing").total, 17);
   near(g.byTag.total.total, f.byTag.total.total);
 });
 
@@ -307,10 +609,11 @@ test("the by-tag rows keep their own order: the most FTE-days first", () => {
   plan.projects.push({ id: "ops", name: "Ops", colour: 2, tags: ["Zebra"] });
   plan.assignments.push({ id: "a3", projectId: "ops", personId: "ben", start: "2026-01-05", end: "2026-01-09", share: 100, tags: [] });
   const f = report(plan);
-  // Two tags share the Solar row's 17 FTE-days at 8.5, and Zebra carries that
-  // plus the Ops row's 5: the figure order, not the alphabetical one. A tie
-  // between the split's two halves breaks by label, untouched by this sort.
-  assert.deepEqual(f.byTag.rows.map((r) => r.tag), ["Zebra", "Testing", "api:Solar"]);
+  // The api tag takes all 17 of Solar's days, since it is the api key's only
+  // tag; the keyless dimension divides them between Zebra and Testing at 8.5
+  // each, and Zebra carries the Ops row's 5 beside that. The figure order, not
+  // the alphabetical one.
+  assert.deepEqual(f.byTag.rows.map((r) => r.tag), ["api:Solar", "Zebra", "Testing"]);
 });
 
 /* --- allocation by person: one denominator, the person's own offer --------- */
@@ -570,9 +873,10 @@ test("the project rows keep the rail's order and the Filter's narrowing", () => 
  * untyped tags and one untagged project. The absence Project's own tag sits
  * outside every figure, so it is no row and is not offered either. January 2026
  * has 22 weekdays and Anna's five days off are not working days, so Solar's
- * full-time month is 17 FTE-days over its two tags (8.5 each), Terra is Ben's
- * half over five weekdays (2.5 over its two tags, 1.25 each), and Ops is an
- * untagged full week (5). The plan's total is 24.5.
+ * full-time month is 17 FTE-days, all under api to api:Solar and all under
+ * No key to Testing, Terra is Ben's half over five weekdays (2.5 to api:Terra
+ * under api and 2.5 to QA under No key), and Ops is an untagged full week (5).
+ * The plan's total is 24.5, and a key's block counts those same days once.
  */
 function splitFixture() {
   const plan = fixture();
@@ -595,8 +899,9 @@ test("every tag is listed until the owner leaves one out", () => {
   // what is on.
   assert.deepEqual(tagSelection(plan), ["api:Solar", "Testing", "api:Terra", "QA"]);
   plan.tagColours = { keys: { projects: "api" }, colours: { "api:Solar": 2 } };
-  assert.deepEqual(report(plan).byTagSplit.rows.map((r) => r.tag),
-    ["Testing", "api:Solar", "QA", "api:Terra"]);
+  // One block per key, a block's tags in its own size order: the api block
+  // first, the keyless tags under `No key` last with the untagged Project.
+  assert.deepEqual(drawnTags(report(plan)), ["api:Solar", "api:Terra", "Testing", "QA", ""]);
   // An empty off list is nothing off, so it hides no row; an empty object is the
   // shape this replaced, which selected nothing and so leaves everything off.
   plan.tagSplit = { off: [] };
@@ -715,7 +1020,7 @@ test("a press on a row's All clears the row, and a second press restores it", ()
   const back = nextTagOff(cleared, levels, tagToggled(tagSelection(cleared, levels), offered));
   assert.deepEqual(back, []);
   const restored = Object.assign({}, cleared, { tagSplit: { off: back } });
-  assert.equal(report(restored).byTagSplit.rows.length, 1);
+  assert.equal(drawnTags(report(restored)).length, 1);
   assert.equal(report(restored).catalog.rows.length, offered.length);
 });
 
@@ -753,62 +1058,132 @@ test("each row's All writes only the levels its own view offers", () => {
     nextTagOff(projectsOff, TAG_CATALOG_LEVELS, tagToggled(tagSelection(projectsOff, TAG_CATALOG_LEVELS), offered)), []);
 });
 
-test("the selected tags are the rows, and every other tag is Other tags", () => {
+test("the selected tags are the rows, and each key's left-out tags are its Other row", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "QA"] };
   const f = report(plan);
   const split = f.byTagSplit;
-  // Exactly the two ticked tags, in the view's own size order; the tags nobody
-  // ticked (Testing, api:Terra) and the untagged Project are one residual.
-  assert.deepEqual(split.rows.map((r) => r.tag), ["api:Solar", "QA"]);
-  near(split.rows[0].total, 8.5);
-  near(split.rows[1].total, 1.25);
-  assert.equal(split.other.label, "Other tags");
-  near(split.other.total, 14.75);
+  // One block per key the plan carries: the ticked tags in the view's own size
+  // order, and each key's own unticked tags gathered in that block's residual.
+  assert.deepEqual(split.blocks.map((b) => b.label), ["api", "No key"]);
+  assert.deepEqual(split.blocks[0].rows.map((r) => r.tag), ["api:Solar"]);
+  near(split.blocks[0].rows[0].total, 17);
+  assert.equal(split.blocks[0].other.label, "Other api tags");
+  near(split.blocks[0].other.total, 2.5);
+  // The No key block holds the keyless tag ticked, the untagged Project, and
+  // the keyless tags left out.
+  assert.deepEqual(split.blocks[1].rows.map((r) => r.tag), ["QA", ""]);
+  near(split.blocks[1].rows[0].total, 2.5);
+  near(split.blocks[1].rows[1].total, 5);
+  assert.equal(split.blocks[1].other.label, "Other tags");
+  near(split.blocks[1].other.total, 17);
   // The label each row wears is the tag it is, so a row is readable as the tag
   // the projects carry.
-  assert.deepEqual(split.rows.map((r) => r.label), ["api:Solar", "QA"]);
+  assert.deepEqual(split.blocks[0].rows.map((r) => r.label), ["api:Solar"]);
+  assert.deepEqual(split.blocks[1].rows.map((r) => r.label), ["QA", "Untagged"]);
 });
 
-test("the residual row is the plan total minus the rows shown", () => {
+test("each key's residual is what that block's subtotal needs to close", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "api:Terra", "QA"] };
   const f = report(plan);
   const split = f.byTagSplit;
   near(f.planTotal, 24.5);
-  // Testing (8.5) and the untagged project (5) are gathered in the one residual.
-  near(split.other.total, 13.5);
-  const shown = split.rows.reduce((s, r) => s + r.total, 0) + split.other.total;
-  near(shown, f.planTotal);
-  // And the row it sits under says the same.
-  near(shown, f.byTag.total.total);
-  near(split.rows.reduce((s, r) => s + r.share, 0) + split.other.share, 1);
-  // Everything the report carries is ticked, so the residual is the untagged
-  // Project alone; take that away and there is no residual row at all.
+  // Testing is the keyless dimension's left-out tag: it takes Solar's whole 17
+  // days, and the untagged Project's 5 days are a row of their own, so the No
+  // key block closes on the record's days.
+  near(split.blocks[1].other.total, 17);
+  // The residual carries the Of plan share the rows around it do.
+  near(split.blocks[1].other.share, 17 / 24.5);
+  near(split.blocks[1].total.total, 24.5);
+  near(split.blocks[0].total.total, 19.5);
+  split.blocks.forEach((block) => {
+    const shown = block.rows.reduce((s, r) => s + r.total, 0) + (block.other ? block.other.total : 0);
+    near(shown, block.total.total);
+  });
+  // With every tag ticked there is no residual row at all, and the untagged
+  // Project is still a row of the No key block.
   plan.tagSplit = { tags: ["api:Solar", "api:Terra", "QA", "Testing"] };
-  assert.deepEqual(report(plan).byTagSplit.rows.map((r) => r.tag),
-    ["Testing", "api:Solar", "QA", "api:Terra"]);
-  near(report(plan).byTagSplit.other.total, 5);
+  const whole = report(plan).byTagSplit;
+  whole.blocks.forEach((block) => assert.equal(block.other, null));
+  assert.deepEqual(drawnTags(report(plan)), ["api:Solar", "api:Terra", "Testing", "QA", ""]);
+  // Take the untagged Project away and the No key block is the keyless tags
+  // alone.
   plan.projects = plan.projects.filter((p) => p.id !== "ops");
   plan.assignments = plan.assignments.filter((a) => a.projectId !== "ops");
-  assert.equal(report(plan).byTagSplit.other, null);
+  const without = report(plan).byTagSplit;
+  assert.equal(drawnTags(report(plan)).includes(""), false);
+  without.blocks.forEach((block) => near(block.total.total, 19.5));
+});
+
+test("a residual row names the tags it folds away, each with its own figure", () => {
+  const plan = splitFixture();
+  // A Project carrying a tag and no work is a tag with no days: it is folded
+  // away with the rest, and left out of the list because it explains nothing.
+  plan.projects.push({ id: "idle", name: "Idle", colour: 2, tags: ["api:Terra"] });
+  plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
+  const split = report(plan).byTagSplit;
+  // The api block folds api:Terra's 2.5 days into its residual, and says so in
+  // the label's own title, in the block's size order and at the cells' one
+  // decimal. The Idle Project's copy of the same tag adds no days and is not
+  // listed twice.
+  assert.equal(split.blocks[0].other.label, "Other api tags");
+  assert.equal(split.blocks[0].other.title, "Switched off: api:Terra 2.5");
+  // The No key block folds the keyless tags under its own spelling of the label.
+  assert.equal(split.blocks[1].other.label, "Other tags");
+  assert.equal(split.blocks[1].other.title, "Switched off: Testing 17.0, QA 2.5");
+  // The title lists the folded tags' own totals, never the residual's sum.
+  near(split.blocks[1].other.total, 19.5);
+  // The allocation view draws the same residual rows, so it carries the same
+  // explanations.
+  plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
+  const allocation = report(plan).allocationByTag;
+  assert.deepEqual(
+    allocation.blocks.map((block) => block.other && block.other.title),
+    report(plan).byTagSplit.blocks.map((block) => block.other && block.other.title));
+  // Every listed figure is one decimal, as the cells beside it are.
+  assert.match(split.blocks[1].other.title, /Testing 17\.0, QA 2\.5$/);
+});
+
+test("a residual with nothing folded into it keeps no title", () => {
+  const plan = splitFixture();
+  // Every tag ticked: no residual row at all, and so no title to carry.
+  plan.tagSplit = { off: [] };
+  const split = report(plan).byTagSplit;
+  split.blocks.forEach((block) => assert.equal(block.other, null));
+  // A tag the plan weights to zero is a pivot row with no days: folded away on
+  // its own it is no residual row at all, so no empty title can appear.
+  const zero = weightedFixture([
+    { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:0", "api:HPLS:100"] }
+  ]);
+  zero.tagSplit = { off: ["api:EVE"] };
+  const drawn = report(zero).byTagSplit;
+  assert.equal(drawn.blocks[0].other, null);
+  assert.deepEqual(drawn.blocks[0].rows.map((r) => r.tag), ["api:HPLS"]);
 });
 
 test("the selection's rows and residual reconcile bucket by bucket", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "QA"] };
   const f = reportContent(wholeView(plan), plan, { zoom: "week" });
-  const drawn = f.byTagSplit.rows.concat(f.byTagSplit.other ? [f.byTagSplit.other] : []);
   assert.ok(f.buckets.length > 4);
-  f.buckets.forEach((_, i) => {
-    const sum = drawn.reduce((s, r) => s + r.cells[i], 0);
-    near(sum, f.byTag.total.cells[i]);
+  // Each block's rows and residual add up to that block's own subtotal, bucket
+  // by bucket, and the view's Total row is the plan's own days.
+  f.byTagSplit.blocks.forEach((block) => {
+    const drawn = block.rows.concat(block.other ? [block.other] : []);
+    f.buckets.forEach((_, i) => {
+      near(drawn.reduce((s, r) => s + r.cells[i], 0), block.total.cells[i]);
+    });
+    near(drawn.reduce((s, r) => s + r.total, 0), block.total.total);
   });
-  near(drawn.reduce((s, r) => s + r.total, 0), f.planTotal);
+  f.buckets.forEach((_, i) => near(f.byTagSplit.total.cells[i], f.byTag.total.cells[i]));
+  near(f.byTagSplit.total.total, f.planTotal);
   // Row for row, the same tags and the same figures the complete pivot carries.
-  f.byTagSplit.rows.forEach((row) => {
-    const whole = f.byTag.rows.find((r) => r.tag === row.tag);
-    near(row.total, whole.total);
+  f.byTagSplit.blocks.forEach((block) => {
+    block.rows.forEach((row) => {
+      const whole = f.byTag.rows.find((r) => r.tag === row.tag);
+      near(row.total, whole.total);
+    });
   });
 });
 
@@ -824,8 +1199,12 @@ test("a plan carrying the shape this replaced opens with the same tags listed", 
   assert.deepEqual(tagOff(plan), ["Testing"]);
   const f = report(plan);
   const migrated = report(now);
-  assert.deepEqual(f.byTagSplit.rows.map((r) => r.tag), migrated.byTagSplit.rows.map((r) => r.tag));
-  near(f.byTagSplit.other.total, migrated.byTagSplit.other.total);
+  assert.deepEqual(drawnTags(f), drawnTags(migrated));
+  f.byTagSplit.blocks.forEach((block, i) => {
+    near(block.total.total, migrated.byTagSplit.blocks[i].total.total);
+    near(block.other ? block.other.total : 0,
+      migrated.byTagSplit.blocks[i].other ? migrated.byTagSplit.blocks[i].other.total : 0);
+  });
   // An old shape naming every Project tag leaves nothing off.
   plan.tagSplit = { tags: ["api:Solar", "Testing", "api:Terra", "QA"] };
   assert.deepEqual(tagOff(plan), []);
@@ -849,8 +1228,29 @@ test("a tag the view carries no row for adds nothing to draw", () => {
   // and still reconciles: the residual covers it with the rest.
   const rows = report(plan).byTag.rows;
   const split = tagSplitRows(rows, ["api:Solar", "Nowhere"]);
-  assert.deepEqual(split.rows.map((r) => r.tag), ["api:Solar"]);
+  assert.deepEqual(split.blocks.find((b) => b.key === "api").rows.map((r) => r.tag), ["api:Solar"]);
+  assert.equal(split.blocks.some((b) => b.rows.some((r) => r.tag === "Nowhere")), false);
   assert.equal(tagSplitRows(rows, []), null);
+});
+
+test("the blocks are one per key, alphabetical with No key last, and each closes on its own days", () => {
+  const plan = splitFixture();
+  plan.projects.find((p) => p.id === "terra").tags = ["api:Terra", "QA", "beta:Two"];
+  const f = report(plan);
+  const split = f.byTagSplit;
+  assert.deepEqual(split.blocks.map((b) => b.key), ["api", "beta", ""]);
+  assert.deepEqual(split.blocks.map((b) => b.label), ["api", "beta", "No key"]);
+  // Every block counts its Projects' own days: api divides Solar's and Terra's,
+  // beta is Terra's alone, and No key holds Testing, QA and the untagged Ops.
+  near(split.blocks[0].total.total, 19.5);
+  near(split.blocks[1].total.total, 2.5);
+  near(split.blocks[2].total.total, 24.5);
+  // The row labels are the tags as they group, never a figure.
+  assert.deepEqual(split.blocks[0].rows.map((r) => r.tag), ["api:Solar", "api:Terra"]);
+  // And a Project carrying no tag sits in the No key block, after its tags: it
+  // takes part in no key's dimension, so no key's block may claim its days.
+  assert.deepEqual(split.blocks[2].rows.map((r) => r.tag), ["Testing", "QA", ""]);
+  assert.equal(split.blocks[0].rows.some((r) => r.tag === ""), false);
 });
 
 /* --- allocation by tag: the same rows over the plan's whole capacity ------ */
@@ -861,10 +1261,12 @@ test("a tag the view carries no row for adds nothing to draw", () => {
  * Ben offers half of one: the plan offers 33 FTE-days in January and 30 in
  * February, 63 over the period - the denominator every tag row divides by.
  *   - Atlas carries api:Atlas and QA, and Anna is on it at a full Allocation for
- *     January: 22 FTE-days, 11 to each tag.
+ *     January: 22 FTE-days, all of them to api:Atlas under the api key and all of
+ *     them to QA under the No key keyless dimension.
  *   - Borealis carries QA alone, and Ben is on it at a full Allocation for
  *     February's 20 working days: 20 FTE-days, all of them to QA.
- * The plan's total is 42, and api:Atlas is the one ticked tag.
+ * The plan's total is 42, api:Atlas is the one ticked tag, and QA is the No key
+ * block's residual.
  */
 function tagCapacityFixture() {
   return {
@@ -896,33 +1298,34 @@ test("a tag's cell is its FTE-days over the capacity the plan offers in that buc
   const f = report(plan);
   assert.equal(f.buckets.map((b) => b.key).join(","), "2026-01,2026-02");
   near(f.offeredTotal, 63);
-  assert.equal(f.allocationByTag.rows.length, 1);
-  const atlas = f.allocationByTag.rows[0];
+  assert.deepEqual(f.allocationByTag.blocks.map((b) => b.label), ["api", "No key"]);
+  const atlas = f.allocationByTag.blocks[0].rows[0];
   assert.equal(atlas.tag, "api:Atlas");
-  // 11 FTE-days of January's 33 offered, and nothing in February.
-  near(atlas.cells[0], 11 / 33);
+  // All 22 of Atlas's January days, the api key's only tag, and nothing in
+  // February.
+  near(atlas.cells[0], 22 / 33);
   near(atlas.cells[1], 0);
-  // The Total column is the period's share - 11 over the 63 the plan offers - not
+  // The Total column is the period's share - 22 over the 63 the plan offers - not
   // the sum of the two cells.
-  near(atlas.total, 11 / 63);
-  // QA carries Atlas's other 11 January days and all 20 of February's.
-  const other = f.allocationByTag.other;
+  near(atlas.total, 22 / 63);
+  // The No key dimension's left-out tag carries Atlas's 22 January days and all
+  // 20 of February's.
+  const other = f.allocationByTag.blocks[1].other;
   assert.equal(other.label, "Other tags");
-  near(other.cells[0], 11 / 33);
+  near(other.cells[0], 22 / 33);
   near(other.cells[1], 20 / 30);
-  near(other.total, 31 / 63);
+  near(other.total, 42 / 63);
   // Every figure is the FTE-days view's own row over the capacity in the same
   // bucket, not a second computation: the two readings of a tag cannot disagree.
-  const days = f.byTagSplit.rows.find((r) => r.tag === "api:Atlas");
+  const days = f.byTagSplit.blocks[0].rows.find((r) => r.tag === "api:Atlas");
   atlas.cells.forEach((cell, i) => near(cell, days.cells[i] / offeredIn(f, i)));
   near(atlas.total, days.total / f.offeredTotal);
 });
 
-test("the rows and the residual add up to the plan's own utilisation", () => {
+test("each key's block adds up to its own share of the plan's utilisation", () => {
   const plan = tagCapacityFixture();
   const f = report(plan);
   const split = f.allocationByTag;
-  const drawn = split.rows.concat(split.other ? [split.other] : []);
   // January: 22 FTE-days of 33 offered. February: 20 of 30. Over the period: 42
   // of 63 - the plan's own utilisation, the figure the allocation chart plots.
   near(split.total.cells[0], 22 / 33);
@@ -930,17 +1333,21 @@ test("the rows and the residual add up to the plan's own utilisation", () => {
   near(split.total.total, 42 / 63);
   near(split.total.total, f.planTotal / f.offeredTotal);
   near(split.total.total, f.allocationByPerson.total.total);
-  f.buckets.forEach((_, i) => {
-    // Percentages of one denominator add, so the rows reconcile with the row
-    // they sit under rather than with 100%.
-    near(drawn.reduce((s, r) => s + r.cells[i], 0), split.total.cells[i]);
-    near(split.total.cells[i], f.chart[i].alloc / f.chart[i].capacity);
+  f.buckets.forEach((_, i) => near(split.total.cells[i], f.chart[i].alloc / f.chart[i].capacity));
+  // A key's subtotal is that dimension's share, so its rows and residual add up
+  // to it bucket by bucket rather than to 100%.
+  split.blocks.forEach((block, b) => {
+    const drawn = block.rows.concat(block.other ? [block.other] : []);
+    f.buckets.forEach((_, i) => {
+      near(drawn.reduce((s, r) => s + r.cells[i], 0), block.total.cells[i]);
+    });
+    near(drawn.reduce((s, r) => s + r.total, 0), block.total.total);
+    near(block.total.total, f.byTagSplit.blocks[b].total.total / f.offeredTotal);
   });
-  near(drawn.reduce((s, r) => s + r.total, 0), split.total.total);
-  // And the residual is what the selection does not carry: as FTE-days it is
-  // the plan total less the row, so as shares it is that over the same offer.
-  near(f.byTagSplit.rows[0].total + f.byTagSplit.other.total, f.planTotal);
-  near(split.rows[0].total + split.other.total, f.planTotal / f.offeredTotal);
+  // The api block is Atlas's own days; the No key block is Atlas's and
+  // Borealis's, both read over the same capacity.
+  near(split.blocks[0].total.total, 22 / f.offeredTotal);
+  near(split.blocks[1].total.total, 42 / f.offeredTotal);
 });
 
 test("a tag carrying more than the whole team reads over 100%", () => {
@@ -955,14 +1362,17 @@ test("a tag carrying more than the whole team reads over 100%", () => {
   };
   const f = report(plan);
   // 33 FTE-days over the 22 the one person offers: the tag occupies half again
-  // as much as the whole team together, in its cell, its Total and the plan's
-  // own utilisation alike.
-  near(f.allocationByTag.rows[0].cells[0], 1.5);
-  near(f.allocationByTag.rows[0].total, 1.5);
+  // as much as the whole team together, in its cell, its subtotal and the plan's
+  // own utilisation alike. QA carries no key, so it is the No key block's row.
+  const qa = f.allocationByTag.blocks[0].rows[0];
+  assert.equal(f.allocationByTag.blocks[0].key, "");
+  near(qa.cells[0], 1.5);
+  near(qa.total, 1.5);
+  near(f.allocationByTag.blocks[0].total.cells[0], 1.5);
   near(f.allocationByTag.total.cells[0], 1.5);
   near(f.allocationByTag.total.total, 1.5);
   // Drawn as the whole 150% the app prints, past the 100% mark.
-  assert.equal(Math.round(f.allocationByTag.rows[0].cells[0] * 100), 150);
+  assert.equal(Math.round(qa.cells[0] * 100), 150);
 });
 
 test("a bucket the plan offers nothing in shows no share rather than Infinity", () => {
@@ -974,13 +1384,17 @@ test("a bucket the plan offers nothing in shows no share rather than Infinity", 
   const saturday = f.buckets.findIndex((b) => b.key === "2026-01-03");
   assert.notEqual(saturday, -1, "the fixture has a Saturday in it");
   near(offeredIn(f, saturday), 0);
-  assert.equal(f.allocationByTag.rows[0].cells[saturday], null);
-  assert.equal(f.allocationByTag.other.cells[saturday], null);
+  assert.equal(f.allocationByTag.blocks[0].rows[0].cells[saturday], null);
+  assert.equal(f.allocationByTag.blocks[1].other.cells[saturday], null);
+  assert.equal(f.allocationByTag.blocks[1].total.cells[saturday], null);
   assert.equal(f.allocationByTag.total.cells[saturday], null);
   // And nothing anywhere reads as Infinity or NaN.
-  const all = f.allocationByTag.rows.map((r) => r.cells.concat([r.total]))
-    .concat([f.allocationByTag.other.cells, [f.allocationByTag.other.total]])
-    .concat(f.allocationByTag.total.cells, [f.allocationByTag.total.total])
+  const all = f.allocationByTag.blocks.reduce(function (out, block) {
+    block.rows.forEach((r) => out.push(r.cells.concat([r.total])));
+    if (block.other) out.push(block.other.cells.concat([block.other.total]));
+    out.push(block.total.cells.concat([block.total.total]));
+    return out;
+  }, []).concat([f.allocationByTag.total.cells, [f.allocationByTag.total.total]])
     .reduce((s, v) => s.concat(v), []);
   all.forEach((cell) => assert.ok(cell === null || Number.isFinite(cell), String(cell)));
 });
@@ -988,10 +1402,13 @@ test("a bucket the plan offers nothing in shows no share rather than Infinity", 
 test("one stored choice draws both tag views, and nothing listed draws neither", () => {
   const plan = tagCapacityFixture();
   const f = report(plan);
-  // The very rows the FTE-days view draws, in its own order.
-  assert.deepEqual(f.allocationByTag.rows.map((r) => r.tag),
-    f.byTagSplit.rows.map((r) => r.tag));
-  assert.equal(f.allocationByTag.other.tag, f.byTagSplit.other.tag);
+  // The very blocks and rows the FTE-days view draws, in its own order.
+  assert.deepEqual(f.allocationByTag.blocks.map((b) => b.label),
+    f.byTagSplit.blocks.map((b) => b.label));
+  assert.deepEqual(
+    f.allocationByTag.blocks.map((b) => b.rows.map((r) => r.tag)),
+    f.byTagSplit.blocks.map((b) => b.rows.map((r) => r.tag)));
+  assert.equal(f.allocationByTag.blocks[1].other.tag, f.byTagSplit.blocks[1].other.tag);
   // The same plan with every Project tag left out: no split, and no shares to
   // read off it.
   plan.tagSplit = { off: ["api:Atlas", "QA"] };
@@ -1007,15 +1424,16 @@ test("the allocation-by-tag rows respect the Filter and still reconcile", () => 
   view.projects = plan.projects.filter((p) => p.id !== "borealis");
   view.assignments = plan.assignments.filter((a) => a.projectId !== "borealis");
   const narrowed = reportContent(view, plan, { zoom: "month" });
-  near(narrowed.allocationByTag.rows[0].cells[0], 11 / 33);
-  near(narrowed.allocationByTag.rows[0].cells[1], 0);
-  // Atlas's own QA share is the residual now, and the two still add up to the
-  // narrowed plan's utilisation in every bucket.
-  near(narrowed.allocationByTag.other.cells[0], 11 / 33);
+  near(narrowed.allocationByTag.blocks[0].rows[0].cells[0], 22 / 33);
+  near(narrowed.allocationByTag.blocks[0].rows[0].cells[1], 0);
+  // Atlas's keyless QA is the No key block's residual, and each block adds up to
+  // the narrowed plan's own days in every bucket.
+  near(narrowed.allocationByTag.blocks[1].other.cells[0], 22 / 33);
+  near(narrowed.allocationByTag.blocks[0].total.cells[0], 22 / 33);
+  near(narrowed.allocationByTag.blocks[1].total.cells[1], 0);
   near(narrowed.allocationByTag.total.cells[0], 22 / 33);
   near(narrowed.allocationByTag.total.cells[1], 0);
-  near(narrowed.allocationByTag.rows[0].total + narrowed.allocationByTag.other.total,
-    narrowed.planTotal / narrowed.offeredTotal);
+  near(narrowed.planTotal / narrowed.offeredTotal, narrowed.allocationByTag.total.total);
 });
 
 /* --- the levels a tag view reads, and the one shared choice --------------- */
@@ -1060,8 +1478,7 @@ test("one stored choice, and each view writes only the part it offers", () => {
   // An untick at a level a view does not read leaves that view identical.
   const before = report(plan2);
   const after = Object.assign({}, plan2, { tagSplit: { off: ["skill:Python"] } });
-  assert.deepEqual(report(after).byTagSplit.rows.map((r) => r.tag),
-    before.byTagSplit.rows.map((r) => r.tag));
+  assert.deepEqual(drawnTags(report(after)), drawnTags(before));
 });
 
 test("the chips narrow the rows, while a listed tag's counts stay true", () => {
@@ -1198,7 +1615,9 @@ test("the two tag views list the same tags under the same Filter", () => {
     // the view carries is in neither. The by-tag views offer Project tags, so
     // that is the level the two can be read against one another.
     const sorted = (tags) => tags.slice().sort();
-    assert.deepEqual(sorted(f.byTagSplit.rows.map((r) => r.tag)),
+    // The untagged row is no tag of the catalogue, so the tags the blocks list
+    // are what the two views can be read against one another.
+    assert.deepEqual(sorted(drawnTags(f).filter((tag) => tag !== "")),
       sorted(f.catalog.rows.filter((r) => r.projects > 0).map((r) => r.tag)), query);
   });
 });

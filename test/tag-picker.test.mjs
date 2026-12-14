@@ -9,6 +9,7 @@ import {
   tickToggled,
   commitLabel,
   committedTags,
+  renamedTags,
   enterTags
 } from "../public/lib/tag-picker.mjs";
 import { suggestPersonTags } from "../public/lib/panels.mjs";
@@ -99,6 +100,43 @@ test("typed text differing only by case or surrounding space names the row", () 
   // tag differing by a capital letter.
   assert.deepEqual(enterTags("OPS", [], rows, -1), ["ops"]);
   assert.deepEqual(enterTags("  ops", [], rows, -1), ["ops"]);
+});
+
+/*
+ * Renaming a chip in place is the same commit typing is, over the list the old
+ * tag was taken out of: the stored text is kept as typed, a variant differing
+ * only by case is the same tag, a rename onto a sibling collapses and the list
+ * stays sorted. Empty text - a cancelled edit - leaves the list alone, and the
+ * field keeps no validation of its own: a rename that would leave a key half
+ * weighted is refused when the plan is saved, in the validator's words.
+ */
+test("renaming a chip takes the tag out and adds the text typed over it", () => {
+  assert.deepEqual(renamedTags(["api:Lunar", "lead"], "api:Lunar", "api:Lunar:50"),
+    ["api:Lunar:50", "lead"]);
+  // The text is trimmed and the whole stored tag is what is written.
+  assert.deepEqual(renamedTags(["api:Lunar", "lead"], "api:Lunar", "  api:HPLS:30 "),
+    ["api:HPLS:30", "lead"]);
+  // Case-insensitive collapse: renaming onto an existing tag leaves one of it,
+  // and the spelling already there wins - exactly as typing `LEAD` would.
+  assert.deepEqual(renamedTags(["api:Lunar", "lead"], "api:Lunar", "LEAD"), ["lead"]);
+  // A rename onto a sibling of its own key collapses to one tag, not two.
+  assert.deepEqual(renamedTags(["api:A:40", "api:B:60"], "api:A:40", "api:B:60"), ["api:B:60"]);
+  // The list stays sorted however the rename lands.
+  assert.deepEqual(renamedTags(["api:Lunar", "zebra"], "api:Lunar", "beta:X"), ["beta:X", "zebra"]);
+  // Empty text is a cancel: a rename never removes a tag.
+  assert.deepEqual(renamedTags(["api:Lunar"], "api:Lunar", "   "), ["api:Lunar"]);
+  assert.deepEqual(renamedTags(["api:Lunar"], "api:Lunar", null), ["api:Lunar"]);
+  // The list given is never changed.
+  const tags = ["api:Lunar"];
+  renamedTags(tags, "api:Lunar", "api:HPLS");
+  assert.deepEqual(tags, ["api:Lunar"]);
+});
+
+test("a rename that leaves a key half weighted is stored as typed, for the save to refuse", () => {
+  // No second validation lives in the field: the weighted key is left to the
+  // plan's own refusal, which names the record and the tag when the panel saves.
+  assert.deepEqual(renamedTags(["api:EVE:30", "api:HPLS:70"], "api:HPLS:70", "api:HPLS"),
+    ["api:EVE:30", "api:HPLS"]);
 });
 
 test("a closed choice field names what is chosen, or offers the list", () => {

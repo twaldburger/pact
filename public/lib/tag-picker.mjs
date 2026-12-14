@@ -19,7 +19,7 @@
  * so the two surfaces feel alike.
  */
 import { matchesQuery } from "./filter.mjs";
-import { hasTag, withTag } from "./panels.mjs";
+import { hasTag, withTag, withoutTag } from "./panels.mjs";
 
 // The word a closed choice field shows when it holds nothing. The ellipsis is
 // the app's own: it says a list opens, as the Filter's rows do.
@@ -103,6 +103,23 @@ export function committedTags(current, typed, ticks) {
   return (ticks || []).reduce(function (list, tag) {
     return withTag(list, tag);
   }, started);
+}
+
+/*
+ * The tags after one chip is renamed in place: the old tag taken out and the
+ * text typed over it added by the rule typing follows, so the stored text is
+ * kept as typed, a variant differing only by case is the same tag, a rename onto
+ * a sibling collapses into one and the list stays sorted. Empty text - a
+ * cancelled edit, or a commit with nothing typed - leaves the list exactly as it
+ * was: a rename never removes a tag, because the chip's × is what removes one.
+ *
+ * A rename that leaves a key half weighted is stored as typed here. The plan's
+ * own refusal, at save, is what names it; the field keeps no second validation.
+ */
+export function renamedTags(current, from, to) {
+  const text = String(to == null ? "" : to).trim();
+  if (text === "") return (current || []).slice();
+  return committedTags(withoutTag(current || [], from), text, []);
 }
 
 // A tag as the picker compares texts: a capital letter and a stray space are

@@ -7,6 +7,9 @@ import {
   tagKind,
   tagValue,
   isTypedTag,
+  tagReading,
+  tagIdentity,
+  tagWeight,
   tagUnderKey,
   tagTermMatch,
   slotForTags,
@@ -32,6 +35,73 @@ test("the kind is everything before the first colon, the value everything after"
   // The outer spaces of both are stripped, as the Filter strips a field term.
   assert.equal(tagKind("  api : Stellar "), "api");
   assert.equal(tagValue("  api : Stellar "), "Stellar");
+});
+
+/*
+ * The reading rule's second half: a trailing whole number on a typed tag is a
+ * weight rather than part of the value, so `api:EVE:30` groups under `api:EVE`
+ * and keeps its number beside it. A tag that would be left with no value, or
+ * whose last segment is not a whole number, is not weighted at all - its text
+ * stays what it was, because guessing a meaning for it is worse than reading it
+ * as the tag somebody typed.
+ */
+test("a trailing whole number on a typed tag is a weight, not part of the tag", () => {
+  assert.deepEqual(tagReading("api:EVE:30"), {
+    tag: "api:EVE:30", kind: "api", value: "EVE", identity: "api:EVE", weight: 30
+  });
+  assert.equal(tagIdentity("api:EVE:30"), "api:EVE");
+  assert.equal(tagWeight("api:EVE:30"), 30);
+  // Only the last segment is consulted, so a value holding a colon keeps it.
+  assert.equal(tagIdentity("api:EVE:beta:30"), "api:EVE:beta");
+  assert.equal(tagWeight("api:EVE:beta:30"), 30);
+  // The outer spaces are stripped with the suffix, exactly as the reading does.
+  assert.equal(tagIdentity("  api:EVE:30 "), "api:EVE");
+  assert.equal(tagWeight("  api:EVE:30 "), 30);
+  // A weight of zero is a weight; the plan's own rule is what refuses it.
+  assert.equal(tagWeight("api:EVE:0"), 0);
+  // The weight stays in the text the tag is stored as.
+  assert.equal(tagReading("api:EVE:30").tag, "api:EVE:30");
+});
+
+test("a tag carrying no whole weight is read as the tag it is", () => {
+  const plain = (tag) => ({ tag: tag, kind: tagKind(tag), value: tagValue(tag), identity: tag, weight: null });
+  // Nothing to weight once the suffix is off: the value would be empty.
+  assert.deepEqual(tagReading("api::30"), plain("api::30"));
+  assert.deepEqual(tagReading("DevOps:30"), plain("DevOps:30"));
+  // A number that is not whole is part of the value, not a weight.
+  assert.deepEqual(tagReading("api:EVE:3.5"), plain("api:EVE:3.5"));
+  assert.deepEqual(tagReading("api:EVE:+30"), plain("api:EVE:+30"));
+  assert.deepEqual(tagReading("api:EVE:-30"), plain("api:EVE:-30"));
+  assert.deepEqual(tagReading("api:EVE:beta"), plain("api:EVE:beta"));
+  assert.deepEqual(tagReading("api:EVE:"), plain("api:EVE:"));
+  // An untyped tag has no key for a number to mean anything under.
+  assert.deepEqual(tagReading("DevOps"), plain("DevOps"));
+  assert.deepEqual(tagReading(undefined), plain(""));
+  assert.equal(tagIdentity("api::30"), "api::30");
+  assert.equal(tagWeight("api::30"), null);
+});
+
+test("every rule that groups tags reads the identity, not the weight", () => {
+  // One tag under the key, whichever of its weights the record carries.
+  assert.equal(tagUnderKey(["api:EVE:30"], "api"), "api:EVE");
+  assert.equal(tagUnderKey(["api:EVE:30", "api:HPLS:70"], "api"), "api:EVE");
+  assert.equal(slotForTags(["api:EVE:30"], "api", { "api:EVE": 4 }), 4);
+  // A key's tag list is its identities, once each.
+  assert.deepEqual(tagsUnderKeys({ projects: "api" }, ["api:EVE:30", "api:HPLS:70", "lead"]), ["api:EVE", "api:HPLS"]);
+  // The catalogue and the Tags panel read the identities the plan carries.
+  const plan = {
+    people: [{ tags: ["skill:DevOps:40"] }],
+    projects: [{ tags: ["api:EVE:30", "api:HPLS:70"] }],
+    assignments: []
+  };
+  assert.deepEqual(planTypedTags(plan), ["api:EVE", "api:HPLS", "skill:DevOps"]);
+  assert.deepEqual(tagKindGroups(["api:EVE:30", "api:HPLS:70"]), [
+    { kind: "api", values: [{ tag: "api:EVE", value: "EVE" }, { tag: "api:HPLS", value: "HPLS" }] }
+  ]);
+  // The Filter's term names the tag itself, with any weight taken off.
+  assert.equal(tagTermMatch("api:EVE", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("eve", "api:EVE:30"), "");
+  assert.equal(tagTermMatch("api", "api:EVE:30"), "key");
 });
 
 test("an untyped tag is left completely alone", () => {
@@ -257,6 +327,24 @@ test("pressing a value's chosen slot clears it, pressing another chooses it", ()
   const colours = { "api:A": 3 };
   chooseTagSlot(colours, "api:A", 6);
   assert.deepEqual(colours, { "api:A": 3 });
+});
+
+test("a term carrying a weight names that tag at that weight, and nothing else", () => {
+  // Exact on both sides: the identity and the weight must both answer.
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("API:EVE:30", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("  api:EVE:30  ", "api:EVE:30"), "tag");
+  // Another weight of the same tag is another tag to this rule.
+  assert.equal(tagTermMatch("api:EVE:40", "api:EVE:30"), "");
+  // The tag without its weight is not the weighted one.
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE"), "");
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE:30"), "tag");
+  // A weightless term keeps matching by identity, so it reaches every weight.
+  assert.equal(tagTermMatch("api:EVE", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("api:EVE", "api:EVE"), "tag");
+  // A weighted term names no family: `api:EVE:30` is a tag, not the key `api`.
+  assert.equal(tagTermMatch("api:EVE:30", "api"), "");
+  assert.equal(tagTermMatch("api", "api:EVE:30"), "key");
 });
 
 test("a term names a tag, or the key of a typed tag, case-insensitively", () => {

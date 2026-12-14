@@ -464,6 +464,53 @@ test("a tag the record does not carry, an unknown colour and a bad --absence are
   assert.deepEqual(started.bytes(), before);
 });
 
+/*
+ * The command line writes tags through the app, so the app's weight rule holds
+ * it too: a change that would leave a key half-weighted, or a weighted key
+ * totalling what its record cannot hold, is refused in the validator's own
+ * words and nothing lands. Converting a key means replacing its tags in a
+ * single edit, and that lands.
+ */
+test("a tag write that would leave a key half-weighted is refused in the app's own words", async () => {
+  const plan = fixture();
+  projectOf(plan, "atlas").tags = ["api:EVE:30", "api:HPLS:70"];
+  const started = await app(plan);
+  const before = started.bytes();
+
+  const half = await editProject(started.planPath, ["--tag", "api:Ops", "--apply"],
+    { PACT_URL: started.base });
+  assert.equal(half.status, 1);
+  assert.match(half.stderr, /the app refused PATCH \/api\/projects\/atlas: /);
+  assert.match(half.stderr,
+    /The Project 'Atlas' has 'api:EVE:30' weighted and 'api:Ops' not, under the key 'api': every tag of a key is weighted or none is\./);
+  assert.deepEqual(started.bytes(), before, "a refused write must not land");
+
+  // Removing one of a weighted key's tags is the same refusal, from the other
+  // side: the key would be left weighted to 30.
+  const removed = await editProject(started.planPath, ["--untag", "api:HPLS:70", "--apply"],
+    { PACT_URL: started.base });
+  assert.equal(removed.status, 1);
+  assert.match(removed.stderr, /weights 'api:EVE:30' under the key 'api' to 30, not 100/);
+  assert.deepEqual(started.bytes(), before);
+
+  // A Person's weights are absolute, so they total at most their Availability.
+  personOf(plan, "ben").tags = ["function:Architect:30"];
+  const person = await app(plan);
+  const above = await editPerson(person.planPath, ["--tag", "function:Lead:30", "--apply"],
+    { PACT_URL: person.base }, "Ben Falk");
+  assert.equal(above.status, 1);
+  assert.match(above.stderr,
+    /The Person 'Ben Falk' weights 'function:Architect:30' and 'function:Lead:30' under the key 'function' to 60, above their availability of 50/);
+
+  // Converting the key in one edit - the tags replaced together - lands.
+  const converted = await editProject(started.planPath,
+    ["--untag", "api:HPLS:70", "--tag", "api:HPLS:60", "--tag", "api:Ops:10", "--apply"],
+    { PACT_URL: started.base });
+  assert.equal(converted.status, 0, converted.stderr);
+  assert.deepEqual(projectOf(started.file(), "atlas").tags,
+    ["api:EVE:30", "api:HPLS:60", "api:Ops:10"]);
+});
+
 test("an Availability the app will not take is refused in the app's own words", async () => {
   const started = await app(fixture());
   const before = started.bytes();

@@ -24,13 +24,18 @@
  *   - Allocation by person reads that matrix as a share of what each person
  *     offers in the same stretch, so 100% is that person's own ceiling. A
  *     bucket they offer nothing in has no share at all, and reads as null.
- *   - Allocation by tag reads the selected tag rows the same way, over the
+ *   - Allocation by tag reads the selected tag blocks the same way, over the
  *     capacity the whole plan offers in the same stretch. One denominator for
- *     every row, so the rows and the Other tags residual add up to the plan's
- *     own utilisation - the figure the allocation chart plots. A bucket the
- *     plan offers nothing in has no share at all, and reads as null.
- *   - A project carrying two tags splits its FTE-days evenly between them, so
- *     the tag pivot's totals reconcile exactly with the plan's.
+ *     every row, so a key's subtotal is that dimension's share of the plan's
+ *     capacity - the figure the allocation chart plots. A bucket the plan offers
+ *     nothing in has no share at all, and reads as null.
+ *   - A key on a Project is a dimension of its own: for one record, every key it
+ *     carries divides all of that record's FTE-days across that key's own tags -
+ *     by their weights when the key is weighted, evenly when it is not - and a
+ *     keyless tag belongs to a No key dimension of its own. A Project carrying
+ *     no tag at all is one `Untagged` row. The by-tag views draw one block per
+ *     key, each with its own subtotal, and their Total row is the plan's own
+ *     days: a key's block counts those same days once per key.
  *   - The by-tag views' rows are the tags the plan's choice lists: every
  *     Project tag, unless it was switched off in the shared chips, which are
  *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
@@ -49,7 +54,8 @@
  * down rather than hunted through.
  */
 import { absencesFor, absenceProjectIds, workingDays } from "./workdays.mjs";
-import { isTypedTag, tagKind, tagValue } from "./tags.mjs";
+import { reportFigure } from "./report.mjs";
+import { isTypedTag, tagKind, tagReading, tagValue } from "./tags.mjs";
 
 const DAY_MS = 86400000;
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -194,19 +200,42 @@ function sum(list) {
   return list.reduce(function (s, v) { return s + v; }, 0);
 }
 
-// The tags a record carries, deduplicated and kept in their order, so a
-// repeated tag cannot halve the split twice. A project with no tag is its own
-// row, so the tag pivot still reconciles with the plan.
-function recordTags(record) {
+// The tags a record carries as they read, deduplicated by identity and kept in
+// their order, so a repeated tag cannot halve the split twice. `api:EVE:30` is
+// the tag `api:EVE` carrying 30, which is what every row, chip and count here
+// names; a project with no tag is still its own row, so the tag pivot
+// reconciles with the plan.
+function recordTagReadings(record) {
   const seen = new Set();
   const out = [];
   (record && Array.isArray(record.tags) ? record.tags : []).forEach(function (tag) {
-    const text = String(tag);
-    if (text === "" || seen.has(text)) return;
-    seen.add(text);
-    out.push(text);
+    const reading = tagReading(tag);
+    if (reading.identity === "" || seen.has(reading.identity)) return;
+    seen.add(reading.identity);
+    out.push(reading);
   });
   return out;
+}
+
+function recordTags(record) {
+  return recordTagReadings(record).map(function (reading) { return reading.identity; });
+}
+
+/*
+ * How one key divides one record's FTE-days over that key's own tags: a weighted
+ * tag weighs its number and a tag carrying none weighs one, so each tag's share
+ * is its weight over the sum of them. An unweighted key is therefore the even
+ * split it has always been, and a weighted key's weights are the shares of the
+ * record's own days - 30 and 70 read as 30% and 70% of the Project. A key the
+ * plan lets through half weighted splits by the weights against those unit tags,
+ * which is the only reading that keeps the block adding up.
+ */
+function tagShares(readings) {
+  const weights = readings.map(function (reading) {
+    return reading.weight === null ? 1 : reading.weight;
+  });
+  const total = weights.reduce(function (s, weight) { return s + weight; }, 0);
+  return weights.map(function (weight) { return total > 0 ? weight / total : 0; });
 }
 
 // The order a row's tag list is shown in: alphabetical and case-insensitive,
@@ -222,6 +251,43 @@ function compareTagText(a, b) {
 
 function sortedTags(tags) {
   return tags.slice().sort(compareTagText);
+}
+
+// The same order for readings, taken by the identity each groups under, so a
+// record's identities and their stored texts can be read side by side.
+function sortedReadings(readings) {
+  return readings.slice().sort(function (a, b) {
+    return compareTagText(a.identity, b.identity);
+  });
+}
+
+// A number of Projects as a sentence reads it: singular when it is one.
+function projectCount(n) {
+  return n + (n === 1 ? " project" : " projects");
+}
+
+// The same for People, whose plural is not made by adding an s.
+function peopleCount(n) {
+  return n + (n === 1 ? " person" : " people");
+}
+
+/*
+ * How the Projects behind a by-tag row split it, as the row's own hover text:
+ * the weights they gave it, largest first, each with the number of Projects
+ * that gave it, then the Projects whose key carries no weights and so split it
+ * evenly - `80 on 1 project, even split on 4 projects`. Two Projects giving the
+ * same weight are one clause. A row every Project split evenly has no weight to
+ * explain, so it keeps no title; the Untagged row is no tag of a key at all.
+ */
+function weightTitle(row) {
+  if (row.feederWeights.size === 0) return "";
+  const clauses = [];
+  Array.from(row.feederWeights.keys()).sort(function (a, b) { return b - a; })
+    .forEach(function (weight) {
+      clauses.push(weight + " on " + projectCount(row.feederWeights.get(weight)));
+    });
+  if (row.feederEven > 0) clauses.push("even split on " + projectCount(row.feederEven));
+  return clauses.join(", ");
 }
 
 /* --- the tags a tag view offers, and the choice that narrows them -------- */
@@ -436,47 +502,96 @@ export function tagToggled(selected, tags) {
 
 /*
  * The by-tag view's rows for a set of selected tags, shaped from the complete
- * tag list the pivot already computed: the selected tags in the view's own size
- * order, then one `Other tags` row gathering every tag not selected. A
- * project's FTE-days are split over all its tags, so that residual is exactly
- * what makes the rows reconcile with the plan total - it covers a tag nobody
- * ticked and a project carrying no tag alike, as one row rather than two.
+ * tag list the pivot already computed, as one block per key. A key is a
+ * dimension of its own - every tag of it divides the whole record - so its tags
+ * are read together and the block carries a subtotal: the days of the Projects
+ * carrying a tag of that key, which is the plan's own total whenever every
+ * Project does.
  *
- * The residual is left out when it holds no FTE-days, so a selection that
- * accounts for every day draws no empty row. Null when nothing is selected:
- * there is no split to draw, and the view says so.
+ * The blocks are ordered by key, case-insensitively, with `No key` last: the
+ * keyless tags under it, then the records carrying no tag at all as a single
+ * `Untagged` row, because a record with no tag takes part in no key's dimension
+ * and would otherwise be nowhere in the view. Within a block the selected tags
+ * keep the pivot's size order and the key's tags the view leaves out are
+ * gathered in one `Other <key> tags` row, so the block still reconciles with its
+ * own subtotal; the residual is left out when it holds no FTE-days.
+ *
+ * Null when nothing is selected: there is no split to draw, and the view says
+ * so.
  */
 export function tagSplitRows(rows, selected) {
   const want = new Set(Array.isArray(selected) ? selected : []);
   if (want.size === 0) return null;
   const all = Array.isArray(rows) ? rows : [];
-  // `all` arrives in descending size order, so filtering keeps the rows in it.
-  const shown = all.filter(function (row) { return want.has(row.tag); });
-  const drawn = new Set(shown.map(function (row) { return row.tag; }));
-  const rest = all.filter(function (row) { return !drawn.has(row.tag); });
-  const cells = zeros(rest.length > 0 ? rest[0].cells.length : 0);
-  let total = 0;
-  rest.forEach(function (row) {
-    total += row.total;
-    row.cells.forEach(function (value, i) { cells[i] += value; });
+  const groups = new Map();
+  all.forEach(function (row) {
+    const key = isTypedTag(row.tag) ? tagKind(row.tag) : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
   });
-  const other = Math.abs(total) < 1e-9 ? null : {
-    tag: "",
-    label: "Other tags",
-    slot: null,
-    cells: cells,
-    total: total
-  };
+  const keys = Array.from(groups.keys()).sort(function (a, b) {
+    if (a === "") return b === "" ? 0 : 1;
+    if (b === "") return -1;
+    return compareTagText(a, b);
+  });
 
-  return { rows: shown, other: other };
+  const blocks = [];
+  keys.forEach(function (key) {
+    const list = groups.get(key);
+    // The untagged row carries no tag to list or switch off, so it is always
+    // shown, and last in the No key block, after the keyless tags.
+    const untagged = list.filter(function (row) { return row.tag === ""; });
+    const tags = list.filter(function (row) { return row.tag !== ""; });
+    // `all` arrives in descending size order, so filtering keeps the rows in it.
+    const shown = tags.filter(function (row) { return want.has(row.tag); });
+    const drawn = new Set(shown.map(function (row) { return row.tag; }));
+    const rest = tags.filter(function (row) { return !drawn.has(row.tag); });
+    const rowsHere = shown.concat(untagged);
+    const bucketCount = (rowsHere[0] || rest[0]).cells.length;
+    const otherCells = zeros(bucketCount);
+    let otherTotal = 0;
+    rest.forEach(function (row) {
+      otherTotal += row.total;
+      row.cells.forEach(function (value, i) { otherCells[i] += value; });
+    });
+    // The residual says what it folds away when the row is hovered: the tags
+    // the chips switched off, each with its own figure, in the block's size
+    // order. A tag with no days is left out - it explains nothing - and a
+    // residual with nothing left to list keeps no title at all.
+    const folded = rest.filter(function (row) { return Math.abs(row.total) >= 1e-9; });
+    const other = Math.abs(otherTotal) < 1e-9 ? null : {
+      tag: "",
+      label: key === "" ? "Other tags" : "Other " + key + " tags",
+      slot: null,
+      cells: otherCells,
+      total: otherTotal,
+      title: folded.length === 0 ? "" : "Switched off: " + folded.map(function (row) {
+        return row.label + " " + reportFigure(row.total);
+      }).join(", ")
+    };
+    if (rowsHere.length === 0 && !other) return;
+    const cells = zeros(bucketCount);
+    rowsHere.forEach(function (row) {
+      row.cells.forEach(function (value, i) { cells[i] += value; });
+    });
+    if (other) other.cells.forEach(function (value, i) { cells[i] += value; });
+    blocks.push({
+      key: key,
+      label: key === "" ? "No key" : key,
+      rows: rowsHere,
+      other: other,
+      total: { cells: cells, total: sum(cells) }
+    });
+  });
+  return { blocks: blocks };
 }
 
 /* --- the Tags Catalog ----------------------------------------------------- */
 
-// Whether a record carries a tag as its exact string, so a case variant is a
-// different tag rather than the same one read twice.
+// Whether a record carries a tag, read by identity, so a weight never hides
+// the tag it belongs to and a case variant stays a different tag.
 function carriesTag(record, tag) {
-  return Array.isArray(record.tags) && record.tags.indexOf(tag) !== -1;
+  return recordTags(record).indexOf(tag) !== -1;
 }
 
 function countCarrying(records, tag) {
@@ -554,6 +669,19 @@ function tagWord(tag) {
   return isTypedTag(tag) ? tagValue(tag) : tag;
 }
 
+/*
+ * A tag as a matrix cell shows it: the value under the column's key and, when
+ * the tag carries one, its weight in brackets as a percentage - `EVE (30%)` -
+ * so the figure reads as a note beside the value rather than as part of it.
+ * The number belongs in the cell because that is where it explains what the
+ * Person does with the rest of their availability; the foot below counts
+ * carriers of the tag, where no single weight could be stated.
+ */
+function readingWord(reading) {
+  const word = tagWord(reading.identity);
+  return reading.weight === null ? word : word + " (" + reading.weight + "%)";
+}
+
 // The name a Person is ordered and read by, whether or not the plan stores one.
 function personName(person) {
   const name = person && person.name;
@@ -607,9 +735,13 @@ export function tagsByPerson(view, plan) {
   if (keyless.length > 0) columns.push({ key: "", label: "No key", tags: keyless });
 
   // A Person's own tags, read as the chips leave them: what their row and a
-  // footer count alike.
+  // footer count alike, with the weight each carries beside it.
+  function readingsOf(person) {
+    return recordTagReadings(person).filter(function (reading) { return selected.has(reading.identity); });
+  }
+
   function tagsOf(person) {
-    return sortedTags(recordTags(person)).filter(function (tag) { return selected.has(tag); });
+    return sortedTags(readingsOf(person).map(function (reading) { return reading.identity; }));
   }
 
   function underColumn(tag, column) {
@@ -620,17 +752,27 @@ export function tagsByPerson(view, plan) {
   const rows = people.slice().sort(function (a, b) {
     return compareTagText(personName(a), personName(b));
   }).map(function (person) {
-    const tags = tagsOf(person);
+    const readings = readingsOf(person).sort(function (a, b) {
+      return compareTagText(a.identity, b.identity);
+    });
     return {
       id: person.id,
       name: personName(person),
-      tags: tags,
+      tags: sortedTags(readings.map(function (reading) { return reading.identity; })),
       cells: columns.map(function (column) {
-        return tags.filter(function (tag) { return underColumn(tag, column); })
-          .map(tagWord).join(", ");
+        return readings.filter(function (reading) { return underColumn(reading.identity, column); })
+          .map(readingWord).join(", ");
       })
     };
   });
+
+  // The reading a Person's own tag list gives a tag, by identity: the weight
+  // their foot entry's figure is read from, and null when they carry none.
+  function readingOf(person, tag) {
+    return recordTagReadings(person).filter(function (reading) {
+      return reading.identity === tag;
+    })[0] || null;
+  }
 
   // A column's footer, and the heading's own figure, which are the same number
   // by construction: `tagsShown` is what the foot below it counts, so the two
@@ -639,7 +781,37 @@ export function tagsByPerson(view, plan) {
   let tagsShown = 0;
   columns.forEach(function (column) {
     column.counts = column.tags.map(function (tag) {
-      return { tag: tag, value: tagWord(tag), people: countCarrying(people, tag) };
+      const carriers = people.filter(function (person) { return carriesTag(person, tag); });
+      // The capacity the carriers add up to: a weight is an absolute percentage
+      // of a full-time person, so 60 is 0.6 FTE. A carrier with no weight adds
+      // nothing but is still counted, so the title and the count describe the
+      // same people.
+      let fte = 0;
+      let weighted = 0;
+      carriers.forEach(function (person) {
+        const reading = readingOf(person, tag);
+        if (reading === null || reading.weight === null) return;
+        fte += reading.weight / 100;
+        weighted += 1;
+      });
+      const withoutWeight = carriers.length - weighted;
+      return {
+        tag: tag,
+        value: tagWord(tag),
+        people: carriers.length,
+        fte: fte,
+        withoutWeight: withoutWeight,
+        // The entry explains its own count on hover: the people, the FTE their
+        // weights add up to at the report's own decimal, then how many gave no
+        // weight at all. A count no carrier weighted says so plainly - `3
+        // people, no weights` - because an entry that stayed silent beside the
+        // ones that speak would read as a fault rather than as a statement. The
+        // `none` entry names no tag and carries no title.
+        title: weighted === 0
+          ? peopleCount(carriers.length) + ", no weights"
+          : peopleCount(carriers.length) + ", " + reportFigure(fte) + " FTE" +
+            (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "")
+      };
     }).filter(function (count) { return count.people > 0; });
     // Read off the listed tags rather than the counted ones: a tag nobody shown
     // carries is carried by nobody at all, so it can move no one into `none`.
@@ -740,13 +912,23 @@ export function reportContent(view, plan, options) {
     });
   }
 
+  // Each Project's tags as they read, kept for the pivot below: the rows name
+  // the identities and the split reads the weights beside them.
+  const projectReadings = new Map();
   const projectRows = projects.map(function (p) {
     const cells = projectCells[p.id] || zeros(bucketCount);
+    const readings = recordTagReadings(p);
+    projectReadings.set(p.id, readings);
+    const ordered = sortedReadings(readings);
     return {
       id: p.id,
       name: p.name,
       colour: p.colour,
-      tags: sortedTags(recordTags(p)),
+      // The identity each tag groups under, and beside it the text the record
+      // stores - `api:Lunar:80` - for the one column that prints a project's own
+      // tags. Nothing keys a tag by the stored text.
+      tags: ordered.map(function (reading) { return reading.identity; }),
+      tagLabels: ordered.map(function (reading) { return reading.tag; }),
       cells: cells,
       total: sum(cells)
     };
@@ -767,7 +949,15 @@ export function reportContent(view, plan, options) {
     };
   });
 
-  // --- the tag pivot: each project's FTE-days split evenly over its tags -----
+  // --- the tag pivot: each key divides the project's own FTE-days -------------
+  //
+  // A key is a dimension of its own: for one record, every key it carries
+  // spreads all of that record's FTE-days over that key's own tags - by their
+  // weights when the key is weighted, evenly when it is not - and a keyless tag
+  // belongs to a No key dimension of its own. An unweighted project with
+  // `api:EVE` and `skill:Java` therefore puts all of its days under api to EVE
+  // and all of them under skill to Java rather than half under each, and a
+  // project carrying no tag at all is one `Untagged` row.
   const tagRows = new Map();
   function tagRow(key, label) {
     if (!tagRows.has(key)) {
@@ -776,22 +966,46 @@ export function reportContent(view, plan, options) {
         label: label,
         slot: Object.prototype.hasOwnProperty.call(tagSlots, key) ? tagSlots[key] : null,
         cells: zeros(bucketCount),
-        projects: 0
+        projects: 0,
+        // What fed the row: each weight and how many projects gave it, and how
+        // many projects split it evenly because their key carries no weights.
+        // The row's hover text is read from these and they do not outlive it.
+        feederWeights: new Map(),
+        feederEven: 0
       });
     }
     return tagRows.get(key);
   }
   projectRows.forEach(function (row) {
-    const tags = row.tags.length > 0 ? row.tags : [""];
-    const each = 1 / tags.length;
-    tags.forEach(function (tag) {
-      const target = tagRow(tag, tag === "" ? "Untagged" : tag);
+    const readings = projectReadings.get(row.id) || [];
+    if (readings.length === 0) {
+      const target = tagRow("", "Untagged");
       target.projects += 1;
-      for (let i = 0; i < bucketCount; i++) target.cells[i] += row.cells[i] * each;
+      for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b];
+      return;
+    }
+    const byKey = new Map();
+    readings.forEach(function (reading) {
+      const key = isTypedTag(reading.identity) ? tagKind(reading.identity) : "";
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(reading);
+    });
+    byKey.forEach(function (list) {
+      const shares = tagShares(list);
+      list.forEach(function (reading, i) {
+        const target = tagRow(reading.identity, reading.identity);
+        target.projects += 1;
+        if (reading.weight === null) target.feederEven += 1;
+        else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
+        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
+      });
     });
   });
   const tagList = Array.from(tagRows.values()).map(function (r) {
     r.total = sum(r.cells);
+    r.title = weightTitle(r);
+    delete r.feederWeights;
+    delete r.feederEven;
     return r;
   }).sort(function (a, b) {
     if (a.total !== b.total) return b.total - a.total;
@@ -804,9 +1018,6 @@ export function reportContent(view, plan, options) {
   });
   const personBuckets = buckets.map(function (_, i) {
     return personRows.reduce(function (s, r) { return s + r.cells[i]; }, 0);
-  });
-  const tagBuckets = buckets.map(function (_, i) {
-    return tagList.reduce(function (s, r) { return s + r.cells[i]; }, 0);
   });
   const capacityBuckets = buckets.map(function (_, i) {
     return personRows.reduce(function (s, r) { return s + r.offeredCells[i]; }, 0);
@@ -829,14 +1040,20 @@ export function reportContent(view, plan, options) {
   // What the views list is their own offering - Project tags - less the tags
   // the plan's stored choice switched off, so a tag nobody switched off is
   // listed and one switched off where no by-tag view offers it changes nothing
-  // here. Shaped from the complete tag list, so the residual is what the rows
-  // need to reach the plan total rather than a second reading of the plan, and
-  // the view's total row is the pivot's own: the rows and the residual add up
-  // to it by construction.
+  // here. Shaped from the complete tag list, so each key's residual is what that
+  // block's rows need to reach the block's own subtotal rather than a second
+  // reading of the plan. The views' total row is the plan's own days, the figure
+  // the project pivot's total carries: a key's block counts those same days once
+  // per key, so the blocks do not add up to it - the Total row is the one
+  // figure they are each a dimension of.
   const tagSplit = tagSplitRows(tagList, tagSelection(plan));
   if (tagSplit) {
-    if (tagSplit.other) tagSplit.other.share = planTotal > 0 ? tagSplit.other.total / planTotal : 0;
-    tagSplit.total = { cells: tagBuckets, total: planTotal };
+    // A block's residual row carries a share of the plan like the rows around
+    // it, so the Of plan column reads the same rule wherever a tag row lands.
+    tagSplit.blocks.forEach(function (block) {
+      if (block.other) block.other.share = planTotal > 0 ? block.other.total / planTotal : 0;
+    });
+    tagSplit.total = { cells: projectBuckets, total: planTotal };
   }
   personRows.forEach(function (r) {
     r.pct = r.offered > 0 ? r.total / r.offered : 0;
@@ -910,32 +1127,42 @@ export function reportContent(view, plan, options) {
     pct: offeredTotal > 0 ? planTotal / offeredTotal : 0
   };
 
-  // --- allocation by tag: the same rows, over the plan's whole capacity ------
+  // --- allocation by tag: the same blocks, over the plan's whole capacity ----
   //
-  // The rows the FTE-days view draws - the selection's tags and the Other tags
-  // residual - each read as a share of what the whole plan offers in the same
-  // bucket, and of everything it offers over the period in the Total column. One
-  // denominator for every row, so the rows reconcile with the total row they sit
-  // under rather than with 100%. Null while nothing is ticked: there is no split
-  // to read.
+  // Every row, residual and key subtotal the FTE-days view draws, read as a
+  // share of what the whole plan offers in the same bucket, and of everything it
+  // offers over the period in the Total column. One denominator throughout, so a
+  // key's subtotal is that dimension's share of the plan's capacity and the view
+  // reads as the plan's own utilisation once per key rather than as 100%. Null
+  // while nothing is ticked: there is no split to read.
   function capacityRow(r) {
     return {
       tag: r.tag,
       label: r.label,
       slot: r.slot,
+      title: r.title || "",
       cells: r.cells.map(shareOfCapacity),
       total: offeredTotal > 0 ? r.total / offeredTotal : null
     };
   }
   const allocationByTag = tagSplit ? {
-    rows: tagSplit.rows.map(capacityRow),
-    other: tagSplit.other ? capacityRow(tagSplit.other) : null,
-    // The plan's overall utilisation, per bucket and over the period: the tag
-    // pivot's own total over the capacity the plan offers, which is also what
-    // the rows and the residual add up to and the figure the allocation chart
-    // plots.
+    blocks: tagSplit.blocks.map(function (block) {
+      return {
+        key: block.key,
+        label: block.label,
+        rows: block.rows.map(capacityRow),
+        other: block.other ? capacityRow(block.other) : null,
+        total: capacityRow({
+          tag: "", label: block.label, slot: null,
+          cells: block.total.cells, total: block.total.total
+        })
+      };
+    }),
+    // The plan's overall utilisation, per bucket and over the period: the plan's
+    // own days over the capacity it offers, which is the figure the allocation
+    // chart plots and the one every key's subtotal is a dimension of.
     total: {
-      cells: tagBuckets.map(shareOfCapacity),
+      cells: projectBuckets.map(shareOfCapacity),
       total: offeredTotal > 0 ? planTotal / offeredTotal : null
     }
   } : null;
@@ -976,7 +1203,7 @@ export function reportContent(view, plan, options) {
     },
     byTag: {
       rows: tagList,
-      total: { cells: tagBuckets, total: planTotal }
+      total: { cells: projectBuckets, total: planTotal }
     },
     // The by-tag view's rows as the plan's choice leaves them, or null while
     // nothing is listed. The complete pivot above is what they are shaped from.
