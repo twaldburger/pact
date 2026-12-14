@@ -27,6 +27,7 @@
  * suggestions read.
  */
 import { absenceProjectIds, absencesFor, isWorkingDay } from "./workdays.mjs";
+import { tagIdentity, tagReading } from "./tags.mjs";
 
 export const FILTER_SCOPES = ["people", "projects", "assignments"];
 
@@ -281,9 +282,24 @@ function won(text, q) {
 function someTag(tags, q) {
   const wanted = lower(q).trim();
   const typed = wanted.indexOf(":") !== -1;
+  if (!typed) {
+    return (tags || []).some(function (tag) {
+      return lower(tag).trim().indexOf(wanted) !== -1;
+    });
+  }
+  const asked = tagReading(wanted);
   return (tags || []).some(function (tag) {
-    const text = lower(tag).trim();
-    return typed ? text.indexOf(wanted) === 0 : text.indexOf(wanted) !== -1;
+    const reading = tagReading(tag);
+    // A term carrying a weight names that tag at that weight exactly, so
+    // `api:Lunar:50` finds only the records carrying it. Without one the term
+    // keeps the loose prefix the Filter has always offered, read against the
+    // tag's identity rather than its stored text: `api:Lunar` finds every
+    // weight of it and `api:Lu` still narrows.
+    if (asked.weight !== null) {
+      return reading.identity.trim().toLowerCase() === asked.identity.trim().toLowerCase() &&
+        reading.weight === asked.weight;
+    }
+    return reading.identity.trim().toLowerCase().indexOf(wanted) === 0;
   });
 }
 
@@ -525,16 +541,21 @@ export function viewResultCount(view) {
   return ((v.people) || []).length + ((v.projects) || []).length + ((v.assignments) || []).length;
 }
 
-// Distinct values of one tag vocabulary, first spelling winning, matched
-// case-insensitively - the same rule the tag editors use.
+// Distinct tag identities of one vocabulary, first spelling winning, matched
+// case-insensitively. A tag and its weighted variants are one entry: the term
+// the entry offers names the identity, which already includes every record
+// carrying it at any weight, so the Filter never offers a variant beside it -
+// while a weighted tag stays available to whoever types it in full.
 function collectTags(items) {
   const seen = new Map();
   (items || []).forEach(function (item) {
     (item.tags || []).forEach(function (tag) {
       const text = String(tag).trim();
       if (!text) return;
-      const key = text.toLowerCase();
-      if (!seen.has(key)) seen.set(key, text);
+      const identity = tagIdentity(text);
+      if (!identity) return;
+      const key = identity.toLowerCase();
+      if (!seen.has(key)) seen.set(key, identity);
     });
   });
   return seen;

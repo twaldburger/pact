@@ -555,7 +555,11 @@ finds `skill:DevOps` and `skill:Data`. It reaches the numbered neighbour too,
 so `person tag: skill:DevOps` finds `skill:DevOps-2` beside `skill:DevOps`, but
 never a bare `DevOps`, which is what the colon asks to be spared. A value
 without a colon keeps the loose rule, so `person tag: devops` still finds
-`DevOps`, `skill:DevOps` and `skill:DevOps-2`.
+`DevOps`, `skill:DevOps` and `skill:DevOps-2`. A value that carries a
+[weight](../GLOSSARY.md#tag-weight) names that tag at that weight exactly, so
+`project tag: api:Lunar:50` finds only the records carrying it, while
+`project tag: api:Lunar` finds every weight of that tag - the weight is read as
+a figure beside the tag, never as part of its name.
 
 The text before a colon that names no field is not a field name, so the whole
 term is read as plain text: the plan's own typed vocabulary can be searched as
@@ -574,7 +578,10 @@ forces it into view. Milestone tags are their own vocabulary, reachable only by
 Typing offers the plan's own vocabulary as a keyboard-navigable list of at most
 eight rows: `Search everywhere` first for a plain term, then the values that
 would match, each labelled with its source and how many things selecting it
-would leave. Arrow keys move, Enter applies, and choosing a prefix keeps the
+would leave. A tag is offered as its identity, once, however many records carry
+it weighted and however many carry it plain: `api:Lunar` already includes the
+record carrying `api:Lunar:50`, so no weighted variant sits beside it in the
+list, and a weighted tag stays available to whoever types it in full. Arrow keys move, Enter applies, and choosing a prefix keeps the
 caret in the field and offers that field's own values. Matching is drawn from
 the areas being looked in, which is why Milestones are offered by their prefixes
 instead of by a plain term.
@@ -851,7 +858,9 @@ all read the tag alone, and `api:EVE:30` and `api:HPLS:70` are the two tags
 carries one, and only a whole number is a weight: `api::30` has no value left to
 weigh, and `api:EVE:3.5` or `api:EVE:beta` keep their last segment as part of
 the value. There is no control for it: a weight is typed in the tag field, which
-shows it back as `api:EVE 30%`.
+shows the tag as it is stored - `api:EVE:30` - because that is what the field
+holds. The percentage form belongs to the report's Tags by person cells, where a
+weight is read against the rest of a Person's Availability.
 
 A key on a record is either wholly weighted or wholly unweighted, so converting
 a key means replacing its tags in a single edit. A half-weighted key is refused
@@ -862,6 +871,15 @@ Person's are stored and displayed and weight no report figure, because the tag
 views with figures read Project tags alone. The plan's percentage step governs
 what the editor offers and never what a stored weight may be, exactly as it
 governs no other stored value: lowering or raising it later invalidates nothing.
+
+A chip's text is the control that renames its tag in place: clicking it turns the
+text into an input holding the whole stored tag, selected so typing replaces it,
+with `Enter` committing and `Escape` or a click away cancelling. The commit is
+the typing rule over the list the old tag was removed from, so a variant
+differing only by case is the same tag and the list stays sorted; empty text
+cancels rather than removing, and the `×` still removes. A rename that would
+leave a key half weighted is stored as typed and refused when the panel saves,
+in the plan validator's words - the field keeps no second validation.
 
 The tag field offers the vocabulary of its own editor as you type, from the
 same fixed dropdown the Filter uses, and several tags can be taken from it at

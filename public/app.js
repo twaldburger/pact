@@ -29,7 +29,7 @@ import {
   normalizeStep,
   stepSettingRefusal
 } from "./lib/panels.mjs";
-import { offeredTags, tickToggled, commitLabel, committedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
+import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
 import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
@@ -97,7 +97,6 @@ import {
   TAG_LEVEL_LABELS,
   isTypedTag,
   tagKind,
-  tagWithWeight,
   tagKeys,
   tagColourSlots,
   assignmentSlot,
@@ -2945,20 +2944,97 @@ function tagEditor(initial, suggest, onChange) {
   // the chips around it cannot drop its focus.
   chips.appendChild(input);
 
+  // The chip being renamed, and the one input that rename is typed in. Both are
+  // null while no chip is open, and like the add input the edit input stays
+  // where it is while a redraw runs, so the caret it carries is never dropped.
+  var editing = null;
+  var editInput = null;
+
+  function buttonFor(tag) {
+    var found = null;
+    Array.prototype.slice.call(chips.querySelectorAll(".chip__text")).forEach(function (button) {
+      if (found === null && button.dataset.tag === tag) found = button;
+    });
+    return found;
+  }
+
+  // Clicking a chip's text renames that tag in place: the text becomes an input
+  // holding the whole stored tag, selected so typing replaces it and a click
+  // puts the caret where it landed. Enter commits and Escape or a blur cancels;
+  // the × beside it still removes, and the picker still adds.
+  function beginEdit(tag, chip, textButton) {
+    if (editing !== null) return;
+    var mine = document.createElement("input");
+    mine.type = "text";
+    mine.className = "chip__edit";
+    mine.value = tag;
+    mine.size = Math.max(4, tag.length);
+    mine.setAttribute("aria-label", "Edit tag " + tag);
+    editing = tag;
+    editInput = mine;
+
+    // The commit runs exactly the rules typing runs - the text as stored and
+    // trimmed, added to the list the old tag was removed from - so a variant
+    // differing only by case is the same tag and the list stays sorted. Empty
+    // text cancels rather than removing: the × is the control that removes.
+    function finish(commit, refocus) {
+      if (editInput !== mine) return;
+      var next = String(mine.value).trim();
+      editing = null;
+      editInput = null;
+      if (commit && next !== "") {
+        tags = renamedTags(tags, tag, next);
+        if (onChange) onChange(tags.slice());
+      }
+      render();
+      if (commit) input.focus();
+      else if (refocus) {
+        var again = buttonFor(tag);
+        if (again) again.focus();
+        else input.focus();
+      }
+    }
+
+    mine.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(true, false);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false, true);
+      }
+    });
+    // A blur is a cancel, and leaves the focus where the pointer put it.
+    mine.addEventListener("blur", function () { finish(false, false); });
+
+    chip.replaceChild(mine, textButton);
+    mine.focus();
+    mine.select();
+  }
+
   function render() {
     // The chips are rebuilt around the input, which never leaves the DOM:
     // re-appending a focused element drops its focus, so a run of tags can be
     // typed without the mouse, and removing a chip keeps the caret in place.
+    // The chip being renamed is left exactly where it is for the same reason.
     Array.prototype.slice.call(chips.querySelectorAll(".chip")).forEach(function (chip) {
+      if (editInput !== null && chip.contains(editInput)) return;
       chip.remove();
     });
     tags.forEach(function (tag) {
+      if (editing === tag && editInput !== null) return;
       var chip = el("span", "chip");
-      var text = el("span", "chip__text");
-      // The number belongs where it explains: a weighted tag reads `api:EVE 30%`
-      // in the field that holds it, while the report's chips - where a tag
-      // groups rather than explains - keep the tag alone.
-      text.textContent = tagWithWeight(tag);
+      // A chip reads the tag as it is stored, weight and all: this is the field
+      // that holds `api:Lunar:50`, so that is what it shows. The report's Tags
+      // by person cells are where a weight is read as a percentage.
+      var text = el("button", "chip__text");
+      text.type = "button";
+      text.textContent = tag;
+      text.dataset.tag = tag;
+      text.setAttribute("aria-label", "Edit tag " + tag);
+      text.addEventListener("click", function () { beginEdit(tag, chip, text); });
       var remove = el("button", "chip__remove");
       remove.type = "button";
       remove.textContent = "\u00d7";

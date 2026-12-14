@@ -10,7 +10,6 @@ import {
   tagReading,
   tagIdentity,
   tagWeight,
-  tagWithWeight,
   tagUnderKey,
   tagTermMatch,
   slotForTags,
@@ -80,13 +79,6 @@ test("a tag carrying no whole weight is read as the tag it is", () => {
   assert.deepEqual(tagReading(undefined), plain(""));
   assert.equal(tagIdentity("api::30"), "api::30");
   assert.equal(tagWeight("api::30"), null);
-});
-
-test("a tag shows its weight where it explains and its identity where it groups", () => {
-  assert.equal(tagWithWeight("api:EVE:30"), "api:EVE 30%");
-  assert.equal(tagWithWeight("api:EVE"), "api:EVE");
-  assert.equal(tagWithWeight("DevOps"), "DevOps");
-  assert.equal(tagWithWeight("api::30"), "api::30");
 });
 
 test("every rule that groups tags reads the identity, not the weight", () => {
@@ -335,6 +327,24 @@ test("pressing a value's chosen slot clears it, pressing another chooses it", ()
   const colours = { "api:A": 3 };
   chooseTagSlot(colours, "api:A", 6);
   assert.deepEqual(colours, { "api:A": 3 });
+});
+
+test("a term carrying a weight names that tag at that weight, and nothing else", () => {
+  // Exact on both sides: the identity and the weight must both answer.
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("API:EVE:30", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("  api:EVE:30  ", "api:EVE:30"), "tag");
+  // Another weight of the same tag is another tag to this rule.
+  assert.equal(tagTermMatch("api:EVE:40", "api:EVE:30"), "");
+  // The tag without its weight is not the weighted one.
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE"), "");
+  assert.equal(tagTermMatch("api:EVE:30", "api:EVE:30"), "tag");
+  // A weightless term keeps matching by identity, so it reaches every weight.
+  assert.equal(tagTermMatch("api:EVE", "api:EVE:30"), "tag");
+  assert.equal(tagTermMatch("api:EVE", "api:EVE"), "tag");
+  // A weighted term names no family: `api:EVE:30` is a tag, not the key `api`.
+  assert.equal(tagTermMatch("api:EVE:30", "api"), "");
+  assert.equal(tagTermMatch("api", "api:EVE:30"), "key");
 });
 
 test("a term names a tag, or the key of a typed tag, case-insensitively", () => {

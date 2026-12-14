@@ -106,16 +106,9 @@ export function tagWeight(tag) {
   return tagReading(tag).weight;
 }
 
-// A tag as the field that holds it and the Tags by person cells show it - the
-// tag and, when it carries one, its weight as a percentage: `api:EVE 30%`.
-export function tagWithWeight(tag) {
-  const reading = tagReading(tag);
-  return reading.weight === null ? reading.identity : reading.identity + " " + reading.weight + "%";
-}
-
 /*
  * How one term reads one tag, the rule `tag <term>` resolves with and the one a
- * `--tag` filter narrows by: "tag" when the term is the tag's own text with any
+ * tag filter narrows by: "tag" when the term is the tag's own text with any
  * weight taken off, "key" when the term is the kind of a typed tag - so a key
  * names its whole family - and "" when it is neither. Case is ignored on both
  * sides.
@@ -123,13 +116,24 @@ export function tagWithWeight(tag) {
  * The two answers are distinct because the caller's precedence needs them: a
  * plan that carries a tag named `api` beside tags typed `api:Solar` has an exact
  * answer to `tag api`, and the family is what a term naming no tag falls back to.
+ *
+ * A term that carries a weight beside its own text names that tag at that
+ * weight and nothing else, so a filter written `api:Lunar:50` narrows to the
+ * records carrying it while `api:Lunar` still means every record carrying the
+ * tag at any weight. A weighted term names no family, so it answers no key.
  */
 export function tagTermMatch(term, tag) {
-  const wanted = String(term == null ? "" : term).trim().toLowerCase();
+  const text = String(term == null ? "" : term).trim();
+  const wanted = text.toLowerCase();
   if (wanted === "") return "";
-  const identity = tagIdentity(tag);
-  if (identity.trim().toLowerCase() === wanted) return "tag";
-  if (isTypedTag(identity) && tagKind(identity).trim().toLowerCase() === wanted) return "key";
+  const asked = tagReading(text);
+  const candidate = tagReading(tag);
+  if (asked.weight !== null) {
+    return candidate.identity.trim().toLowerCase() === asked.identity.trim().toLowerCase() &&
+      candidate.weight === asked.weight ? "tag" : "";
+  }
+  if (candidate.identity.trim().toLowerCase() === wanted) return "tag";
+  if (isTypedTag(candidate.identity) && tagKind(candidate.identity).trim().toLowerCase() === wanted) return "key";
   return "";
 }
 

@@ -2735,6 +2735,30 @@ down to the last row and no further. */
   font-size: var(--fs-data);
 }
 
+/* A chip's text is the control that renames it: drawn as the text it is, with
+   the text cursor a rename invites, so a chip row reads unchanged until one is
+   clicked. The edit it opens is an input in the chip's own place, holding the
+   whole stored tag. */
+.chip__text {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+}
+
+.chip__edit {
+  padding: 0 var(--base);
+  font: inherit;
+  font-size: var(--fs-data);
+  color: inherit;
+  background: var(--canvas);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+}
+
 .chip__remove {
   appearance: none;
   display: inline-flex;

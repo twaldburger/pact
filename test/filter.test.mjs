@@ -466,6 +466,80 @@ test("a plain tag value keeps the loose substring rule", () => {
     ["pr-dev", "pr-skill", "pr-skill2"]);
 });
 
+/*
+ * A plan where one tag exists plain and weighted, at every tag level: the
+ * plain `api:Lunar` on two Projects and the weighted `api:Lunar:50` on a third,
+ * with the same pair on a Person, an Assignment and a Milestone. A term naming
+ * the identity reaches all of them; a term carrying a weight reaches only the
+ * record carrying that weight.
+ */
+function weightedTagPlan() {
+  return {
+    people: [
+      { id: "p-plain", name: "Plain One", location: "", tags: ["skill:Backend"], note: "" },
+      { id: "p-w", name: "Weighted Two", location: "", tags: ["skill:Backend:40"], note: "" }
+    ],
+    projects: [
+      { id: "pr-a", name: "Alpha", notes: "", tags: ["api:Lunar"] },
+      { id: "pr-b", name: "Beta", notes: "", tags: ["api:Lunar"] },
+      { id: "pr-w", name: "Gamma", notes: "", tags: ["api:Lunar:50"] }
+    ],
+    assignments: [
+      { id: "a-plain", projectId: "pr-a", personId: "p-plain", start: "", end: "", share: 10, tags: ["work:Build"], note: "" },
+      { id: "a-w", projectId: "pr-w", personId: "p-w", start: "", end: "", share: 10, tags: ["work:Build:30"], note: "" }
+    ],
+    milestones: [
+      { id: "m-plain", name: "Plain", date: "2026-10-01", colour: 1, tags: ["phase:One"], notes: "", projectIds: [] },
+      { id: "m-w", name: "Weighted", date: "2026-10-02", colour: 2, tags: ["phase:One:60"], notes: "", projectIds: [] }
+    ]
+  };
+}
+
+test("a weighted tag is never suggested beside the identity it belongs to", () => {
+  const p = weightedTagPlan();
+  const offered = (query) => filterSuggestions(p, query, defaultScopes())
+    .filter((item) => item.kind === "value")
+    .map((item) => ({ value: item.value, count: item.count, insert: item.insert }));
+  // One entry per identity, and it counts every record carrying it at any
+  // weight: the plain two Projects and the weighted one.
+  assert.deepEqual(offered("project tag: api:Lunar"), [
+    { value: "api:Lunar", count: 3, insert: "project tag: api:Lunar" }
+  ]);
+  // Typed in full, the weighted tag is still the Filter's to resolve - it is
+  // simply not offered, because the identity above already includes it.
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lunar:50", defaultScopes()).projects), ["pr-w"]);
+  // Every tag field reads the one rule.
+  assert.deepEqual(offered("person tag: skill:Backend"),
+    [{ value: "skill:Backend", count: 2, insert: "person tag: skill:Backend" }]);
+  assert.deepEqual(offered("assignment tag: work:Build"),
+    [{ value: "work:Build", count: 2, insert: "assignment tag: work:Build" }]);
+  assert.deepEqual(offered("milestone tag: phase:One"),
+    [{ value: "phase:One", count: 2, insert: "milestone tag: phase:One" }]);
+  // A query typed in full offers the identity it belongs to, once, rather than
+  // a variant of it: `api:Lunar` contains `api:Lunar` and nothing offers `:50`.
+  assert.deepEqual(offered("project tag: api:Lunar:50").map((item) => item.value), []);
+});
+
+test("a term carrying a weight narrows to exactly that tag at that weight", () => {
+  const p = weightedTagPlan();
+  // The identity keeps matching every weight, as a weightless term always has.
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lunar", defaultScopes()).projects),
+    ["pr-a", "pr-b", "pr-w"]);
+  // The weighted term names the one record carrying it.
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lunar:50", defaultScopes()).projects), ["pr-w"]);
+  // A weight nobody carries matches nothing rather than falling back on the
+  // identity or on a prefix.
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lunar:5", defaultScopes()).projects), []);
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lunar:500", defaultScopes()).projects), []);
+  // A weightless typed term keeps the prefix narrowing one character at a time.
+  assert.deepEqual(ids(filterPlan(p, "project tag: api:Lu", defaultScopes()).projects),
+    ["pr-a", "pr-b", "pr-w"]);
+  // And all four tag levels follow the rule.
+  assert.deepEqual(ids(filterPlan(p, "person tag: skill:Backend:40", defaultScopes()).people), ["p-w"]);
+  assert.deepEqual(ids(filterPlan(p, "assignment tag: work:Build:30", defaultScopes()).assignments), ["a-w"]);
+  assert.deepEqual(ids(filterPlan(p, "milestone tag: phase:One:60", defaultScopes()).milestones), ["m-w"]);
+});
+
 test("the colon is the whole signal, wherever the value reaches a tag", () => {
   // The Filter cannot know a plan's tag kinds, so it never asks whether the
   // text before the colon names one: any colon in the value means the whole
