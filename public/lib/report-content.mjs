@@ -253,6 +253,38 @@ function sortedTags(tags) {
   return tags.slice().sort(compareTagText);
 }
 
+// The same order for readings, taken by the identity each groups under, so a
+// record's identities and their stored texts can be read side by side.
+function sortedReadings(readings) {
+  return readings.slice().sort(function (a, b) {
+    return compareTagText(a.identity, b.identity);
+  });
+}
+
+// A number of Projects as a sentence reads it: singular when it is one.
+function projectCount(n) {
+  return n + (n === 1 ? " project" : " projects");
+}
+
+/*
+ * How the Projects behind a by-tag row split it, as the row's own hover text:
+ * the weights they gave it, largest first, each with the number of Projects
+ * that gave it, then the Projects whose key carries no weights and so split it
+ * evenly - `80 on 1 project, even split on 4 projects`. Two Projects giving the
+ * same weight are one clause. A row every Project split evenly has no weight to
+ * explain, so it keeps no title; the Untagged row is no tag of a key at all.
+ */
+function weightTitle(row) {
+  if (row.feederWeights.size === 0) return "";
+  const clauses = [];
+  Array.from(row.feederWeights.keys()).sort(function (a, b) { return b - a; })
+    .forEach(function (weight) {
+      clauses.push(weight + " on " + projectCount(row.feederWeights.get(weight)));
+    });
+  if (row.feederEven > 0) clauses.push("even split on " + projectCount(row.feederEven));
+  return clauses.join(", ");
+}
+
 /* --- the tags a tag view offers, and the choice that narrows them -------- */
 
 /*
@@ -634,14 +666,15 @@ function tagWord(tag) {
 
 /*
  * A tag as a matrix cell shows it: the value under the column's key and, when
- * the tag carries one, its weight as a percentage - `EVE 30%`. The number
- * belongs in the cell because that is where it explains what the Person does
- * with the rest of their availability; the foot below counts carriers of the
- * tag, where no single weight could be stated.
+ * the tag carries one, its weight in brackets as a percentage - `EVE (30%)` -
+ * so the figure reads as a note beside the value rather than as part of it.
+ * The number belongs in the cell because that is where it explains what the
+ * Person does with the rest of their availability; the foot below counts
+ * carriers of the tag, where no single weight could be stated.
  */
 function readingWord(reading) {
   const word = tagWord(reading.identity);
-  return reading.weight === null ? word : word + " " + reading.weight + "%";
+  return reading.weight === null ? word : word + " (" + reading.weight + "%)";
 }
 
 // The name a Person is ordered and read by, whether or not the plan stores one.
@@ -843,11 +876,16 @@ export function reportContent(view, plan, options) {
     const cells = projectCells[p.id] || zeros(bucketCount);
     const readings = recordTagReadings(p);
     projectReadings.set(p.id, readings);
+    const ordered = sortedReadings(readings);
     return {
       id: p.id,
       name: p.name,
       colour: p.colour,
-      tags: sortedTags(readings.map(function (reading) { return reading.identity; })),
+      // The identity each tag groups under, and beside it the text the record
+      // stores - `api:Lunar:80` - for the one column that prints a project's own
+      // tags. Nothing keys a tag by the stored text.
+      tags: ordered.map(function (reading) { return reading.identity; }),
+      tagLabels: ordered.map(function (reading) { return reading.tag; }),
       cells: cells,
       total: sum(cells)
     };
@@ -885,7 +923,12 @@ export function reportContent(view, plan, options) {
         label: label,
         slot: Object.prototype.hasOwnProperty.call(tagSlots, key) ? tagSlots[key] : null,
         cells: zeros(bucketCount),
-        projects: 0
+        projects: 0,
+        // What fed the row: each weight and how many projects gave it, and how
+        // many projects split it evenly because their key carries no weights.
+        // The row's hover text is read from these and they do not outlive it.
+        feederWeights: new Map(),
+        feederEven: 0
       });
     }
     return tagRows.get(key);
@@ -909,12 +952,17 @@ export function reportContent(view, plan, options) {
       list.forEach(function (reading, i) {
         const target = tagRow(reading.identity, reading.identity);
         target.projects += 1;
+        if (reading.weight === null) target.feederEven += 1;
+        else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
         for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
       });
     });
   });
   const tagList = Array.from(tagRows.values()).map(function (r) {
     r.total = sum(r.cells);
+    r.title = weightTitle(r);
+    delete r.feederWeights;
+    delete r.feederEven;
     return r;
   }).sort(function (a, b) {
     if (a.total !== b.total) return b.total - a.total;

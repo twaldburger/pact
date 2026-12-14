@@ -4961,16 +4961,20 @@ function reportTagChip(tag, slot, choice) {
   return chip;
 }
 
-function reportTagList(tags) {
+// A project's tags as the TAGS column draws them: the text the record stores -
+// `api:Lunar:80` - with the colour of the identity it groups under, because the
+// slot is keyed by the tag, never by what its field happens to say.
+function reportTagList(tags, labels) {
   if (!tags || tags.length === 0) {
     var none = el("span", "report-tag report-tag--none");
     none.textContent = "none";
     return none;
   }
   var wrap = el("span", "report-tags");
-  tags.forEach(function (tag) {
+  tags.forEach(function (tag, i) {
     var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
-    wrap.appendChild(reportTagChip(tag, slot));
+    var text = labels && labels[i] ? labels[i] : tag;
+    wrap.appendChild(reportTagChip(text, slot));
   });
   return wrap;
 }
@@ -5405,7 +5409,7 @@ function reportProjectSection(model) {
     r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
     cells.push(reportTotalCell(r.total));
     cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
-    cells.push({ node: reportTagList(r.tags), cls: "report-table__tags" });
+    cells.push({ node: reportTagList(r.tags, r.tagLabels), cls: "report-table__tags" });
     return { cells: cells };
   });
   var totalCells = [{ text: "Total", cls: "report-table__name" }];

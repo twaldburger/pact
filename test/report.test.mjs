@@ -608,6 +608,18 @@ test("the two rows are named inline, so the chooser gains no height", () => {
   assert.match(label[1], /letter-spacing: 0\.02em;/);
 });
 
+test("the by-project TAGS column prints the stored tag, coloured by its identity", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const list = functionSource(APP, "reportTagList");
+  assert.ok(list.length > 0, "reportTagList is missing");
+  // The text is the record's own tag - weight and all - while the colour is
+  // looked up by the identity the tag groups under, so no weight ever keys a
+  // slot. A list without labels falls back on the identities it was handed.
+  assert.match(list, /var slot = Object\.prototype\.hasOwnProperty\.call\(tagSlotMap, tag\) \? tagSlotMap\[tag\] : null;/);
+  assert.match(list, /var text = labels && labels\[i\] \? labels\[i\] : tag;/);
+  assert.match(list, /reportTagChip\(text, slot\)/);
+});
+
 test("the TAGS column and the two chip rows are one chip, not two drawings", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const chip = functionSource(APP, "reportTagChip");
@@ -628,7 +640,9 @@ test("the TAGS column and the two chip rows are one chip, not two drawings", () 
   assert.equal(/setProperty\(/.test(chip), false, "the chip still sets a colour of its own");
   // One drawing, two callers: the TAGS column and the head both build the chip
   // through this function, and nothing else builds a `.report-tag`.
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(tag, slot\)/);
+  // The list hands the chip the text it draws - the stored tag, weight and all -
+  // with the colour of the identity behind it.
+  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
   assert.match(functionSource(APP, "reportTagSplit"), /return reportTagChip\(tag, slot, \{/);
   assert.equal((APP.match(/el\("span", "report-tag"\)/g) || []).length, 1,
     "a second chip drawing is built beside reportTagChip");
@@ -650,7 +664,9 @@ test("the chip takes its width from its text in both places", () => {
   assert.equal((STYLE.match(/^\.report-tags\s*\{/gm) || []).length, 1,
     "the list of chips is styled more than once");
   assert.match(STYLE, /\.report-taghead\s*\{/);
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(tag, slot\)/);
+  // The list hands the chip the text it draws - the stored tag, weight and all -
+  // with the colour of the identity behind it.
+  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
   assert.match(functionSource(APP, "reportTagSplit"), /el\("div", "report-taghead"\)/);
 });
 
@@ -1059,7 +1075,7 @@ test("the by-project table carries the project's tags, and the by-person table h
   // The by-project table keeps the tags column: the head class, the list helper,
   // and the empty cell on the Total row.
   assert.match(project, /\{ text: "Tags", cls: "report-table__tags" \}/);
-  assert.match(project, /cells\.push\(\{ node: reportTagList\(r\.tags\), cls: "report-table__tags" \}\);/);
+  assert.match(project, /cells\.push\(\{ node: reportTagList\(r\.tags, r\.tagLabels\), cls: "report-table__tags" \}\);/);
   assert.match(project, /totalCells\.push\(\{ text: "", cls: "report-table__tags" \}\);/);
   // The by-person table ends at Of offer: the owner asked for the column back
   // out (#166), so no head, no row cell and no Total-row placeholder remain.

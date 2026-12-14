@@ -246,8 +246,8 @@ test("a Tags by person cell shows a weight beside the value, and the foot counts
   const ben = f.tagsByPerson.rows.find((r) => r.name === "Ben");
   const functionColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "function");
   const squadColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "squad");
-  assert.equal(anna.cells[functionColumn], "Architect 30%, Lead 20%");
-  assert.equal(ben.cells[functionColumn], "Architect 30%");
+  assert.equal(anna.cells[functionColumn], "Architect (30%), Lead (20%)");
+  assert.equal(ben.cells[functionColumn], "Architect (30%)");
   // An unweighted tag of another key reads as itself, with no figure.
   assert.equal(anna.cells[squadColumn], "Atlas");
   // The foot counts carriers of the tag, where no single weight could be read.
@@ -255,6 +255,103 @@ test("a Tags by person cell shows a weight beside the value, and the foot counts
   assert.deepEqual(foot, ["Architect (2)", "Lead (1)"]);
   // A Person's weight weights no figure: the report's split is the Project's.
   near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
+});
+
+/* --- what a by-tag row's figure is made of --------------------------------- */
+
+/*
+ * A January plan built to read one row's hover text: projects whose api key is
+ * weighted at one weight, at two weights, and projects carrying the same tag
+ * under an unweighted key, so the row is fed by weights and by even splits at
+ * once. Every project is one full day on Anna, so each finds a row.
+ */
+function weightTitleFixture(projects) {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: projects,
+    assignments: projects.map(function (project, i) {
+      return {
+        id: "a-" + project.id, projectId: project.id, personId: "anna",
+        start: "2026-01-" + String(i + 5).padStart(2, "0"),
+        end: "2026-01-" + String(i + 5).padStart(2, "0"),
+        share: 100, tags: [], note: ""
+      };
+    })
+  };
+}
+
+function weighted(plan, tag) {
+  return plan.byTag.rows.find(function (row) { return row.tag === tag; });
+}
+
+test("a by-tag row's name explains the weights behind its figure", () => {
+  // One weighted Project and four even ones: the weight first, the even split
+  // last, whole numbers and no percent sign, and 'project' singular once.
+  const mixed = report(weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] },
+    { id: "even-3", name: "Even Three", colour: 3, tags: ["api:Lunar"] },
+    { id: "even-4", name: "Even Four", colour: 4, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(mixed, "api:Lunar").title, "80 on 1 project, even split on 4 projects");
+  // A row with one weight only, and the same weight from two Projects grouped
+  // into one clause, with several weights in descending order.
+  const several = report(weightTitleFixture([
+    { id: "a", name: "A", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "b", name: "B", colour: 1, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "c", name: "C", colour: 2, tags: ["api:Lunar:50", "api:HPLS:50"] },
+    { id: "even-1", name: "Even One", colour: 3, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(several, "api:Lunar").title, "80 on 2 projects, 50 on 1 project, even split on 1 project");
+  // Every feeder split evenly is no weight to explain: the row keeps no title.
+  const even = report(weightTitleFixture([
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] }
+  ]));
+  assert.equal(weighted(even, "api:Lunar").title, "");
+});
+
+test("the count in a row's title is the Projects the pivot summed into it", () => {
+  const source = weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] },
+    { id: "even-1", name: "Even One", colour: 1, tags: ["api:Lunar"] },
+    { id: "even-2", name: "Even Two", colour: 2, tags: ["api:Lunar"] }
+  ]);
+  // One tag switched off, so the block has the residual whose own title must
+  // stay the one it already had.
+  source.tagSplit = { off: ["api:HPLS"] };
+  const plan = report(source);
+  const row = weighted(plan, "api:Lunar");
+  assert.equal(row.projects, 3);
+  assert.equal(row.title, "80 on 1 project, even split on 2 projects");
+  // The two views draw the same row objects, so the Allocation view carries the
+  // same explanation rather than a second reading of the plan.
+  const drawn = plan.byTagSplit.blocks[0].rows.find(function (entry) { return entry.tag === "api:Lunar"; });
+  assert.equal(drawn.title, row.title);
+  const allocated = plan.allocationByTag.blocks[0].rows.find(function (entry) { return entry.tag === "api:Lunar"; });
+  assert.equal(allocated.title, row.title);
+  // The residual rows keep their own explanation, and the Untagged row - no tag
+  // of a key - carries none.
+  assert.match(plan.byTagSplit.blocks[0].other.title, /^Switched off: api:HPLS /);
+  assert.equal(weighted(plan, "api:HPLS").title, "20 on 1 project");
+});
+
+test("a project's tags print as stored while everything that keys a tag reads the identity", () => {
+  const plan = report(weightTitleFixture([
+    { id: "weighted", name: "Weighted", colour: 0, tags: ["api:Lunar:80", "api:HPLS:20"] }
+  ]));
+  const project = plan.byProject.rows[0];
+  // The column prints what the record stores, in the order the identities sort.
+  assert.deepEqual(project.tagLabels, ["api:HPLS:20", "api:Lunar:80"]);
+  // The identities stay beside them, and they are what the pivot, the slots and
+  // the by-tag rows read: no stored text becomes a key of its own.
+  assert.deepEqual(project.tags, ["api:HPLS", "api:Lunar"]);
+  // The pivot's rows are size-ordered, and every one of them is an identity.
+  assert.deepEqual(plan.byTag.rows.map((row) => row.tag), ["api:Lunar", "api:HPLS"]);
+  assert.equal(plan.byTag.rows.some((row) => row.tag.includes(":80")), false);
+  assert.equal(plan.byTagSplit.blocks[0].rows.some((row) => row.tag.includes(":80")), false);
 });
 
 /* --- absences contribute nothing ------------------------------------------ */

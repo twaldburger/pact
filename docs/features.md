@@ -1849,7 +1849,11 @@ counts the whole assignment.
   against the FTE-days they offer over the period, so someone at 80% can reach
   100%. The by-tag view's rows are one block per key - see the split below -
   each block closing on its own subtotal, and its Total row is the plan's own
-  days.
+  days. The by-project view's `Tags` column prints each project's own tags as
+  the record stores them, weight and all (`api:Lunar:80`), each wearing the
+  colour of the identity it groups under: the weight is shown where the record's
+  field holds it, while every figure and every chip that groups a tag still
+  reads the identity.
 - `Allocation by project`, `Allocation by person`, `Allocation by tag` - the
   same rows read as shares. By project and by tag, every row divides by the
   capacity the whole plan offers in the same stretch, so the rows add up to the
@@ -1891,9 +1895,9 @@ counts the whole assignment.
   `skill`, `squad`), plus one `No key` column last whenever a keyless tag is
   listed. A cell holds that Person's values for the key, comma-separated,
   wrapping and growing the row when there are several, and a weight rides beside
-  its value as `Architect 30%` - the figure explains what the rest of that
-  Person's Availability does, so it is shown where a person's tags are read
-  rather than where they group. Nothing is declared and
+  its value in brackets as `Architect (30%)` - the figure explains what the rest
+  of that Person's Availability does, so it is shown where a person's tags are
+  read rather than where they group. Nothing is declared and
   nothing is checked: no key is required, no dimension exists, so a key
   somebody invents appears as a column by itself. The foot's first cell names
   the count it totals - `<n> people`, the way the catalogue's Total row begins
@@ -1927,8 +1931,8 @@ clears all of them; leaving out every chip leaves that view with nothing to list
 rather than falling back to every tag. The chips narrow which tags are listed and
 never a listed tag's counts.
 
-Each row ends with an `All` chip, scoped to the whole of what that row can
-express. The Keys row's `All` turns every keyed tag on or off and leaves a tag
+Each row opens with an `All` chip, scoped to the whole of what that row can
+express, so a whole row is switched without scrolling past every chip first. The Keys row's `All` turns every keyed tag on or off and leaves a tag
 carrying no key exactly as it is, because a tag with no key is not a key; the
 Tags row's `All` turns every tag the view offers on or off, keyless ones
 included. Each reads pressed when nothing in its own row is off and unpressed
@@ -1963,6 +1967,16 @@ comma-separated - so a residual reads `Switched off: Testing 175.9, QA 157.7`.
 A folded tag with no FTE-days is left out of the list, and a residual with
 nothing left to list keeps no title. The figures are the folded tags' own
 totals, never the residual's sum.
+
+A tag row's own name explains the weights behind its figure the same way: the
+weights its projects gave it, largest first, each with the number of projects
+that gave it, then the projects whose key carries no weights and so split it
+evenly - `80 on 1 project, even split on 4 projects`, or `80 on 3 projects,
+50 on 1 project, even split on 2 projects`. The numbers are whole, with no
+percent sign; two projects giving one weight are one clause; the count is the
+projects the pivot summed into that row, so it reconciles with its block. A row
+every project split evenly has no weight to explain and keeps no title, and the
+`Untagged` and residual rows are left alone.
 
 The choice is one setting stored in the plan, and it records the tags that are
 **off**; everything else is listed. Each view writes only the part of it that
