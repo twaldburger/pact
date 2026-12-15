@@ -1062,7 +1062,8 @@ Azure DevOps not at all. With ADO unreachable the plan keeps working exactly as
 it does today, and the panel whose press failed says why. Saving the mapping is
 one plan write, so it is one Undo step back, like any other change.
 
-The panel draws two lines under its rows, in one style. The first is the
+The panel draws two lines under its rows, in one style, and one more between
+them when the server started with extra certificates. The first is the
 token's state - `A personal access token is set at <path>.` - green while a
 token is set and neutral while none is. The second is the connection's, and
 before any test has run there is no such line at all: after a successful test
@@ -1074,7 +1075,23 @@ answered its project read with is kept in the line's `title` rather than its
 words, because that code only helps somebody debugging whatever sits between
 this machine and ADO. A failed test replaces the line with that failure's own
 sentence in the danger colour. Success is therefore drawn as success rather
-than as a failure that happens not to be one.
+than as a failure that happens not to be one. When the server started with
+`NODE_EXTRA_CA_CERTS` set, a quiet line between the two reads `Extra
+certificates loaded from <path>.` in the same neutral style as an absent
+token's line. It is display only: the value is read from the environment at
+server start, nothing is stored or configurable in the panel, and it changes
+no request.
+
+Behind a TLS-inspecting proxy, PACT needs the proxy's root CA trusted before it
+can reach Azure DevOps. PACT adds no setting for it: the way is Node's own
+`NODE_EXTRA_CA_CERTS`, set in the environment before the server starts. In
+bash or zsh that is `export NODE_EXTRA_CA_CERTS=/path/corp.pem`; in PowerShell
+it is `$env:NODE_EXTRA_CA_CERTS = "C:\path\corp.pem"; node server.mjs`, and a
+persistent user variable is set with
+`[Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', 'C:\path\corp.pem', 'User')`,
+which takes effect in new terminals only. The file must be PEM; a DER `.cer` is
+converted with `openssl x509 -inform der -in cert.cer -out cert.pem`. The
+panel's certificate line and the failure message both point at this.
 
 The panel holds the URL, the two lists that name what the mapping is drawn
 from, and the token field with its `Save token`, `Replace token` and
@@ -1109,9 +1126,9 @@ mapping and no token keeps the panel and says where the token file goes.
 **Where the controls are.** `Options` then `Azure DevOps...`, whose detail says
 `Not configured` or names the mapped ADO project. The settings panel holds the
 URL, the mapping's two lists, the token field with its `Save token`,
-`Replace token` and `Clear token` actions, the token's state line, the last
-connection line, and a footer with
-`Test connection` and `Save mapping`. It holds no import control at all - an
+`Replace token` and `Clear token` actions, the token's state line, the extra
+certificates line when `NODE_EXTRA_CA_CERTS` is set, the last connection line,
+and a footer with `Test connection` and `Save mapping`. It holds no import control at all - an
 operation is not a setting.
 
 ## Importing a work item

@@ -52,7 +52,8 @@ function idsOf(source) {
 
 test("the settings hold configuration, and every control of it", () => {
   // The URL, the mapping's three rows, the token with its two actions, and the
-  // two lines that report the token's state and the last test connection.
+  // lines that report the token's state, the extra certificates and the last
+  // test connection.
   assert.deepEqual(idsOf(SETTINGS), [
     "ado-url",
     "ado-project-levels",
@@ -61,6 +62,7 @@ test("the settings hold configuration, and every control of it", () => {
     "ado-token-save",
     "ado-token-clear",
     "ado-token-line",
+    "ado-certificates-line",
     "ado-connection-line",
     "ado-test",
     "ado-save"
@@ -155,6 +157,22 @@ test("each panel keeps the status lines that are its own", () => {
   // every other refusal is the panel's error line, never this one's words.
   assert.match(OPERATIONS, /className: "ado__line ado__importstate is-ok"/);
   assert.doesNotMatch(OPERATIONS, /ado__importstate is-failed/);
+});
+
+test("the settings panel shows the loaded certificates as a quiet display line only", () => {
+  // Drawn from the state the server sends, right after the token's line, and
+  // hidden by drawLine when there is none. It is display only: no field, no
+  // press and no effect on any call.
+  assert.match(SETTINGS, /var extraCertificates = state\.extraCertificates \|\| "";/);
+  assert.match(SETTINGS, /certificateStateLine\.id = "ado-certificates-line";/);
+  assert.match(SETTINGS, /drawLine\(certificateStateLine, extraCertificatesLine\(extraCertificates\)\)/);
+  const tokenAt = SETTINGS.indexOf('tokenStateLine.id = "ado-token-line";');
+  const certAt = SETTINGS.indexOf('certificateStateLine.id = "ado-certificates-line";');
+  const connectionAt = SETTINGS.indexOf('connectionStateLine.id = "ado-connection-line";');
+  assert.ok(tokenAt >= 0 && tokenAt < certAt && certAt < connectionAt,
+    "the certificate line sits between the token line and the connection line");
+  assert.doesNotMatch(SETTINGS, /formRow\("(Extra )?[Cc]ertificate/);
+  assert.doesNotMatch(SETTINGS, /NODE_EXTRA_CA_CERTS/);
 });
 
 /* --- the button in the bar ---------------------------------------------- */
