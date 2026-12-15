@@ -78,7 +78,10 @@ import {
   connectionLine,
   unlinkLine,
   existingProjectOffer,
+  linkAnotherOffer,
+  linkExistingLine,
   linkRow,
+  noPeopleRefusal,
   skippedProjectLevelLine,
   tokenNotice
 } from "../public/lib/ado.mjs";
@@ -585,6 +588,15 @@ const QUOTED_STRINGS = [
     }).text
   },
   { what: "a record with no work item", text: linkRow({}, undefined).text },
+  { what: "the offer to import another Assignment", text: linkAnotherOffer({
+    workItemId: 1234, title: "PDF export",
+    records: [{ kind: "assignment", workItemId: 1234, name: "PDF export", person: "Anna Meier", project: "Invoices" }]
+  }).label },
+  { what: "the refusal when no live Person can be chosen", text: noPeopleRefusal({ workItemId: 1234, title: "PDF export" }) },
+  { what: "the notice for linking an existing Assignment", text: linkExistingLine({
+    place: "assignment", workItemId: 1234, workItemType: "Feature",
+    name: "PDF export", person: "Anna Meier", project: "Invoices"
+  }) },
   {
     what: "the notice for an unlinked record",
     text: unlinkLine({
@@ -639,6 +651,20 @@ test("every document quotes the one list of presses that reach Azure DevOps", ()
     if (/\btoken action\b/.test(prose)) wrong.push(doc.name + ": lists a token action among the presses that reach ADO");
   }
   assert.deepEqual(wrong, []);
+});
+
+test("the reference names the multi-Assignment ways in and carries no create-Person offer", () => {
+  const prose = oneLine(FEATURE_TEXT);
+  for (const needed of ["Import another Assignment", "Link...", "assignee dropdown", "dates are now decided rather than assumed"]) {
+    assert.ok(prose.includes(needed), "docs/features.md does not name " + JSON.stringify(needed));
+  }
+  assert.doesNotMatch(FEATURE_TEXT, /offer to create (a|the) Person|--create-person|create-person/,
+    "the reference still offers the removed create-Person path");
+  const tooling = fs.readFileSync(path.join(DOCS, "agent-tooling.md"), "utf8");
+  assert.doesNotMatch(tooling, /--create-person|create-person/,
+    "docs/agent-tooling.md still documents the removed create-Person flag");
+  assert.match(tooling, /--another/);
+  assert.match(tooling, /--person/);
 });
 
 /* Guard 6: the commands that start PACT at each level are the levels the code

@@ -24,6 +24,7 @@ import {
   adoLinkRefusals,
   assignedIdentity,
   baselineRefusals,
+  assigneeChoiceOffer,
   assumedWindow,
   childIdsOf,
   datePart,
@@ -36,12 +37,16 @@ import {
   importPlacement,
   importPreviewLine,
   iterationStartFor,
+  linkAnotherOffer,
+  linkExistingLine,
   linkFacts,
   linkLabel,
   linkRefusals,
   linkRow,
   linkType,
+  livePersonChoices,
   nestingOffer,
+  noPeopleRefusal,
   normalizeBaseline,
   normalizeLink,
   parentIdOf,
@@ -53,7 +58,6 @@ import {
   schedulingFields,
   skippedProjectLevelLine,
   sprintForDate,
-  unmatchedAssigneeOffer,
   workItemUrl
 } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
@@ -193,14 +197,75 @@ test("a Person is matched by email, never by name, and archived People are not m
   assert.equal(personForEmail([{ id: "gone", email: "anna@example.com", archived: true }], "anna@example.com"), null);
 });
 
-test("the offer names the Person it would add, and says what the other way out is", () => {
-  const offer = unmatchedAssigneeOffer({ name: "Anna Meier", email: "anna@example.com" });
-  assert.equal(offer.kind, "create-person");
-  assert.equal(offer.name, "Anna Meier");
-  assert.equal(offer.email, "anna@example.com");
-  assert.equal(offer.label, "Create Anna Meier and import");
-  assert.match(offer.message, /anna@example\.com/);
-  assert.match(offer.message, /can edit them afterwards/);
+test("an assignee choice lists every live Person and names why the owner could not be used", () => {
+  const people = [
+    { id: "anna", name: "Anna Meier" },
+    { id: "ben", name: "Ben Falk", archived: true },
+    { id: "cara", name: "Cara Nowak" }
+  ];
+  assert.deepEqual(livePersonChoices({ people: people }), [
+    { id: "anna", name: "Anna Meier" },
+    { id: "cara", name: "Cara Nowak" }
+  ]);
+  const unmatched = assigneeChoiceOffer({
+    workItemId: 1001,
+    title: "PDF export",
+    assignee: { kind: "person", name: "Dana Voss", email: "dana@example.com" },
+    people: people
+  });
+  assert.equal(unmatched.kind, "choose-person");
+  assert.equal(unmatched.label, "Choose a Person");
+  assert.match(unmatched.message, /Work item 1001 \("PDF export"\)/);
+  assert.match(unmatched.message, /dana@example\.com/);
+  assert.match(unmatched.message, /matches no live Person/);
+  assert.deepEqual(unmatched.people, [
+    { id: "anna", name: "Anna Meier" },
+    { id: "cara", name: "Cara Nowak" }
+  ]);
+  const unassigned = assigneeChoiceOffer({
+    workItemId: 1001, title: "PDF export", assignee: { kind: "unassigned", name: "", email: "" }, people: []
+  });
+  assert.match(unassigned.message, /is not assigned to anybody/);
+  const group = assigneeChoiceOffer({
+    workItemId: 1001, title: "PDF export",
+    assignee: { kind: "group", name: "PACT Team", email: "" }, people: []
+  });
+  assert.match(group.message, /PACT Team/);
+  assert.match(group.message, /group or identity with no email/);
+  assert.match(noPeopleRefusal({ workItemId: 1001, title: "PDF export" }),
+    /Add a Person to PACT first/);
+});
+
+test("the another-Assignment offer names the live records and the same-Person case", () => {
+  const offer = linkAnotherOffer({
+    workItemId: 1001,
+    title: "PDF export",
+    records: [
+      { kind: "assignment", workItemId: 1001, name: "PDF export", person: "Anna Meier", project: "Invoices" }
+    ],
+    samePerson: "Anna Meier"
+  });
+  assert.equal(offer.kind, "link-another");
+  assert.equal(offer.label, "Import another Assignment");
+  assert.match(offer.message, /already on the plan as "PDF export" \(Anna Meier on Invoices\)/);
+  assert.match(offer.message, /Anna Meier already has a linked Assignment/);
+  assert.match(offer.message, /same dates and 100% share/);
+  const project = linkAnotherOffer({
+    workItemId: 2000, title: "Invoices",
+    records: [{ kind: "project", workItemId: 2000, name: "Invoices", project: "Invoices" }]
+  });
+  assert.match(project.message, /the Project "Invoices"/);
+  assert.doesNotMatch(project.message, /already has a linked Assignment/);
+});
+
+test("linking an existing Assignment keeps its fields and says the dates are decided", () => {
+  const line = linkExistingLine({
+    place: "assignment", workItemId: 1234, workItemType: "Feature",
+    name: "PDF export", person: "Anna Meier", project: "Invoices"
+  });
+  assert.match(line, /^Linked Feature #1234 to "PDF export" \(Anna Meier on Invoices\)/);
+  assert.match(line, /name, dates, share, tags, note and Person are unchanged/);
+  assert.match(line, /dates are now decided rather than assumed/);
 });
 
 /* --- the parent chain, and the Project ----------------------------------- */
@@ -678,12 +743,14 @@ test("the facts the row used to spell out are its hover title", () => {
   const assignment = linkRow(LINK, MAPPING);
   assert.match(assignment.title, /Feature #1234/);
   assert.match(assignment.title, /its dates are assumed/);
-  assert.match(assignment.title, /an import establishes the link/);
+  assert.match(assignment.title, /an import or a Link establishes the link/);
   assert.match(assignment.title, /a sync compares and writes the title only/);
-  // PACT writes one thing to ADO, and the link is not it: the write back
-  // publishes the allocation and the start sprint beside this row.
-  assert.match(assignment.title, /the write back publishes/);
-  assert.doesNotMatch(assignment.title, /does not write to ADO/);
+  assert.match(assignment.title, /dates and iteration are never compared or written/);
+  assert.doesNotMatch(assignment.title, /write back/);
+  // The shared-item phrase when others carry the same item, singular and plural.
+  assert.match(linkRow(LINK, MAPPING, 1).title, /Shared with 1 other Assignment\./);
+  assert.match(linkRow(LINK, MAPPING, 2).title, /Shared with 2 other Assignments\./);
+  assert.equal(linkFacts(LINK, 0), linkFacts(LINK));
   // A Project's link carries the type it has and no assumed marker, because a
   // Project has no dates to assume.
   const project = linkRow(PROJECT_LINK, MAPPING);
@@ -715,7 +782,8 @@ test("no mapping, no address: the row reads `not linked` rather than inventing o
   assert.equal(unlinked.href, "");
   assert.equal(unlinked.text, "not linked");
   assert.equal(unlinked.type, "");
-  assert.match(unlinked.title, /an import creates the link/);
+  assert.match(unlinked.title, /an import establishes one/);
+  assert.match(unlinked.title, /dates and iteration are never compared or written/);
   assert.equal(workItemUrl(LINK, undefined), "");
   assert.equal(workItemUrl(LINK, {}), "");
   // A record with no link at all is the same row, whatever the mapping says.
@@ -727,7 +795,7 @@ test("no mapping, no address: the row reads `not linked` rather than inventing o
 
 /* --- one write, one undo -------------------------------------------------- */
 
-test("importing an Assignment and its Person lands as one write and one undo", () => {
+test("importing an Assignment with its link lands as one write and one undo", () => {
   const dir = tempDir();
   const store = createStore(path.join(dir, "plan.json"));
   const plan = store.get();
@@ -737,9 +805,9 @@ test("importing an Assignment and its Person lands as one write and one undo", (
 
   const start = isoPlus(plan.range.start, 30);
   const saved = store.importAssignment({
-    person: { name: "Dana Voss", email: "dana@example.com", availability: 100 },
     assignment: {
       projectId: "atlas",
+      personId: "anna",
       start: start,
       end: isoPlus(start, 25),
       share: 10,
@@ -750,12 +818,10 @@ test("importing an Assignment and its Person lands as one write and one undo", (
     },
     baseline: BASELINE
   });
-  assert.ok(saved.person && saved.person.id);
-  assert.equal(saved.assignment.personId, saved.person.id);
-  assert.equal(store.get().people.length, peopleBefore + 1);
+  assert.equal(saved.assignment.personId, "anna");
+  assert.equal(store.get().people.length, peopleBefore);
   assert.equal(store.get().assignments.length, assignmentsBefore + 1);
-  // One step: the Person and the Assignment are one change, so one Undo takes
-  // both away and leaves nothing of the import behind.
+  // One step: the Assignment, its link and its baseline are one change.
   assert.equal(store.historyDepth().undo, 1);
   store.undo();
   assert.equal(store.get().people.length, peopleBefore);
@@ -769,11 +835,10 @@ test("a refused import writes nothing at all, and records no history", () => {
   const before = store.get();
   const textBefore = String(fs.readFileSync(file, "utf8"));
   assert.throws(() => store.importAssignment({
-    person: { name: "Dana Voss", email: "dana@example.com", availability: 100 },
-    // A Project that does not exist: the whole commit is refused, so the Person
-    // it would have created is not left on the plan either.
+    // A Project that does not exist: the whole commit is refused.
     assignment: {
       projectId: "no-such-project",
+      personId: "anna",
       start: isoPlus(before.range.start, 30),
       end: isoPlus(before.range.start, 55),
       share: 10,
@@ -791,7 +856,7 @@ const FACTS = {
   workItemId: 1234,
   workItemType: "Feature",
   assignmentName: "PDF export",
-  person: { name: "Anna Meier", email: "anna@example.com", created: false },
+  person: { name: "Anna Meier", email: "anna@example.com" },
   projectName: "Invoices",
   start: "2026-02-02",
   end: "2026-02-27",
@@ -824,11 +889,6 @@ test("the import's line states what it made and which date rule placed it", () =
 
   const backlog = importLine(Object.assign({}, FACTS, { datesAssumed: true, source: "assumed" }));
   assert.match(backlog, /one month long/);
-
-  const created = importLine(Object.assign({}, FACTS, {
-    person: { name: "Dana Voss", email: "dana@example.com", created: true }
-  }));
-  assert.match(created, /Dana Voss was added as a Person with dana@example\.com/);
 });
 
 test("a line names the level it walked over, and says nothing when it walked over none", () => {

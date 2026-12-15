@@ -3138,6 +3138,42 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
+/* The live unlinked Assignment's ADO row: `not linked` beside one `Link...`
+   press, and the inline item-id field that press opens. Hidden children keep
+   the browser's own hidden rule beating the flex rows. */
+.ado__linkwrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.ado__linkwrapbase {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ado__linkwrapbase[hidden],
+.ado__linkfield[hidden],
+.ado__person-row[hidden] {
+  display: none;
+}
+
+.ado__linklink {
+  flex: none;
+}
+
+.ado__linkfield input { flex: 1 1 8rem; min-width: 0; }
+
+.ado__person-row select {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--fs-data);
+}
+
 /* The ADO row is one line of text: the work item's type and id, or `not linked`.
    It carries no press of its own. `Unlink`, the one action that acts on a link,
    is a plan change on the record, so it sits in the panel's footer with Copy,
@@ -3323,6 +3359,56 @@ down to the last row and no further. */
   color: var(--ink-soft);
   font-size: var(--fs-data);
   overflow-wrap: anywhere;
+}
+
+/* A work item with several linked records: its record lines are indented under
+   the work-item row, each with its own name, Person, flags and Unlink. */
+.ado__links-records {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-left: var(--sp-2);
+  padding-left: var(--sp-3);
+  border-left: 1px dashed var(--rule);
+  min-width: 0;
+}
+
+.ado__links-record {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ado__links-record.is-archived .ado__links-name {
+  color: var(--ink-soft);
+}
+
+.ado__links-record .ado__links-name {
+  flex: 0 1 auto;
+}
+
+.ado__links-person {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+}
+
+.ado__links-record .ado__unlink {
+  margin-left: auto;
+}
+
+.ado__links-head .ado__links-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A plan with nothing linked yet: one sentence, because an empty section under a

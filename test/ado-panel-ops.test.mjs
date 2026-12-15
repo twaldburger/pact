@@ -114,6 +114,39 @@ test("the list groups by Project, in the plan's own order, and only where a link
   assert.deepEqual(groups[1].rows.map((row) => row.recordId), ["a-borealis-ben"]);
 });
 
+test("the list groups by work item inside each Project, one row for several linked Assignments", () => {
+  const plan = {
+    projects: [{ id: "atlas", name: "Atlas" }],
+    people: [{ id: "anna", name: "Anna Meier" }, { id: "ben", name: "Ben Falk" }],
+    adoBaselines: {
+      "11": { rev: 3, workItemType: "User Story", values: { title: "Shared" } },
+      "12": { rev: 1, workItemType: "Feature", values: { title: "Single" } }
+    },
+    assignments: [
+      { id: "a-one", projectId: "atlas", personId: "anna", name: "Shared",
+        link: { workItemId: 11, workItemType: "User Story", datesAssumed: false } },
+      { id: "a-two", projectId: "atlas", personId: "ben", name: "Shared",
+        link: { workItemId: 11, workItemType: "User Story", datesAssumed: false } },
+      { id: "a-old", projectId: "atlas", personId: "anna", name: "Single", archived: true,
+        link: { workItemId: 12, workItemType: "Feature", datesAssumed: true } }
+    ]
+  };
+  const groups = linkGroups(plan);
+  assert.deepEqual(groups[0].rows.map((row) => row.workItemId), [11, 12]);
+  const shared = groups[0].rows[0];
+  assert.equal(shared.kind, "");
+  assert.equal(shared.recordId, "");
+  assert.equal(shared.records.length, 2);
+  assert.deepEqual(shared.records.map((record) => record.recordId), ["a-one", "a-two"]);
+  assert.deepEqual(shared.records.map((record) => record.person), ["Anna Meier", "Ben Falk"]);
+  // A single-record work item keeps the record's own fields mirrored on the row.
+  const single = groups[0].rows[1];
+  assert.equal(single.kind, "assignment");
+  assert.equal(single.recordId, "a-old");
+  assert.equal(single.records.length, 1);
+  assert.equal(single.archived, true);
+});
+
 test("a row carries the item's identity and never its baseline", () => {
   const rows = linkGroups(linkedPlan())[0].rows;
   // The name is the record's own, empty when it has none: the panel says "an
@@ -136,6 +169,12 @@ test("the count line reads singular, plural, and only mentions a conflict a run 
   assert.equal(linkedCountLine(7, 1), "7 linked items, 1 with a conflict");
   assert.equal(linkedCountLine(3, 2), "3 linked items, 2 with a conflict");
   assert.equal(linkedCountLine(1, 1), "1 linked item, 1 with a conflict");
+  // When several Assignments share or follow the work items, the Assignment
+  // count is named too - and omitted when one Assignment per item already is it.
+  assert.equal(linkedCountLine(4, 0, 4), "4 linked items");
+  assert.equal(linkedCountLine(4, 1, 6), "4 linked items (6 Assignments), 1 with a conflict");
+  assert.equal(linkedCountLine(1, 0, 2), "1 linked item (2 Assignments)");
+  assert.equal(linkedCountLine(1, 1, 2), "1 linked item (2 Assignments), 1 with a conflict");
 });
 
 test("the age line is the instant read as an age, and says so when there is none", () => {
@@ -171,7 +210,7 @@ test("every row carries the same two-way sync, restricted to its own item", () =
   // One implementation with a filter: the row's press posts the route's own
   // apply with the one work item named, never a second diff.
   assert.match(OPERATIONS,
-    /runSync\(\{ apply: true, workItemIds: \[Number\(row\.link\.workItemId\)\] \}\);/);
+    /runSync\(\{ apply: true, workItemIds: \[Number\(row\.workItemId\)\] \}\);/);
   assert.match(OPERATIONS, /if \(ids\) body\.workItemIds = ids;/);
   // Nothing that is not the whole plan may move the plan's instant.
   assert.match(OPERATIONS, /if \(!apply && !ids\) \{/);
@@ -193,8 +232,9 @@ test("the list is drawn from the plan, so opening the panel reaches ADO not at a
 });
 
 test("the count line above the list is the rule's sentence, drawn from the rows", () => {
-  assert.match(OPERATIONS, /linksCountLine\.textContent = linkedCountLine\(rows\.length, conflicted\);/);
+  assert.match(OPERATIONS, /linksCountLine\.textContent = linkedCountLine\(rows\.length, conflicted, assignmentCount\);/);
   assert.match(OPERATIONS, /var conflicted = rows\.filter\(function \(row\) \{ return conflictsOn\(row\)\.length > 0; \}\)\.length;/);
+  assert.match(OPERATIONS, /row\.records \|\| \[\]\)\.filter\(function \(record\) \{ return record\.kind === "assignment"; \}\)\.length/);
   // The groups are the server's answer, in the order it read them, headed by the
   // Project's own name.
   assert.match(OPERATIONS, /\(linkState\.groups \|\| \[\]\)\.forEach\(function \(group\) \{/);
@@ -208,9 +248,9 @@ test("a row's id is the dialogs' own link, built by the one shared rule", () => 
   assert.match(OPERATIONS, /head\.appendChild\(adoItemNode\(row\.link\)\);/);
   assert.doesNotMatch(OPERATIONS, /\.href =/);
   assert.doesNotMatch(OPERATIONS, /_workitems/);
-  assert.match(LINK_NODE, /var row = linkRow\(link, adoState && adoState\.mapping\);/);
-  assert.match(LINK_NODE, /function adoItemNode\(link\) \{/);
-  assert.match(LINK_NODE, /node\.appendChild\(adoLinkAnchor\(link\)\);/);
+  assert.match(LINK_NODE, /var row = linkRow\(link, adoState && adoState\.mapping, sharedCount\);/);
+  assert.match(LINK_NODE, /function adoItemNode\(link, sharedCount\) \{/);
+  assert.match(LINK_NODE, /node\.appendChild\(adoLinkAnchor\(link, sharedCount\)\);/);
   // The record's name is on the right of the arrow, and an unnamed Assignment
   // says so rather than reading as a blank.
   assert.match(OPERATIONS, /arrow\.textContent = "\\u2192";/);
@@ -239,16 +279,41 @@ test("an archived record offers `Unlink` alone, and a gone item is flagged with 
   assert.match(ROW, /if \(state && state\.gone\) head\.appendChild\(linkFlag\("Gone"\)\);/);
   // Neither carries the row's sync: an archived record's work is history, and a
   // gone item could only answer 404 again.
-  assert.match(OPERATIONS,
-    /if \(!row\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
+  assert.match(ROW,
+    /if \(!record\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
+  assert.match(ROW,
+    /var active = \(row\.records \|\| \[\]\)\.some\(function \(record\) \{ return !record\.archived; \}\);/);
+  assert.match(ROW,
+    /if \(active && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
   // The word and the title are the dialogs' own, so one action has one name.
-  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__unlink", "Unlink", function \(\) \{ unlinkRow\(row\); \}\);/);
+  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__unlink", "Unlink", function \(\) \{ unlinkRow\(record\); \}\);/);
   assert.match(OPERATIONS, /press\.setAttribute\("title", UNLINK_TIP\);/);
   assert.match(UNLINK_TIP, /^Unlink this record from its Azure DevOps work item/);
   // The unlink is a plan write that calls nothing, and the row comes off the
   // server's next answer rather than a redraw.
   assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);
   assert.match(OPERATIONS, /return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
+});
+
+test("a work item with several linked Assignments draws one row with shared findings and per-record Unlink", () => {
+  // One work-item row, one shared set of lines/conflicts, one Sync, and an
+  // indented record line per Assignment carrying its own flags and Unlink.
+  assert.match(OPERATIONS, /var records = row\.records \|\| \[\];/);
+  assert.match(OPERATIONS, /var single = records\.length <= 1;/);
+  assert.match(OPERATIONS, /head\.appendChild\(adoItemNode\(row\.link\)\);/);
+  assert.match(OPERATIONS, /count\.textContent = records\.length \+ " Assignments";/);
+  assert.match(OPERATIONS, /lines\.appendChild\(recordLine\(record, state\)\);/);
+  assert.match(OPERATIONS, /function recordLine\(record, state\) \{/);
+  assert.match(OPERATIONS, /record\.person/);
+  assert.match(OPERATIONS, /line\.appendChild\(rowUnlinkPress\(record\)\);/);
+  // Shared findings are keyed by work item, so one diff/conflict box is drawn
+  // once for the whole item rather than once per record.
+  assert.match(OPERATIONS, /function stateOf\(workItemId\) \{/);
+  assert.match(OPERATIONS, /var state = stateOf\(item\.workItemId\);/);
+  assert.match(OPERATIONS, /var state = rowState\[itemKey\(row\.workItemId\)\];/);
+  assert.match(OPERATIONS, /stateOf\(conflict\.workItemId\)\.conflicts\.push\(conflict\);/);
+  // A conflict answer is keyed by the work item and field, as before.
+  assert.match(OPERATIONS, /return conflict\.workItemId \+ "\." \+ conflict\.field;/);
 });
 
 /* --- the prose that left -------------------------------------------------- */

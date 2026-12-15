@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, importWorkItem, linkExistingAssignment, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
 import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -410,16 +410,16 @@ export function createServer(store, options) {
             });
           }
           // The import: one work item, by id or link, read from ADO and written
-          // to the plan in one commit. `createPerson` is set only by the press
-          // that accepts the offer an unmatched assignee comes with;
-          // `useProject` / `copyProject` only by the two presses a project-level
-          // item's name clash offers; and `confirmNesting` only by the press the
-          // nesting warning carries - so no Person or Project is created behind
-          // the panel's back, and no overlapping work is planned without a
-          // second confirmation. `preview` is the same import read and not
-          // written: it answers what ADO holds, what the import would make of it
-          // and any offer it would raise, and it is what a caller planning a
-          // batch reads before deciding to press.
+          // to the plan in one commit. `addAnother` is set only by the press
+          // that accepts the offer an already-linked item raises; `personId` is
+          // the Person chosen from the dropdown for an item whose ADO owner
+          // matched nobody; `useProject` / `copyProject` only by the two presses
+          // a project-level item's name clash offers; and `confirmNesting` only
+          // by the press the nesting warning carries - so no overlapping work is
+          // planned without a second confirmation. `preview` is the same import
+          // read and not written: it answers what ADO holds, what the import
+          // would make of it and any offer it would raise, and it is what a
+          // caller planning a batch reads before deciding to press.
           if (pathname === "/api/ado/import") {
             if (req.method !== "POST") return sendError(res, 405, "method not allowed");
             return readBody(req).then((body) => {
@@ -427,10 +427,25 @@ export function createServer(store, options) {
               return importWorkItem(Object.assign({}, ado, {
                 id: input.id,
                 preview: input.preview === true,
-                createPerson: input.createPerson === true,
+                addAnother: input.addAnother === true,
+                personId: input.personId,
                 useExisting: input.useProject === true,
                 copyProject: input.copyProject === true,
                 confirmNesting: input.confirmNesting === true
+              })).then((result) => sendJSON(res, 200, result));
+            });
+          }
+          // Linking an existing unlinked Assignment: reads the item and its
+          // parent chain, refuses a project-level type or a different Project,
+          // and writes the thin link and baseline in one plan commit. The
+          // Assignment's own name, dates, share, tags, note and Person stay.
+          if (pathname === "/api/ado/link") {
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then((body) => {
+              const input = body || {};
+              return linkExistingAssignment(Object.assign({}, ado, {
+                assignmentId: input.assignmentId,
+                id: input.id
               })).then((result) => sendJSON(res, 200, result));
             });
           }

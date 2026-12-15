@@ -538,6 +538,7 @@ export const ADO_EGRESS_ACTIONS = Object.freeze([
   "Test connection",
   "Save mapping",
   "an import",
+  "linking an existing Assignment",
   "a sync",
   "a write back",
   "picking the ADO stack rank sort"
@@ -1103,10 +1104,9 @@ export function projectImportLine(facts) {
 export function importPreviewLine(facts) {
   const result = facts || {};
   const person = result.person || {};
-  const created = person.created ? ", adding " + person.name + " as a Person with " + person.email : "";
   const skipped = skippedProjectLevelLine(result.skipped);
   return "would create the Assignment \"" + result.assignmentName + "\": " + person.name +
-    " on " + result.projectName + ", " + result.start + " to " + result.end + created +
+    " on " + result.projectName + ", " + result.start + " to " + result.end +
     (skipped === "" ? ". " : "; " + skipped + ". ") + importDatesText(result);
 }
 
@@ -1533,24 +1533,111 @@ export function adoLinkGroupRefusals(plan) {
 }
 
 /*
- * The offer an assignee PACT cannot match comes with, and the refusal it is
- * worded as. Creating a Person is never silent: the panel draws this as its own
- * press, naming the person it would add, and the import happens only when that
- * press is made. The ADO display name is taken verbatim and the email as
- * stored, because the email is what matches next time.
+ * Every live Person the plan holds, as the choices an import offers when ADO's
+ * owner cannot be matched or is absent. Archived People are left out: work
+ * does not land on somebody the plan has put away.
  */
-export function unmatchedAssigneeOffer(identity) {
-  const name = String(identity && identity.name || "").trim();
-  const email = String(identity && identity.email || "").trim();
+export function livePersonChoices(plan) {
+  return (Array.isArray(plan && plan.people) ? plan.people : []).filter(function (person) {
+    return person && !person.archived;
+  }).map(function (person) {
+    return { id: person.id, name: person.name };
+  });
+}
+
+/*
+ * The answer an assignment-level import gives when the item's ADO owner matches
+ * no live Person - or the item is unassigned or assigned to a group: nothing is
+ * refused and no Person is created. The item's context travels with the list of
+ * every live Person, so the panel can offer a dropdown and continue the import
+ * on the Person chosen.
+ */
+export function assigneeChoiceOffer(facts) {
+  const f = facts || {};
+  const id = f.workItemId;
+  const title = String(f.title || "").trim();
+  const assignee = f.assignee || {};
+  const who = assignee.kind === "unassigned"
+    ? "is not assigned to anybody"
+    : assignee.kind === "group"
+      ? "is assigned to '" + String(assignee.name || "a group") + "', a group or identity with no email"
+      : "is assigned to " + (String(assignee.name || "").trim() === ""
+        ? String(assignee.email || "").trim()
+        : String(assignee.name).trim() + " <" + String(assignee.email || "").trim() + ">") +
+        ", which matches no live Person on the plan";
+  const item = "Work item " + id + (title === "" ? "" : " (\"" + title + "\")");
   return {
-    kind: "create-person",
-    name: name,
-    email: email,
-    label: "Create " + (name === "" ? email : name) + " and import",
-    message: "No live Person carries the email " + email + ", which is what this work item is assigned to. " +
-      "PACT can add a Person named \"" + name + "\" with that email, and you can edit them afterwards - " +
-      "or set another Person's email in their panel to match this item."
+    kind: "choose-person",
+    label: "Choose a Person",
+    message: item + " " + who + ". Choose the Person to import it onto from PACT's live People.",
+    people: (Array.isArray(f.people) ? f.people : []).filter(function (person) {
+      return person && !person.archived;
+    }).map(function (person) {
+      return { id: person.id, name: person.name };
+    })
   };
+}
+
+// The refusal when an import needs a Person to choose from and the plan holds
+// none: the dropdown would be empty, so the way in is to add a Person first.
+export function noPeopleRefusal(facts) {
+  const f = facts || {};
+  const title = String(f.title || "").trim();
+  return "Work item " + f.workItemId + (title === "" ? "" : " (\"" + title + "\")") +
+    " cannot be imported because PACT has no live People to import it onto. " +
+    "Add a Person to PACT first, then import it again.";
+}
+
+function linkedRecordWords(record) {
+  const name = String(record && record.name || "").trim();
+  if (record && record.kind === "project") {
+    return "the Project \"" + name + "\"";
+  }
+  const person = String(record && record.person || "").trim();
+  const project = String(record && record.project || "").trim();
+  const on = person !== "" && project !== "" ? " (" + person + " on " + project + ")"
+    : person !== "" ? " (" + person + ")" : "";
+  return (name === "" ? "an unnamed Assignment" : "\"" + name + "\"") + on;
+}
+
+/*
+ * The offer an assignment-level import gets when live records already carry the
+ * work item: it names them, states the same-Person case when the matched Person
+ * already has a linked Assignment, and offers the one press that adds another
+ * Assignment on the same work item.
+ */
+export function linkAnotherOffer(facts) {
+  const f = facts || {};
+  const id = f.workItemId;
+  const title = String(f.title || "").trim();
+  const records = Array.isArray(f.records) ? f.records : [];
+  const samePerson = String(f.samePerson || "").trim();
+  let message = "Work item " + id + (title === "" ? "" : " (\"" + title + "\")") +
+    " is already on the plan as " + records.map(linkedRecordWords).join(", ") +
+    ". Importing another Assignment adds one more block linked to the same work item, which stays " +
+    "one Azure DevOps work item.";
+  if (samePerson !== "") {
+    message += " " + samePerson + " already has a linked Assignment for this item; importing another " +
+      "makes a second block with the same dates and 100% share until you change it.";
+  }
+  return {
+    kind: "link-another",
+    label: "Import another Assignment",
+    message: message,
+    records: records,
+    samePerson: samePerson
+  };
+}
+
+// What linking an existing Assignment to a work item reads as: the connection
+// changed and the record's own fields did not.
+export function linkExistingLine(facts) {
+  const f = facts || {};
+  const type = String(f.workItemType || "").trim();
+  const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
+  return "Linked " + item + " to " + recordWords(f) +
+    ": its name, dates, share, tags, note and Person are unchanged, and its dates are now decided " +
+    "rather than assumed.";
 }
 
 /*
@@ -1564,13 +1651,9 @@ export function importLine(facts) {
   const person = result.person || {};
   const type = String(result.workItemType || "").trim();
   const skipped = skippedProjectLevelLine(result.skipped);
-  let text = "Imported " + (type === "" ? "" : type + " ") + "#" + result.workItemId + " as \"" +
+  const text = "Imported " + (type === "" ? "" : type + " ") + "#" + result.workItemId + " as \"" +
     result.assignmentName + "\": " + person.name + " on " + result.projectName + ", " +
     result.start + " to " + result.end + (skipped === "" ? "." : "; " + skipped + ".");
-  if (person.created) {
-    text += " " + person.name + " was added as a Person with " + person.email +
-      " and can be edited afterwards.";
-  }
   return text + " " + importDatesText(result);
 }
 
@@ -1657,23 +1740,35 @@ export function linkType(link) {
  * marker when its dates are PACT's own guess rather than ADO's answer. The
  * revision is the shared baseline's business and is not repeated here.
  */
-export function linkFacts(link) {
+export function linkFacts(link, sharedCount) {
   const facts = link || {};
   const type = String(facts.workItemType === undefined || facts.workItemType === null ? "" : facts.workItemType).trim();
   let text = (type === "" ? "Work item " : type + " ") + "#" + facts.workItemId;
   if (facts.datesAssumed) text += " - its dates are assumed";
+  const shared = Number(sharedCount) || 0;
+  if (shared > 0) {
+    text += ". Shared with " + shared + " other Assignment" + (shared === 1 ? "" : "s");
+  }
   return text + ".";
 }
 
 // The two explanations the row's hover title ends with. The link's own facts
 // lead it; these say what the row is not, which is the part a reader cannot
-// tell by looking at it.
+// tell by looking at it. Sync is title only: dates and iteration never sync.
 const LINK_READ_ONLY_TIP =
-  "It is read-only here: an import establishes the link, a sync compares and writes the title only, " +
-  "and the write back publishes the Assignment's allocation and its start sprint rather than editing the link.";
+  "It is read-only here: an import or a Link establishes the link, a sync compares and writes the " +
+  "title only, and dates and iteration are never compared or written.";
 const LINK_NOT_LINKED_TIP =
-  "No Azure DevOps work item behind this record: an import creates the link, and PACT does not " +
-  "write to ADO yet.";
+  "No Azure DevOps work item behind this record: an import establishes one, and a live Assignment's " +
+  "ADO row offers Link to connect one. A sync compares and writes the title only, and dates and " +
+  "iteration are never compared or written.";
+
+// What the Assignment panel's inline Link field explains on hover: the shapes
+// a paste may take, what linking keeps and that sync is title only.
+export const LINK_TIP = ADO_WORK_ITEM_SHAPES +
+  " Linking connects this Assignment to the work item and keeps its name, dates, share, tags, note " +
+  "and Person; its dates become decided rather than assumed. A sync then compares and writes the " +
+  "title only, and dates and iteration are never compared or written.";
 
 /*
  * The ADO row of a panel, as one rule, so an Assignment's row and a Project's
@@ -1691,7 +1786,7 @@ const LINK_NOT_LINKED_TIP =
  * linked` rather than any invented one.
  *
  */
-export function linkRow(link, mapping) {
+export function linkRow(link, mapping, sharedCount) {
   const url = workItemUrl(link, mapping);
   if (url === "") {
     return { linked: false, type: "", text: "not linked", href: "", title: LINK_NOT_LINKED_TIP };
@@ -1701,7 +1796,7 @@ export function linkRow(link, mapping) {
     type: linkType(link),
     text: linkLabel(link),
     href: url,
-    title: linkFacts(link) + " " + LINK_READ_ONLY_TIP
+    title: linkFacts(link, sharedCount) + " " + LINK_READ_ONLY_TIP
   };
 }
 
@@ -1764,22 +1859,63 @@ export function linkGroups(plan) {
   const assignments = Array.isArray(source.assignments) ? source.assignments : [];
   const groups = [];
   const rowsOf = new Map();
+  const byItemOf = new Map();
   projects.forEach(function (project) {
     if (!project || !project.id) return;
     const rows = [];
     rowsOf.set(project.id, rows);
+    byItemOf.set(project.id, new Map());
     groups.push({ projectId: project.id, project: project.name || "", rows: rows });
   });
   const baselines = baselinesOf(source);
-  projects.forEach(function (project) {
-    if (project && project.id && project.link) {
-      rowsOf.get(project.id).push(linkedRowOf("project", project, baselines));
+  const people = new Map();
+  (Array.isArray(source.people) ? source.people : []).forEach(function (person) {
+    if (person) people.set(person.id, person);
+  });
+  const add = function (projectId, kind, record) {
+    const rows = rowsOf.get(projectId);
+    const byItem = byItemOf.get(projectId);
+    if (!rows || !byItem) return;
+    const entry = linkedRecordOf(kind, record, baselines, people);
+    const id = entry.link.workItemId;
+    let row = byItem.get(id);
+    if (!row) {
+      row = {
+        workItemId: id,
+        link: entry.link,
+        records: [],
+        kind: entry.kind,
+        recordId: entry.recordId,
+        name: entry.name,
+        archived: entry.archived,
+        person: entry.person
+      };
+      byItem.set(id, row);
+      rows.push(row);
     }
+    row.records.push(entry);
+    if (row.records.length === 1) {
+      row.kind = entry.kind;
+      row.recordId = entry.recordId;
+      row.name = entry.name;
+      row.archived = entry.archived;
+      row.person = entry.person;
+    } else {
+      // A work item with several records is one work-item row: the per-record
+      // fields belong to its records, not to the row.
+      row.kind = "";
+      row.recordId = "";
+      row.name = "";
+      row.archived = false;
+      row.person = "";
+    }
+  };
+  projects.forEach(function (project) {
+    if (project && project.id && project.link) add(project.id, "project", project);
   });
   assignments.forEach(function (assignment) {
     if (!assignment || !assignment.link) return;
-    const rows = rowsOf.get(assignment.projectId);
-    if (rows) rows.push(linkedRowOf("assignment", assignment, baselines));
+    add(assignment.projectId, "assignment", assignment);
   });
   return groups.filter(function (group) { return group.rows.length > 0; });
 }
@@ -1789,17 +1925,19 @@ function baselinesOf(plan) {
   return baselines && typeof baselines === "object" && !Array.isArray(baselines) ? baselines : {};
 }
 
-// One row of that list: what the record is, and the link's identity alone. The
-// revision is read from the shared baseline where the plan has one, and from a
-// legacy link's own copy otherwise.
-function linkedRowOf(kind, record, baselines) {
+// One record of that list: what the record is, the Person it sits on and the
+// link's identity alone. The revision is read from the shared baseline where
+// the plan has one, and from a legacy link's own copy otherwise.
+function linkedRecordOf(kind, record, baselines, people) {
   const link = record.link || {};
   const baseline = (baselines || {})[String(Number(link.workItemId))];
   const rev = baseline && Number.isInteger(baseline.rev) ? baseline.rev : (Number(link.rev) || 0);
+  const person = kind === "assignment" && people ? people.get(record.personId) : null;
   return {
     kind: kind,
     recordId: record.id,
     name: typeof record.name === "string" ? record.name : "",
+    person: person ? person.name : "",
     archived: record.archived === true,
     link: {
       workItemId: Number(link.workItemId) || 0,
@@ -1811,15 +1949,20 @@ function linkedRowOf(kind, record, baselines) {
 }
 
 /*
- * The line above that list: how many records carry a link, and - only when a run
- * has found one - how many of them still have a conflict. The conflict figure is
+ * The line above that list: how many work items carry a link, the Assignment
+ * count when several Assignments share or follow them, and - only when a run has
+ * found one - how many work items still have a conflict. The conflict figure is
  * passed in rather than read from the plan, because a conflict is not stored:
  * it is what a run in this session found, and it lasts until the panel closes.
  */
-export function linkedCountLine(count, conflicts) {
+export function linkedCountLine(count, conflicts, assignments) {
   const items = Number(count) || 0;
   const marked = Number(conflicts) || 0;
-  const text = items === 1 ? "1 linked item" : items + " linked items";
+  const linked = Number(assignments) || 0;
+  let text = items === 1 ? "1 linked item" : items + " linked items";
+  if (linked > items) {
+    text += " (" + linked + (linked === 1 ? " Assignment" : " Assignments") + ")";
+  }
   if (marked === 0) return text;
   return text + (marked === 1 ? ", 1 with a conflict" : ", " + marked + " with a conflict");
 }
@@ -1856,12 +1999,15 @@ export function unlinkLine(facts) {
   const f = facts || {};
   const type = String(f.workItemType || "").trim();
   const item = (type === "" ? "work item" : type) + " #" + f.workItemId;
-  if (f.place === "project") {
-    return "Unlinked " + item + " from " + recordWords(f) +
-      ": its name, colour, tags and notes are unchanged, and its Assignments stay where they are.";
-  }
-  return "Unlinked " + item + " from " + recordWords(f) +
-    ": its dates, share, tags and note are unchanged.";
+  const kept = f.place === "project"
+    ? "Unlinked " + item + " from " + recordWords(f) +
+      ": its name, colour, tags and notes are unchanged, and its Assignments stay where they are."
+    : "Unlinked " + item + " from " + recordWords(f) +
+      ": its dates, share, tags and note are unchanged.";
+  const remaining = Number(f.remaining) || 0;
+  if (remaining <= 0) return kept;
+  return kept + " " + remaining + " other Assignment" + (remaining === 1 ? " stays" : "s stay") +
+    " linked to " + item + ".";
 }
 
 /*
@@ -2019,7 +2165,7 @@ export function writeBackState(link) {
       enabled: false,
       reason: "unlinked",
       title: "Nothing to write back: this Assignment has no Azure DevOps work item behind it. " +
-        "An import establishes the link, and PACT publishes only to a linked work item."
+        "An import or a Link establishes the link, and PACT publishes only to a linked work item."
     };
   }
   if (link.datesAssumed) {

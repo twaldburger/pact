@@ -518,10 +518,16 @@ ado import takes these as well
                        nothing is created
   --as-copy            answer the same clash the other way: import the item beside
                        that Project, under the app's own copy name, "X (copy)"
-  --create-person      accept the offer an item raises when it is assigned to an
-                       email no live Person carries: add that Person with ADO's
-                       own name and email, then import. No Person is ever added
-                       unasked
+  --another            accept the offer an item raises when live records already
+                       carry its link: import another Assignment on the same work
+                       item, on the live Project the item resolves to, without
+                       touching the existing shared baseline
+  --person <name>      choose the Person an Assignment-level import lands on,
+                       by name or id from the plan's live People; the server
+                       checks they are live and exist. Without it ADO's assignee
+                       is matched by email, and an item whose owner matches no
+                       live Person (or is unassigned or a group) waits on this
+                       choice rather than creating a Person
                        A flag answers the offer it names and no other, and answers
                        it for that item alone: a flag that does not answer the
                        offer that came back is an error, and an offer with no flag
@@ -535,7 +541,8 @@ ado sync takes this as well
                        here chooses a side.
 
 ado workitem takes no write flag: it reads ADO and the plan and writes nothing,
-so it has no offer for a flag to answer.
+so it has no offer for a flag to answer. It takes --person <name> to preview the
+import onto a chosen live Person.
 
 Holidays, one date at a time
   holiday add and holiday remove write one holiday date for one Location. The
@@ -809,8 +816,8 @@ Importing and syncing from Azure DevOps
   which Project it would attach to and which project level it walked over when
   the plan has no Project of that title, which sprint placed it, and any warning
   or offer it would raise. It writes nothing, needs no --apply, and says so. An
-  item whose link is already on the plan says so rather than being reported as a
-  fresh import.
+  item whose link is already on the plan says so, naming the linked records and
+  offering another Assignment, rather than being reported as a fresh import.
 
   ado import <id>... takes one id or a list, previews each one and then applies
   it with --apply. Each id is its own import: one refusal does not abandon the
@@ -820,19 +827,25 @@ Importing and syncing from Azure DevOps
   the plan back and confirms every record it said it created, so a write the
   plan does not show exits non-zero.
 
-  Three offers can come back from an import, and each needs its own flag: an
-  item whose ancestor or descendant is already on the plan as an Assignment
-  raises the nesting warning, answered with --anyway; a project-level item whose
-  title a live Project already carries raises the choice between --use-existing,
-  which stores the link and creates nothing, and --as-copy, which imports the
-  item beside it under the app's own copy name; and an item assigned to an email
-  no live Person carries raises the offer to add that Person, answered with
-  --create-person. Without the matching flag the item is refused and the offer
-  is printed in words, because an agent must say which press it means. A flag
-  that answers a different offer is an error, not a yes, and a flag with no
+  Offers can come back from an import, and each needs its own flag: an item
+  whose ancestor or descendant is already on the plan as an Assignment raises
+  the nesting warning, answered with --anyway; a project-level item whose title
+  a live Project already carries raises the choice between --use-existing, which
+  stores the link and creates nothing, and --as-copy, which imports the item
+  beside it under the app's own copy name; and an item live records already
+  carry raises the offer to import another Assignment on the same work item,
+  answered with --another. Without the matching flag the item is refused and the
+  offer is printed in words, because an agent must say which press it means. A
+  flag that answers a different offer is an error, not a yes, and a flag with no
   offer in front of it is simply unused, so one batch can carry a flag that only
   some of its ids need. An id that raises two offers in turn is asked again
   after each answer, and each refusal names the offer that came back.
+
+  An Assignment-level import whose ADO owner matches no live Person, or that is
+  unassigned or assigned to a group, waits for a Person rather than refusing:
+  it lists the live People and --person <name> continues the import on the one
+  chosen. With no live People at all it refuses and says a Person must be added
+  to PACT first. No import ever creates a Person.
 
   ado sync is the comparison the app makes, over every work item the plan links
   to, one work item at a time: it compares the title only - dates, iteration and
@@ -1064,16 +1077,17 @@ JSON
   "would-create", "created", "refused" or "waiting". An entry that got as far
   as an import carries "kind" ("assignment" or "project"), "facts" (the same
   facts the app's line is worded from: the item, its Person, its Project, its
-  dates and which rule placed them, whether a Person was added, the sprint, and
-  "skipped", the project levels the walk stepped over because the plan has no
-  Project of that title - nearest first, each with its id, type and title, and
-  an empty list when it stepped over none), "record" (the Assignment or
-  Project, with no id until it is written) and "person" (the Person, or null).
-  A preview adds "item" - what ADO holds: its id, revision, type, title,
-  assignedTo, start, end and iterationPath - and "linked", the plan record
-  already carrying that work item's link or null. A refusal carries "message", and an entry waiting on an offer carries the offer
-  as "offer" as well, with its kind, its label, its alternative label and its
-  own sentence. Nothing here carries a token: the tool never asks for one.
+  dates and which rule placed them, the sprint, and "skipped", the project
+  levels the walk stepped over because the plan has no Project of that title -
+  nearest first, each with its id, type and title, and an empty list when it
+  stepped over none) and "record" (the Assignment or Project, with no id until
+  it is written). A preview adds "item" - what ADO holds: its id, revision,
+  type, title, assignedTo, start, end and iterationPath - and "linked", the plan
+  record already carrying that work item's link or null. A refusal carries
+  "message", and an entry waiting on an offer carries the offer as "offer" as
+  well, with its kind, its label, its alternative label and its own sentence;
+  an entry waiting on a Person carries the live People in the offer's "people".
+  Nothing here carries a token: the tool never asks for one.
 
   ado sync nests the app's answer under "sync" exactly as the route returns it,
   so the counts (per work-item field), the per-work-item title diff, the moves,
@@ -1156,12 +1170,12 @@ const FLAG_OPTIONS = {
   "--anyway": "anyway",
   "--use-existing": "useExisting",
   "--as-copy": "asCopy",
-  "--create-person": "createPerson"
+  "--another": "another"
 };
 
 // The flags that answer an import's offers, in one list so the refusal that
 // names a wrong one cannot miss a flag.
-const ADO_ANSWER_FLAGS = ["anyway", "useExisting", "asCopy", "createPerson"];
+const ADO_ANSWER_FLAGS = ["anyway", "useExisting", "asCopy", "another"];
 
 function parseArgs(argv) {
   const out = {
@@ -1170,7 +1184,7 @@ function parseArgs(argv) {
     availability: undefined, colour: undefined, absence: undefined, note: undefined,
     kind: undefined, date: undefined, top: undefined, over: false, under: false,
     tags: [], untag: [], projects: [], json: false, apply: false, dryRun: false, help: false,
-    anyway: false, useExisting: false, asCopy: false, createPerson: false
+    anyway: false, useExisting: false, asCopy: false, another: false
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -2392,7 +2406,7 @@ function flagOf(key) {
   if (key === "projects") return "--project";
   if (key === "useExisting") return "--use-existing";
   if (key === "asCopy") return "--as-copy";
-  if (key === "createPerson") return "--create-person";
+  if (key === "another") return "--another";
   return "--" + key;
 }
 
@@ -3800,12 +3814,12 @@ const ADO_ACTIONS = ["workitem", "import", "sync"];
 const ADO_ANSWERS = {
   nesting: ["anyway"],
   "use-project": ["useExisting", "asCopy"],
-  "create-person": ["createPerson"]
+  "link-another": ["another"]
 };
 
 // The options no ado command takes: they name a record's fields or narrow a
 // list, and these commands name work items instead.
-const ADO_REFUSALS = ["person", "from", "to", "share", "name", "location", "availability",
+const ADO_REFUSALS = ["from", "to", "share", "name", "location", "availability",
   "colour", "absence", "note", "kind", "date", "top", "tags", "untag", "projects",
   "over", "under", "period"];
 
@@ -3816,6 +3830,32 @@ function adoId(typed) {
   const reading = readWorkItemId(typed);
   if (reading.refusal) throw usage(reading.refusal);
   return reading.id;
+}
+
+// The Person a --person choice names, read live from the app's own plan so the
+// choice is id-checked by the same live list the panel's dropdown shows.
+async function adoPersonId(base, name) {
+  if (name === undefined) return undefined;
+  const wanted = String(name).trim();
+  if (wanted === "") throw usage("--person needs a Person's name or id");
+  const plan = await ask(base, "GET", "/api/plan");
+  const key = wanted.toLowerCase();
+  const live = ((plan && plan.people) || []).filter(function (person) {
+    return person && !person.archived;
+  });
+  const matches = live.filter(function (person) {
+    return String(person.id).toLowerCase() === key ||
+      String(person.name || "").trim().toLowerCase() === key;
+  });
+  if (matches.length === 0) {
+    throw new CliError('no live Person named "' + wanted + '" is on the plan', "unknown-person", 2,
+      "use a name or id from the plan's live People");
+  }
+  if (matches.length > 1) {
+    throw new CliError('more than one live Person matches "' + wanted + '"', "ambiguous-person", 2,
+      "give the Person's id instead");
+  }
+  return matches[0].id;
 }
 
 async function runAdoWorkitem(args) {
@@ -3838,7 +3878,8 @@ async function runAdoWorkitem(args) {
   });
   const typed = words.join(" ");
   const frame = await adoFrame(args);
-  const entry = await importOne(frame.base, typed, { apply: false, flags: {} });
+  const personId = await adoPersonId(frame.base, args.person);
+  const entry = await importOne(frame.base, typed, { apply: false, flags: { personId: personId } });
   const data = {
     command: "ado",
     action: "workitem",
@@ -3862,11 +3903,13 @@ async function runAdoImport(args) {
       "give one of them");
   }
   const frame = await adoFrame(args);
+  const personId = await adoPersonId(frame.base, args.person);
   const flags = {
     anyway: args.anyway === true,
     useExisting: args.useExisting === true,
     asCopy: args.asCopy === true,
-    createPerson: args.createPerson === true
+    another: args.another === true,
+    personId: personId
   };
   const items = [];
   // One id at a time: the ids after a refusal are still attempted, and each
@@ -3899,6 +3942,9 @@ async function runAdoImport(args) {
 async function runAdoSync(args) {
   if (args.subject.length > 1) {
     throw usage("ado sync takes no work item id: it compares every work item the plan links to");
+  }
+  if (args.person !== undefined) {
+    throw usage("ado sync takes no --person: only ado import and ado workitem choose a Person");
   }
   const frame = await adoFrame(args);
   const reply = await ask(frame.base, "POST", "/api/ado/sync", args.apply ? { apply: true } : {});
@@ -3953,7 +3999,8 @@ async function importCall(base, typed, answered, preview) {
   if (answered.anyway) body.confirmNesting = true;
   if (answered.useExisting) body.useProject = true;
   if (answered.asCopy) body.copyProject = true;
-  if (answered.createPerson) body.createPerson = true;
+  if (answered.another) body.addAnother = true;
+  if (answered.personId !== undefined) body.personId = answered.personId;
   try {
     return { reply: await ask(base, "POST", "/api/ado/import", body) };
   } catch (err) {
@@ -3985,9 +4032,35 @@ async function importCall(base, typed, answered, preview) {
 async function importOne(base, typed, options) {
   const id = adoId(typed);
   const answered = {};
+  if (options.flags && options.flags.personId !== undefined) {
+    answered.personId = options.flags.personId;
+  }
   for (let round = 0; round <= ADO_ANSWER_FLAGS.length; round += 1) {
     const planned = await importCall(base, typed, answered, true);
     if (planned.reply) {
+      if (planned.reply.kind === "choose-person") {
+        const offer = {
+          kind: "choose-person",
+          label: planned.reply.label || "Choose a Person",
+          message: planned.reply.message,
+          people: planned.reply.people || []
+        };
+        const wrong = ADO_ANSWER_FLAGS.filter(function (key) {
+          return options.flags[key] === true && answered[key] !== true;
+        });
+        if (wrong.length > 0) {
+          const entry = adoRefusal(id, {
+            message: flagOf(wrong[0]) + " answers no offer work item " + id + " raised, so nothing was written: " +
+              "choose a Person with --person <name>. " + planned.reply.message,
+            offer: null
+          });
+          if (planned.reply.item) entry.item = planned.reply.item;
+          return entry;
+        }
+        const entry = adoRefusal(id, { message: planned.reply.message, offer: offer });
+        if (planned.reply.item) entry.item = planned.reply.item;
+        return entry;
+      }
       if (!options.apply) return adoEntry(id, "would-create", planned.reply);
       const written = await importCall(base, typed, answered, false);
       if (written.reply) return adoEntry(id, "created", written.reply);
@@ -4042,8 +4115,7 @@ function adoEntry(id, outcome, reply) {
     outcome: outcome,
     kind: reply.kind,
     facts: reply.facts,
-    record: reply.kind === "project" ? reply.project : reply.assignment,
-    person: reply.person || null
+    record: reply.kind === "project" ? reply.project : reply.assignment
   };
   if (reply.preview === true) {
     entry.item = reply.item || null;
@@ -4062,7 +4134,10 @@ function answersText(keys) {
 // The command that answers an offer, in the tool's own spelling: a reader is
 // told what to type, not what to think. An offer with two presses gets two
 // commands, because giving both flags at once is itself a refusal.
-function answerCommand(id, keys) {
+function answerCommand(id, keys, offer) {
+  if (offer && offer.kind === "choose-person") {
+    return "ado import " + id + " --person \"<Person>\" --apply";
+  }
   return keys.map(function (key) {
     return "ado import " + id + " " + flagOf(key) + " --apply";
   }).join(", or ");
@@ -4131,7 +4206,14 @@ function renderAdoWorkitem(data) {
   const lines = adoFrameLines(data);
   lines.push("");
   if (entry.item) lines.push.apply(lines, renderPairs(workItemPairs(entry.item)));
-  if (entry.linked) {
+  if (Array.isArray(entry.linked)) {
+    lines.push("");
+    lines.push("On the plan  " + entry.linked.map(function (record) {
+      return record.kind === "project"
+        ? "Project \"" + record.name + "\""
+        : "Assignment \"" + record.name + "\" (" + (record.person || "unknown Person") + ")";
+    }).join(", ") + ", which already carries this work item's link");
+  } else if (entry.linked) {
     lines.push("");
     lines.push("On the plan  " + entry.linked.place + " \"" + entry.linked.title +
       "\", which already carries this work item's link");
@@ -4142,7 +4224,12 @@ function renderAdoWorkitem(data) {
     lines.push("  " + previewText(entry));
   } else if (entry.outcome === "waiting") {
     lines.push("  waiting on an offer: " + entry.message);
-    const command = answerCommand(entry.id, ADO_ANSWERS[entry.offer.kind] || []);
+    if (entry.offer && entry.offer.kind === "choose-person" && Array.isArray(entry.offer.people)) {
+      lines.push("  choose one of: " + entry.offer.people.map(function (person) {
+        return person.name;
+      }).join(", "));
+    }
+    const command = answerCommand(entry.id, ADO_ANSWERS[entry.offer.kind] || [], entry.offer);
     if (command !== "") lines.push("  answer it with: " + command);
   } else {
     lines.push("  refused: " + entry.message);
@@ -4156,8 +4243,12 @@ function importOutcomeText(entry) {
   if (entry.outcome === "would-create") return previewText(entry);
   if (entry.outcome === "created") return appliedText(entry);
   if (entry.outcome === "waiting") {
-    const command = answerCommand(entry.id, ADO_ANSWERS[entry.offer.kind] || []);
-    return "waiting on an offer: " + entry.message +
+    const command = answerCommand(entry.id, ADO_ANSWERS[entry.offer.kind] || [], entry.offer);
+    const choices = entry.offer && entry.offer.kind === "choose-person" &&
+      Array.isArray(entry.offer.people)
+      ? " Choose one of: " + entry.offer.people.map(function (person) { return person.name; }).join(", ") + "."
+      : "";
+    return "waiting on an offer: " + entry.message + choices +
       (command === "" ? "" : " Answer it with: " + command);
   }
   return "refused: " + entry.message;
