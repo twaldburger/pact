@@ -144,8 +144,10 @@ and the preview is the default. `--dry-run` says the same thing out loud.
   `assignment copy <project> --person <name>` create a second record from one
   that exists, carrying what the app's own Copy carries: a Project's colour,
   tags, notes and absence flag; a Person's Location, Availability, tags and
-  note; an Assignment's Person, dates, Share, name, tags and note. **No work
-  follows
+  note; an Assignment's Person, dates, Share, name, tags, note and thin link. A
+  copied Assignment keeps the same work item and reuses the existing shared
+  baseline without creating or overwriting one, keeping its dates-assumed
+  marker; Project and Person copies carry no link. **No work follows
   a copy** - a copied Person or Project has no Assignments - and the source is
   untouched. The name is the app's own rule, `<source> (copy)` and then
   `(copy 2)`, `(copy 3)` while a live record holds it.

@@ -74,6 +74,21 @@ function withTakenCopyName(plan) {
   return next;
 }
 
+// The same plan with one linked Assignment (assumed dates) and one linked
+// Project, each with its shared baseline, so a copy's link handling is tested.
+function linkedFixture() {
+  const plan = fixture();
+  plan.adoBaselines = {
+    "1234": { rev: 3, workItemType: "User Story", values: { title: "PDF export" } },
+    "1235": { rev: 2, workItemType: "Epic", values: { title: "Atlas" } }
+  };
+  plan.assignments.find((entry) => entry.id === "a-atlas-anna").link =
+    { workItemId: 1234, workItemType: "User Story", datesAssumed: true };
+  plan.projects.find((entry) => entry.id === "atlas").link =
+    { workItemId: 1235, workItemType: "Epic", datesAssumed: false };
+  return plan;
+}
+
 const apps = [];
 after(() => Promise.all(apps.map((entry) => new Promise((done) => entry.close(done)))));
 
@@ -284,6 +299,57 @@ test("--apply copies an Assignment with the same Person, dates, Share, name, tag
   assert.equal(plan.assignments.length, 4);
   assert.equal(plan.people.length, 2);
   assert.equal(plan.projects.length, 3);
+});
+
+test("an Assignment copy carries the thin link and reuses the baseline unchanged", async () => {
+  const started = await app(linkedFixture());
+  const source = structuredClone(started.file().assignments.find((a) => a.id === "a-atlas-anna"));
+  const baselineBefore = structuredClone(started.file().adoBaselines["1234"]);
+
+  const body = JSON.parse((await copyAssignment(started.planPath, ["--json"])).stdout);
+  assert.deepEqual(body.create.link, { workItemId: 1234, workItemType: "User Story", datesAssumed: true });
+  assert.equal("baseline" in body.create, false, "a copy never carries a baseline write");
+  const preview = await copyAssignment(started.planPath);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Link: User Story #1234 \(dates assumed\); the shared baseline stays as it is\./);
+
+  const result = await copyAssignment(started.planPath, ["--apply"], { PACT_URL: started.base });
+  assert.equal(result.status, 0, result.stderr);
+  const plan = started.file();
+  const copies = plan.assignments.filter((entry) =>
+    entry.id !== source.id && entry.projectId === "atlas" && entry.personId === "anna");
+  assert.equal(copies.length, 1);
+  assert.deepEqual(copies[0].link, {
+    workItemId: 1234, workItemType: "User Story", datesAssumed: true
+  });
+  assert.deepEqual(plan.adoBaselines["1234"], baselineBefore);
+  assert.deepEqual(plan.adoBaselines["1235"], {
+    rev: 2, workItemType: "Epic", values: { title: "Atlas" }
+  });
+  assert.equal(Object.keys(plan.adoBaselines).length, 2);
+  // The source is untouched and one Undo takes only the copy away.
+  assert.deepEqual(plan.assignments.find((entry) => entry.id === "a-atlas-anna"), source);
+  await json(started.base, "/api/undo", "POST");
+  assert.equal(started.file().assignments.length, 3);
+  assert.deepEqual(started.file().adoBaselines["1234"], baselineBefore);
+});
+
+test("a linked Assignment copy on a cross-Project legacy group is refused naming both Projects", async () => {
+  const plan = linkedFixture();
+  const source = plan.assignments.find((entry) => entry.id === "a-atlas-anna");
+  // A legacy live group with the same work item linked on Borealis too.
+  plan.assignments.push({
+    id: "a-borealis-linked", projectId: "borealis", personId: "anna",
+    start: source.start, end: source.end, share: 30, name: source.name,
+    tags: [], note: "", link: structuredClone(source.link)
+  });
+  const started = await app(plan);
+  const before = started.bytes();
+  const result = await copyAssignment(started.planPath, ["--apply"], { PACT_URL: started.base });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /work item #1234 sit on two Projects/);
+  assert.match(result.stderr, /"Atlas" and "Borealis"/);
+  assert.deepEqual(started.bytes(), before);
 });
 
 test("an Assignment copy carries the name the source holds, and says so", async () => {
@@ -577,6 +643,13 @@ test("the copy preview is a pure function of the plan, with no server and no fil
   assert.deepEqual(answer.create, {
     name: "Atlas (copy)", tags: ["api:Solar"], notes: "the map", absence: false, colour: 0
   });
+  // An Assignment copy carries its thin link; Project and Person copies carry
+  // no link key at all, even when their source is linked.
+  const linked = linkedFixture();
+  assert.deepEqual(copy(linked, { kind: "assignment", project: "atlas", person: "anna" }).create.link,
+    { workItemId: 1234, workItemType: "User Story", datesAssumed: true });
+  assert.equal("link" in copy(linked, { kind: "project", subject: "atlas" }).create, false);
+  assert.equal("link" in copy(linked, { kind: "person", subject: "anna" }).create, false);
   // The source's own work is named, not copied, and the plan is untouched.
   assert.deepEqual(answer.assignments.map((entry) => entry.id), ["a-atlas-anna"]);
   assert.equal(plan.projects.length, 3);

@@ -6,9 +6,9 @@
  * else stays - so most of what is asserted here is an identity: every field of
  * the record except `link` is exactly what it was, the file on disk holds the
  * record without its link, and one Undo brings the whole thing back. The other
- * half is the copies: a copy of a linked Assignment and of a linked Project
- * carries no link at all, because two records pointing at one work item would
- * both write back to it.
+ * half is the copies: a copied Assignment carries the same thin link and reuses
+ * the existing shared baseline, while a copied Project (or Person) carries no
+ * link.
  *
  * Azure DevOps is never involved, which is asserted too: the stub records every
  * call, and there must be none - an unlink has to work when the item is gone or
@@ -64,9 +64,9 @@ function linkedPlan() {
   return plan;
 }
 
-function writePlan(dir) {
+function writePlan(dir, plan) {
   const planFile = path.join(dir, "plan.json");
-  fs.writeFileSync(planFile, JSON.stringify(linkedPlan(), null, 2) + "\n");
+  fs.writeFileSync(planFile, JSON.stringify(plan || linkedPlan(), null, 2) + "\n");
   return planFile;
 }
 
@@ -131,6 +131,29 @@ test("unlinking a Project removes its link and its baseline, and nothing else", 
   // A Project's Assignments are untouched, because the unlink is about the
   // connection rather than the work.
   assert.deepEqual(store.get().assignments, assignmentsBefore);
+});
+
+test("a store create carrying a link and no baseline is refused, never creating one", () => {
+  const dir = tempDir();
+  const store = createStore(path.join(dir, "plan.json"));
+  const source = store.get().assignments[0];
+  assert.equal(store.get().adoBaselines, undefined);
+  assert.throws(() => store.createAssignment({
+    projectId: source.projectId,
+    personId: source.personId,
+    start: source.start,
+    end: source.end,
+    share: 50,
+    name: "Copy without baseline",
+    tags: [],
+    note: "",
+    link: { workItemId: 17, workItemType: "User Story", datesAssumed: false }
+  }), (err) => {
+    assert.ok(err instanceof ValidationError);
+    assert.match(err.message, /no baseline entry in adoBaselines/);
+    return true;
+  });
+  assert.equal(store.get().adoBaselines, undefined, "a copy never creates a baseline");
 });
 
 test("one Undo brings the link and its baseline back", () => {
@@ -223,9 +246,9 @@ function adoStub() {
 const servers = [];
 after(() => Promise.all(servers.map((server) => new Promise((done) => server.close(done)))));
 
-async function start() {
+async function start(plan) {
   const dir = tempDir();
-  const planFile = writePlan(dir);
+  const planFile = writePlan(dir, plan);
   const store = createStore(planFile);
   const stub = adoStub();
   const server = createServer(store, {
@@ -346,7 +369,7 @@ test("the route is a POST and nothing else", async () => {
   assert.equal(got.status, 405);
 });
 
-/* --- copies never inherit a link ----------------------------------------- */
+/* --- copied Assignments keep the link; Project and Person copies take none - */
 
 const APP = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
@@ -358,20 +381,22 @@ const sourceFrom = (startMarker, endMarker) => {
   return APP.slice(start, end);
 };
 
-test("the app's two copy builders send explicit fields and no link", () => {
+test("the app's copy builders send explicit fields: Assignment keeps the link, Project none", () => {
   const copyAssignment = sourceFrom("function copyAssignment(", "function updateAssignment(");
   const copyProject = sourceFrom("function copyProject(", "function openAssignmentPanel(");
-  // A copy is a new record made of named fields, which is what makes it unable
-  // to inherit a link by accident: nothing here spreads the source.
-  assert.doesNotMatch(copyAssignment, /link/);
+  // A copy is made of named fields, never a spread of the source; the
+  // Assignment's thin link is copied explicitly with its marker.
+  assert.match(copyAssignment, /var link = copiedLink\(a\.raw\.link, a\.raw\.link && a\.raw\.link\.datesAssumed === true\);/);
+  assert.match(copyAssignment, /if \(link\) payload\.link = link;/);
   assert.doesNotMatch(copyProject, /link/);
   assert.doesNotMatch(copyAssignment, /\.\.\.|Object\.assign\(/);
   assert.doesNotMatch(copyProject, /\.\.\.|Object\.assign\(/);
 });
 
-test("a copy made through the ordinary create carries no link, though its source has one", async () => {
+test("copying a linked Assignment carries the thin link and reuses the baseline unchanged", async () => {
   const app = await start();
   const source = app.store.get().assignments[0];
+  const baselineBefore = structuredClone(stored(app).adoBaselines["17"]);
   assert.ok(source.link, "the fixture's Assignment is linked");
 
   // Exactly the fields the app's copy builder sends, taken from a linked source.
@@ -383,18 +408,47 @@ test("a copy made through the ordinary create carries no link, though its source
     share: source.share,
     name: source.name,
     tags: source.tags,
-    note: source.note
+    note: source.note,
+    link: {
+      workItemId: source.link.workItemId,
+      workItemType: source.link.workItemType,
+      datesAssumed: source.link.datesAssumed
+    }
   });
   assert.equal(created.status, 201, created.text);
-  const copy = stored(app).assignments[stored(app).assignments.length - 1];
-  assert.equal(copy.link, undefined);
-  // The rest of the copy is the source's, which is why the missing link is the
-  // rule rather than an accident of an empty payload.
+  const plan = stored(app);
+  const copy = plan.assignments[plan.assignments.length - 1];
+  assert.deepEqual(copy.link, ASSIGNMENT_LINK);
+  // The baseline is the source's, untouched: the copy neither creates nor
+  // overwrites it.
+  assert.deepEqual(plan.adoBaselines["17"], baselineBefore);
+  assert.equal(Object.keys(plan.adoBaselines).filter((key) => key === "17").length, 1);
+  // The rest of the copy is the source's.
   assert.equal(copy.name, source.name);
   assert.equal(copy.start, source.start);
   assert.equal(copy.end, source.end);
   assert.equal(copy.share, source.share);
+  assert.deepEqual(app.stub.calls, []);
+});
 
+test("a copied assumed marker stays assumed while a clipboard paste marks new dates decided", async () => {
+  const assumedPlan = linkedPlan();
+  assumedPlan.assignments[0].link.datesAssumed = true;
+  const app = await start(assumedPlan);
+  const source = app.store.get().assignments[0];
+  const created = await call(app, "POST", "/api/assignments", {
+    projectId: source.projectId, personId: source.personId,
+    start: source.start, end: source.end, share: 80, name: source.name,
+    tags: [], note: "",
+    link: { workItemId: source.link.workItemId, workItemType: source.link.workItemType, datesAssumed: true }
+  });
+  assert.equal(created.status, 201, created.text);
+  const copy = stored(app).assignments.slice(-1)[0];
+  assert.equal(copy.link.datesAssumed, true, "an exact copy keeps its assumed marker");
+});
+
+test("a copied Project carries no link, though its source does", async () => {
+  const app = await start();
   const project = app.store.get().projects[0];
   assert.ok(project.link, "the fixture's Project is linked");
   const copiedProject = await call(app, "POST", "/api/projects", {
@@ -409,6 +463,32 @@ test("a copy made through the ordinary create carries no link, though its source
   assert.equal(projectCopy.link, undefined);
   assert.equal(projectCopy.colour, project.colour);
   assert.equal(projectCopy.notes, project.notes);
-
   assert.deepEqual(app.stub.calls, []);
+});
+
+test("copying a linked Assignment on a legacy cross-Project group is refused naming both Projects", async () => {
+  const plan = linkedPlan();
+  const source = plan.assignments[0];
+  // A legacy mismatched live group: the same work item also linked on Borealis.
+  plan.assignments.push({
+    id: "a-borealis-linked", projectId: "borealis", personId: "ben",
+    start: source.start, end: source.end, share: 30, name: source.name, tags: [], note: "",
+    link: structuredClone(ASSIGNMENT_LINK)
+  });
+  const app = await start(plan);
+  const before = structuredClone(app.store.get());
+  const created = await call(app, "POST", "/api/assignments", {
+    projectId: source.projectId, personId: source.personId,
+    start: source.start, end: source.end, share: source.share, name: source.name,
+    tags: source.tags, note: source.note,
+    link: {
+      workItemId: source.link.workItemId,
+      workItemType: source.link.workItemType,
+      datesAssumed: source.link.datesAssumed
+    }
+  });
+  assert.equal(created.status, 400, created.text);
+  assert.match(created.json.error, /work item #17 sit on two Projects/);
+  assert.match(created.json.error, /"Atlas" and "Borealis"/);
+  assert.deepEqual(stored(app), before);
 });

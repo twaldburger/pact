@@ -33,9 +33,23 @@ export function projectCopy(projectId) {
   return { kind: PROJECT, projectId: String(projectId) };
 }
 
+// The thin link a held Assignment carries, with no dates-assumed marker: a
+// paste lands at new dates, so those dates are the person's decision and the
+// paste sets `datesAssumed: false`. A source with no link holds none.
+function heldLink(link) {
+  const id = Number(link && link.workItemId);
+  if (!(id > 0)) return null;
+  const held = { workItemId: id };
+  const type = link.workItemType === undefined || link.workItemType === null
+    ? "" : String(link.workItemType).trim();
+  if (type !== "") held.workItemType = type;
+  return held;
+}
+
 // A held Assignment keeps what a paste needs: the Project, the Share, the name,
-// the tags, the note and the length in whole days. The id is the Project's,
-// never the Assignment's - a paste creates a new one.
+// the tags, the note, the length in whole days and the thin link it carries, if
+// any. The id is the Project's, never the Assignment's - a paste creates a new
+// one.
 export function assignmentCopy(copy) {
   const source = copy || {};
   return {
@@ -45,7 +59,8 @@ export function assignmentCopy(copy) {
     name: source.name || "",
     tags: (source.tags || []).slice(),
     note: source.note || "",
-    days: source.days
+    days: source.days,
+    link: heldLink(source.link)
   };
 }
 

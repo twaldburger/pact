@@ -1725,9 +1725,22 @@ function pickupAt(x, y) {
   return null;
 }
 
+// The thin link a copy carries: the work item and its type, with the
+// dates-assumed marker either kept by an exact copy or cleared for a paste at
+// new dates. A source with no link copies no link.
+function copiedLink(link, datesAssumed) {
+  var id = Number(link && link.workItemId);
+  if (!(id > 0)) return null;
+  var copy = { workItemId: id, datesAssumed: datesAssumed === true };
+  var type = link.workItemType === undefined || link.workItemType === null
+    ? "" : String(link.workItemType).trim();
+  if (type !== "") copy.workItemType = type;
+  return copy;
+}
+
 // Remember the Assignment the pointer is over: its Project, Share, name, tags,
-// note and its length in whole days. An archived Assignment is history and
-// cannot be copied, so it is left alone.
+// note, length in whole days and thin link. An archived Assignment is history
+// and cannot be copied, so it is left alone.
 function copyAssignmentAt(x, y) {
   var node = document.elementFromPoint(x, y);
   var block = node && node.closest ? node.closest("[data-assignment]") : null;
@@ -1742,7 +1755,8 @@ function copyAssignmentAt(x, y) {
     name: (a.raw && a.raw.name) || "",
     tags: a.raw && a.raw.tags ? a.raw.tags : [],
     note: (a.raw && a.raw.note) || "",
-    days: a.endIdx - a.startIdx + 1
+    days: a.endIdx - a.startIdx + 1,
+    link: a.raw && a.raw.link ? a.raw.link : null
   });
   return true;
 }
@@ -1828,7 +1842,7 @@ function pasteAssignment(row, dayIdx) {
   // fresh Ctrl+C. A refusal above returns first, so the copy stays retryable.
   clipboard = null;
   clearPastePreview();
-  postAssignment({
+  var payload = {
     projectId: copy.projectId,
     personId: row.personId,
     start: iso(addDays(rangeStart, range.start)),
@@ -1837,7 +1851,10 @@ function pasteAssignment(row, dayIdx) {
     name: copy.name,
     tags: copy.tags.slice(),
     note: copy.note
-  });
+  };
+  var link = copiedLink(copy.link, false);
+  if (link) payload.link = link;
+  postAssignment(payload);
 }
 
 // A Project paste makes the copy at once, through the same function the Project
@@ -2295,11 +2312,13 @@ function createAssignment(project, personId, dayIdx) {
 /*
  * Duplicate an Assignment where it already is: the copy lands on the same
  * Person over the same start and end dates and carries the same Share, name,
- * tags and note, made through the one create path a drop and a paste use, so
- * the grid's refusals stand and the write is one Undo step back. The tags are
- * copied into their own list, so the copy can never share one with its source.
- * The source is untouched, and the copy draws as a second band above it,
- * because the row stacks a person's Assignments by cumulative share.
+ * tags, note and thin link, made through the one create path a drop and a paste
+ * use, so the grid's refusals stand and the write is one Undo step back. The
+ * tags are copied into their own list, so the copy can never share one with its
+ * source; the link attaches to the existing shared baseline and keeps the
+ * source's dates-assumed marker. The source is untouched, and the copy draws as
+ * a second band above it, because the row stacks a person's Assignments by
+ * cumulative share.
  *
  * One function, taking the Assignment, so the panel's button drives the same
  * road a later shortcut would.
@@ -2315,7 +2334,7 @@ function copyAssignment(a) {
     showError(new Error(refusal));
     return;
   }
-  return postAssignment({
+  var payload = {
     projectId: project.id,
     personId: person.id,
     start: a.raw.start,
@@ -2324,7 +2343,10 @@ function copyAssignment(a) {
     name: a.raw.name || "",
     tags: (a.raw.tags || []).slice(),
     note: a.raw.note || ""
-  }).then(function (created) {
+  };
+  var link = copiedLink(a.raw.link, a.raw.link && a.raw.link.datesAssumed === true);
+  if (link) payload.link = link;
+  return postAssignment(payload).then(function (created) {
     if (!created) return;
     showToast("Copied the Assignment of \"" + project.name + "\" on \"" + person.name + "\"");
   });

@@ -208,8 +208,10 @@ are their own
 vocabulary, suggested from that Project's other Assignments. The Delete key
 deletes the Assignment under the pointer with no confirmation -
 [Undo](../GLOSSARY.md#undo) is the recovery - and `Ctrl+C` then `Ctrl+V` over a
-block copies it to the pointer's row at the same share, name, tags, note and
-length.
+block copies it to the pointer's row at the same share, name, tags, note,
+length and thin link. If the source carries a [Link](../GLOSSARY.md#link), the
+paste keeps the same work item on the same Project and marks the new dates as
+decided rather than assumed, because the paste's dates are a person's choice.
 That copy lives in memory only; the system clipboard is never read or written,
 and a copy is used up by the paste it makes.
 An archived Assignment is history: it is drawn, marked, and can be restored,
@@ -218,10 +220,11 @@ but it cannot be dragged or copied until it is.
 Copy duplicates the Assignment where it already is, with no form and
 no clipboard in between: the copy lands on the same Person over the same start
 and end dates and carries the same [Allocation](../GLOSSARY.md#allocation),
-name, tags and note, with the tags copied into their own list rather than shared
-with
-the source. Nothing is destroyed, so Copy sits before Archive and Delete and
-wears the ordinary style rather than the danger one. It
+name, tags, note and thin [Link](../GLOSSARY.md#link), with the tags copied into
+their own list rather than shared with the source. An exact copy keeps the
+source's dates-assumed marker too, so assumed dates stay assumed and decided
+dates stay decided. Nothing is destroyed, so Copy sits before Archive and Delete
+and wears the ordinary style rather than the danger one. It
 is the one create the grid makes anyway, so the grid's own rules hold: an
 archived Person or Project refuses by name and nothing is created, and an
 archived Assignment offers no copy at all. The source is untouched, the new
@@ -1347,14 +1350,20 @@ appears twice, and nothing is merged. The link is optional throughout: a plan
 without one loads, validates and behaves as it did before, and a linked record
 is ordinary afterwards - same panels, same figures, same rules.
 
-**A copy never inherits the link.** Copying a linked Assignment, or a linked
-Project, makes an unlinked record. Two records pointing at one work item would
-both write back to it, and the second press would publish the same allocation
-twice over, so the copy carries what a copy is for - the dates, the share, the
-name, the tags, the note, or a Project's colour, tags, notes and absence mark -
-and no work item at all. The app's copy builders send explicit fields rather than
-the source entire, which is what makes this a property of the code rather than a
-habit that could be broken by a spread.
+**An Assignment copy keeps its link; a Project or Person copy takes none.**
+Copying a linked Assignment makes another linked Assignment on the same work
+item: the copy carries the thin [Link](../GLOSSARY.md#link) - its work item id
+and type - and reuses the shared [Baseline](../GLOSSARY.md#baseline) already in
+the plan, never creating or overwriting one. An exact copy (the Assignment
+panel's `Copy`, or `assignment copy`) keeps the source's `datesAssumed` marker;
+a clipboard paste lands at new dates, so its link is marked `datesAssumed:
+false` because those dates are a person's decision. The copy keeps the same
+Project, so the live same-Project rule still holds; a copy that would put live
+linked Assignments on two Projects is refused by the store naming both. Project
+and Person copies carry no link, and an Assignment copy made from an unlinked
+source stays unlinked. The app's and the tool's copy builders send explicit
+fields rather than the source entire, which is what makes this a property of the
+code rather than a habit that could be broken by a spread.
 
 **A linked record's panel names the work item, and links its id.** The `ADO` row
 appears on an Assignment's panel and on an existing Project's - always, linked

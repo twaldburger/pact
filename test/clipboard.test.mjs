@@ -31,11 +31,27 @@ test("a held Project carries its kind and the Project's id, and nothing else", (
 test("a held Assignment carries its kind, its name and what a paste needs", () => {
   const held = assignmentCopy({ projectId: "p1", share: 60, name: "PDF export", tags: ["design"], note: "n", days: 3 });
   assert.deepEqual(held, {
-    kind: ASSIGNMENT, projectId: "p1", share: 60, name: "PDF export", tags: ["design"], note: "n", days: 3
+    kind: ASSIGNMENT, projectId: "p1", share: 60, name: "PDF export", tags: ["design"], note: "n", days: 3, link: null
   });
   assert.equal(clipboardKind(held), ASSIGNMENT);
   // A source with no name held a nameless Assignment, which is not "undefined".
   assert.equal(assignmentCopy({ projectId: "p1", share: 60 }).name, "");
+});
+
+test("a held Assignment carries its thin link without a dates-assumed marker", () => {
+  const held = assignmentCopy({
+    projectId: "p1", share: 60, days: 3,
+    link: { workItemId: 1234, workItemType: "User Story", datesAssumed: true }
+  });
+  // The paste lands at new dates, so the marker is not held: the paste sets
+  // datesAssumed false.
+  assert.deepEqual(held.link, { workItemId: 1234, workItemType: "User Story" });
+  // Only the thin fields are carried, never a legacy baseline copy or a secret.
+  assert.deepEqual(assignmentCopy({
+    projectId: "p1",
+    link: { workItemId: 7, workItemType: "  Feature  ", datesAssumed: false, rev: 4, values: { title: "x" } }
+  }).link, { workItemId: 7, workItemType: "Feature" });
+  assert.equal(assignmentCopy({ projectId: "p1", link: { workItemId: 0 } }).link, null);
 });
 
 test("an Assignment copy takes its own list of tags, never the source's", () => {
@@ -44,7 +60,7 @@ test("an Assignment copy takes its own list of tags, never the source's", () => 
   tags.push("later");
   assert.deepEqual(held.tags, ["design"]);
   assert.deepEqual(assignmentCopy({ projectId: "p1" }), {
-    kind: ASSIGNMENT, projectId: "p1", share: undefined, name: "", tags: [], note: "", days: undefined
+    kind: ASSIGNMENT, projectId: "p1", share: undefined, name: "", tags: [], note: "", days: undefined, link: null
   });
 });
 
@@ -299,7 +315,7 @@ test("copyAssignment carries every field of the source and destroys nothing", ()
   assert.ok(copier, "copyAssignment is the one Assignment copy path");
   // The create is the grid's own: a drop, a paste and this button all reach
   // postAssignment, and the grid's refusals are asked before anything is made.
-  assert.match(copier[0], /postAssignment\(\{/);
+  assert.match(copier[0], /postAssignment\(payload\)/);
   assert.equal(copier[0].includes('api("POST"'), false);
   assert.match(copier[0], /gridCreateRefusal\(person, project\)/);
   assert.match(copier[0], /return;/);
@@ -315,6 +331,10 @@ test("copyAssignment carries every field of the source and destroys nothing", ()
   // The tags are the copy's own list, never the source's.
   assert.match(copier[0], /\n\s+tags: \(a\.raw\.tags \|\| \[\]\)\.slice\(\),/);
   assert.match(copier[0], /\n\s+note: a\.raw\.note \|\| ""/);
+  // The thin link travels, and an exact copy keeps its dates-assumed marker.
+  assert.match(copier[0], /var link = copiedLink\(a\.raw\.link, a\.raw\.link && a\.raw\.link\.datesAssumed === true\);/);
+  assert.match(copier[0], /if \(link\) payload\.link = link;/);
+  assert.match(APP, /function copiedLink\(link, datesAssumed\) \{[\s\S]*?datesAssumed: datesAssumed === true/);
   // It announces itself in the toast, naming both ends of the copy, and it
   // speaks only once the create came back.
   assert.match(copier[0], /if \(!created\) return;/);
@@ -331,13 +351,24 @@ test("copyAssignment carries every field of the source and destroys nothing", ()
   assert.match(poster[0], /return null;/);
 });
 
+test("a clipboard paste carries the source's thin link at new dates, marked decided", () => {
+  const paste = APP.match(/function pasteAssignment\(row, dayIdx\) \{[\s\S]*?\n\}/);
+  assert.ok(paste, "pasteAssignment is the keyboard's Assignment paste");
+  assert.match(paste[0], /var link = copiedLink\(copy\.link, false\);/);
+  assert.match(paste[0], /if \(link\) payload\.link = link;/);
+  const pick = APP.match(/function copyAssignmentAt\(x, y\) \{[\s\S]*?\n\}/);
+  assert.ok(pick, "copyAssignmentAt picks up the Assignment block");
+  assert.match(pick[0], /link: a\.raw && a\.raw\.link \? a\.raw\.link : null/);
+});
+
 test("the feature reference describes Copy assignment", () => {
   const prose = DOCS.replace(/\s+/g, " ");
   assert.match(prose, /Clicking a block opens it: Name, Share, tags and a note, plus Copy, Archive and Delete\./);
   assert.match(prose, /Copy duplicates the Assignment where it already is/);
   assert.match(prose, /the copy lands on the same Person over the same start and end dates/);
   // The copy carries the Assignment's own name as well as its tags and note.
-  assert.match(prose, /name, tags and note, with the tags copied into their own list/);
+  assert.match(prose, /name, tags, note and thin \[Link\]\(..\/GLOSSARY\.md#link\), with the tags copied into/);
+  assert.match(prose, /An exact copy keeps the\s+source's dates-assumed marker/);
   assert.match(prose, /`Copied the Assignment of "Atlas" on "Anna Meier"`/);
   assert.match(prose, /Copy, Archive and Delete sit at the foot of the Assignment dialog/);
 });

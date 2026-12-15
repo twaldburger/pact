@@ -667,7 +667,10 @@ Copying a Person, a Project or an Assignment
   What a copy carries is the app's own list, because a copy made here and a copy
   made from a panel have to be the same copy: a Project's colour, tags, notes
   and absence flag; a Person's Location, Availability, Person tags and note; an
-  Assignment's Person, start and end dates, Share, tags and note.
+  Assignment's Person, start and end dates, Share, tags, note and thin link. A
+  copied Assignment's link joins the same work item and reuses the existing
+  shared baseline without creating or overwriting one, keeping the source's
+  dates-assumed marker; a copied Project or Person carries no link.
 
   No work follows a copy. A copied Project has no Assignments and no Milestone
   relation, a copied Person has no Assignments, and an Assignment's copy is a
@@ -2070,6 +2073,11 @@ function renderCopy(data) {
     lines.push("  " + create.start + " to " + create.end + ", " + create.share + "%");
     lines.push("  Tags: " + (create.tags.length > 0 ? create.tags.join(", ") : "-"));
     if (create.note !== "") lines.push("  Note: " + create.note);
+    if (create.link) {
+      lines.push("  Link: " + (create.link.workItemType ? create.link.workItemType + " " : "work item ") +
+        "#" + create.link.workItemId + (create.link.datesAssumed ? " (dates assumed)" : " (dates decided)") +
+        "; the shared baseline stays as it is.");
+    }
     // The band the copy draws as, which is the thing the grid shows and a
     // reader of the preview cannot see.
     lines.push("  The same Person over the same dates, so it draws as a second band");
