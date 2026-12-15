@@ -114,6 +114,8 @@ test("the operations hold the import, the whole-plan sync and the record list", 
     "ado-import-line",
     "ado-import-offer",
     "ado-import-offer-alt",
+    "ado-import-person",
+    "ado-import-person-go",
     "ado-sync",
     "ado-sync-apply",
     "ado-last-sync",
@@ -121,20 +123,29 @@ test("the operations hold the import, the whole-plan sync and the record list", 
     "ado-link-count",
     "ado-link-list"
   ]);
-  // The press, the one work item per press, and the offers that are the only
-  // things which send createPerson, useProject or copyProject.
+  // The press, the one work item per press, and the flags the offers and the
+  // Person choice send - never a create-Person request.
   assert.match(OPERATIONS, /button\("btn-ghost", "Import", function \(\) \{ runImport\(\); \}\)/);
   assert.match(OPERATIONS, /api\("POST", "\/api\/ado\/import", \{/);
   assert.match(OPERATIONS, /id: reading\.id,/);
-  assert.match(OPERATIONS, /createPerson: choice\.createPerson === true/);
-  assert.match(OPERATIONS, /useProject: choice\.useProject === true/);
-  assert.match(OPERATIONS, /copyProject: choice\.copyProject === true/);
+  assert.match(OPERATIONS, /addAnother: importFlags\.addAnother === true/);
+  assert.match(OPERATIONS, /personId: importFlags\.personId/);
+  assert.match(OPERATIONS, /useProject: importFlags\.useProject === true/);
+  assert.match(OPERATIONS, /copyProject: importFlags\.copyProject === true/);
+  assert.doesNotMatch(OPERATIONS, /createPerson|create-person/);
   // The offer's own presses: one for the choice it names, one for the copy it
   // offers beside it.
   assert.match(OPERATIONS, /if \(asCopy\) return runImport\(\{ copyProject: true \}\);/);
+  assert.match(OPERATIONS, /if \(offer\.kind === "link-another"\) return runImport\(\{ addAnother: true \}\);/);
   assert.match(OPERATIONS, /if \(offer\.kind === "use-project"\) return runImport\(\{ useProject: true \}\);/);
-  assert.match(OPERATIONS, /runImport\(\{ createPerson: true \}\);/);
   assert.match(OPERATIONS, /offerAltButton\.textContent = offer && offer\.altLabel \? offer\.altLabel : "";/);
+  // The Person chooser: a dropdown of every live Person and a press that sends
+  // the chosen id, with a refusal when nothing is chosen.
+  assert.match(OPERATIONS, /if \(result && result\.kind === "choose-person"\) \{/);
+  assert.match(OPERATIONS, /personSelect\.id = "ado-import-person";/);
+  assert.match(OPERATIONS, /personChoice\.people\.forEach\(function \(person\) \{/);
+  assert.match(OPERATIONS, /runImport\(\{ personId: id \}\);/);
+  assert.match(OPERATIONS, /Choose a Person to import onto\./);
   // Its own line, drawn from the shared rules' words, and the level decides
   // which of the two lines it is.
   assert.match(OPERATIONS, /result\.kind === "project" \? projectImportLine\(result\.facts\) : importLine\(result\.facts\)/);
@@ -271,15 +282,16 @@ test("the two lines of prose that name the doors name them right", () => {
   assert.match(section, /a mapping in the plan[\s\S]*and\*\* a token/);
 });
 
-test("a run's findings land on the row of the record they are about", () => {
+test("a run's findings land on the work-item row they are about", () => {
   // A move, a Project the plan does not have, a refusal and an item that
-  // answered 404 are all laid on the record's own row rather than collected into
-  // a second list: the row is what a person points at, so it is where a run's
-  // answer about that record is read.
+  // answered 404 are all laid on the work item's own row rather than collected
+  // into a second list: the row is what a person points at, so it is where a
+  // run's answer about that work item is read.
   assert.match(OPERATIONS, /function adoptResults\(payload, workItemIds\) \{/);
-  assert.match(OPERATIONS, /var state = stateOf\("assignment", move\.recordId\);\s*state\.lines\.push\(\{ text: move\.move, tone: "" \}\);/);
-  assert.match(OPERATIONS, /stateOf\(entry\.kind, entry\.recordId\)\.lines\.push\(\{ text: entry\.message, tone: "is-failed" \}\);/);
-  assert.match(OPERATIONS, /stateOf\(entry\.kind, entry\.recordId\)\.gone = entry;/);
+  assert.match(OPERATIONS, /var state = stateOf\(move\.workItemId\);/);
+  assert.match(OPERATIONS, /state\.lines\.push\(\{ text: move\.move, tone: "" \}\);/);
+  assert.match(OPERATIONS, /stateOf\(entry\.workItemId\)\.lines\.push\(\{ text: entry\.message, tone: "is-failed" \}\);/);
+  assert.match(OPERATIONS, /stateOf\(entry\.workItemId\)\.gone = entry;/);
   // A move's row is the rule's own words - `moved from X to Y`, its Projects both
   // named - and the sentence saying it happens only when the run is applied.
   assert.match(OPERATIONS, /state\.lines\.push\(\{ text: move\.message, tone: "" \}\);/);
@@ -289,11 +301,11 @@ test("a run's findings land on the row of the record they are about", () => {
 });
 
 test("a gone item's row stays, flagged, with the press that ends the link", () => {
-  // A record whose item answered 404 is not touched and is not dropped from the
+  // A work item that answered 404 is not touched and is not dropped from the
   // list: its row is marked, carries the run's own sentence, and offers the one
   // press that ends a link without touching the record.
   assert.match(OPERATIONS, /if \(state && state\.gone\) head\.appendChild\(linkFlag\("Gone"\)\);/);
-  assert.match(OPERATIONS, /if \(!row\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
+  assert.match(OPERATIONS, /if \(!record\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
   // It posts the plan write that unlinks, and nothing else: no confirmation
   // dialog, and no call to Azure DevOps.
   assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);

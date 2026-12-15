@@ -49,7 +49,7 @@ test("an Assignment with no work item behind it cannot write back, and says so",
     assert.equal(state.enabled, false);
     assert.equal(state.reason, "unlinked");
     assert.match(state.title, /no Azure DevOps work item behind it/);
-    assert.match(state.title, /An import establishes the link/);
+    assert.match(state.title, /An import or a Link establishes the link/);
   });
 });
 
@@ -267,9 +267,10 @@ test("the link's row is the work item's, and the write back does not edit it", (
   assert.equal(row.linked, true);
   assert.equal(row.text, "4");
   assert.match(row.title, /User Story #4/);
-  // The row says what the press does and what stays read-only, rather than
-  // claiming PACT writes nothing.
-  assert.match(row.title, /an import establishes the link/);
-  assert.match(row.title, /the write back publishes/);
+  // The row says what is read-only and what a sync compares now: the title
+  // only, never dates or iteration.
+  assert.match(row.title, /an import or a Link establishes the link/);
+  assert.match(row.title, /a sync compares and writes the title only/);
+  assert.match(row.title, /dates and iteration are never compared or written/);
   assert.doesNotMatch(row.title, /does not write to ADO/);
 });

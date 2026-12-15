@@ -55,6 +55,7 @@ import { planFileItem, planFileView, withPlanSuffix } from "./lib/plan-file.mjs"
 import {
   ADO_ROW_TIPS,
   ADO_WORK_ITEM_SHAPES,
+  LINK_TIP,
   UNLINK_TIP,
   addressFromUrl,
   adoOperationState,
@@ -1724,9 +1725,22 @@ function pickupAt(x, y) {
   return null;
 }
 
+// The thin link a copy carries: the work item and its type, with the
+// dates-assumed marker either kept by an exact copy or cleared for a paste at
+// new dates. A source with no link copies no link.
+function copiedLink(link, datesAssumed) {
+  var id = Number(link && link.workItemId);
+  if (!(id > 0)) return null;
+  var copy = { workItemId: id, datesAssumed: datesAssumed === true };
+  var type = link.workItemType === undefined || link.workItemType === null
+    ? "" : String(link.workItemType).trim();
+  if (type !== "") copy.workItemType = type;
+  return copy;
+}
+
 // Remember the Assignment the pointer is over: its Project, Share, name, tags,
-// note and its length in whole days. An archived Assignment is history and
-// cannot be copied, so it is left alone.
+// note, length in whole days and thin link. An archived Assignment is history
+// and cannot be copied, so it is left alone.
 function copyAssignmentAt(x, y) {
   var node = document.elementFromPoint(x, y);
   var block = node && node.closest ? node.closest("[data-assignment]") : null;
@@ -1741,7 +1755,8 @@ function copyAssignmentAt(x, y) {
     name: (a.raw && a.raw.name) || "",
     tags: a.raw && a.raw.tags ? a.raw.tags : [],
     note: (a.raw && a.raw.note) || "",
-    days: a.endIdx - a.startIdx + 1
+    days: a.endIdx - a.startIdx + 1,
+    link: a.raw && a.raw.link ? a.raw.link : null
   });
   return true;
 }
@@ -1827,7 +1842,7 @@ function pasteAssignment(row, dayIdx) {
   // fresh Ctrl+C. A refusal above returns first, so the copy stays retryable.
   clipboard = null;
   clearPastePreview();
-  postAssignment({
+  var payload = {
     projectId: copy.projectId,
     personId: row.personId,
     start: iso(addDays(rangeStart, range.start)),
@@ -1836,7 +1851,10 @@ function pasteAssignment(row, dayIdx) {
     name: copy.name,
     tags: copy.tags.slice(),
     note: copy.note
-  });
+  };
+  var link = copiedLink(copy.link, false);
+  if (link) payload.link = link;
+  postAssignment(payload);
 }
 
 // A Project paste makes the copy at once, through the same function the Project
@@ -2294,11 +2312,13 @@ function createAssignment(project, personId, dayIdx) {
 /*
  * Duplicate an Assignment where it already is: the copy lands on the same
  * Person over the same start and end dates and carries the same Share, name,
- * tags and note, made through the one create path a drop and a paste use, so
- * the grid's refusals stand and the write is one Undo step back. The tags are
- * copied into their own list, so the copy can never share one with its source.
- * The source is untouched, and the copy draws as a second band above it,
- * because the row stacks a person's Assignments by cumulative share.
+ * tags, note and thin link, made through the one create path a drop and a paste
+ * use, so the grid's refusals stand and the write is one Undo step back. The
+ * tags are copied into their own list, so the copy can never share one with its
+ * source; the link attaches to the existing shared baseline and keeps the
+ * source's dates-assumed marker. The source is untouched, and the copy draws as
+ * a second band above it, because the row stacks a person's Assignments by
+ * cumulative share.
  *
  * One function, taking the Assignment, so the panel's button drives the same
  * road a later shortcut would.
@@ -2314,7 +2334,7 @@ function copyAssignment(a) {
     showError(new Error(refusal));
     return;
   }
-  return postAssignment({
+  var payload = {
     projectId: project.id,
     personId: person.id,
     start: a.raw.start,
@@ -2323,7 +2343,10 @@ function copyAssignment(a) {
     name: a.raw.name || "",
     tags: (a.raw.tags || []).slice(),
     note: a.raw.note || ""
-  }).then(function (created) {
+  };
+  var link = copiedLink(a.raw.link, a.raw.link && a.raw.link.datesAssumed === true);
+  if (link) payload.link = link;
+  return postAssignment(payload).then(function (created) {
     if (!created) return;
     showToast("Copied the Assignment of \"" + project.name + "\" on \"" + person.name + "\"");
   });
@@ -3360,8 +3383,8 @@ function copyPerson(person) {
  * the link's, and a plan with no mapping gets no anchor at all rather than an
  * invented address.
  */
-function adoLinkAnchor(link) {
-  var row = linkRow(link, adoState && adoState.mapping);
+function adoLinkAnchor(link, sharedCount) {
+  var row = linkRow(link, adoState && adoState.mapping, sharedCount);
   var anchor = el("a", "ado__link__item");
   anchor.href = row.href;
   anchor.target = "_blank";
@@ -3378,8 +3401,8 @@ function adoLinkAnchor(link) {
  * `not linked` in the quiet ink, because that is information rather than an
  * error.
  */
-function adoItemNode(link) {
-  var row = linkRow(link, adoState && adoState.mapping);
+function adoItemNode(link, sharedCount) {
+  var row = linkRow(link, adoState && adoState.mapping, sharedCount);
   var node = el("span", "ado__link");
   node.setAttribute("title", row.title);
   if (!row.linked) {
@@ -3388,7 +3411,7 @@ function adoItemNode(link) {
     return node;
   }
   if (row.type) node.appendChild(document.createTextNode(row.type + " "));
-  node.appendChild(adoLinkAnchor(link));
+  node.appendChild(adoLinkAnchor(link, sharedCount));
   return node;
 }
 
@@ -3408,10 +3431,93 @@ function adoItemNode(link) {
  * one press that acts on a link - `Unlink` - is a plan change on the record and
  * sits in the record's footer with the record's other presses.
  */
-function adoLinkRow(link, id) {
-  var node = adoItemNode(link);
-  node.id = id;
-  return formRow("ADO", node, node.getAttribute("title"));
+function adoLinkRow(link, id, options) {
+  var opts = options || {};
+  var node = adoItemNode(link, opts.shared);
+  var control = node;
+  var tip = node.getAttribute("title");
+  if (opts.linkable) {
+    // A live, unlinked Assignment: `not linked` gets one `Link...` press that
+    // opens the same work-item field the operations panel's import uses, plus
+    // its `Link` press. Enter submits and Escape closes the field.
+    control = el("div", "ado__linkwrap");
+    control.id = id;
+    var base = el("span", "ado__linkwrapbase");
+    base.appendChild(node);
+    var open = button("btn-ghost ado__linklink", "Link...", function () { openField(); });
+    open.id = "assignment-ado-link-open";
+    open.setAttribute("aria-label", "Link Assignment to a work item");
+    open.setAttribute("title", LINK_TIP);
+    base.appendChild(open);
+    var editor = el("div", "ado__import-row ado__linkfield");
+    editor.hidden = true;
+    var field = document.createElement("input");
+    field.type = "text";
+    field.id = "assignment-ado-link-input";
+    field.spellcheck = false;
+    field.setAttribute("aria-label", "Work item id or link");
+    field.setAttribute("placeholder", "12345 or a work item URL");
+    field.setAttribute("title", LINK_TIP);
+    var submit = button("btn-primary", "Link", function () { submitLink(); });
+    submit.id = "assignment-ado-link-submit";
+    submit.setAttribute("title", LINK_TIP);
+    editor.appendChild(field);
+    editor.appendChild(submit);
+    control.appendChild(base);
+    control.appendChild(editor);
+    tip = node.getAttribute("title") || LINK_TIP;
+
+    function openField() {
+      base.hidden = true;
+      editor.hidden = false;
+      if (opts.onClear) opts.onClear();
+      field.focus();
+    }
+
+    function closeField() {
+      editor.hidden = true;
+      base.hidden = false;
+      field.value = "";
+      open.focus();
+    }
+
+    function submitLink() {
+      var reading = readWorkItemId(field.value);
+      if (reading.refusal) {
+        if (opts.onError) opts.onError(reading.refusal);
+        field.focus();
+        return;
+      }
+      if (opts.onClear) opts.onClear();
+      submit.disabled = true;
+      api("POST", "/api/ado/link", { assignmentId: opts.assignmentId, id: reading.id })
+        .then(function (result) {
+          closePanel(false);
+          showToast(result.line);
+          return refresh();
+        })
+        .catch(function (err) {
+          submit.disabled = false;
+          if (opts.onError) opts.onError(err && err.message ? err.message : "Could not link that work item.");
+          field.focus();
+        });
+    }
+
+    field.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        submitLink();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeField();
+      }
+    });
+  } else {
+    node.id = id;
+  }
+  return formRow("ADO", control, tip);
 }
 
 /*
@@ -3459,6 +3565,17 @@ function unlinkRecord(place, recordId) {
     showError(err);
     return refresh();
   });
+}
+
+// How many other live linked Assignments share one work item, for the record
+// panel's `Shared with ...` hover phrase.
+function sharedAssignmentCount(link, assignmentId) {
+  if (!hasLink(link)) return 0;
+  var id = Number(link.workItemId);
+  return (data.assignments || []).filter(function (other) {
+    return other && other.id !== assignmentId && !other.archived && other.link &&
+      Number(other.link.workItemId) === id;
+  }).length;
 }
 
 function openProjectPanel(project, trigger) {
@@ -3622,7 +3739,13 @@ function openAssignmentPanel(a, trigger) {
   // action that acts on a link, is a plan change on the record and sits in the
   // footer beside the record's other presses, an archived Assignment included,
   // since unlinking is reversible and destroys no plan data.
-  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link"));
+  form.appendChild(adoLinkRow(a.raw.link, "assignment-ado-link", {
+    linkable: !archived && !hasLink(a.raw.link),
+    assignmentId: a.id,
+    shared: sharedAssignmentCount(a.raw.link, a.id),
+    onError: function (message) { error.set(message); },
+    onClear: function () { error.clear(); }
+  }));
   node.appendChild(form);
   var error = errorLine(node);
 
@@ -7718,10 +7841,12 @@ function openAdoSettingsPanel(trigger) {
  * The import did not change when it moved. One field and one press, one work
  * item per press, and an assignee PACT cannot match refused with an offer
  * naming the Person it would add rather than created silently; only that
- * offer's press sends createPerson. A project-level item asks for no owner at
- * all, and a name clash offers to use the Project already on the plan or to
- * import a copy - two presses, each of which sends its own flag. Every call to
- * ADO is caused by a press.
+ * offer's press sends its own answer. An owner matching no live Person returns
+ * the item with every live Person for a dropdown, and the chosen Person is sent
+ * back for the server to check; no import creates a Person. A project-level item
+ * asks for no owner at all, and a name clash offers to use the Project already
+ * on the plan or to import a copy - two presses, each of which sends its own
+ * flag. Every call to ADO is caused by a press.
  *
  * The list is read from the plan - no ADO call when the panel opens and no read
  * of fifty work items - so a plan whose connection is missing or refused still
@@ -7761,9 +7886,9 @@ function openAdoOperationsPanel(trigger) {
   importStateLine.hidden = true;
   importBlock.appendChild(importStateLine);
   // The offer, drawn only by a refusal that came with one: one press for the
-  // offer's own choice (creating the Person, or using the Project already on
-  // the plan), and - when the offer carries a second way out - the copy press
-  // beside it.
+  // offer's own choice (another Assignment, a nesting, or using the Project
+  // already on the plan), and - when the offer carries a second way out - the
+  // copy press beside it.
   var offer = null;
   var offerButton = button("btn-primary", "", function () { acceptOffer(); });
   offerButton.id = "ado-import-offer";
@@ -7773,6 +7898,20 @@ function openAdoOperationsPanel(trigger) {
   offerAltButton.hidden = true;
   importBlock.appendChild(offerButton);
   importBlock.appendChild(offerAltButton);
+  // The assignee chooser, drawn only when an assignment-level import's ADO
+  // owner matches no live Person, or the item is unassigned or assigned to a
+  // group: a dropdown of every live Person and one press that finishes the
+  // import on the chosen one.
+  var personRow = el("div", "ado__import-row ado__person-row");
+  personRow.hidden = true;
+  var personSelect = document.createElement("select");
+  personSelect.id = "ado-import-person";
+  personSelect.setAttribute("aria-label", "Person");
+  personRow.appendChild(personSelect);
+  var personButton = button("btn-primary", "Import on chosen Person", function () { submitPersonChoice(); });
+  personButton.id = "ado-import-person-go";
+  personRow.appendChild(personButton);
+  importBlock.appendChild(personRow);
   form.appendChild(importBlock);
 
   // The whole-plan sync: the other direction, and the one that reads the plan's
@@ -7806,11 +7945,11 @@ function openAdoOperationsPanel(trigger) {
   syncBlock.appendChild(syncStateLine);
   form.appendChild(syncBlock);
 
-  // The list of every linked work item, one row each, grouped under the Project
-  // its record sits on: the work item's type and id on the left, the record's
-  // name on the right of an arrow, and the row's own presses after that. A count
-  // line above it says how many are linked and how many carry a conflict a run
-  // in this session found. The list scrolls inside this section rather than
+  // The list of every linked work item, grouped under the Project it sits on
+  // and then by work item: a single record is one row and several linked
+  // Assignments are one work-item row with their per-record lines beneath. A
+  // count line above says how many work items and Assignments are linked and
+  // how many carry a conflict a run in this session found. The list scrolls inside this section rather than
   // stretching the panel, because the panel holds three things now and none of
   // them may grow the other two.
   var linksBlock = el("div", "ado__links");
@@ -7846,15 +7985,65 @@ function openAdoOperationsPanel(trigger) {
     offerAltButton.hidden = !(offer && offer.altLabel);
   }
 
+  var personChoice = null;
+  var importFlags = {};
+
+  function clearPersonChoice() {
+    personChoice = null;
+    personRow.hidden = true;
+    personSelect.textContent = "";
+    personButton.disabled = false;
+  }
+
+  function showPersonChoice(result) {
+    personChoice = {
+      people: (result && Array.isArray(result.people)) ? result.people : []
+    };
+    personSelect.textContent = "";
+    var choose = document.createElement("option");
+    choose.value = "";
+    choose.textContent = "Choose a Person";
+    personSelect.appendChild(choose);
+    personChoice.people.forEach(function (person) {
+      var option = document.createElement("option");
+      option.value = person.id;
+      option.textContent = person.name;
+      personSelect.appendChild(option);
+    });
+    if (result && result.addAnother === true) importFlags.addAnother = true;
+    personRow.hidden = false;
+    personButton.disabled = false;
+    personSelect.focus();
+  }
+
+  function submitPersonChoice() {
+    if (!personChoice) return;
+    var id = personSelect.value;
+    if (id === "") {
+      error.set("Choose a Person to import onto.");
+      personSelect.focus();
+      return;
+    }
+    error.clear();
+    runImport({ personId: id });
+  }
+
   // One import press. The id or link is read here first, so a paste that is
   // neither is refused before a round trip. A refusal that carries an offer
   // says why nothing was imported and turns the offer into the presses below
-  // it; every other refusal is this panel's error line. `presses` is what the
-  // offer's own press adds to the request: the Person it would create, the
-  // Project it would use or copy, or the nesting it would accept. The Import
-  // press sends none of them.
+  // it; every other refusal is this panel's error line. The flags already
+  // answered for this item are kept alongside any new press, so an offer that
+  // follows an answered one still carries both; choosing a Person sends that
+  // choice to the server, which checks the Person is live.
   function runImport(presses) {
     var choice = presses || {};
+    var fresh = Object.keys(choice).length === 0;
+    if (fresh) {
+      importFlags = {};
+      clearPersonChoice();
+    } else {
+      importFlags = Object.assign({}, importFlags, choice);
+    }
     var reading = readWorkItemId(importInput.value);
     if (reading.refusal) {
       error.set(reading.refusal);
@@ -7863,18 +8052,30 @@ function openAdoOperationsPanel(trigger) {
     }
     error.clear();
     clearOffer();
+    if (choice.personId === undefined) clearPersonChoice();
     drawLine(importStateLine, null);
     importButton.disabled = true;
     offerButton.disabled = true;
     offerAltButton.disabled = true;
+    personButton.disabled = true;
     api("POST", "/api/ado/import", {
       id: reading.id,
-      createPerson: choice.createPerson === true,
-      useProject: choice.useProject === true,
-      copyProject: choice.copyProject === true,
-      confirmNesting: choice.confirmNesting === true
+      addAnother: importFlags.addAnother === true,
+      personId: importFlags.personId,
+      useProject: importFlags.useProject === true,
+      copyProject: importFlags.copyProject === true,
+      confirmNesting: importFlags.confirmNesting === true
     })
       .then(function (result) {
+        if (result && result.kind === "choose-person") {
+          showPersonChoice(result);
+          drawLine(importStateLine, {
+            className: "ado__line ado__importstate",
+            text: result.message,
+            title: ""
+          });
+          return null;
+        }
         return refresh({ keepPanel: true }).then(function () {
           drawLine(importStateLine, {
             className: "ado__line ado__importstate is-ok",
@@ -7882,6 +8083,8 @@ function openAdoOperationsPanel(trigger) {
             title: ""
           });
           importInput.value = "";
+          importFlags = {};
+          clearPersonChoice();
         });
       })
       .catch(function (err) {
@@ -7901,18 +8104,20 @@ function openAdoOperationsPanel(trigger) {
         importButton.disabled = false;
         offerButton.disabled = false;
         offerAltButton.disabled = false;
+        personButton.disabled = false;
       });
   }
 
-  // The offer's primary press: create the Person it names, use the Project
-  // already on the plan, or accept a nesting the import warned about. Its second
-  // press exists only where the offer carries one, and is always the copy.
+  // The offer's primary press: import another Assignment on an item already
+  // linked, use the Project already on the plan, or accept a nesting the import
+  // warned about. Its second press exists only where the offer carries one, and
+  // is always the copy.
   function acceptOffer(asCopy) {
     if (!offer) return;
     if (asCopy) return runImport({ copyProject: true });
+    if (offer.kind === "link-another") return runImport({ addAnother: true });
     if (offer.kind === "use-project") return runImport({ useProject: true });
     if (offer.kind === "nesting") return runImport({ confirmNesting: true });
-    runImport({ createPerson: true });
   }
 
   /* The run behind both presses. `Sync all` reads first and applies on the
@@ -7979,10 +8184,10 @@ function openAdoOperationsPanel(trigger) {
     drawLinks();
   }
 
-  /* The list of every linked record. It is read from /api/ado/links, which reads
-     the plan and calls nothing, so a refused connection still gets its list and
-     only the presses are withheld. A row keeps its conflict marks and its own
-     run's sentence until the panel closes. */
+  /* The list of every linked work item. It is read from /api/ado/links, which
+     reads the plan and calls nothing, so a refused connection still gets its
+     list and only the presses are withheld. A work-item row keeps its conflict
+     marks and its own run's sentence until the panel closes. */
 
   function linkedRows() {
     var rows = [];
@@ -7992,40 +8197,39 @@ function openAdoOperationsPanel(trigger) {
     return rows;
   }
 
-  function rowKeyOf(kind, recordId) {
-    return kind + ":" + recordId;
+  function itemKey(workItemId) {
+    return String(Number(workItemId));
   }
 
-  function stateOf(kind, recordId) {
-    var key = rowKeyOf(kind, recordId);
+  function stateOf(workItemId) {
+    var key = itemKey(workItemId);
     if (!rowState[key]) rowState[key] = { lines: [], conflicts: [], gone: null, note: "" };
     return rowState[key];
   }
 
   function conflictsOn(row) {
-    var state = rowState[rowKeyOf(row.kind, row.recordId)];
+    var state = rowState[itemKey(row.workItemId)];
     return state ? state.conflicts : [];
   }
 
-  // The rows a run covered: every record linked to the items it named, which is
-  // exactly the set the server's filter returns, or all of them when it named
-  // none.
+  // The rows a run covered: every work item it named, or all of them when it
+  // named none.
   function rowsCoveredBy(workItemIds) {
     return linkedRows().filter(function (row) {
-      return !workItemIds || workItemIds.indexOf(Number(row.link.workItemId)) >= 0;
+      return !workItemIds || workItemIds.indexOf(Number(row.workItemId)) >= 0;
     });
   }
 
-  // One run's answer, laid on the records it read: the fields it would move, the
-  // conflicts it could not decide, the moves and refusals it met, and an item it
-  // found gone. A row the run did not read keeps what an earlier run found,
-  // because a run restricted to one item says nothing about the others.
+  // One run's answer, laid on the work items it read: the fields it would move,
+  // the conflicts it could not decide, the moves and refusals it met, and an
+  // item it found gone. A row the run did not read keeps what an earlier run
+  // found, because a run restricted to one item says nothing about the others.
   function adoptResults(payload, workItemIds) {
     rowsCoveredBy(workItemIds).forEach(function (row) {
-      delete rowState[rowKeyOf(row.kind, row.recordId)];
+      delete rowState[itemKey(row.workItemId)];
     });
     (payload.items || []).forEach(function (item) {
-      var state = stateOf(item.kind, item.recordId);
+      var state = stateOf(item.workItemId);
       (item.fields || []).forEach(function (field) {
         // A conflict is asked in the row below, as a box rather than a line.
         if (field.outcome === "conflict") return;
@@ -8033,21 +8237,21 @@ function openAdoOperationsPanel(trigger) {
       });
     });
     (payload.moves || []).forEach(function (move) {
-      var state = stateOf("assignment", move.recordId);
+      var state = stateOf(move.workItemId);
       state.lines.push({ text: move.move, tone: "" });
       state.lines.push({ text: move.message, tone: "" });
     });
     (payload.missing || []).forEach(function (entry) {
-      stateOf(entry.kind, entry.recordId).lines.push({ text: entry.message, tone: "is-failed" });
+      stateOf(entry.workItemId).lines.push({ text: entry.message, tone: "is-failed" });
     });
     (payload.refused || []).forEach(function (entry) {
-      stateOf(entry.kind, entry.recordId).lines.push({ text: entry.message, tone: "is-failed" });
+      stateOf(entry.workItemId).lines.push({ text: entry.message, tone: "is-failed" });
     });
     syncConflictsOf(payload).forEach(function (conflict) {
-      stateOf(conflict.kind, conflict.recordId).conflicts.push(conflict);
+      stateOf(conflict.workItemId).conflicts.push(conflict);
     });
     (payload.gone || []).forEach(function (entry) {
-      stateOf(entry.kind, entry.recordId).gone = entry;
+      stateOf(entry.workItemId).gone = entry;
     });
   }
 
@@ -8067,7 +8271,10 @@ function openAdoOperationsPanel(trigger) {
   function drawLinks() {
     var rows = linkedRows();
     var conflicted = rows.filter(function (row) { return conflictsOn(row).length > 0; }).length;
-    linksCountLine.textContent = linkedCountLine(rows.length, conflicted);
+    var assignmentCount = rows.reduce(function (sum, row) {
+      return sum + (row.records || []).filter(function (record) { return record.kind === "assignment"; }).length;
+    }, 0);
+    linksCountLine.textContent = linkedCountLine(rows.length, conflicted, assignmentCount);
     lastSyncLine.textContent = syncAgeLine(linkState.at, Date.now());
     linksList.textContent = "";
     if (rows.length === 0) {
@@ -8091,28 +8298,49 @@ function openAdoOperationsPanel(trigger) {
     return flag;
   }
 
-  // One row: the work item's type and id, the arrow, the record's name, its
-  // flags and its presses on the one line, then whatever the last run found - the
-  // fields it would move, the conflicts it is asking about, the move it offers -
-  // in the quiet ink beneath.
+  // One row: a single linked record renders as one line - the work item, the
+  // arrow, the record's name, flags and presses - with whatever a run found
+  // beneath. A work item with several records renders one work-item row with
+  // the shared diff/conflict boxes once, one `Sync` press, and an indented line
+  // per record with its own flags and `Unlink`.
   function linkBlock(row) {
-    var state = rowState[rowKeyOf(row.kind, row.recordId)];
+    var state = rowState[itemKey(row.workItemId)];
+    var records = row.records || [];
+    var single = records.length <= 1;
     var block = el("div", "ado__links-row");
-    if (row.archived) block.classList.add("is-archived");
+    if (single && row.archived) block.classList.add("is-archived");
     if (state && state.gone) block.classList.add("is-gone");
+    if (!single) block.classList.add("ado__links-group");
 
     var head = el("div", "ado__links-head");
     head.appendChild(adoItemNode(row.link));
-    var arrow = el("span", "ado__links-arrow");
-    arrow.textContent = "\u2192";
-    head.appendChild(arrow);
-    var name = el("span", "ado__links-name");
-    name.textContent = row.name || "an unnamed Assignment";
-    head.appendChild(name);
-    if (row.archived) head.appendChild(linkFlag("Archived"));
-    if (state && state.gone) head.appendChild(linkFlag("Gone"));
-    head.appendChild(linkPresses(row, state));
+    if (single) {
+      var arrow = el("span", "ado__links-arrow");
+      arrow.textContent = "\u2192";
+      head.appendChild(arrow);
+      var name = el("span", "ado__links-name");
+      name.textContent = row.name || "an unnamed Assignment";
+      head.appendChild(name);
+      if (row.archived) head.appendChild(linkFlag("Archived"));
+      if (state && state.gone) head.appendChild(linkFlag("Gone"));
+      head.appendChild(linkPresses(row, state));
+    } else {
+      var count = el("span", "ado__links-count");
+      count.textContent = records.length + " Assignments";
+      head.appendChild(count);
+      if (records.every(function (record) { return record.archived; })) head.appendChild(linkFlag("Archived"));
+      if (state && state.gone) head.appendChild(linkFlag("Gone"));
+      head.appendChild(groupPresses(row, state));
+    }
     block.appendChild(head);
+
+    if (!single) {
+      var lines = el("div", "ado__links-records");
+      records.forEach(function (record) {
+        lines.appendChild(recordLine(record, state));
+      });
+      block.appendChild(lines);
+    }
 
     ((state && state.lines) || []).forEach(function (line) {
       var drawn = el("p", "ado__sync-field" + (line.tone ? " " + line.tone : ""));
@@ -8130,42 +8358,66 @@ function openAdoOperationsPanel(trigger) {
     return block;
   }
 
-  // A row's presses. `Sync` is that record's own two-way press: the same
-  // comparison `Sync all` runs, restricted to the one work item, applied in the
-  // press - which is what the per-item `Write back` was, on the row of exactly
-  // the item a person means. `Unlink` is the dialogs' press under the dialogs'
-  // own word and title, and it is not a write back: it takes the link and its
-  // baseline off the plan and calls nothing, so it is offered with no connection
-  // and with an item ADO no longer answers for.
-  //
-  // An archived record offers the unlink alone, because its work is history and
-  // is not rewritten; a record whose item is gone offers it alone too, because a
-  // sync of that item could only report the same 404 again.
+  // One record under a work-item row: the record's name, the Person it sits on,
+  // its flags and its own `Unlink`.
+  function recordLine(record, state) {
+    var line = el("div", "ado__links-record");
+    if (record.archived) line.classList.add("is-archived");
+    var arrow = el("span", "ado__links-arrow");
+    arrow.textContent = "\u2192";
+    line.appendChild(arrow);
+    var name = el("span", "ado__links-name");
+    name.textContent = record.name || "an unnamed Assignment";
+    line.appendChild(name);
+    if (record.person) {
+      var person = el("span", "ado__links-person");
+      person.textContent = record.person;
+      line.appendChild(person);
+    }
+    if (record.archived) line.appendChild(linkFlag("Archived"));
+    if (state && state.gone) line.appendChild(linkFlag("Gone"));
+    if (hasLink(record.link)) line.appendChild(rowUnlinkPress(record));
+    return line;
+  }
+
+  // A single record's presses: its own `Sync` unless archived or gone, and
+  // `Unlink` whenever it holds a link.
   function linkPresses(row, state) {
     var presses = el("div", "ado__links-presses");
-    if (!row.archived && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
-    if (hasLink(row.link)) presses.appendChild(rowUnlinkPress(row));
+    var record = (row.records || [])[0] || row;
+    if (!record.archived && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
+    if (hasLink(record.link)) presses.appendChild(rowUnlinkPress(record));
+    return presses;
+  }
+
+  // A work-item row's presses for several records: one `Sync` for the whole
+  // item, offered only while an active record remains and the item is not gone;
+  // each record's own `Unlink` sits on its line below.
+  function groupPresses(row, state) {
+    var presses = el("div", "ado__links-presses");
+    var active = (row.records || []).some(function (record) { return !record.archived; });
+    if (active && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
     return presses;
   }
 
   function rowSyncPress(row) {
     var state = currentAdoOperationState();
     var press = button("btn-ghost", "Sync", function () {
-      runSync({ apply: true, workItemIds: [Number(row.link.workItemId)] });
+      runSync({ apply: true, workItemIds: [Number(row.workItemId)] });
     });
-    press.id = "ado-row-sync-" + row.recordId;
-    press.setAttribute("aria-label", "Sync " + (row.name || "this record") + " with work item " +
-      row.link.workItemId);
+    press.id = "ado-row-sync-" + ((row.records || []).length === 1
+      ? row.records[0].recordId : row.workItemId);
+    press.setAttribute("aria-label", "Sync work item " + row.workItemId);
     press.setAttribute("aria-disabled", state.enabled ? "false" : "true");
     press.classList.toggle("is-disabled", !state.enabled);
     press.title = state.enabled ? ADO_ROW_SYNC_TIP : state.title;
     return press;
   }
 
-  function rowUnlinkPress(row) {
-    var press = button("btn-ghost ado__unlink", "Unlink", function () { unlinkRow(row); });
-    press.id = "ado-row-unlink-" + row.recordId;
-    press.setAttribute("aria-label", "Unlink " + row.kind);
+  function rowUnlinkPress(record) {
+    var press = button("btn-ghost ado__unlink", "Unlink", function () { unlinkRow(record); });
+    press.id = "ado-row-unlink-" + record.recordId;
+    press.setAttribute("aria-label", "Unlink " + record.kind);
     press.setAttribute("title", UNLINK_TIP);
     return press;
   }
@@ -8275,7 +8527,7 @@ function openAdoOperationsPanel(trigger) {
       // item's sentence above the list would read as a claim about all of them.
       drawLine(syncStateLine, null);
       rowsCoveredBy(ids).forEach(function (row) {
-        stateOf(row.kind, row.recordId).note = "Syncing...";
+        stateOf(row.workItemId).note = "Syncing...";
       });
       drawLinks();
     } else {
@@ -8299,7 +8551,7 @@ function openAdoOperationsPanel(trigger) {
           // the whole-plan press, and one item's sentence above the list would
           // read as a claim about all of them.
           rowsCoveredBy(ids).forEach(function (row) {
-            stateOf(row.kind, row.recordId).note = result.line;
+            stateOf(row.workItemId).note = result.line;
           });
         } else {
           syncPayload = result;
@@ -8323,7 +8575,7 @@ function openAdoOperationsPanel(trigger) {
         if (ids) {
           // The row that was pressed carries the refusal, because it is the row
           // whose item the answer is about.
-          rowsCoveredBy(ids).forEach(function (row) { stateOf(row.kind, row.recordId).note = message; });
+          rowsCoveredBy(ids).forEach(function (row) { stateOf(row.workItemId).note = message; });
           drawLinks();
           return;
         }
@@ -8348,7 +8600,7 @@ function openAdoOperationsPanel(trigger) {
   function spendAnswers(workItemIds) {
     var covered = {};
     rowsCoveredBy(workItemIds).forEach(function (row) {
-      covered[String(Number(row.link.workItemId))] = true;
+      covered[itemKey(row.workItemId)] = true;
     });
     Object.keys(syncAnswers).forEach(function (key) {
       if (covered[key.split(".")[0]]) delete syncAnswers[key];

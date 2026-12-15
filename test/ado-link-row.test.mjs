@@ -21,7 +21,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { UNLINK_TIP } from "../public/lib/ado.mjs";
+import { LINK_TIP, UNLINK_TIP } from "../public/lib/ado.mjs";
 
 const APP = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const STYLE = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
@@ -47,11 +47,12 @@ const calls = (source) => source.match(/adoLinkRow\(/g) || [];
 
 test("an Assignment's panel carries the ADO row, linked or not", () => {
   assert.equal(calls(ASSIGNMENT).length, 1, "the Assignment panel draws the row once");
-  // The row is the link and nothing else: no press travels with it, because the
-  // one action a link offers is a plan change on the record and sits in the
-  // footer.
+  // A live unlinked Assignment's `not linked` gets the inline Link control; a
+  // linked or archived one is the read-only row, and Unlink stays in the footer.
   assert.match(ASSIGNMENT,
-    /form\.appendChild\(adoLinkRow\(a\.raw\.link, "assignment-ado-link"\)\);/);
+    /form\.appendChild\(adoLinkRow\(a\.raw\.link, "assignment-ado-link", \{[\s\S]*?linkable: !archived && !hasLink\(a\.raw\.link\),/);
+  assert.match(ASSIGNMENT, /assignmentId: a\.id,/);
+  assert.match(ASSIGNMENT, /shared: sharedAssignmentCount\(a\.raw\.link, a\.id\),/);
   assert.doesNotMatch(ASSIGNMENT, /adoLinkRow\([^)]*\[/);
   // Not behind a link: an Assignment typed onto the grid says `not linked`,
   // which is what makes the row worth reading on every one of them.
@@ -104,11 +105,11 @@ test("Unlink sits in the footer, carries the record's name and the one sentence 
   assert.match(UNLINK_TIP, /baseline go, everything else stays as it is\. One Undo brings it back\./);
 });
 
-test("the ADO row carries no press at all, and no `Write back` exists in either dialog", () => {
-  // The row is one line of text - the type and id, or `not linked` - and the
-  // builder makes nothing pressable.
-  assert.doesNotMatch(BUILDER, /button\(/);
-  assert.doesNotMatch(BUILDER, /ado__row/);
+test("the Project's ADO row stays read-only, and no `Write back` exists in either dialog", () => {
+  // The Project panel calls the row with no linkable option, so it stays the
+  // one line of text and carries no press.
+  assert.match(PROJECT, /adoLinkRow\(project\.link, "project-ado-link"\)/);
+  assert.doesNotMatch(PROJECT, /ado__linklink|Link\.\.\.|ado__linkfield/);
   // Writing every linked record back is the sync's work now, so the per-item
   // press is gone from both dialogs rather than dimmed or withdrawn - it must
   // not come back quietly through a second copy of the words in the markup.
@@ -117,6 +118,29 @@ test("the ADO row carries no press at all, and no `Write back` exists in either 
     assert.doesNotMatch(source, /adoWriteBackButton|ado-write-back|ado__writeback/, name + " still wires one");
   }
   assert.doesNotMatch(APP, /adoWriteBackButton|ado__writeback/);
+});
+
+test("a live unlinked Assignment's ADO row draws Link... and its one inline item field", () => {
+  assert.match(BUILDER, /if \(opts\.linkable\) \{/);
+  assert.match(BUILDER, /button\("btn-ghost ado__linklink", "Link\.\.\.", function \(\) \{ openField\(\); \}\)/);
+  assert.match(BUILDER, /open\.id = "assignment-ado-link-open";/);
+  assert.match(BUILDER, /open\.setAttribute\("title", LINK_TIP\);/);
+  // The same field shape and paste rule as the operations panel's import field.
+  assert.match(BUILDER, /field\.id = "assignment-ado-link-input";/);
+  assert.match(BUILDER, /field\.spellcheck = false;/);
+  assert.match(BUILDER, /field\.setAttribute\("placeholder", "12345 or a work item URL"\);/);
+  assert.match(BUILDER, /field\.setAttribute\("title", LINK_TIP\);/);
+  assert.match(BUILDER, /var reading = readWorkItemId\(field\.value\);/);
+  assert.match(BUILDER, /button\("btn-primary", "Link", function \(\) \{ submitLink\(\); \}\)/);
+  assert.match(BUILDER, /api\("POST", "\/api\/ado\/link", \{ assignmentId: opts\.assignmentId, id: reading\.id \}\)/);
+  // Enter submits, Escape closes without closing the panel.
+  assert.match(BUILDER, /if \(event\.key === "Enter"\) \{[\s\S]*?submitLink\(\);/);
+  assert.match(BUILDER, /else if \(event\.key === "Escape"\) \{[\s\S]*?closeField\(\);/);
+  // The hover wording says only the title syncs; dates and iteration never do.
+  assert.match(LINK_TIP, /keeps its name, dates, share, tags, note and Person/);
+  assert.match(LINK_TIP, /title only/);
+  assert.match(LINK_TIP, /dates and iteration are never compared or written/);
+  assert.match(LINK_TIP, /12345/);
 });
 
 test("an existing Project's panel carries it too, and a new Project's does not", () => {
@@ -138,7 +162,7 @@ test("both panels name the row the same way, and the rule supplies its words", (
   // that could drift from the one the tests hold.
   assert.doesNotMatch(APP, /"not linked"/);
   assert.doesNotMatch(APP, /its dates are assumed/);
-  assert.match(BUILDER, /var row = linkRow\(link, adoState && adoState\.mapping\);/);
+  assert.match(BUILDER, /var row = linkRow\(link, adoState && adoState\.mapping, sharedCount\);/);
   assert.match(BUILDER, /if \(row\.type\) node\.appendChild\(document\.createTextNode\(row\.type \+ " "\)\);/);
   assert.match(BUILDER, /anchor\.textContent = row\.text;/);
   assert.match(BUILDER, /node\.setAttribute\("title", row\.title\);/);  // The row's own element is the span, so an unlinked record's words have it too.

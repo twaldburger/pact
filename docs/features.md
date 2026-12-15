@@ -201,14 +201,17 @@ naming the period.
 
 Clicking a block opens it: Name, Share, tags and a note, plus Copy, Archive and
 Delete. The panel also carries one `ADO` row saying whether a work item is
-behind the Assignment - the item's id as a link to it, or `not linked` - which
-is [Importing a work item](#importing-a-work-item)'s own row. Assignment tags
+behind the Assignment - the item's id as a link to it, or `not linked` with a
+`Link...` control on a live unlinked Assignment - which is
+[Importing a work item](#importing-a-work-item)'s own row. Assignment tags
 are their own
 vocabulary, suggested from that Project's other Assignments. The Delete key
 deletes the Assignment under the pointer with no confirmation -
 [Undo](../GLOSSARY.md#undo) is the recovery - and `Ctrl+C` then `Ctrl+V` over a
-block copies it to the pointer's row at the same share, name, tags, note and
-length.
+block copies it to the pointer's row at the same share, name, tags, note,
+length and thin link. If the source carries a [Link](../GLOSSARY.md#link), the
+paste keeps the same work item on the same Project and marks the new dates as
+decided rather than assumed, because the paste's dates are a person's choice.
 That copy lives in memory only; the system clipboard is never read or written,
 and a copy is used up by the paste it makes.
 An archived Assignment is history: it is drawn, marked, and can be restored,
@@ -217,10 +220,11 @@ but it cannot be dragged or copied until it is.
 Copy duplicates the Assignment where it already is, with no form and
 no clipboard in between: the copy lands on the same Person over the same start
 and end dates and carries the same [Allocation](../GLOSSARY.md#allocation),
-name, tags and note, with the tags copied into their own list rather than shared
-with
-the source. Nothing is destroyed, so Copy sits before Archive and Delete and
-wears the ordinary style rather than the danger one. It
+name, tags, note and thin [Link](../GLOSSARY.md#link), with the tags copied into
+their own list rather than shared with the source. An exact copy keeps the
+source's dates-assumed marker too, so assumed dates stay assumed and decided
+dates stay decided. Nothing is destroyed, so Copy sits before Archive and Delete
+and wears the ordinary style rather than the danger one. It
 is the one create the grid makes anyway, so the grid's own rules hold: an
 archived Person or Project refuses by name and nothing is created, and an
 archived Assignment offers no copy at all. The source is untouched, the new
@@ -1077,7 +1081,7 @@ redirect to the sign-in page, which says the token was not accepted - it may be
 wrong for this organisation, expired or revoked, or missing a scope, because
 PACT needs Work Items (read) and Project and Team (read). Every ADO
 call is the direct result of a press - opening the settings panel,
-`Test connection`, `Save mapping`, an import, a sync, a write back or picking the ADO stack rank sort - and never
+`Test connection`, `Save mapping`, an import, linking an existing Assignment, a sync, a write back or picking the ADO stack rank sort - and never
 of a timer, a poll or a background check. Opening the settings panel reads the instance's types
 once, because the mapping's lists are chosen from them, and tests the connection
 when a token and an address are already stored. Writing or clearing the token
@@ -1245,12 +1249,35 @@ put away.
 At the assignment level the owner is matched to a Person **by email and never by
 name** - the instance's own `uniqueName`, compared without case against each
 live Person's email - because "Anna Meier" and "Meier, Anna (EXT)" are one
-person and no string comparison can know that. An email matching no Person is
-refused **with an offer**: the operations panel draws a press that creates the
-Person with ADO's display name verbatim and that email, which can then be edited
-like any other. Nothing is created before that press, so a Person never appears
-on the plan unasked. An item assigned to nobody, or to a group - an identity with
-no email - is refused at that level, and the refusal names which.
+person and no string comparison can know that. When the email matches a live
+Person, the import uses them automatically. When it matches no live Person - or
+the item is unassigned, or assigned to a group or an identity with no email -
+the import does **not** refuse and never creates a Person: it returns the item
+and its resolved context with every live Person on the plan, and the panel draws
+a **dropdown of all of them** with a press that continues the import on the
+chosen Person. The choice is sent to the server, which checks the Person is live
+and exists, and the import lands on them. With no live People at all the
+dropdown would be empty, so the import is refused with the rule's own sentence:
+`Work item 1234 ("PDF export") cannot be imported because PACT has no live People to import it onto. Add a Person to PACT first, then import it again.`
+This same owner rule applies to an import that adds another Assignment to an
+already linked work item.
+
+**An already linked work item offers another Assignment.** Re-importing a work
+item that one or more live linked Assignments - or a live linked Project -
+already carry is not refused outright: the panel names the existing linked
+records and offers `Import another Assignment`. Accepting adds one more
+Assignment on the live Project the item resolves to, linked to the same work
+item with a new thin [Link](../GLOSSARY.md#link), and leaves every other record
+and the existing shared [Baseline](../GLOSSARY.md#baseline) untouched - the
+baseline is the last agreement, not this read's snapshot. When the matched
+Person already has a linked Assignment for the item, the offer says so, because
+the same Person may hold two linked Assignments and the second starts with the
+same dates and 100% Share until it is changed. The owner rule above decides the
+Person exactly as for a fresh import. A project-level item keeps its own `Use
+"<name>"` / `Import as a copy` offer instead. The store's live rules still hold:
+an attempt that would put live linked Assignments on two Projects, or add an
+Assignment beside a live Project link for the same item, is refused with both
+sides named.
 
 **The parents decide the Project**, for an item that becomes an Assignment. The
 import walks up from the item through the ancestors whose work-item type is in
@@ -1295,10 +1322,10 @@ month, and the line says which of the three rules placed the block.
 
 Every date that is not ADO's is assumed, and the assumed marker is stored rather
 than inferred: nothing writes an assumed date back to ADO until a person confirms
-it. A Person created by an import is full time, and an imported Assignment takes
-**100% as its Share** - the whole of that person for those dates - because ADO
-has no notion of "40% of Anna" and nothing in the work item suggests a slice, so
-any smaller number would be a guess drawn as a plan. The person narrows it in
+it. An imported Assignment takes **100% as its Share** - the whole of that person
+for those dates - because ADO has no notion of "40% of Anna" and nothing in the
+work item suggests a slice, so any smaller number would be a guess drawn as a
+plan. The person narrows it in
 the panel when the work is not full time, and over-allocation is allowed and
 drawn, so an import that commits somebody past their Availability says so on the
 grid rather than understating the work. The plan's
@@ -1323,14 +1350,20 @@ appears twice, and nothing is merged. The link is optional throughout: a plan
 without one loads, validates and behaves as it did before, and a linked record
 is ordinary afterwards - same panels, same figures, same rules.
 
-**A copy never inherits the link.** Copying a linked Assignment, or a linked
-Project, makes an unlinked record. Two records pointing at one work item would
-both write back to it, and the second press would publish the same allocation
-twice over, so the copy carries what a copy is for - the dates, the share, the
-name, the tags, the note, or a Project's colour, tags, notes and absence mark -
-and no work item at all. The app's copy builders send explicit fields rather than
-the source entire, which is what makes this a property of the code rather than a
-habit that could be broken by a spread.
+**An Assignment copy keeps its link; a Project or Person copy takes none.**
+Copying a linked Assignment makes another linked Assignment on the same work
+item: the copy carries the thin [Link](../GLOSSARY.md#link) - its work item id
+and type - and reuses the shared [Baseline](../GLOSSARY.md#baseline) already in
+the plan, never creating or overwriting one. An exact copy (the Assignment
+panel's `Copy`, or `assignment copy`) keeps the source's `datesAssumed` marker;
+a clipboard paste lands at new dates, so its link is marked `datesAssumed:
+false` because those dates are a person's decision. The copy keeps the same
+Project, so the live same-Project rule still holds; a copy that would put live
+linked Assignments on two Projects is refused by the store naming both. Project
+and Person copies carry no link, and an Assignment copy made from an unlinked
+source stays unlinked. The app's and the tool's copy builders send explicit
+fields rather than the source entire, which is what makes this a property of the
+code rather than a habit that could be broken by a spread.
 
 **A linked record's panel names the work item, and links its id.** The `ADO` row
 appears on an Assignment's panel and on an existing Project's - always, linked
@@ -1349,13 +1382,28 @@ linked` in the same quiet style, because an invented address would point at
 something real and wrong.
 
 The facts the row used to spell out are its hover title, which is where this app
-explains things: the work item's type and id, and whether the dates are assumed,
-beside the sentence saying what the row is not. The row itself edits nothing and
-presses nothing: an import establishes the link, a
-[sync](#syncing-a-plan-with-azure-devops) compares and writes the title only and
-never dates or iteration, and an `Unlink` in the record's footer removes the link
-altogether - none of them rewrites the link by hand, so the row is read-only on
-both records. It stores no owner either: the owner is the record's Person.
+explains things: the work item's type and id, whether the dates are assumed, and
+when other live Assignments share the item, `Shared with N other Assignments`.
+The hover wording reflects the narrowed sync: only the title syncs, and dates
+and iteration never do. On a **live, unlinked Assignment** the row's `not
+linked` carries one inline `Link...` control: it opens a single work-item id
+field - the same input, paste shapes and hover rules as the operations panel's
+import field, with `12345 or a work item URL` as its placeholder - and a `Link`
+press. Enter submits and Escape closes the field without closing the panel.
+Linking reads the work item and its parent chain from ADO, refuses a
+project-level type, a Project that does not match the Assignment's (naming both
+Projects), an archived Assignment and one already linked, then creates the thin
+link and - only if the work item has no shared baseline yet - a baseline from its
+current revision and title; an existing baseline is attached unchanged. The
+Assignment keeps its own Name, dates, Share, tags, note and Person, and its
+`datesAssumed` becomes false because a hand-drawn block is a person's decision.
+The toast then reads `Linked Feature #1234 to "PDF export" (Anna Meier on
+Invoices): its name, dates, share, tags, note and Person are unchanged, and its
+dates are now decided rather than assumed.` A Project's panel keeps its
+read-only `ADO` row: a Project link is established by a project-level import,
+never by this control. `Unlink` in the record's
+footer removes a link altogether, and the row stores no owner: the owner is the
+record's Person.
 
 **`Unlink` takes the link off and keeps everything else.** It is a plan change
 on the record rather than an Azure DevOps operation, so its press sits in the
@@ -1375,26 +1423,26 @@ the token is wrong, or when the link was made against the wrong item. Afterwards
 the row reads `not linked` again and `Unlink` is gone from the footer, because
 there is nothing left to unlink, while the app's
 toast names what was unlinked: `Unlinked User Story #17 from "Invite a colleague by
-email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.` Any
-link can be taken off, not only a broken one.
+email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.`
+When other records still link the work item, the toast adds how many stay
+linked. Any link can be taken off, not only a broken one.
 
-**Each import is one write and one Undo step.** The Person a taken offer creates
-- at the assignment level - and the Assignment land in a single write through
-the plan's store, and so do a Project created with its link and a link stored on
-an existing Project, each as one write of its own. So the validation, the atomic
-write and the changed-underneath guard cover the whole record, and none of them
-can leave a half-written one behind. A refusal writes nothing at all and records
-no history, so an import that cannot be finished leaves nothing behind rather
-than a Person with no work or a Project with no link. Re-importing a work item
-that a live Assignment already carries is refused,
-naming that Assignment; archive it first if a second block of the same work is
-what was meant. Re-importing a project-level item offers its Project instead:
-using it stores the link again and creates nothing. Re-importing an item whose
-ancestor or descendant is already linked warns first: the press that accepts the
-warning is the one that writes, and the plan's own figures then carry both
-records. ADO's own dates outside the
-plan period are refused by the plan's
-rule rather than moved, and widening the period or archiving is the answer.
+**Each import is one write and one Undo step.** An Assignment with its link and
+baseline lands in a single write through the plan's store, and so do a Project
+created with its link, a link stored on an existing Project, and `Import another
+Assignment`, each as one write of its own. So the validation, the atomic write
+and the changed-underneath guard cover the whole record, and none of them can
+leave a half-written one behind. A refusal writes nothing at all and records no
+history, so an import that cannot be finished leaves nothing behind rather than
+a Project with no link. Re-importing a work item that live records already carry
+offers `Import another Assignment`; accepting it creates a second link on the
+same Project and keeps the shared baseline. Re-importing a project-level item
+offers its Project instead: using it stores the link again and creates nothing.
+Re-importing an item whose ancestor or descendant is already linked warns first:
+the press that accepts the warning is the one that writes, and the plan's own
+figures then carry both records. ADO's own dates outside the plan period are
+refused by the plan's rule rather than moved, and widening the period or
+archiving is the answer.
 
 **Where the controls are.** The `ADO` button in the top bar, between the
 `Plan`/`Report` switch and the Filter, so it sits with the three controls that
@@ -1409,24 +1457,27 @@ and a press while it is withdrawn writes nothing and says the same words in the
 app's toast, so a mouse and a keyboard both learn the reason. On a plan that is
 not configured at all, the reason is the rule's own
 `Connect PACT to Azure DevOps first: Options then Azure DevOps…`, which points
-at the settings. The operations panel holds the import's field, its
-`Import` press, the offer to create a missing Person, the two presses a clashing
-Project name offers (`Use "<name>"` and `Import as a copy`), and its own line
+at the settings. The operations panel holds the import's field and its `Import`
+press, the offers an import can raise (`Import another Assignment`, `Import
+anyway`, `Use "<name>"` and `Import as a copy`), the assignee dropdown of live
+People with its press when the ADO owner cannot be used, and its own line
 reporting what the import did or refused - a Project created, a Project linked,
-or the refusal's own sentence. Below the import it holds `Sync all` with the
+or a refusal's own sentence. Below the import it holds `Sync all` with the
 `Last full sync` line on its own row and the `Apply` press that commits what its
-preview showed, and below that the list of every linked record, grouped by
-Project, with a count line above it and each row's own `Sync` and `Unlink`. The
-two explanations that used to sit under those presses are gone: what an import
-does one item at a time, and that a sync compares the title only and writes
-nothing until Apply, are on the presses' own titles. Nothing about the URL, the
-token or the
-mapping's levels is in it: the settings are the other door. The row a linked record shows
-is in that record's own panel rather than in either of these: an Assignment's
-`ADO` row, or a Project's, with the id as the link to the work item or `not
-linked`. It is read-only and carries no press: `Unlink`, the one action that acts
-on a link, sits in that record's footer with `Copy`, `Archive`, `Delete` and
-`Save`, wherever a link exists, on either record.
+preview showed, and below that the list of linked work items, grouped by Project
+and then by work item, with a count line above it (`N linked items (M
+Assignments)` when several Assignments share or follow the items) and each row's
+own `Sync` and `Unlink`. The two explanations that used to sit under those
+presses are gone: what an import does one item at a time, and that a sync
+compares the title only and writes nothing until Apply, are on the presses' own
+titles. Nothing about the URL, the token or the mapping's levels is in it: the
+settings are the other door. The row a record shows is in that record's own
+panel rather than in either of these: an Assignment's `ADO` row, or a Project's,
+with the id as the link to the work item, or `not linked`. A live unlinked
+Assignment's row carries `Link...` and its one inline field; otherwise the row is
+read-only. `Unlink`, the one action that acts on a link, sits in that record's
+footer with `Copy`, `Archive`, `Delete` and `Save`, wherever a link exists, on
+either record.
 
 ## Writing an Assignment back
 
@@ -1530,11 +1581,13 @@ most likely in the `ADO` operations panel, where the connection's other
 operations already live - is a separate decision rather than part of removing
 this one.
 
-The one press a link offers in a record's panel is `Unlink`, which is not a write
-back and needs no revision: it sits in the record's footer with `Copy`, `Archive`,
-`Delete` and `Save`, takes the link off the plan, keeps every other field, and
-calls nothing - documented under
-[Importing a work item](#importing-a-work-item) with the row it sits under.
+The press a linked record offers in its own panel is `Unlink`, which is not a
+write back and needs no revision: it sits in the record's footer with `Copy`,
+`Archive`, `Delete` and `Save`, takes the link off the plan, keeps every other
+field, and calls nothing - documented under
+[Importing a work item](#importing-a-work-item) with the row it sits under. A
+live unlinked Assignment's `ADO` row also offers `Link...` to establish a link
+without importing anything new.
 
 
 ## Syncing a plan with Azure DevOps
@@ -1682,15 +1735,21 @@ row's `Sync`, because the server compares afresh and applies an answer only wher
 its conflict is still there. Nothing else on the plan moves, and `Last full sync`
 stays where it is.
 
-**The list is drawn from the plan.** The operations panel lists every record that
-carries a link, one row each, grouped under the Project it sits on in the plan's
-own order - the Project's own record first, then its Assignments - with the work
-item's type and its id, the id a link opening the item in a new tab, then an
-arrow and the PACT record's name. A count line above it reads `7 linked items, 1
-with a conflict`, singular and plural read as they should. Drawing it costs
-nothing: it is the plan, not a query, so there is no Azure DevOps call when the
-panel opens and no read of fifty work items, and a refused or absent connection
-still draws the whole list - it withholds the presses.
+**The list is drawn from the plan, grouped by work item.** The operations panel
+lists every work item that carries a link, grouped under the Project it sits on
+in the plan's own order. A work item with one linked record renders exactly as
+one row - the work item's type and id, the id a link opening the item in a new
+tab, an arrow and the PACT record's name, its flags and its own `Sync` and
+`Unlink`. A work item with several linked Assignments renders **one work-item
+row**: the shared diff and conflict boxes drawn once, one `Sync` press sending
+that work item's id, and indented per-record lines showing each Assignment's
+name and Person, its flags (`Archived`, `Gone`) and its own `Unlink`. A count
+line above the list counts work items and names the Assignment count when
+several share or follow them, as in `4 linked items (6 Assignments), 1 with a
+conflict`; singular and plural read as they should. Drawing it costs nothing: it
+is the plan, not a query, so there is no Azure DevOps call when the panel opens
+and no read of fifty work items, and a refused or absent connection still draws
+the whole list - it withholds the presses.
 
 **A conflict mark lasts for the panel's session.** A conflict is not stored in
 the plan and is not re-found by drawing the list, so the marks are what a run in
@@ -1698,12 +1757,13 @@ this session reported: they appear when a run finds them, and they stay on their
 rows until the panel closes. Reopening it starts from a quiet list, which is the
 honest state - nothing has been compared since.
 
-**Two rows that are linked but must not be synced.** A record whose item answered
-**404** stays in the list, flagged `Gone`, with the `Unlink` press that ends the
-link and leaves the record's dates, share, tags and note exactly as they were. An
-**archived** record's row is listed too, marked `Archived`, with `Unlink` alone
-and no `Sync`: its work is history and is not rewritten or synced, but a stale
-link on it still needs a way off.
+**Two rows that are linked but must not be synced.** A work item that answered
+**404** stays in the list as one row per work item, flagged `Gone`, with each
+linked record - or each indented record line - carrying the `Unlink` press that
+ends its link and leaves the record's dates, share, tags and note exactly as
+they were. An **archived** record is listed too, marked `Archived`, with `Unlink`
+alone and no `Sync`: its work is history and is not rewritten or synced, but a
+stale link on it still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
 on the plan to compare, a token that may not write (403, naming **Work Items
@@ -1715,14 +1775,16 @@ others; every refusal leaves the records it names and their baseline exactly as
 PACT found them.
 
 **Where the controls are.** The operations panel, behind the `ADO` button in the
-top bar, holds three things and no prose. The import is a field and its `Import`
-press. Under it `Sync all` reads every linked item and draws the preview line,
-with each item's moving fields laid on that item's row, then holds the `Apply`
-press that commits them, and carries `Last full sync: …` beside it. Under that is
-the list: the count line, the rows grouped by Project, and on each row its `Sync`
-and its `Unlink`. A conflict is a box in the row of the item it is on, with
-`Take PACT's` and `Take ADO's`. The whole sync block follows the same rule as the
-button that opened the panel:
+top bar, holds three things and no prose. The import is a field, its `Import`
+press, the offers and the assignee dropdown. Under it `Sync all` reads every
+linked item and draws the preview line, with each item's moving fields laid on
+that item's row, then holds the `Apply` press that commits them, and carries
+`Last full sync: …` beside it. Under that is the list: the count line, the rows
+grouped by Project and then by work item, each single record's row or each
+work-item row carrying its `Sync`, and each record its own `Unlink` (on the
+single row's head or on its indented per-record line). A conflict is a box in the
+row of the work item it is on, drawn once, with `Take PACT's` and `Take ADO's`.
+The whole sync block follows the same rule as the button that opened the panel:
 its presses are withheld while the connection is half missing, with the reason on
 the press and in the panel's line, and a run's findings land on the row of the
 item they are about.

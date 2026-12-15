@@ -410,7 +410,7 @@ test("ado import previews every id and writes only once --apply is given", async
   assert.deepEqual(created[0].link, { workItemId: 101, workItemType: "Feature", datesAssumed: false });
 });
 
-test("a batch keeps going after a refusal, and each line says what happened to its own id", async () => {
+test("a batch keeps going after an offer, and each line says what happened to its own id", async () => {
   const app = await start({
     plan: (plan) => {
       plan.assignments.push({
@@ -423,16 +423,34 @@ test("a batch keeps going after a refusal, and each line says what happened to i
       };
     }
   });
-  // 101 imports, 107 refuses because its work item is already linked, and 106 is
-  // still attempted after it and stops on an offer rather than being dropped.
+  // 101 imports, 107 waits on the another-Assignment offer, and 106 is still
+  // attempted after it and waits on a Person choice rather than being dropped.
   const result = await cli(app, ["ado", "import", "101", "107", "106", "--apply"]);
   assert.equal(result.status, 1, "a run that did not do everything must not exit zero");
   assert.match(result.stdout, /101  Imported Feature #101/);
-  assert.match(result.stdout, /107  refused: Work item 107 is already on the plan as "Already linked work"/);
-  assert.match(result.stdout, /106  waiting on an offer: No live Person carries the email nina@example\.com/);
-  assert.match(result.stdout, /3 work items: 1 imported, 1 refused, 1 waiting on an offer\./);
+  assert.match(result.stdout, /107  waiting on an offer: Work item 107 \("Already linked work"\) is already on the plan as "Already linked work"/);
+  assert.match(result.stdout, /ado import 107 --another --apply/);
+  assert.match(result.stdout, /106  waiting on an offer: /);
+  assert.match(result.stdout, /Choose one of: Anna Meier, Ben Falk, Cara Nowak/);
+  assert.match(result.stdout, /3 work items: 1 imported, 2 waiting on an offer\./);
   assert.equal(importedBy(app, 101).length, 1, "the first id was not created");
   assert.equal(importedBy(app, 106).length, 0, "an item waiting on an offer was written");
+});
+
+test("--another imports another Assignment on the same work item and keeps the baseline", async () => {
+  const app = await start();
+  assert.equal((await cli(app, ["ado", "import", "101", "--apply"])).status, 0);
+  const waiting = await cli(app, ["ado", "import", "101", "--apply"]);
+  assert.equal(waiting.status, 1);
+  assert.equal(waiting.stdout.includes("--another"), true);
+  const another = await cli(app, ["ado", "import", "101", "--another", "--apply"]);
+  assert.equal(another.status, 0, another.stderr);
+  assert.match(another.stdout, /101  Imported Feature #101/);
+  const linked = importedBy(app, 101);
+  assert.equal(linked.length, 2);
+  assert.deepEqual(app.file().adoBaselines["101"], {
+    rev: 7, workItemType: "Feature", values: { title: "Refine the invoice list" }
+  });
 });
 
 test("the nesting warning needs --anyway, and without it the offer is printed and nothing written", async () => {
@@ -504,20 +522,26 @@ test("a flag that answers a different offer is an error, and writes nothing", as
   assert.match(both.stderr, /--use-existing and --as-copy answer one offer with different outcomes/);
 });
 
-test("an unmatched assignee is offered, and --create-person adds that Person and imports", async () => {
+test("an unmatched assignee waits on a Person choice, and --person imports onto that Person", async () => {
   const app = await start();
-  const refused = await cli(app, ["ado", "import", "106", "--apply"]);
-  assert.equal(refused.status, 1);
-  assert.match(refused.stdout, /106  waiting on an offer: No live Person carries the email nina@example\.com/);
-  assert.match(refused.stdout, /ado import 106 --create-person --apply/);
-  assert.equal(app.file().people.length, seedPlan().people.length, "a Person was created unasked");
+  const waited = await cli(app, ["ado", "import", "106", "--apply"]);
+  assert.equal(waited.status, 1);
+  assert.match(waited.stdout, /106  waiting on an offer: /);
+  assert.match(waited.stdout, /matches no live Person/);
+  assert.match(waited.stdout, /Choose one of: Anna Meier, Ben Falk, Cara Nowak/);
+  assert.match(waited.stdout, /ado import 106 --person "<Person>" --apply/);
+  assert.equal(app.file().people.length, seedPlan().people.length, "an import created a Person");
 
-  const created = await cli(app, ["ado", "import", "106", "--create-person", "--apply"]);
-  assert.equal(created.status, 0, created.stderr);
-  assert.match(created.stdout, /Nina New was added as a Person with nina@example\.com/);
-  const nina = app.file().people.filter((person) => person.email === "nina@example.com")[0];
-  assert.equal(nina.name, "Nina New");
-  assert.equal(app.file().assignments.filter((assignment) => assignment.personId === nina.id).length, 1);
+  const chosen = await cli(app, ["ado", "import", "106", "--person", "Ben Falk", "--apply"]);
+  assert.equal(chosen.status, 0, chosen.stderr);
+  assert.match(chosen.stdout, /106  Imported Feature #106 as "Ownerless new work": Ben Falk on Invoices/);
+  assert.equal(app.file().people.length, seedPlan().people.length);
+  assert.equal(app.file().assignments.filter((assignment) => assignment.personId === "ben" &&
+    assignment.link && assignment.link.workItemId === 106).length, 1);
+
+  const unknown = await cli(app, ["ado", "import", "106", "--person", "Nobody Here", "--apply"]);
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /no live Person named "Nobody Here"/);
 });
 
 test("an import refused for want of a token names the cause and writes nothing", async () => {
@@ -643,7 +667,7 @@ test("ado workitem and ado import answer with one stable shape", async () => {
   assert.equal(entry.item.type, "Feature");
   assert.equal(entry.record.name, "Refine the invoice list");
   assert.equal(entry.record.id, undefined, "a preview named an id the write would mint");
-  assert.equal(entry.person, null);
+  assert.equal("person" in entry, false, "an import reply carries no created-Person field");
 
   const preview = JSON.parse((await cli(app, ["ado", "import", "101", "105", "--json"])).stdout);
   assert.deepEqual(Object.keys(preview).sort(),

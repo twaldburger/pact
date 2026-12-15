@@ -144,8 +144,10 @@ and the preview is the default. `--dry-run` says the same thing out loud.
   `assignment copy <project> --person <name>` create a second record from one
   that exists, carrying what the app's own Copy carries: a Project's colour,
   tags, notes and absence flag; a Person's Location, Availability, tags and
-  note; an Assignment's Person, dates, Share, name, tags and note. **No work
-  follows
+  note; an Assignment's Person, dates, Share, name, tags, note and thin link. A
+  copied Assignment keeps the same work item and reuses the existing shared
+  baseline without creating or overwriting one, keeping its dates-assumed
+  marker; Project and Person copies carry no link. **No work follows
   a copy** - a copied Person or Project has no Assignments - and the source is
   untouched. The name is the app's own rule, `<source> (copy)` and then
   `(copy 2)`, `(copy 3)` while a live record holds it.
@@ -205,8 +207,10 @@ Project it would attach to and which project level it walked over to get there
 when the plan has no Project of that title, which sprint's dates placed the
 block, and any warning or offer it would raise. It takes no `--apply` and needs
 none, so a batch is planned before anything is touched. An item whose
-[Link](../GLOSSARY.md#link) is already on the plan says so, naming the record it
-is, rather than reading as a fresh import.
+[Link](../GLOSSARY.md#link) is already on the plan says so, naming the records
+it is, and offers another Assignment rather than reading as a fresh import.
+`--person <name>` previews the import onto a chosen live Person when ADO's owner
+matches nobody.
 
 **`ado import <id>...` takes one id or a list, previews each one, and applies it
 with `--apply`.** Each id is its own import: a refusal does not abandon the ids
@@ -226,9 +230,10 @@ write the plan does not show exits non-zero.
   already carries raises the choice: `--use-existing` stores the link on that
   Project and creates nothing, `--as-copy` imports the item beside it under the
   app's own copy name, `X (copy)`.
-- An item assigned to an email no live Person carries raises the offer to add
-  that Person, which `--create-person` answers; without it no Person is ever
-  added.
+- An item live records already carry raises the offer to import **another
+  Assignment** on the same work item, which `--another` answers; it adds a
+  second link on the live Project and leaves the existing shared baseline
+  unchanged.
 
 Without the matching flag the item is refused and the offer is printed in words,
 because an agent must say which press it means. A flag that answers a different
@@ -236,6 +241,16 @@ offer is an error and not a yes, and a flag with no offer in front of it is
 simply unused, so one batch can carry a flag only some of its ids need. An id
 that raises two offers in turn is asked again after each answer, and every
 refusal names the offer that came back.
+
+**An owner ADO cannot match asks for a Person, and `--person <name>` answers
+it.** An assignment-level import matches ADO's owner to a live Person by email
+automatically. When the owner matches no live Person, or the item is unassigned
+or assigned to a group, the import returns the item and its context with the
+list of every live Person; no Person is ever created by an import. `--person
+<name>` (a name or id from the plan's live People, checked by the server)
+continues the import on that Person, and `ado workitem <id> --person <name>`
+previews the same choice. With no live People at all the import refuses and says
+a Person must be added to PACT first.
 
 **`ado sync` is the comparison the app makes**, over every work item the plan
 links to, one work item at a time: it compares **the title only** - start and end

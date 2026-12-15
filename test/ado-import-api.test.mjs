@@ -142,7 +142,7 @@ function adoStub(settings) {
     }
     return reply(404, {});
   };
-  return { fetchImpl: fetchImpl, calls: calls, requests: requests };
+  return { fetchImpl: fetchImpl, calls: calls, requests: requests, items: items };
 }
 
 const servers = [];
@@ -294,7 +294,6 @@ test("an item with dates lands as an Assignment carrying them, its Person, its P
 
   // No Person was created: the email matched one that was already on the plan.
   assert.equal(plan.people.length, before.people.length);
-  assert.equal(res.json.person, null);
   // The line the panel draws says what was made, and that the dates are ADO's.
   const line = importLine(res.json.facts);
   assert.match(line, /Imported Feature #1001 as "PDF export": Anna Meier on Invoices/);
@@ -418,31 +417,40 @@ test("an iteration in no PACT sprint falls back to the assumed month and says so
 
 /* --- the Person --------------------------------------------------------- */
 
-test("an unassigned item is refused, and nothing is imported", async () => {
+test("an unassigned item returns the item and every live Person to choose from, and writes nothing", async () => {
   const app = await start({
     items: { 1000: EPIC, 1001: feature({ "System.AssignedTo": undefined }) }
   });
   const before = app.store.get();
   const res = await importOf(app, { id: 1001 });
-  assert.equal(res.status, 409);
-  assert.match(res.json.error, /not assigned to anybody/);
-  assert.match(res.json.error, /PDF export/);
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "choose-person");
+  assert.match(res.json.message, /not assigned to anybody/);
+  // The item and its resolved context travel with the dropdown's choices.
+  assert.equal(res.json.item.id, 1001);
+  assert.equal(res.json.facts.projectName, "Invoices");
+  assert.equal(res.json.facts.assignmentName, "PDF export");
+  assert.deepEqual(res.json.people, before.people.filter((person) => !person.archived)
+    .map((person) => ({ id: person.id, name: person.name })));
   assert.deepEqual(app.store.get(), before);
   assert.equal(app.store.canUndo(), false);
 });
 
-test("an item assigned to a group is refused, naming the group", async () => {
+test("an item assigned to a group returns the same Person choice, naming the group", async () => {
   const app = await start({
     items: { 1000: EPIC, 1001: feature({ "System.AssignedTo": { displayName: "PACT Team" } }) }
   });
+  const before = app.store.get();
   const res = await importOf(app, { id: 1001 });
-  assert.equal(res.status, 409);
-  assert.match(res.json.error, /PACT Team/);
-  assert.match(res.json.error, /no email/);
-  assert.equal(app.store.get().assignments.length, seedPlan().assignments.length);
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.kind, "choose-person");
+  assert.match(res.json.message, /PACT Team/);
+  assert.match(res.json.message, /group or identity with no email/);
+  assert.equal(res.json.people.length > 0, true);
+  assert.deepEqual(app.store.get(), before);
 });
 
-test("an email matching nobody offers to create the Person, and creates nothing until the offer is taken", async () => {
+test("an email matching nobody returns the Person choice, and the chosen Person receives the import", async () => {
   const app = await start({
     items: {
       1000: EPIC,
@@ -450,48 +458,74 @@ test("an email matching nobody offers to create the Person, and creates nothing 
     }
   });
   const before = app.store.get();
-
-  const refused = await importOf(app, { id: 1001 });
-  assert.equal(refused.status, 409);
-  // The refusal carries the offer as a field, so the panel draws a choice rather
-  // than parsing it back out of a sentence.
-  assert.deepEqual(refused.json.offer, {
-    kind: "create-person",
-    name: "Dana Voss",
-    email: "dana@example.com",
-    label: "Create Dana Voss and import",
-    message: refused.json.offer.message
-  });
-  assert.match(refused.json.error, /dana@example\.com/);
-  assert.deepEqual(app.store.get(), before);
+  const choice = await importOf(app, { id: 1001 });
+  assert.equal(choice.status, 200, choice.text);
+  assert.equal(choice.json.kind, "choose-person");
+  assert.match(choice.json.message, /dana@example\.com/);
+  assert.match(choice.json.message, /matches no live Person/);
+  assert.deepEqual(choice.json.people, before.people.filter((person) => !person.archived)
+    .map((person) => ({ id: person.id, name: person.name })));
+  assert.deepEqual(app.store.get(), before, "asking for a Person wrote something");
   assert.equal(app.store.canUndo(), false);
 
-  const accepted = await importOf(app, { id: 1001, createPerson: true });
+  const chosen = before.people.filter((person) => !person.archived)[1];
+  const accepted = await importOf(app, { id: 1001, personId: chosen.id });
   assert.equal(accepted.status, 200, accepted.text);
+  assert.equal(accepted.json.kind, "assignment");
   const plan = app.store.get();
-  const dana = plan.people.filter((person) => person.email === "dana@example.com")[0];
-  assert.ok(dana, "the Person the offer named was not created");
-  // The ADO display name verbatim, full availability, and editable afterwards.
-  assert.equal(dana.name, "Dana Voss");
-  assert.equal(dana.availability, 100);
+  assert.equal(plan.people.length, before.people.length, "an import created a Person");
   const created = plan.assignments.slice(-1)[0];
-  assert.equal(created.personId, dana.id);
-  // The owner lives in PACT as the Assignment's Person; the link keeps no
-  // owner provenance at all.
+  assert.equal(created.personId, chosen.id);
   assert.equal("personEmail" in created.link, false);
   assert.equal(JSON.stringify(created.link).includes("dana@example.com"), false);
   assert.equal(JSON.stringify(plan.adoBaselines["1001"]).includes("dana@example.com"), false);
-  assert.match(importLine(accepted.json.facts), /Dana Voss was added as a Person with dana@example\.com/);
+  assert.match(importLine(accepted.json.facts), new RegExp(chosen.name));
 
-  // One step back takes away the Assignment and the Person the import created.
+  // One step back takes the Assignment away.
   app.store.undo();
   assert.deepEqual(app.store.get(), before);
 });
 
-test("an email matching a Person uses them, and creates nobody", async () => {
+test("a Person choice that is not a live Person on the plan is refused and writes nothing", async () => {
+  const app = await start({
+    plan: (plan) => {
+      plan.people.push({ id: "gone", name: "Gone Person", availability: 100, archived: true });
+    },
+    items: {
+      1000: EPIC,
+      1001: feature({ "System.AssignedTo": { displayName: "Dana Voss", uniqueName: "dana@example.com" } })
+    }
+  });
+  const before = app.store.get();
+  const missing = await importOf(app, { id: 1001, personId: "nobody" });
+  assert.equal(missing.status, 409);
+  assert.match(missing.json.error, /no live Person 'nobody'/);
+  const archived = await importOf(app, { id: 1001, personId: "gone" });
+  assert.equal(archived.status, 409);
+  assert.match(archived.json.error, /no live Person 'gone'/);
+  assert.deepEqual(app.store.get(), before);
+  assert.equal(app.store.canUndo(), false);
+});
+
+test("with no live People the import refuses, saying a Person must be added to PACT first", async () => {
+  const app = await start({
+    plan: (plan) => {
+      plan.people.forEach((person) => { person.archived = true; });
+    },
+    items: { 1000: EPIC, 1001: feature({ "System.AssignedTo": undefined }) }
+  });
+  const before = app.store.get();
+  const res = await importOf(app, { id: 1001 });
+  assert.equal(res.status, 409, res.text);
+  assert.match(res.json.error, /Add a Person to PACT first/);
+  assert.deepEqual(app.store.get(), before);
+  assert.equal(app.store.canUndo(), false);
+});
+
+test("an email matching a Person uses them automatically, and a chosen Person can override it", async () => {
   const app = await start({ items: { 1000: EPIC, 1001: feature() } });
   const before = app.store.get();
-  const res = await importOf(app, { id: 1001, createPerson: true });
+  const res = await importOf(app, { id: 1001 });
   assert.equal(res.status, 200, res.text);
   const plan = app.store.get();
   assert.equal(plan.people.length, before.people.length);
@@ -590,8 +624,8 @@ test("a project-level item with no owner becomes one Project carrying its link, 
 });
 
 test("a project-level item's AssignedTo is not read at all", async () => {
-  // The email matches nobody on the plan. At the assignment level that is an
-  // offer to create a Person; here it must not even be looked at.
+  // The email matches nobody on the plan. At the assignment level that returns
+  // a Person choice; here it must not even be looked at.
   const app = await start({
     items: {
       2000: projectItem({ "System.AssignedTo": { displayName: "Dana Voss", uniqueName: "dana@example.com" } })
@@ -1279,20 +1313,95 @@ test("a plan with no ADO mapping says so instead of importing", async () => {
   assert.equal(app.stub.calls.length, 0);
 });
 
-test("a second import of the same item is refused, naming the Assignment it duplicates", async () => {
+test("a second import of the same item offers another Assignment, naming the linked record", async () => {
   const app = await start({ items: { 1000: EPIC, 1001: feature() } });
   const first = await importOf(app, { id: 1001 });
   assert.equal(first.status, 200, first.text);
   const before = app.store.get();
   const second = await importOf(app, { id: 1001 });
   assert.equal(second.status, 409);
-  assert.match(second.json.error, /already on the plan as "PDF export"/);
-  assert.match(second.json.error, /Anna Meier on Invoices/);
-  assert.deepEqual(app.store.get(), before);
-  // Archiving the first one leaves the item importable again.
+  assert.equal(second.json.offer.kind, "link-another");
+  assert.equal(second.json.offer.label, "Import another Assignment");
+  assert.match(second.json.error, /already on the plan as "PDF export" \(Anna Meier on Invoices\)/);
+  assert.match(second.json.error, /Anna Meier already has a linked Assignment for this item/);
+  assert.deepEqual(second.json.linked, [{
+    kind: "assignment", recordId: before.assignments.slice(-1)[0].id, workItemId: 1001,
+    name: "PDF export", person: "Anna Meier", project: "Invoices"
+  }]);
+  assert.deepEqual(app.store.get(), before, "the offer wrote something");
+
+  // Archiving the first one leaves the item importable with no offer.
   app.store.archiveAssignment(before.assignments.slice(-1)[0].id);
   const third = await importOf(app, { id: 1001 });
   assert.equal(third.status, 200, third.text);
+});
+
+test("accepting another Assignment creates a second link on the same Project and keeps the baseline", async () => {
+  const app = await start({ items: { 1000: EPIC, 1001: feature() } });
+  const first = await importOf(app, { id: 1001 });
+  assert.equal(first.status, 200, first.text);
+  // ADO moves on before the second import: the shared baseline is the last
+  // agreement, not this snapshot, so it must stay at the first read.
+  app.stub.items.get(1001).rev = 9;
+  app.stub.items.get(1001).fields["System.Title"] = "PDF export, renamed";
+  const before = app.store.get();
+  const second = await importOf(app, { id: 1001, addAnother: true });
+  assert.equal(second.status, 200, second.text);
+  const plan = app.store.get();
+  assert.equal(plan.assignments.length, before.assignments.length + 1);
+  const created = plan.assignments.slice(-1)[0];
+  assert.equal(created.projectId, "invoices");
+  assert.equal(created.personId, "anna");
+  assert.equal(created.name, "PDF export, renamed");
+  assert.equal(created.share, 100);
+  assert.deepEqual(created.link, { workItemId: 1001, workItemType: "Feature", datesAssumed: true });
+  assert.deepEqual(plan.adoBaselines["1001"], {
+    rev: 7, workItemType: "Feature", values: { title: "PDF export" }
+  });
+  // Same Person twice is allowed.
+  assert.equal(plan.assignments.filter((a) => a.link && a.link.workItemId === 1001 && a.personId === "anna").length, 2);
+});
+
+test("another Assignment whose ADO owner matches nobody asks for a Person choice too", async () => {
+  const app = await start({ items: { 1000: EPIC, 1001: feature() } });
+  assert.equal((await importOf(app, { id: 1001 })).status, 200);
+  app.stub.items.get(1001).fields["System.AssignedTo"] = { displayName: "Dana Voss", uniqueName: "dana@example.com" };
+  const choice = await importOf(app, { id: 1001, addAnother: true });
+  assert.equal(choice.status, 200, choice.text);
+  assert.equal(choice.json.kind, "choose-person");
+  assert.equal(choice.json.addAnother, true);
+  const before = app.store.get();
+  const chosen = before.people.filter((person) => !person.archived)[1];
+  const done = await importOf(app, { id: 1001, addAnother: true, personId: chosen.id });
+  assert.equal(done.status, 200, done.text);
+  const created = app.store.get().assignments.slice(-1)[0];
+  assert.equal(created.personId, chosen.id);
+  assert.equal(created.link.workItemId, 1001);
+  assert.equal(app.store.get().assignments.filter((a) => a.link && a.link.workItemId === 1001).length, 2);
+});
+
+test("a live Project link on the item is offered too, and accepting hits the store's clear invariant refusal", async () => {
+  const app = await start({
+    plan: (plan) => {
+      plan.projects.filter((project) => project.id === "invoices")[0].link = {
+        workItemId: 1001, workItemType: "Feature", datesAssumed: false
+      };
+      plan.adoBaselines = {
+        "1001": { rev: 7, workItemType: "Feature", values: { title: "PDF export" } }
+      };
+    },
+    items: { 1000: EPIC, 1001: feature() }
+  });
+  const before = app.store.get();
+  const offered = await importOf(app, { id: 1001 });
+  assert.equal(offered.status, 409);
+  assert.equal(offered.json.offer.kind, "link-another");
+  assert.match(offered.json.error, /the Project "Invoices"/);
+  assert.equal(offered.json.linked[0].kind, "project");
+  const refused = await importOf(app, { id: 1001, addAnother: true });
+  assert.equal(refused.status, 400, refused.text);
+  assert.match(refused.json.error, /linked by both the Project "Invoices" and the Assignment/);
+  assert.deepEqual(app.store.get(), before);
 });
 
 test("ADO's dates outside the plan period are refused by the plan's own rule", async () => {
@@ -1382,10 +1491,12 @@ test("a preview of an item the plan already links names that record and writes n
   const first = await importOf(app, { id: 1001 });
   assert.equal(first.status, 200, first.text);
   const before = fs.readFileSync(app.planFile);
-  // The second read is refused for an Assignment level - the same sentence an
-  // applied import gets - and a project-level item's preview names its Project.
+  // The second read is offered another Assignment - the same offer an applied
+  // import gets - naming the linked record, and a project-level item's preview
+  // names its Project.
   const res = await importOf(app, { id: 1001, preview: true });
   assert.equal(res.status, 409);
+  assert.equal(res.json.offer.kind, "link-another");
   assert.match(res.json.error, /already on the plan as "PDF export"/);
   // A project-level item is offered its namesake Project rather than refused
   // outright, so the answer is a 409 carrying the offer - and, once that Project
