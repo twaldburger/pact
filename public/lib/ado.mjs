@@ -666,7 +666,8 @@ export const ADO_FIELDS = Object.freeze({
   iterationPath: "System.IterationPath",
   rev: "System.Rev",
   startDate: "Microsoft.VSTS.Scheduling.StartDate",
-  stackRank: "Microsoft.VSTS.Common.StackRank"
+  stackRank: "Microsoft.VSTS.Common.StackRank",
+  backlogPriority: "Microsoft.VSTS.Common.BacklogPriority"
 });
 
 /*
