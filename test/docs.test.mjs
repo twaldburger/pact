@@ -675,3 +675,21 @@ test("the Logging section says the variable goes before the command", () => {
     "the reference does not show the variable written after the command, so the wrong spelling is never named");
   assert.match(section, /before the command/i);
 });
+
+/* Guard 8: the PowerShell form of the same command. PowerShell has no
+   `VAR=value` prefix, so a Windows reader needs the session assignment spelled
+   out with the variable the code owns; written in one helper as guard 6 does, so
+   a future edit cannot drop the Windows readers again. */
+
+function powershellLogCommand(level) {
+  return '$env:' + QUIET_VARIABLE + ' = "' + level + '"; node server.mjs';
+}
+
+test("the Logging section carries the PowerShell form of the command", () => {
+  const section = oneLine(featureSection("Logging"));
+  assert.match(section, /PowerShell/i,
+    "the Logging section never names PowerShell, so a Windows reader is left to guess");
+  const command = powershellLogCommand("debug");
+  assert.ok(section.includes("`" + command + "`"),
+    "the Logging section does not spell the PowerShell form: " + command);
+});
