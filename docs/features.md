@@ -683,9 +683,10 @@ The Options menu holds the infrequent controls, grouped top to bottom by what
 they do, with a divider above the first row of each group after the first:
 
 - `Help...`, alone, because it opens the help rather than changing anything;
-- the view settings: `Weekends`, `Holidays`, `Milestones`, `Availability
-  lines`, `Assignments`, `Grid dividers`, `Minimap`, `Marker`, then the `Colour
-  palette` disclosure, the `Block label` disclosure and `Reset view`;
+- the view settings: `Weekends`, `Holidays`, `Milestones`,
+  `Availability lines`, `Assignments`, `Grid dividers`, `Minimap`, `Marker`,
+  `ADO marks`, then the `Colour palette` disclosure, the `Block label`
+  disclosure and `Reset view`;
 - `Show archived`, alone, because it decides which records are included rather
   than how they are drawn;
 - the plan's own settings: `Plan period` and `Percentage step` disclosures,
@@ -748,6 +749,36 @@ blocks.
 
 **Where the controls are.** `Options` then `Block label`, directly below
 `Colour palette`, which expands to the three settings.
+
+## ADO marks
+
+A record that carries an Azure DevOps [link](../GLOSSARY.md#link) wears a small
+link glyph in front of its name in the plan view, so a record imported from a
+work item reads apart from one typed by hand. An Assignment's block leads its
+label with the glyph - inside the block, and on the paper label above a block
+too small for its own - and a linked Project's row in the Projects rail leads
+its name with it, between the colour chip and the name. The glyph is
+decorative, drawn in the label's or the row's own ink, and a record without a
+link draws nothing.
+
+The glyph takes room in the label's own measurement: a linked block's label
+measures its text plus the glyph and the small gap, so a block that only just
+fitted its title without the mark drops to a shorter label rather than
+overflowing, and a block too small for any label draws neither glyph nor text.
+Hovering a marked block names the work item on a line of its own after the
+label and before any note - `User Story 1234`, from the link's own type and id -
+and its accessible name says it is linked to the same work item. The rail row's
+title names the work item the same way. The test is whether the record carries
+a link, not whether an address can be built for it, so a plan whose mapping was
+removed still marks the records that came from work items.
+
+It is a view setting kept in the config, on by default, so a plan with no links
+draws exactly as it did and `Reset view` returns it to on. With it off no mark
+is drawn anywhere. A report disables the row, as it disables the other
+grid-only entries: a report page draws no blocks and its rail lists views rather
+than Projects.
+
+**Where the controls are.** `Options` then `ADO marks`, directly below `Marker`.
 
 ## Plan period
 
@@ -1818,8 +1849,8 @@ to.
 `Reset view` returns every view setting to the default the app ships with, in
 one press: zoom and each level's grid spacing, row height, the bands, the
 Milestone rules, the availability lines, the assignment blocks, the Grid
-dividers, the Minimap, the Marker's visibility, the colour palette, what a
-block's label names, the folded
+dividers, the Minimap, the Marker's visibility, the ADO marks, the colour
+palette, what a block's label names, the folded
 rail, the two sort orders, and the report's own zoom and view.
 
 It leaves the plan alone, and it deliberately leaves the plan path, the Filter,

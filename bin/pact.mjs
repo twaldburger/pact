@@ -752,7 +752,8 @@ The view, and how it looks
   the View settings - the Zoom and each zoom's Grid spacing, the Row height, the
   weekend band, the holiday band, the Milestone rules, the availability lines,
   the assignment blocks, the Grid dividers, the Minimap, whether the Marker is
-  drawn, the Colour palette, whether the Stack rail is folded, the report's own
+  drawn, whether the ADO marks are drawn, the Colour palette, whether the Stack
+  rail is folded, the report's own
   zoom and which of its eight views is showing, and the two sort orders - and
   the plan-level settings a display rests on: the plan's period, its Step and
   its sprint cadence. It also prints the URL the app serves on, so an agent that
@@ -771,7 +772,7 @@ The view, and how it looks
   keys it writes are zoom, reportZoom, reportView, rowHeight, gridSpacing.day,
   gridSpacing.week, gridSpacing.sprint, gridSpacing.month, weekends, holidays,
   milestones, availabilityLines, assignments, dividers, minimap, marker,
-  palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
+  adoMarks, palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
   what you would type there: day, week, sprint or month for a zoom, on or off
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment or both for the Block label - an
@@ -3529,7 +3530,8 @@ function overlaysText(view) {
     "assignments " + onOff(view.assignments),
     "dividers " + onOff(view.dividers),
     "minimap " + onOff(view.minimap),
-    "marker " + onOff(view.marker)
+    "marker " + onOff(view.marker),
+    "ADO marks " + onOff(view.adoMarks)
   ].join(", ");
 }
 

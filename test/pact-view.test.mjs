@@ -75,6 +75,7 @@ const STORED_VIEW = {
   dividers: false,
   minimap: true,
   marker: false,
+  adoMarks: false,
   palette: "set3",
   blockLabel: "both",
   stackCollapsed: true,
@@ -188,7 +189,7 @@ test("view reads the stored View settings in plain words", async () => {
   assert.equal(row(result.stdout, "Grid"), "zoom week, row height 64, spacing day 30 / week 20 / sprint 10 / month 6");
   assert.equal(overlays(result.stdout),
     "weekends on, holidays on, milestones on, availability lines off, assignments off, " +
-    "dividers off, minimap on, marker off");
+    "dividers off, minimap on, marker off, ADO marks off");
   assert.equal(row(result.stdout, "Palette"), "set3");
   assert.equal(row(result.stdout, "Block label"), "both");
   assert.equal(row(result.stdout, "Report"), "zoom day, Allocation by tag");
@@ -291,6 +292,9 @@ test("a toggle is written as on or off, the app's own boolean", async () => {
   const on = await set(started, "marker", "on", ["--apply"]);
   assert.equal(on.status, 0, on.stderr);
   assert.equal(started.config().view.marker, true);
+  const marks = await set(started, "adoMarks", "on", ["--apply"]);
+  assert.equal(marks.status, 0, marks.stderr);
+  assert.equal(started.config().view.adoMarks, true);
 });
 
 test("the Block label is written as one of its three settings, never cycled", async () => {

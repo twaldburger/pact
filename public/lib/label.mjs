@@ -89,14 +89,19 @@ export function blockTitle(setting, projectName, assignmentName) {
 }
 
 /*
- * The block's native title: the label, and beneath it the Assignment's note
- * when it has one. A newline is a second line in the native tooltip that
- * renders it. The note is written as stored - the panel's own field - but a
- * note with nothing in it, or only whitespace, adds no line at all.
+ * The block's native title: the label, then the work item a marked block is
+ * linked to, then the Assignment's note when it has one, each on a line of its
+ * own. A newline is a second line in the native tooltip that renders it. The
+ * note is written as stored - the panel's own field - but a note with nothing
+ * in it, or only whitespace, adds no line at all.
  */
-export function hoverText(title, share, note) {
+export function hoverText(title, share, note, workItem) {
+  const lines = [labelText(title, share)];
+  const item = workItem == null ? "" : String(workItem);
+  if (item.trim()) lines.push(item);
   const text = note == null ? "" : String(note);
-  return text.trim() ? labelText(title, share) + "\n" + text : labelText(title, share);
+  if (text.trim()) lines.push(text);
+  return lines.join("\n");
 }
 
 /*
@@ -107,7 +112,9 @@ export function hoverText(title, share, note) {
  *     pixels, with the block's insets already taken off;
  *   - `textHeight` is the height one line of the label needs to be legible
  *     (its font size), so a short block draws nothing;
- *   - `title` and `share` are the Assignment's, as `labelText` draws them.
+ *   - `title` and `share` are the Assignment's, as `labelText` draws them;
+ *   - `markWidth` is the room the linked record's glyph and its gap take, which
+ *     every candidate label has to fit beside.
  *
  * The whole label is preferred. When only the title fits, the title is drawn
  * whole. When less than that fits, the title is cut to the longest prefix that
@@ -121,15 +128,17 @@ export function blockLabel(options) {
   const height = Number(options.height);
   const textHeight = Number(options.textHeight);
   const minChars = options.minChars == null ? LABEL_MIN_CHARS : options.minChars;
+  const markWidth = Number(options.markWidth) > 0 ? Number(options.markWidth) : 0;
   if (!title || typeof measure !== "function") return "";
   if (!(width > 0) || !(height >= textHeight)) return "";
+  const fits = function (text) { return measure(text) + markWidth <= width; };
 
   const full = labelText(title, options.share);
-  if (measure(full) <= width) return full;
-  if (measure(title) <= width) return title;
+  if (fits(full)) return full;
+  if (fits(title)) return title;
 
   for (let n = title.length - 1; n >= minChars; n--) {
-    if (measure(title.slice(0, n) + ELLIPSIS) <= width) {
+    if (fits(title.slice(0, n) + ELLIPSIS)) {
       return title.slice(0, n) + ELLIPSIS;
     }
   }

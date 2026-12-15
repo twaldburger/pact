@@ -68,11 +68,13 @@ import {
   listWords,
   projectImportLine,
   readWorkItemId,
+  showsAdoMark,
   syncAgeLine,
   syncConflictQuestion,
   syncFieldLabel,
   syncValueText,
-  tokenLine
+  tokenLine,
+  workItemName
 } from "./lib/ado.mjs";
 import {
   HELP_DOCUMENTS,
@@ -285,6 +287,9 @@ var markerDate = null;
 // hiding it hides the line, never the reading. Hiding it also takes the date
 // chip out of the axis, so no invisible handle is left to catch a pointer.
 var markerVisible = VIEW_DEFAULTS.marker;
+// Whether linked records wear the ADO mark: a view change in the shape of the
+// Marker's visibility, on by default so a plan with no links looks as it did.
+var adoMarks = VIEW_DEFAULTS.adoMarks;
 // The sticky axis band the date chip is anchored to, so it stays in the
 // header while the rows scroll under it.
 var axisEl = null;
@@ -955,10 +960,44 @@ function drawRows() {
   return { heads: heads, body: body };
 }
 
+/*
+ * The small link glyph a linked record wears in the plan view. It is drawn in
+ * currentColor so inside a block it takes the block label's ink and in the rail
+ * the row's ink, and about the label's own font height (1em, with the gap
+ * beside it .25em - ADO_MARK_EM is the room both take). Decorative: the words
+ * that name the work item ride on the block's hover and aria-label, and on the
+ * rail row's title.
+ */
+var ADO_MARK_EM = 1.25;
+
+function adoMarkGlyph() {
+  var svg = svgNode("svg", {
+    class: "ado-mark",
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.5",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    focusable: "false"
+  });
+  svg.appendChild(svgNode("path", {
+    d: "M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-1 1"
+  }));
+  svg.appendChild(svgNode("path", {
+    d: "M9.5 6.5a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l1-1"
+  }));
+  return svg;
+}
+
 function blockFor(group, s) {
   var a = group.a;
   var archived = !!(a.raw && a.raw.archived);
   var absence = aIsAbsence(a);
+  var link = a.raw && a.raw.link;
+  var marked = showsAdoMark(link, adoMarks);
+  var workItem = marked ? workItemName(link) : "";
   // Once a key that colours blocks is chosen, a block no chosen key colours
   // draws hollow instead of falling back to its Project's palette colour. With
   // no such key chosen it keeps that colour, so an untouched plan is unchanged.
@@ -975,11 +1014,12 @@ function blockFor(group, s) {
   // too short for its own label still names what its label names and its share
   // under the pointer, with the Assignment's note on a second line when it has
   // one. Native chrome, so there is no tooltip to position or draw.
-  b.title = hoverText(title, a.share, a.raw && a.raw.note);
+  b.title = hoverText(title, a.share, a.raw && a.raw.note, workItem);
   b.setAttribute("aria-label", title + " on " + a.person.name + ", " +
     a.share + "% from " + fmtRange(a.start, a.end) +
     (absence ? ", absence" : "") +
     (archived ? ", archived" : "") +
+    (workItem ? ", linked to " + workItem : "") +
     ". Enter for details.");
   b.style.setProperty("--block-ink", "var(--proj-" + blockColourSlot(a) + ")");
   // The label ink is chosen per fill, so a pastel takes the deep ink and a dark
@@ -1003,12 +1043,17 @@ function blockFor(group, s) {
   var tag = el("span", "blk__tag");
   tag.dataset.title = title;
   tag.dataset.share = String(a.share);
-  tag.textContent = labelText(title, a.share);
+  if (marked) tag.appendChild(adoMarkGlyph());
+  tag.appendChild(document.createTextNode(labelText(title, a.share)));
   b.appendChild(tag);
   // A block too short to hold its own label carries the name on the paper just
   // above it instead. The text and its visibility are set by drawBlockLabels,
-  // which is the only place that knows the room a block actually has.
-  b.appendChild(el("span", "blk__outer"));
+  // which is the only place that knows the room a block actually has. The text
+  // node is kept last so that pass can update it without touching the glyph.
+  var outer = el("span", "blk__outer");
+  if (marked) outer.appendChild(adoMarkGlyph());
+  outer.appendChild(document.createTextNode(""));
+  b.appendChild(outer);
   if (archived) {
     // The same marked treatment the archived lists use, so an archived
     // Assignment reads as history rather than as live work.
@@ -1134,12 +1179,14 @@ function drawBlockLabels() {
     var tag = blocks[i].querySelector(".blk__tag");
     if (!tag) continue;
     var title = tag.dataset.title || "";
+    var markWidth = tag.querySelector(".ado-mark") ? metrics.textHeight * ADO_MARK_EM : 0;
     room.push({
       tag: tag,
       outer: blocks[i].querySelector(".blk__outer"),
       row: blocks[i].parentElement,
       title: title,
       share: tag.dataset.share,
+      markWidth: markWidth,
       width: blocks[i].clientWidth - 2 * metrics.inset,
       height: blocks[i].clientHeight - metrics.bottom,
       top: blocks[i].offsetTop,
@@ -1150,7 +1197,7 @@ function drawBlockLabels() {
       viewportLeft: blocks[i].getBoundingClientRect().left,
       boxWidth: blocks[i].offsetWidth,
       boxHeight: blocks[i].offsetHeight,
-      textWidth: measure(title)
+      textWidth: measure(title) + markWidth
     });
   }
 
@@ -1161,15 +1208,16 @@ function drawBlockLabels() {
       textHeight: metrics.textHeight,
       title: r.title,
       share: r.share,
+      markWidth: r.markWidth,
       measure: measure
     });
     // A block with no room keeps its whole label in the DOM, hidden, so the
     // next pass can still measure the tag when the block grows again.
-    r.tag.textContent = text || labelText(r.title, r.share);
+    r.tag.lastChild.nodeValue = text || labelText(r.title, r.share);
     r.tag.style.visibility = text ? "" : "hidden";
     // Only a block with no room of its own can name itself on the paper above.
     if (text) {
-      r.outer.textContent = "";
+      r.outer.lastChild.nodeValue = "";
       r.outer.style.visibility = "hidden";
       return;
     }
@@ -1180,22 +1228,23 @@ function drawBlockLabels() {
     // would read as a different name. `minChars` at the title's own length is
     // what turns that fallback off.
     var full = labelText(r.title, r.share);
-    var fullWidth = measure(full);
+    var fullWidth = measure(full) + r.markWidth;
     r.textWidth = fullWidth;
     var outerWidth = 0;
     if (!outerBandOccupied(r, room)) {
       outerWidth = fullWidth;
     } else {
-      r.textWidth = measure(r.title);
+      r.textWidth = measure(r.title) + r.markWidth;
       if (!outerBandOccupied(r, room)) outerWidth = r.textWidth;
     }
-    r.outer.textContent = blockLabel({
+    r.outer.lastChild.nodeValue = blockLabel({
       width: outerWidth,
       height: OUTER_LABEL_BAND,
       textHeight: OUTER_LABEL_BAND,
       minChars: r.title.length,
       title: r.title,
       share: r.share,
+      markWidth: r.markWidth,
       measure: measure
     });
     r.outer.style.visibility =
@@ -1405,6 +1454,10 @@ function drawStack() {
     var name = el("span", "stack__name");
     name.textContent = project.name;
     item.appendChild(chip);
+    if (showsAdoMark(project.link, adoMarks)) {
+      item.appendChild(adoMarkGlyph());
+      item.setAttribute("title", workItemName(project.link));
+    }
     item.appendChild(name);
     // The figure is the Project's whole-plan FTE-days, never the filtered
     // view: the rail describes the plan, not the current filter.
@@ -6539,6 +6592,7 @@ function currentView() {
     dividers: gridDividers,
     minimap: minimapEnabled,
     marker: markerVisible,
+    adoMarks: adoMarks,
     palette: activePalette,
     blockLabel: blockLabelSetting,
     stackCollapsed: stackCollapsed,
@@ -6571,6 +6625,7 @@ function adoptView(view) {
   gridDividers = v.dividers;
   minimapEnabled = v.minimap;
   markerVisible = v.marker;
+  adoMarks = v.adoMarks;
   blockLabelSetting = v.blockLabel;
   stackCollapsed = v.stackCollapsed;
   sortState = { projects: v.sort.projects, people: v.sort.people };
@@ -6683,7 +6738,8 @@ var OPTION_ACTIONS = {
   assignments: function () { setAssignmentsVisible(!assignmentsVisible); },
   dividers: function () { setGridDividers(!gridDividers); },
   minimap: function () { setMinimapEnabled(!minimapEnabled); },
-  marker: function () { setMarkerVisible(!markerVisible); }
+  marker: function () { setMarkerVisible(!markerVisible); },
+  adoMarks: function () { setAdoMarks(!adoMarks); }
 };
 
 function setShowArchived(on) {
@@ -6769,8 +6825,18 @@ function setMarkerVisible(on) {
   persistView();
 }
 
+// Whether linked records wear the ADO mark is a view change in the same shape:
+// it redraws the blocks and the rail, and stores the new view. The plan file is
+// untouched, and with it off no mark is drawn anywhere.
+function setAdoMarks(on) {
+  adoMarks = on === true;
+  updateOptionsMenu();
+  render();
+  persistView();
+}
+
 function updateOptionsMenu() {
-  optionsItems(showArchived, highlightWeekends, gridDividers, minimapEnabled, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible).forEach(function (item) {
+  optionsItems(showArchived, highlightWeekends, gridDividers, minimapEnabled, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible, adoMarks).forEach(function (item) {
     var btn = optionButtons[item.key];
     if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
   });
@@ -6828,7 +6894,7 @@ function initPalette() {
 
 function buildOptionsMenu() {
   optionsMenu.innerHTML = "";
-  var items = optionsItems(showArchived, highlightWeekends, gridDividers, minimapEnabled, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible);
+  var items = optionsItems(showArchived, highlightWeekends, gridDividers, minimapEnabled, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible, adoMarks);
   optionGroupDividers = optionDividerKeys(items);
   // Help opens the menu, in the first group of its own; then the view group.
   optionsMenu.appendChild(buildHelpItem());

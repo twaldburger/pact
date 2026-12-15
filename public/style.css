@@ -2444,6 +2444,28 @@ h1, h2, h3, p { margin: 0; }
   pointer-events: none;
 }
 
+/* The ADO mark: the small link glyph a linked record wears in front of its
+   name, in currentColor so it takes the block label's ink inside a block and
+   the row's ink in the Projects rail. It is 1em square, and the .25em gap
+   beside it is the room drawBlockLabels measures (ADO_MARK_EM in app.js). */
+.ado-mark {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  color: currentColor;
+}
+
+.blk__tag .ado-mark,
+.blk__outer .ado-mark {
+  margin-right: 0.25em;
+  vertical-align: -0.15em;
+}
+
+.stack__item .ado-mark {
+  font-size: var(--fs-data);
+}
+
 .blk__tag {
   position: absolute;
   left: 0.375rem;

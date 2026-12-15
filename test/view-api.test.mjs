@@ -81,6 +81,7 @@ test("a changed view is stored and read back", async () => {
     dividers: false,
     minimap: true,
     marker: false,
+    adoMarks: false,
     palette: "set3",
     blockLabel: "both",
     stackCollapsed: true,
@@ -121,6 +122,8 @@ test("a malformed value falls back for that key alone", async () => {
   // and so are the assignment blocks.
   assert.equal(written.body.availabilityLines, true);
   assert.equal(written.body.assignments, true);
+  // The ADO marks are on by default too, and a malformed value falls back to on.
+  assert.equal(written.body.adoMarks, true);
   // A whole write hides all three, and the read brings them back hidden.
   const hidden = await api(base, "POST", "/api/view", { marker: false, availabilityLines: false, assignments: false });
   assert.equal(hidden.body.marker, false);

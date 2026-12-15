@@ -1521,6 +1521,28 @@ export function hasLink(link) {
 }
 
 /*
+ * Whether a record wears the ADO mark in the plan view: it carries a link, and
+ * the view setting is on. The test is `hasLink`, not `linkRow(...).linked`: a
+ * plan whose mapping was removed still holds its links, and the record came
+ * from a work item whether or not an address can be built for it.
+ */
+export function showsAdoMark(link, enabled) {
+  return enabled === true && hasLink(link);
+}
+
+/*
+ * The work item as a mark's hover names it: the link's own type and id, as in
+ * `User Story 1234`. A link that recorded no type still names the work item
+ * rather than showing the bare id.
+ */
+export function workItemName(link) {
+  const id = Number(link && link.workItemId);
+  if (!(id > 0)) return "";
+  const type = linkType(link);
+  return (type === "" ? "Work item" : type) + " " + id;
+}
+
+/*
  * Every linked record the plan holds, grouped under the Project it sits on, in
  * the plan's own order: the Projects as the plan lists them, and inside each one
  * the Project's own link first and then its Assignments in the order the plan

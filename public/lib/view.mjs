@@ -3,9 +3,9 @@
  * than what the plan holds - the Zoom and the row height, the report's own
  * zoom and which of its views is showing, the weekend band, the holiday band,
  * the milestone rules, the availability lines, the assignment blocks, the Grid
- * dividers, the Minimap and the Marker's own visibility, the Colour palette,
- * what a block's label names, whether the Stack rail is folded, and the two
- * sort keys. It lives in
+ * dividers, the Minimap and the Marker's own visibility, the ADO marks, the
+ * Colour palette, what a block's label names, whether the Stack rail is folded,
+ * and the two sort keys. It lives in
  * `data/config.json` beside the active plan file, so it survives a reload; the
  * Filter and the Marker's date do not, being a query and a cursor rather than
  * settings.
@@ -66,6 +66,9 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The Marker - the line the totals are read at - is drawn by default, which
   // is how the grid opened while its visibility was not a setting.
   marker: true,
+  // The small glyph a linked record wears in the plan view. Drawn by default,
+  // so a plan with no links looks exactly as it did before there was a mark.
+  adoMarks: true,
   palette: PALETTE_DEFAULT,
   // What a block's label names: its Project, its Assignment's own name, or both.
   // The Project's name alone is what every block said before an Assignment
@@ -90,6 +93,7 @@ export const VIEW_KEYS = Object.freeze([
   "dividers",
   "minimap",
   "marker",
+  "adoMarks",
   "palette",
   "blockLabel",
   "stackCollapsed",
@@ -162,6 +166,7 @@ export function normalizeView(raw) {
     dividers: booleanOr(source.dividers, VIEW_DEFAULTS.dividers),
     minimap: booleanOr(source.minimap, VIEW_DEFAULTS.minimap),
     marker: booleanOr(source.marker, VIEW_DEFAULTS.marker),
+    adoMarks: booleanOr(source.adoMarks, VIEW_DEFAULTS.adoMarks),
     palette: isPalette(source.palette) ? source.palette : VIEW_DEFAULTS.palette,
     blockLabel: isBlockLabel(source.blockLabel) ? source.blockLabel : VIEW_DEFAULTS.blockLabel,
     stackCollapsed: booleanOr(source.stackCollapsed, VIEW_DEFAULTS.stackCollapsed),
