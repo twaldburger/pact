@@ -311,6 +311,34 @@ test("a 14-day sprint cell equals a Week zoom's 7-day cell", () => {
   assert.equal(sprintCellPx(14), dayWidthPx("week") * 7);
 });
 
+/* --- the calendar bands keep their fill at every zoom -------------------- */
+
+// The weekend band and the holiday band are the calendar's grey at Day, Week,
+// Sprint and Month alike. Month is the dense level, not a retreat to a hairline:
+// no zoom rule replaces their fill or gives them an edge instead.
+const WEEKEND_BAND = STYLE.match(/\n\.weekend\s*\{([^}]*)\}/);
+const HOLIDAY_BAND = STYLE.match(/\n\.holiday\s*\{([^}]*)\}/);
+const HOLIDAY_HALF = STYLE.match(/\n\.holiday\.is-half\s*\{([^}]*)\}/);
+
+test("the weekend band keeps its grey fill at every zoom", () => {
+  assert.ok(WEEKEND_BAND, "the .weekend rule is missing");
+  assert.equal(declaration(WEEKEND_BAND[1], "background").trim(), "var(--off)");
+  assert.equal(/border-left/.test(WEEKEND_BAND[1]), false, ".weekend carries an edge");
+  assert.equal(/\[data-zoom="[a-z]+"\][^{]*\.weekend\b/.test(STYLE), false,
+    "a zoom override replaces the weekend band's fill");
+});
+
+test("the holiday band keeps its grey and striped fills at every zoom", () => {
+  assert.ok(HOLIDAY_BAND, "the .holiday rule is missing");
+  assert.ok(HOLIDAY_HALF, "the .holiday.is-half rule is missing");
+  assert.equal(declaration(HOLIDAY_BAND[1], "background").trim(), "var(--off)");
+  assert.equal(/border-left/.test(HOLIDAY_BAND[1]), false, ".holiday carries an edge");
+  assert.match(HOLIDAY_HALF[1], /repeating-linear-gradient\(/);
+  assert.equal(/border-left/.test(HOLIDAY_HALF[1]), false, ".holiday.is-half carries an edge");
+  assert.equal(/\[data-zoom="[a-z]+"\][^{]*\.holiday\b/.test(STYLE), false,
+    "a zoom override replaces the holiday band's fill");
+});
+
 /* --- the Filter control's fixed footprint -------------------------------- */
 
 // The Look in button's summary text changes length with the scope, so its

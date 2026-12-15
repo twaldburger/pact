@@ -420,7 +420,8 @@ plan.
 [Weekends](../GLOSSARY.md#weekend) are Saturday and Sunday, everywhere. The
 weekend band shades those two days across the whole grid as a view setting; it
 follows the rule rather than making it, so switching the band on or off changes
-no figure. It is off by default.
+no figure. The band draws the same fill at every Zoom level, Month included. It
+is off by default.
 
 **Where the controls are.** `Options` then `Weekends`.
 
@@ -428,7 +429,9 @@ no figure. It is off by default.
 
 The holiday band shades, in each row, the dates configured as time off for that
 Person's Location. A full day and a half day are drawn differently, and a row
-whose Location has no holidays configured is untouched. It is off by default and
+whose Location has no holidays configured is untouched. The fill is the same at
+every Zoom level, Month included: a full day keeps the grey fill and a half day
+keeps its striped fill. It is off by default and
 is a view setting; the dates themselves are plan data, set in the
 [holidays panel](#the-holidays-panel).
 

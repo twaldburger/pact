@@ -1815,7 +1815,8 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* The weekend band belongs to the calendar, not to a person: one full-height
-   column band through every row and the day band. */
+   column band through every row and the day band. The same fill holds at every
+   zoom, month included: a weekend column is never reduced to a hairline. */
 .weekends {
   grid-column: 2;
   grid-row: 1 / 3;
@@ -1833,18 +1834,11 @@ h1, h2, h3, p { margin: 0; }
   background: var(--off);
 }
 
-/* At month zoom a weekend is a sliver of a column, so the full-height fill is
-   more calendar noise than cue. It retreats to one hairline at the weekend's
-   left edge; day and week keep the fill. */
-[data-zoom="month"] .weekend {
-  background: transparent;
-  border-left: 1px solid var(--rule);
-}
-
 /* Holidays belong to a Person's row, not to the calendar: each is drawn inside
    its own row at the Location's dates, so the shading follows the rows that
    location applies to. A full day takes the same fill as the weekend band; a
-   half day is striped, and reads as half rather than as a whole. */
+   half day is striped, and reads as half rather than as a whole. Both marks
+   hold at every zoom, month included. */
 .holiday {
   position: absolute;
   top: 0;
@@ -1862,18 +1856,6 @@ h1, h2, h3, p { margin: 0; }
     color-mix(in srgb, var(--off) 88%, var(--ink)) 0 2px,
     transparent 2px 7px
   );
-}
-
-/* At month zoom a holiday is a sliver of a column, so the fill gives way to a
-   hairline at the holiday's left edge, as the weekend band does. A half day
-   keeps its own mark: a dashed edge against the full day's solid one. */
-[data-zoom="month"] .holiday {
-  background: transparent;
-  border-left: 1px solid var(--rule);
-}
-
-[data-zoom="month"] .holiday.is-half {
-  border-left-style: dashed;
 }
 
 /* The Grid dividers: one full-height rule down the rows at each boundary the
