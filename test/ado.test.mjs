@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createStore, seedPlan, validatePlan, ValidationError } from "../lib/plan.mjs";
-import { adoState, clearToken, readToken, tokenState, writeToken, resolveTokenFile } from "../lib/ado.mjs";
+import { adoState, clearToken, readToken, tokenState, transportMessage, writeToken, resolveTokenFile } from "../lib/ado.mjs";
 import {
   ADO_CONNECT_FIRST,
   ADO_PLACEHOLDER,
@@ -22,6 +22,7 @@ import {
   adoRefusals,
   connectionLine,
   defaultTokenFile,
+  extraCertificatesLine,
   mappingRefusal,
   normalizeAdo,
   reportedTypes,
@@ -461,6 +462,53 @@ test("the connection state reports the mapping and whether a token is set, and n
   assert.equal(JSON.stringify(state).includes("a-real-token"), false);
 });
 
+test("the connection state carries NODE_EXTRA_CA_CERTS from the server environment, trimmed", () => {
+  const dir = tempDir();
+  const store = createStore(path.join(dir, "plan.json"));
+  const extraCertificates = (env) => adoState(store, {
+    configPath: null,
+    home: dir,
+    runtime: { platform: "linux", env }
+  }).extraCertificates;
+  assert.equal(extraCertificates({ NODE_EXTRA_CA_CERTS: "/etc/pact/corp.pem" }), "/etc/pact/corp.pem");
+  assert.equal(extraCertificates({ NODE_EXTRA_CA_CERTS: "  /etc/pact/corp.pem \n" }), "/etc/pact/corp.pem");
+  assert.equal(extraCertificates({ NODE_EXTRA_CA_CERTS: "" }), "");
+  assert.equal(extraCertificates({ NODE_EXTRA_CA_CERTS: "   " }), "");
+  assert.equal(extraCertificates({}), "");
+});
+
+/* --- transport failures --------------------------------------------------- */
+
+const CERTIFICATE_CODES = [
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "DEPTH_ZERO_SELF_SIGNED_CERT"
+];
+
+test("a certificate trust failure names the certificate, the origin, the code and NODE_EXTRA_CA_CERTS", () => {
+  const url = "https://dev.azure.com/example/_apis/projects/PACT?api-version=7.1";
+  CERTIFICATE_CODES.forEach((code) => {
+    const message = transportMessage(code, url);
+    assert.match(message, /certificate for https:\/\/dev\.azure\.com is not trusted/);
+    assert.ok(message.includes("(" + code + ")"), message);
+    assert.match(message, /corporate proxy/);
+    assert.match(message, /root CA in NODE_EXTRA_CA_CERTS before PACT starts/);
+    // No request address or path from the call leaks into the sentence.
+    assert.equal(message.includes("_apis"), false);
+    assert.equal(message.includes("api-version"), false);
+  });
+});
+
+test("every other transport failure keeps the generic unreachable sentence", () => {
+  const url = "https://dev.azure.com/example/_apis/projects/PACT?api-version=7.1";
+  ["ENOTFOUND", "ECONNRESET", "TimeoutError", "error"].forEach((code) => {
+    assert.equal(transportMessage(code, url),
+      "PACT could not reach Azure DevOps - no answer from https://dev.azure.com. " +
+      "Check the organisation address and this machine's connection.");
+  });
+});
+
 /* --- the panel's two status lines ---------------------------------------- */
 
 // The panel draws the token's line always, and the connection's only once a
@@ -480,6 +528,22 @@ test("the token line is green while a token is set and neutral while none is", (
 
 test("there is no connection line until a test has run", () => {
   assert.equal(connectionLine(null), null);
+});
+
+test("the extra certificates line is drawn only when a path is set, in the neutral style", () => {
+  assert.equal(extraCertificatesLine(""), null);
+  assert.equal(extraCertificatesLine("   "), null);
+  assert.equal(extraCertificatesLine(undefined), null);
+  const line = extraCertificatesLine(" /etc/pact/corp.pem ");
+  assert.equal(line.text, "Extra certificates loaded from /etc/pact/corp.pem.");
+  assert.equal(line.title, "");
+  assert.match(line.className, /^panel__sub ado__line ado__certificates$/);
+  assert.equal(/\bis-ok\b|\bis-failed\b/.test(line.className), false, line.className);
+  // The same neutral style the absent-token line uses: neither is toned.
+  const neutral = tokenLine({ present: false, path: "/home/tim/.config/pact/ado-pat" });
+  assert.equal(neutral.className.includes("is-"), false);
+  assert.equal(line.className.split(" ").slice(0, 2).join(" "),
+    neutral.className.split(" ").slice(0, 2).join(" "));
 });
 
 test("a successful test names the project, the team and every rank, green, with its status in the title", () => {

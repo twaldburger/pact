@@ -35,6 +35,7 @@ sync or a write back - never on a timer and never in the background. Writing or 
 not one of those presses: it touches a file on this machine and reaches nothing.
 The token it uses stays on the server, and the plan behaves exactly as it always
 has whether the connection is missing, or Azure DevOps is unreachable.
+Behind a TLS-inspecting proxy, the proxy's root CA is trusted through Node's `NODE_EXTRA_CA_CERTS`; the [Azure DevOps settings](docs/features.md#the-azure-devops-settings) give the recipes.
 
 ## What it does
 

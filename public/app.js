@@ -61,6 +61,7 @@ import {
   adoRefusals,
   adoUrlFor,
   connectionLine,
+  extraCertificatesLine,
   hasLink,
   importLine,
   linkedCountLine,
@@ -7369,6 +7370,7 @@ function openAdoSettingsPanel(trigger) {
   loadAdoState().then(function (state) {
     var mapping = state.mapping || {};
     var token = state.token || {};
+    var extraCertificates = state.extraCertificates || "";
     var instance = null;
 
     var node = panelShell("Azure DevOps",
@@ -7426,6 +7428,12 @@ function openAdoSettingsPanel(trigger) {
     tokenStateLine.id = "ado-token-line";
     node.appendChild(tokenStateLine);
 
+    // Under the token's line, the extra certificates the server was started
+    // with. It is shown only when there are any and has no tone of its own.
+    var certificateStateLine = el("p", "");
+    certificateStateLine.id = "ado-certificates-line";
+    node.appendChild(certificateStateLine);
+
     // Directly under it, the connection's own line: nothing at all until a test
     // has run, the outcome in the same style once one has. The words and the
     // tone class are the shared rules'.
@@ -7435,6 +7443,7 @@ function openAdoSettingsPanel(trigger) {
     node.appendChild(connectionStateLine);
 
     drawLine(tokenStateLine, tokenLine(token));
+    drawLine(certificateStateLine, extraCertificatesLine(extraCertificates));
 
     // A token that is set is shown as set, not as a masked field that invites
     // an edit: the field appears only when Replace is pressed, and the server
@@ -7494,7 +7503,9 @@ function openAdoSettingsPanel(trigger) {
       updateAdoItem();
       updateAdoOperationsButton();
       token = next.token || {};
+      extraCertificates = next.extraCertificates || "";
       drawLine(tokenStateLine, tokenLine(token));
+      drawLine(certificateStateLine, extraCertificatesLine(extraCertificates));
       replacing = false;
       syncTokenControls();
     }

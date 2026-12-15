@@ -602,6 +602,14 @@ export function tokenLine(token) {
   return line("ado__tokenstate", tokenNotice(state), "", state.present ? "ok" : "");
 }
 
+// The extra certificates line: drawn only when the server started with
+// NODE_EXTRA_CA_CERTS set, in the neutral style the absent-token line uses.
+export function extraCertificatesLine(path) {
+  const value = typeof path === "string" ? path.trim() : "";
+  if (value === "") return null;
+  return line("ado__certificates", "Extra certificates loaded from " + value + ".");
+}
+
 /*
  * The connection's line: nothing until a test has run, the outcome when it has.
  * `test` is `null` before the first press, `{ ok: true, project, team, types,
