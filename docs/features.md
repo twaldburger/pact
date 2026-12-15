@@ -289,15 +289,21 @@ be Project tags on one absence Project rather than a Project each.
 Its days are not working days for that Person, so the time comes off the
 [Capacity](../GLOSSARY.md#capacity) they offer over those days rather than
 counting towards what they are allocated. In the grid an absence is drawn
-hatched at the bottom of the row: it takes no stacked space, adds no load, and
-never triggers the over-allocation band. In the report an absence is not a row
-at all and contributes no FTE-day to any figure, which is why every report view
-whose figures are net of absences says "Absences are left out" underneath. The
+hatched at the bottom of the row in the calendar's own grey - the same grey
+the weekend band and a full-day holiday fill use - whatever the Project's
+colour or a colour-by-key choice says, with its label in the deep ink; it
+takes no stacked space, adds no load, and never triggers the over-allocation
+band. In the report an absence is not a row at all and contributes no FTE-day
+to any figure, which is why every report view whose figures are net of
+absences says "Absences are left out" underneath. The
 two count-only views carry no such line. The Milestones panel does not offer
 absence Projects as something a delivery relates to.
 
-**Where the controls are.** The `Absence` checkbox in the Project panel. The
-Assignments themselves are made and edited like any other.
+**Where the controls are.** The `Absence` checkbox in the Project panel. While
+it is ticked the Colour picker is disabled and greyed out and shows the grey
+an absence draws, and the Project keeps its stored colour; unticking it gives
+the picker and that stored swatch back. The Assignments themselves are made and
+edited like any other.
 
 ## Zoom
 

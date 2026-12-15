@@ -23,7 +23,7 @@
  * slot per typed tag. They travel with the plan, absent until configured, and
  * live in the same ten palette slots the Projects use.
  */
-import { SLOT_COUNT } from "./palette.mjs";
+import { SLOT_COUNT, PALETTES, PALETTE_DEFAULT, DEEP_INK, labelInkFor } from "./palette.mjs";
 
 // The three levels a key can be chosen for, one key each. The plan stores the
 // chosen kind under each of these names, absent while unchosen.
@@ -301,6 +301,36 @@ function blockKeysChosen(keys) {
 export function blockIsHollow(assignmentTags, projectTags, keys, colours) {
   if (!blockKeysChosen(keys)) return false;
   return assignmentSlot(assignmentTags, projectTags, keys, colours) === null;
+}
+
+// The calendar grey an absence block draws, named as the stylesheet token the
+// weekend band and a full-day holiday fill already use rather than as a hex,
+// so the three can never drift apart.
+export const ABSENCE_FILL = "var(--off)";
+
+/*
+ * What an Assignment's block draws: the fill, the ink its label takes on that
+ * fill, and whether it draws hollow. Pure, so `node --test` pins the rule and
+ * the browser only reads the answer back.
+ *
+ * An absence is time off rather than work, so it draws the calendar grey in
+ * the deep ink whatever its tags, the chosen colour keys and its Project's
+ * palette slot say: the flag wins over all three, and an absence is never
+ * hollow. Any other block draws the slot its typed tags resolve to, falling
+ * back to its Project's own slot; once a key that can colour a block is
+ * chosen, a block no chosen key colours draws hollow, its label on the paper
+ * in the deep ink.
+ */
+export function blockDraw(assignmentTags, projectTags, projectColour, absence, keys, colours, palette) {
+  if (absence === true) return { fill: ABSENCE_FILL, ink: DEEP_INK, hollow: false };
+  if (blockIsHollow(assignmentTags, projectTags, keys, colours)) {
+    return { fill: null, ink: DEEP_INK, hollow: true };
+  }
+  const slot = assignmentSlot(assignmentTags, projectTags, keys, colours);
+  const resolved = slot !== null ? slot : projectColour;
+  const fills = PALETTES[palette] || PALETTES[PALETTE_DEFAULT];
+  const at = Number.isInteger(resolved) && resolved >= 0 && resolved < SLOT_COUNT ? resolved : 0;
+  return { fill: "var(--proj-" + at + ")", ink: labelInkFor(fills[at]), hollow: false };
 }
 
 /*
