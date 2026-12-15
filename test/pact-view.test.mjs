@@ -82,7 +82,8 @@ const STORED_VIEW = {
   sort: {
     projects: { key: "fte", direction: "asc" },
     people: { key: "name", direction: "desc" }
-  }
+  },
+  adoStackRanks: { atlas: 1250.5 }
 };
 
 const apps = [];
@@ -284,6 +285,19 @@ test("a nested key writes its own part and leaves the others in that object", as
   });
 });
 
+test("ADO stack rank is a Projects sort key the CLI writes, keeping the held ranks", async () => {
+  const started = await app({ view: STORED_VIEW });
+  const byLabel = await set(started, "sort.projects", "ADO stack rank", ["--apply"]);
+  assert.equal(byLabel.status, 0, byLabel.stderr);
+  assert.match(byLabel.stdout, /sort\.projects: Total assigned FTE, ascending -> ADO stack rank, ascending/);
+  assert.deepEqual(started.config().view.sort.projects, { key: "adoStackRank", direction: "asc" });
+  // The CLI writes the setting and never calls ADO; the ranks stored beside
+  // the sort are left exactly as they were.
+  assert.deepEqual(started.config().view.adoStackRanks, STORED_VIEW.adoStackRanks);
+  assert.equal(row((await view(started)).stdout, "Sort"),
+    "projects: ADO stack rank, ascending, people: Name, descending");
+});
+
 test("a toggle is written as on or off, the app's own boolean", async () => {
   const started = await app({ view: STORED_VIEW });
   const off = await set(started, "weekends", "off", ["--apply"]);
@@ -382,7 +396,7 @@ test("a value the app would refuse, or store as something else, names what it ta
     { key: "palette", value: "neon", says: /the palettes are paired and set3/ },
     { key: "blockLabel", value: "title", says: /they are project, assignment and both/ },
     { key: "reportView", value: "nope", says: /they are by-project, by-person, by-tag/ },
-    { key: "sort.projects", value: "bogus", says: /they are name, start, end and fte/ }
+    { key: "sort.projects", value: "bogus", says: /they are name, start, end, fte and adoStackRank/ }
   ];
   for (const entry of cases) {
     const result = await set(started, entry.key, entry.value);

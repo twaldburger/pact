@@ -65,7 +65,7 @@ test("each list has its own small, labelled key set", () => {
   assert.deepEqual(SORT_KINDS, ["projects", "people"]);
   assert.deepEqual(sortKeys("projects").map((d) => d.key), PROJECT_SORT_KEYS.map((d) => d.key));
   assert.equal(sortKeys("people"), PEOPLE_SORT_KEYS);
-  assert.deepEqual(PROJECT_SORT_KEYS.map((d) => d.key), ["name", "start", "end", "fte"]);
+  assert.deepEqual(PROJECT_SORT_KEYS.map((d) => d.key), ["name", "start", "end", "fte", "adoStackRank"]);
   assert.deepEqual(PEOPLE_SORT_KEYS.map((d) => d.key), ["name", "location", "free", "load", "start"]);
   [...PROJECT_SORT_KEYS, ...PEOPLE_SORT_KEYS].forEach((def) => {
     assert.equal(typeof def.label, "string");
@@ -79,6 +79,9 @@ test("a key is recognised only by the list that owns it", () => {
   assert.equal(isSortKey("people", "load"), true);
   assert.equal(isSortKey("people", "fte"), false);
   assert.equal(isSortKey("projects", "nope"), false);
+  // The ADO stack rank is a Projects key only: the People list has none.
+  assert.equal(isSortKey("projects", "adoStackRank"), true);
+  assert.equal(isSortKey("people", "adoStackRank"), false);
   assert.equal(findSortKey("people", "start").label, "Earliest assignment");
   assert.equal(findSortKey("people", "location").label, "Location");
 });
@@ -88,6 +91,8 @@ test("each key carries a sensible first direction", () => {
   assert.equal(defaultDirection("projects", "start"), ASCENDING);
   assert.equal(defaultDirection("projects", "end"), DESCENDING);
   assert.equal(defaultDirection("projects", "fte"), DESCENDING);
+  assert.equal(defaultDirection("projects", "adoStackRank"), ASCENDING);
+  assert.equal(findSortKey("projects", "adoStackRank").label, "ADO stack rank");
   assert.equal(defaultDirection("people", "location"), ASCENDING);
   assert.equal(defaultDirection("people", "free"), DESCENDING);
   assert.equal(defaultDirection("people", "load"), DESCENDING);
@@ -267,6 +272,35 @@ test("Projects sort by total assigned FTE in both directions", () => {
     ["pr2", "pr1", "pr3"]);
   assert.deepEqual(ids(sortProjects(p.projects, { key: "fte", direction: ASCENDING }, p)),
     ["pr3", "pr1", "pr2"]);
+});
+
+test("Projects sort by ADO stack rank, missing ranks last and ties by name", () => {
+  const p = {
+    projects: [
+      { id: "pr1", name: "Atlas" },
+      { id: "pr2", name: "Borealis" },
+      { id: "pr3", name: "Cirrus" },
+      { id: "pr4", name: "Delta" },
+      { id: "pr5", name: "Echo" }
+    ]
+  };
+  const ranks = { pr1: 300, pr2: 100, pr3: 200, pr4: 100 };
+  // Lower rank first; Borealis and Delta tie on 100 and break by name; Echo has
+  // no rank and sorts last in both directions.
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: ASCENDING }, p, ranks)),
+    ["pr2", "pr4", "pr3", "pr1", "pr5"]);
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: DESCENDING }, p, ranks)),
+    ["pr1", "pr3", "pr2", "pr4", "pr5"]);
+  // With no held ranks every Project is missing, so the name tie-break orders
+  // them and nothing crashes or refuses.
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: ASCENDING }, p)),
+    ["pr1", "pr2", "pr3", "pr4", "pr5"]);
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: DESCENDING }, p)),
+    ["pr1", "pr2", "pr3", "pr4", "pr5"]);
+  // A malformed rank is missing too, so it sits beside the unranked.
+  assert.deepEqual(ids(sortProjects(p.projects,
+    { key: "adoStackRank", direction: ASCENDING }, p, { pr1: "10", pr2: Number.NaN, pr3: 50 })),
+  ["pr3", "pr1", "pr2", "pr4", "pr5"]);
 });
 
 test("People sort by name in both directions", () => {

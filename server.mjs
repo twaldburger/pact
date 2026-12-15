@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, unlinkWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, importWorkItem, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
 import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -478,6 +478,13 @@ export function createServer(store, options) {
               at: (plan.adoSync && plan.adoSync.at) || "",
               groups: linkGroups(plan)
             });
+          }
+          // The stack rank of each live linked Project's work item, one batch
+          // call on a press: the Projects sort key that needs them is the only
+          // caller, and the browser keeps the ranks in the view.
+          if (pathname === "/api/ado/stack-ranks") {
+            if (req.method !== "GET") return sendError(res, 405, "method not allowed");
+            return projectStackRanks(ado).then((result) => sendJSON(res, 200, result));
           }
           // The sync: every linked record compared field by field with the
           // baseline it was imported with. Without `apply` it is the preview and

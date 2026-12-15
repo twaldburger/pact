@@ -193,7 +193,7 @@ import {
   markerReordersPeople,
   MARKER_RELEASE
 } from "./lib/sort.mjs";
-import { VIEW_DEFAULTS, normalizeView } from "./lib/view.mjs";
+import { VIEW_DEFAULTS, normalizeView, normalizeAdoStackRanks } from "./lib/view.mjs";
 import { saveStatusWord, NOT_SAVED } from "./lib/save-status.mjs";
 import {
   cadenceFrom,
@@ -364,6 +364,10 @@ var stackCollapsed = STACK_COLLAPSED_DEFAULT;
 // null is the plan's own order; { key, direction } is a chosen key. The two
 // lists sort independently.
 var sortState = { projects: null, people: null };
+// The ADO stack rank of each linked Project's work item, keyed by Project id
+// and kept in the view beside the sort. Filled only when the ADO stack rank
+// sort is picked; a reload sorts from the stored ranks without a call.
+var adoStackRanks = Object.assign({}, VIEW_DEFAULTS.adoStackRanks);
 // The Filter: session-only text and scope, never written to the plan. The
 // whole plan stays in `assignments` for the row-header figures; `grid*` hold
 // what the filter leaves to draw.
@@ -496,7 +500,7 @@ function indexData() {
   // sort order, never written back to the plan. With no key chosen each list
   // keeps the plan's own order.
   gridPeople = sortPeople(view.people, sortState.people, data, markerISO);
-  gridProjects = sortProjects(view.projects, sortState.projects, data);
+  gridProjects = sortProjects(view.projects, sortState.projects, data, adoStackRanks);
   var shown = {};
   view.assignments.forEach(function (a) { shown[a.id] = true; });
   gridAssignments = assignments.filter(function (a) { return shown[a.id]; });
@@ -6387,6 +6391,7 @@ function initFilter() {
 var peopleSortButton = null;
 var sortControls = {};
 var SORT_LABELS = { projects: "projects", people: "people" };
+var ADO_STACK_RANK_KEY = "adoStackRank";
 
 var SORT_ICON =
   '<svg class="sort__glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
@@ -6469,6 +6474,17 @@ function applySort(kind, state) {
   if (c) c.button.focus();
 }
 
+// Picking ADO stack rank reads the ranks before the key becomes the order: this
+// press is the only place the app asks ADO for them, and a refused fetch leaves
+// both the sort and the order exactly as they were. Picking the key again while
+// it is in force is the refresh; the direction toggle reuses these ranks.
+function selectAdoStackRankSort() {
+  api("GET", "/api/ado/stack-ranks").then(function (reply) {
+    adoStackRanks = normalizeAdoStackRanks(reply && reply.ranks);
+    applySort("projects", selectSortKey("projects", sortState.projects, ADO_STACK_RANK_KEY));
+  }).catch(showError);
+}
+
 function buildSortControl(kind) {
   var label = SORT_LABELS[kind];
   var button = el("button", "add sort__btn");
@@ -6501,6 +6517,10 @@ function buildSortControl(kind) {
     item.appendChild(tick);
     item.appendChild(document.createTextNode(def.label));
     item.addEventListener("click", function () {
+      if (kind === "projects" && def.key === ADO_STACK_RANK_KEY) {
+        selectAdoStackRankSort();
+        return;
+      }
       applySort(kind, selectSortKey(kind, sortState[kind], def.key));
     });
     keyButtons[def.key] = item;
@@ -6597,7 +6617,8 @@ function currentView() {
     palette: activePalette,
     blockLabel: blockLabelSetting,
     stackCollapsed: stackCollapsed,
-    sort: { projects: sortState.projects, people: sortState.people }
+    sort: { projects: sortState.projects, people: sortState.people },
+    adoStackRanks: Object.assign({}, adoStackRanks)
   };
 }
 
@@ -6630,6 +6651,7 @@ function adoptView(view) {
   blockLabelSetting = v.blockLabel;
   stackCollapsed = v.stackCollapsed;
   sortState = { projects: v.sort.projects, people: v.sort.people };
+  adoStackRanks = Object.assign({}, v.adoStackRanks);
   // Apply the stored width now, before the caller's first draw, so a spacing
   // other than the stylesheet's default is what the first paint shows.
   applyGridSpacing();
