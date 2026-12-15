@@ -530,7 +530,7 @@ ado import takes these as well
 ado sync takes this as well
   --apply              apply what the comparison agreed; without this, and with
                        --dry-run, the diff is printed and nothing is written
-                       anywhere. A field both sides moved is left untouched in
+                       anywhere. A title both sides moved is left untouched in
                        either case and printed with both values, because nothing
                        here chooses a side.
 
@@ -3789,7 +3789,7 @@ const VIEW_SET_REFUSALS = ["plan", "period"].concat(READ_REFUSALS.filter(functio
  * previews each id and then applies it, one item at a time, and reports each
  * outcome as it lands - a refusal is one item's, and the ids after it are still
  * attempted. `ado sync` is the app's own comparison, previewed and then applied,
- * with a field both sides moved left exactly where it is and printed with both
+ * with a title both sides moved left exactly where it is and printed with both
  * values: nothing here guesses a side.
  */
 const ADO_ACTIONS = ["workitem", "import", "sync"];
@@ -4196,8 +4196,8 @@ function renderAdoImport(data) {
   return lines.join("\n") + "\n";
 }
 
-// One field of a sync: which side moved, and to what. A conflict is both values
-// and no decision, because the tool has no business choosing one.
+// One compared title of a sync: which side moved, and to what. A conflict is
+// both values and no decision, because the tool has no business choosing one.
 function syncFieldText(field) {
   if (field.outcome === "conflict") return syncConflictQuestion(field);
   const from = field.outcome === "ado";
@@ -4205,7 +4205,7 @@ function syncFieldText(field) {
     syncValueText(from ? field.ado : field.pact);
 }
 
-const SYNC_CONFLICT_NOTE = "Left as it is: a field both sides moved is not decided here. " +
+const SYNC_CONFLICT_NOTE = "Left as it is: a title both sides moved is not decided here. " +
   "Settle it in the app, which asks for one of the two values.";
 
 function renderAdoSync(data) {

@@ -1753,10 +1753,10 @@ export function workItemName(link) {
  * sit in - a state a plan cannot reach through the app, since deleting a Project
  * takes its Assignments with it.
  *
- * A row carries the link's identity only - the item, its revision and the type
- * and assumed marker the row's hover title reads - and never its baseline: the
- * list needs to say which item a record is, and the agreed values are the sync's
- * business rather than the panel's.
+ * A row carries the link's identity only - the item, the revision read from its
+ * shared baseline, and the type and assumed marker the row's hover title reads -
+ * and none of the agreed title: the list needs to say which item a record is,
+ * and the agreed values are the sync's business rather than the panel's.
  */
 export function linkGroups(plan) {
   const source = plan || {};
@@ -2240,14 +2240,6 @@ export function diffLink(baseline, pactValues, adoFields, fields) {
     });
   });
   return results;
-}
-
-/*
- * The fields one linked work item is compared on: title only, whether the item
- * is a Project or an Assignment. Dates and iteration are deliberately absent.
- */
-export function syncFieldsFor(place, workItemType) {
-  return ["title"];
 }
 
 /*

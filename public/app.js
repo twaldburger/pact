@@ -7936,9 +7936,9 @@ function openAdoOperationsPanel(trigger) {
   var linkState = { at: "", groups: [] };
   var rowState = {};
 
-  // One conflict, asked in the row of the record it is on: the field with PACT's
+  // One conflict, asked in the row of the record it is on: the title with PACT's
   // value and ADO's value, and the two presses that are the only answers. There
-  // is deliberately no default, so a field both sides moved is never decided for
+  // is deliberately no default, so a title both sides moved is never decided for
   // anybody; the row has already named the record, so the box does not name it
   // again.
   function conflictBlock(conflict) {
@@ -8491,9 +8491,10 @@ var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES +
   " PACT reads the item's title, its owner, the parents that decide the Project, and its dates." +
   " One work item at a time; its children are not imported.";
 
-// The `Sync all` row's explanation, on hover: what is compared, against what,
-// that a list of every field that did not change is not what a diff is, and that
-// the preview writes nothing - what the panel used to spell out below the press.
+// The `Sync all` row's explanation, on hover: that only the title is compared,
+// against what, that a list of every title that did not change is not what a
+// diff is, and that the preview writes nothing - what the panel used to spell
+// out below the press.
 var ADO_SYNC_TIP = "Reads every linked work item and compares its title with the shared baseline an " +
   "import recorded - dates and iteration are never compared or written. A title only one side moved is " +
   "taken from that side; a title both sides moved is a conflict, and you choose. Nothing is written " +

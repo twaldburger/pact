@@ -1606,7 +1606,7 @@ outright costs every id its own read.
 
 **A preview, then one commit.** `Sync all` reads every linked work item,
 compares, and says how it found the plan: **N from ADO, M to ADO, K conflicts**,
-with the per-field detail under it - and `, N moves` when a
+with the title detail under it - and `, N moves` when a
 [re-parenting](../GLOSSARY.md#re-parent) offers some, because a move is a row of
 its own rather than a field. Counts are per work-item field: one arriving title
 that renames two Assignments is `1 from ADO`, not two. A preview whose only row

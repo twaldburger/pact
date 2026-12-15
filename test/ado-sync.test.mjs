@@ -19,7 +19,6 @@ import {
   syncConflictQuestion,
   syncCounts,
   syncFieldLabel,
-  syncFieldsFor,
   syncPatch,
   syncPreviewLine,
   syncResultLine,
@@ -48,9 +47,6 @@ test("a field neither side moved is not mentioned at all", () => {
 
 test("only the title is compared, for a Project and for an Assignment", () => {
   assert.deepEqual(SYNC_FIELDS, ["title"]);
-  assert.deepEqual(syncFieldsFor("project", "Epic"), ["title"]);
-  assert.deepEqual(syncFieldsFor(undefined, "User Story"), ["title"]);
-  assert.deepEqual(syncFieldsFor(undefined, "Bug"), ["title"]);
   // Dates and iteration are never asked about, even when both sides differ.
   const results = diffLink(
     BASELINE,

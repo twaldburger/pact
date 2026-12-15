@@ -1,8 +1,8 @@
 /*
  * The rules behind importing one Azure DevOps work item: what a paste may be,
  * which date field a work-item type carries, who an AssignedTo is, which parent
- * is the Project, where a block goes when ADO has no dates, and the shape of the
- * baseline the link stores.
+ * is the Project, where a block goes when ADO has no dates, and the thin link
+ * and shared baseline an import writes.
  *
  * No network call is made here: these are the pure rules the server, the browser
  * and this file read from one source. The calls themselves, against stubbed ADO
@@ -530,11 +530,6 @@ test("a legacy link is still readable, and normalises to the thin shape", () => 
   assert.deepEqual(linkRefusals(LEGACY_LINK), []);
   assert.deepEqual(normalizeLink(LEGACY_LINK), LINK);
   assert.deepEqual(legacyLinkBaseline(LEGACY_LINK), BASELINE);
-  // A legacy link with an owner's email is readable; the email is dropped by
-  // the migration rather than validated.
-  assert.deepEqual(linkRefusals(Object.assign({}, LEGACY_LINK, {
-    values: Object.assign({}, LEGACY_LINK.values, { personEmail: "  " })
-  })), []);
 });
 
 test("the baseline refuses unknown, credential-shaped and malformed fields", () => {

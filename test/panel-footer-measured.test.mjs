@@ -75,7 +75,6 @@ async function startApp() {
   const plan = await api(base, "GET", "/api/plan");
   const project = plan.projects[0];
   const assignment = plan.assignments[0];
-  const person = plan.people.find((p) => p.id === assignment.personId);
   await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id),
     { link: projectLink(101), baseline: baselineFor(101) });
   await api(base, "PATCH", "/api/assignments/" + encodeURIComponent(assignment.id),

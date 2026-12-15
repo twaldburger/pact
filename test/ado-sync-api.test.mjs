@@ -4,11 +4,11 @@
  *
  * Every case runs a real server over a scratch plan with Azure DevOps stubbed,
  * so the suite never calls the owner's instance. What is asserted is what a
- * person would see afterwards - the fields that arrived on the plan, the patch
- * ADO was sent, the baseline the plan holds - plus the refusals, which must
- * leave both sides exactly as they were. The absence of a comment is asserted
- * as well as the presence of the patch: a sync is a field comparison, and the
- * write back's allocation comment is not part of it.
+ * person would see afterwards - the title that arrived on the plan, the patch
+ * ADO was sent, the shared baseline the plan holds - plus the refusals, which
+ * must leave both sides exactly as they were. The absence of a comment is
+ * asserted as well as the presence of the patch: a sync is a title comparison,
+ * and the write back's allocation comment is not part of it.
  */
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
@@ -103,22 +103,6 @@ function baseItems(settings) {
   };
 }
 
-function iterationsFixture() {
-  return {
-    name: "PACT",
-    path: "\\PACT\\Iteration",
-    children: [
-      {
-        name: "Sprint 01",
-        attributes: { startDate: day(-10) + "T00:00:00Z", finishDate: day(10) + "T00:00:00Z" }
-      },
-      {
-        name: "Sprint 02",
-        attributes: { startDate: day(20) + "T00:00:00Z", finishDate: day(40) + "T00:00:00Z" }
-      }
-    ]
-  };
-}
 
 /* --- Azure DevOps, stubbed ----------------------------------------------- */
 
@@ -155,10 +139,6 @@ function adoStub(settings) {
     const call = { method: method, url: url, path: pathname, search: parsed.search,
       body: options.body, headers: options.headers || {} };
     calls.push(call);
-    if (pathname === "/PACT/_apis/wit/classificationnodes/iterations") {
-      if (fixture.windowsStatus) return reply(fixture.windowsStatus, {});
-      return reply(200, fixture.iterations || iterationsFixture());
-    }
     // The list form of the read. It answers the items it holds and, with the
     // `errorPolicy` PACT asks for, leaves the rest out of `value` rather than
     // failing the whole call - the shape the lab instance answered the probe
@@ -407,7 +387,6 @@ test("the list answers the same comparison the single read does", async () => {
   items[ANNA_ITEM].title = "Renamed in ADO";
   items[ANNA_ITEM].parent = EPIC_PARENT;
   items[EPIC_PARENT] = { rev: 1, title: "Invoices", type: "Epic" };
-  items[BEN_ITEM].end = day(28);
   // The same plan run twice: once through the list, once through an instance
   // that refuses the list, which leaves every id to the single read.
   const listed = await start({ items: structuredClone(items), plan: planWithInvoices() });
@@ -473,7 +452,7 @@ test("a preview reads the linked items, counts the diff and writes nothing", asy
   assert.equal(answer.json.preview, true);
   assert.deepEqual(answer.json.counts, { fromAdo: 1, toAdo: 0, conflicts: 0 });
   assert.equal(answer.json.line, syncPreviewLine({ fromAdo: 1, toAdo: 0, conflicts: 0 }));
-  // Only the item with a change is listed, and only that field.
+  // Only the item with a change is listed, and only the title.
   assert.equal(answer.json.items.length, 1);
   assert.equal(answer.json.items[0].recordId, ANNA);
   assert.equal(answer.json.items[0].workItemId, ANNA_ITEM);
@@ -589,14 +568,14 @@ test("PACT's value is written back as one conditional patch, and no comment is p
 
   const writes = patches(app);
   assert.equal(writes.length, 1);
-  // The test against the baseline's revision, then the one field, in that order.
+  // The test against the shared baseline revision, then the title, in that order.
   assert.deepEqual(JSON.parse(writes[0].body), [
     { op: "test", path: "/rev", value: 7 },
     { op: "add", path: "/fields/System.Title", value: "Anna's new name" }
   ]);
   assert.equal(writes[0].headers["content-type"], "application/json-patch+json");
   assert.match(writes[0].headers.authorization, /^Basic /);
-  // A sync publishes fields, not an allocation: no comment, ever.
+  // A sync publishes a title, not an allocation: no comment, ever.
   assert.deepEqual(commentCalls(app), []);
   // The baseline now holds the agreed title at the revision the read after the
   // write answered.
@@ -811,8 +790,8 @@ test("a work item moved to another parent is offered as a move, and the plan mov
   assert.equal(applied.status, 200, applied.text);
   assert.equal(applied.json.applied.moved, 1);
   assert.equal(recordIn(app, ANNA).projectId, "invoices");
-  // The dates, the share, the name and the note go with it untouched, and the
-  // baseline records the Project both sides now agree on.
+  // The dates, the share, the name and the note go with it untouched; the
+  // record's Project is the plan's own field rather than a baseline value.
   assert.equal(recordIn(app, ANNA).name, "My first Story");
   assert.equal(recordIn(app, ANNA).start, basePlan({}).assignments.filter((entry) => entry.id === ANNA)[0].start);
   // One Undo takes the move back, because the run is one plan write.
@@ -1058,8 +1037,8 @@ test("the linked list is read from the plan, grouped, and calls nothing", async 
   assert.deepEqual(grouped[0].rows.map((row) => row.kind), ["project", "assignment", "assignment"]);
   assert.deepEqual(grouped[0].rows.map((row) => row.workItemId || row.link.workItemId), [9, ANNA_ITEM, BEN_ITEM]);
   assert.deepEqual(grouped[0].rows.map((row) => row.name), ["Atlas", "My first Story", "My second Story"]);
-  // A row carries the link's identity and never its baseline: the list says which
-  // item a record is, and the agreed values are the sync's business.
+  // A row carries the link's identity - including the revision read from its
+  // shared baseline - and not the agreed title, which is the sync's business.
   assert.deepEqual(Object.keys(grouped[0].rows[1].link).sort(),
     ["datesAssumed", "rev", "workItemId", "workItemType"]);
   assert.equal(grouped[0].rows[1].link.rev, 7);
