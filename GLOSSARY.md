@@ -219,7 +219,7 @@ The tag views' own shared choice of what they list, read as two rows of chips in
 _Avoid_: grouping, pivot key, split setting, tag filter
 
 **Tags Catalog**:
-The first of the two report views with no period: one row per tag in use at any of the three levels, with three counts beside it - the live records carrying that exact tag as a People tag, a Project tag and an Assignment tag. A level the tag never appears at is a dash rather than a zero, the rows are ordered by key then tag with the tags carrying no key last, and a case variant is its own row. It has no period and no time buckets, so the report's zoom changes nothing in it.
+The first of the two report views with no period: one row per tag in use at any of the three levels, with three counts beside it - the live records carrying that exact tag as a People tag, a Project tag and an Assignment tag. A level the tag never appears at is a dash rather than a zero, the rows are one flat list ordered alphabetically by the whole tag text, case-insensitively, so a keyless tag falls where its own letter puts it, and a case variant is its own row. It has no period and no time buckets, so the report's zoom changes nothing in it.
 _Avoid_: tag list, tag inventory, tag matrix
 
 **Tags by person**:

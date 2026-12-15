@@ -514,7 +514,11 @@ export function tagToggled(selected, tags) {
  * and would otherwise be nowhere in the view. Within a block the selected tags
  * keep the pivot's size order and the key's tags the view leaves out are
  * gathered in one `Other <key> tags` row, so the block still reconciles with its
- * own subtotal; the residual is left out when it holds no FTE-days.
+ * own subtotal; the residual is left out when it holds no FTE-days. A row inside
+ * a keyed block prints its tag's value alone, since the block heading already
+ * names its key; a row of the `No key` block keeps its whole keyless tag (and
+ * the untagged row its own label). The row's `tag` stays the identity every
+ * other part of the app speaks, and only what is printed changes.
  *
  * Null when nothing is selected: there is no split to draw, and the view says
  * so.
@@ -542,10 +546,15 @@ export function tagSplitRows(rows, selected) {
     // shown, and last in the No key block, after the keyless tags.
     const untagged = list.filter(function (row) { return row.tag === ""; });
     const tags = list.filter(function (row) { return row.tag !== ""; });
+    // A copy under a keyed block so the printed label can be the value alone
+    // without touching the pivots' own rows or the identity in `tag`.
+    const labelled = key === "" ? function (row) { return row; } : function (row) {
+      return Object.assign({}, row, { label: tagWord(row.tag) });
+    };
     // `all` arrives in descending size order, so filtering keeps the rows in it.
-    const shown = tags.filter(function (row) { return want.has(row.tag); });
+    const shown = tags.filter(function (row) { return want.has(row.tag); }).map(labelled);
     const drawn = new Set(shown.map(function (row) { return row.tag; }));
-    const rest = tags.filter(function (row) { return !drawn.has(row.tag); });
+    const rest = tags.filter(function (row) { return !drawn.has(row.tag); }).map(labelled);
     const rowsHere = shown.concat(untagged);
     const bucketCount = (rowsHere[0] || rest[0]).cells.length;
     const otherCells = zeros(bucketCount);
@@ -607,10 +616,11 @@ function countCarrying(records, tag) {
  * record and the Filter both count exactly as they count everywhere else in the
  * report.
  *
- * The rows are ordered by key, then by tag, both case-insensitively, the unkeyed
- * tags in a final block: a key's coverage is then one block to scan down, and
- * every first cell keeps the tag's key because that is how the tag is stored.
- * Nothing here reads the report's buckets: a count is not a time series.
+ * The rows are one flat list ordered by the whole tag text, case-insensitively,
+ * the way the chips read, with no key blocks: a tag carrying no key falls where
+ * its own letter puts it, and every first cell keeps the whole tag because that
+ * is how the tag is stored. Nothing here reads the report's buckets: a count is
+ * not a time series.
  */
 export function tagsCatalog(view, plan) {
   const absenceIds = absenceProjectIds(plan);
@@ -635,14 +645,6 @@ export function tagsCatalog(view, plan) {
     // not an absent tag, so the row stands on whatever level does carry it.
     return row.people + row.projects + row.assignments > 0;
   }).sort(function (a, b) {
-    // A key names a block, and the tags carrying no key are the block after the
-    // last one; within a block the tags are alphabetical and case-insensitive,
-    // the order the chips wear.
-    if (a.key !== b.key) {
-      if (a.key === "") return 1;
-      if (b.key === "") return -1;
-      return compareTagText(a.key, b.key);
-    }
     return compareTagText(a.tag, b.tag);
   });
   // The foot counts rows and the tags each level carries, so it never reads as

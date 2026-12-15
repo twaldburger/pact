@@ -1896,10 +1896,10 @@ counts the whole assignment.
   cell states a count of tags rather than a tag and carries no title. The
   Filter narrows it as it narrows the by-tag views: a tag no record in the
   filtered view carries draws no row, while the unfiltered view is where every
-  tag in the plan appears. The rows are ordered by key, then by tag, both
-  case-insensitively, with the tags carrying no key in a final block, and every
-  first cell keeps the key the tag is stored with, so a key's coverage is one
-  block to scan down. `skill:Python` and `skill:python` are two rows: a case
+  tag in the plan appears. The rows are one flat list ordered by the whole tag
+  text, case-insensitively, the way the chips read, with no key blocks: a tag
+  carrying no key falls where its own letter puts it, and every first cell keeps
+  the whole tag as it is stored, key included. `skill:Python` and `skill:python` are two rows: a case
   variant stays visible as the small wrong row it is. A Total row counts the
   tags listed, and under each level the records tagged, rather than presenting a
   sum across keys. The view has no period and draws no bucket columns, and it
@@ -1973,20 +1973,24 @@ silently the whole of it. A weighted key's weights are the shares of the
 project's days under that key, so weights totalling 100 read as percentages of
 the project. A keyless tag belongs to a `No key` dimension of its own.
 
-The two by-tag views draw those dimensions as blocks: one block per key, in the
-catalogue's alphabetical order with `No key` last, a block's tags in the view's
-size order and a subtotal line closing it. Because every key counts the same
-days, the blocks do not add up; each block's subtotal is the FTE-days of the
-projects carrying a tag of that key, which is the plan's own days when every
-project carries it, and the table's Total row is the plan's own days. A project
-carrying no tag at all takes part in no key's dimension, so it is one `Untagged`
-row drawn last in the `No key` block, beside the keyless tags. Within a block the
+The two by-tag views draw those dimensions as blocks: one block per key, in
+alphabetical order by key and case-insensitively with `No key` last, a block's
+tags in the view's size order and a subtotal line closing it. Because every key
+counts the same days, the blocks do not add up; each block's subtotal is the
+FTE-days of the projects carrying a tag of that key, which is the plan's own
+days when every project carries it, and the table's Total row is the plan's own
+days. A row inside a keyed block prints its tag's value alone under the heading
+that already names its key - `Terra` under `api` - while a row of the `No key`
+block prints its whole keyless tag, and a project carrying no tag at all takes
+part in no key's dimension, so it is one `Untagged` row drawn last in the `No
+key` block, beside the keyless tags. Within a block the
 tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
 in the `No key` block), which is what makes each block reconcile with its own
 subtotal. Hovering that residual row's label says what it folds away, as the
 label's own title: `Switched off:` then each folded tag with its own FTE-days,
 one decimal like the cells beside it, in the block's size order and
-comma-separated - so a residual reads `Switched off: Testing 175.9, QA 157.7`.
+comma-separated, with the same value-alone spelling inside a keyed block - so a
+residual reads `Switched off: Testing 175.9, QA 157.7`.
 A folded tag with no FTE-days is left out of the list, and a residual with
 nothing left to list keeps no title. The figures are the folded tags' own
 totals, never the residual's sum.

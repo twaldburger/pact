@@ -219,7 +219,7 @@ test("a plan's by-tag views name the tag, never the percentage, where a tag grou
   assert.deepEqual(tagKeyGroups(plan, ["projects"]), [{ key: "api", tags: ["api:EVE", "api:HPLS"] }]);
   const f = report(plan);
   assert.deepEqual(f.byTagSplit.blocks.map((b) => b.label), ["api"]);
-  assert.deepEqual(f.byTagSplit.blocks[0].rows.map((r) => r.label), ["api:HPLS", "api:EVE"]);
+  assert.deepEqual(f.byTagSplit.blocks[0].rows.map((r) => r.label), ["HPLS", "EVE"]);
   assert.deepEqual(f.catalog.rows.map((r) => r.tag), ["api:EVE", "api:HPLS"]);
   assert.equal(f.catalog.rows.find((r) => r.tag === "api:EVE").projects, 1);
 });
@@ -334,7 +334,7 @@ test("the count in a row's title is the Projects the pivot summed into it", () =
   assert.equal(allocated.title, row.title);
   // The residual rows keep their own explanation, and the Untagged row - no tag
   // of a key - carries none.
-  assert.match(plan.byTagSplit.blocks[0].other.title, /^Switched off: api:HPLS /);
+  assert.match(plan.byTagSplit.blocks[0].other.title, /^Switched off: HPLS /);
   assert.equal(weighted(plan, "api:HPLS").title, "20 on 1 project");
 });
 
@@ -1077,9 +1077,9 @@ test("the selected tags are the rows, and each key's left-out tags are its Other
   near(split.blocks[1].rows[1].total, 5);
   assert.equal(split.blocks[1].other.label, "Other tags");
   near(split.blocks[1].other.total, 17);
-  // The label each row wears is the tag it is, so a row is readable as the tag
-  // the projects carry.
-  assert.deepEqual(split.blocks[0].rows.map((r) => r.label), ["api:Solar"]);
+  // The label each row wears is the tag's value alone under its key heading,
+  // while a No key row keeps its whole keyless tag and the untagged label.
+  assert.deepEqual(split.blocks[0].rows.map((r) => r.label), ["Solar"]);
   assert.deepEqual(split.blocks[1].rows.map((r) => r.label), ["QA", "Untagged"]);
 });
 
@@ -1128,7 +1128,7 @@ test("a residual row names the tags it folds away, each with its own figure", ()
   // decimal. The Idle Project's copy of the same tag adds no days and is not
   // listed twice.
   assert.equal(split.blocks[0].other.label, "Other api tags");
-  assert.equal(split.blocks[0].other.title, "Switched off: api:Terra 2.5");
+  assert.equal(split.blocks[0].other.title, "Switched off: Terra 2.5");
   // The No key block folds the keyless tags under its own spelling of the label.
   assert.equal(split.blocks[1].other.label, "Other tags");
   assert.equal(split.blocks[1].other.title, "Switched off: Testing 17.0, QA 2.5");
@@ -1251,6 +1251,24 @@ test("the blocks are one per key, alphabetical with No key last, and each closes
   // takes part in no key's dimension, so no key's block may claim its days.
   assert.deepEqual(split.blocks[2].rows.map((r) => r.tag), ["Testing", "QA", ""]);
   assert.equal(split.blocks[0].rows.some((r) => r.tag === ""), false);
+});
+
+test("a keyed block's rows print the value alone, while No key keeps the whole tag", () => {
+  const plan = splitFixture();
+  const split = report(plan).byTagSplit;
+  const api = split.blocks.find((b) => b.key === "api");
+  const keyless = split.blocks.find((b) => b.key === "");
+  // The heading already names the key, so the row prints its value alone;
+  // the tag stays the identity the chips, colours and Filter speak.
+  assert.deepEqual(api.rows.map((r) => r.label), ["Solar", "Terra"]);
+  assert.deepEqual(api.rows.map((r) => r.tag), ["api:Solar", "api:Terra"]);
+  // Keyless tags have no key to take off, and the untagged row keeps its label.
+  assert.deepEqual(keyless.rows.map((r) => r.label), ["Testing", "QA", "Untagged"]);
+  assert.deepEqual(keyless.rows.map((r) => r.tag), ["Testing", "QA", ""]);
+  // A keyed block's residual lists the folded tags the same way, value alone.
+  plan.tagSplit = { off: ["api:Terra"] };
+  const folded = report(plan).byTagSplit.blocks.find((b) => b.key === "api");
+  assert.match(folded.other.title, /^Switched off: Terra /);
 });
 
 /* --- allocation by tag: the same rows over the plan's whole capacity ------ */
@@ -1486,8 +1504,8 @@ test("the chips narrow the rows, while a listed tag's counts stay true", () => {
   plan.tagSplit = { off: ["squad:2"] };
   const f = report(plan);
   assert.deepEqual(f.catalog.rows.map((r) => r.tag), [
-    "function:DevOps", "function:QA", "service:EVE", "skill:Python", "skill:python", "squad:1",
-    "DevOps"
+    "DevOps", "function:DevOps", "function:QA", "service:EVE", "skill:Python", "skill:python",
+    "squad:1"
   ]);
   // Leaving out squad:2 removes its row and changes no other row's figures.
   const squadOne = f.catalog.rows.find((r) => r.tag === "squad:1");
@@ -1531,18 +1549,29 @@ test("the catalogue counts each exact tag at each level, and dashes the absent o
   const plan = catalogFixture();
   const f = report(plan);
   assert.deepEqual(f.catalog.rows, [
+    { tag: "DevOps", key: "", people: 1, projects: 0, assignments: 0 },
     { tag: "function:DevOps", key: "function", people: 1, projects: 0, assignments: 0 },
     { tag: "function:QA", key: "function", people: 2, projects: 0, assignments: 0 },
     { tag: "service:EVE", key: "service", people: 0, projects: 2, assignments: 0 },
     { tag: "skill:Python", key: "skill", people: 2, projects: 0, assignments: 0 },
     { tag: "skill:python", key: "skill", people: 1, projects: 0, assignments: 0 },
     { tag: "squad:1", key: "squad", people: 3, projects: 0, assignments: 1 },
-    { tag: "squad:2", key: "squad", people: 1, projects: 0, assignments: 1 },
-    { tag: "DevOps", key: "", people: 1, projects: 0, assignments: 0 }
+    { tag: "squad:2", key: "squad", people: 1, projects: 0, assignments: 1 }
   ]);
   // The absence Project's tags are no row of their own, and the tags its
   // Assignments carry are not counted: no absence contributes a record.
   assert.equal(f.catalog.rows.some((r) => r.tag === "Absence"), false);
+});
+
+test("the catalogue is one flat alphabetical list, so a keyless tag falls by its letter", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", tags: ["Zebra", "api:Solar", "beta:Two", "middle"] }],
+    projects: [],
+    assignments: []
+  };
+  assert.deepEqual(report(plan).catalog.rows.map((r) => r.tag),
+    ["api:Solar", "beta:Two", "middle", "Zebra"]);
 });
 
 test("the catalogue's Total row counts rows and tagged records, and matches the rows", () => {
