@@ -293,8 +293,9 @@ hatched at the bottom of the row in the calendar's own grey - the same grey
 the weekend band and a full-day holiday fill use - whatever the Project's
 colour or a colour-by-key choice says, with its label in the deep ink; it
 takes no stacked space, adds no load, and never triggers the over-allocation
-band. In the report an absence is not a row at all and contributes no FTE-day
-to any figure, which is why every report view whose figures are net of
+band. Its chip in the Projects stack draws that same grey too, whatever its
+stored colour. In the report an absence is not a row at all and contributes no
+FTE-day to any figure, which is why every report view whose figures are net of
 absences says "Absences are left out" underneath. The
 two count-only views carry no such line. The Milestones panel does not offer
 absence Projects as something a delivery relates to.

@@ -1447,7 +1447,10 @@ function drawStack() {
     item.type = "button";
     item.setAttribute("data-project", project.id);
     var chip = el("span", "stack__chip");
-    chip.style.setProperty("--chip", "var(--proj-" + project.colour + ")");
+    // An absence draws the calendar grey here as it does in the grid, whatever
+    // its stored palette slot says.
+    chip.style.setProperty("--chip",
+      project.absence === true ? ABSENCE_FILL : "var(--proj-" + project.colour + ")");
     var name = el("span", "stack__name");
     name.textContent = project.name;
     item.appendChild(chip);
@@ -1566,7 +1569,8 @@ function beginStackDrag(e, project) {
       dragging = true;
       ghost = el("div", "drag-ghost");
       var chip = el("span", "drag-ghost__chip");
-      chip.style.setProperty("--chip", "var(--proj-" + project.colour + ")");
+      chip.style.setProperty("--chip",
+        project.absence === true ? ABSENCE_FILL : "var(--proj-" + project.colour + ")");
       var label = el("span", "drag-ghost__name");
       label.textContent = project.name;
       ghost.appendChild(chip);

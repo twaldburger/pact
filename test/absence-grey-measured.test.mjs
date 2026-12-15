@@ -4,7 +4,9 @@
  * Two visual rules are answered here, in the running app rather than in the
  * stylesheet: an absence's block draws the same --off grey as the weekend band
  * and a full-day holiday fill, with the deep ink on it and never hollow,
- * whatever its Project's colour and the chosen colour keys say; and the Project
+ * whatever its Project's colour and the chosen colour keys say, and its chip
+ * in the Projects stack draws that grey too while a Project that is not an
+ * absence keeps its palette slot; and the Project
  * dialog disables and greys the colour picker while Absence is ticked, shows
  * the grey in place of a pressed slot, and gives the stored slot back when the
  * box is unticked - saving with Absence ticked leaves that slot stored.
@@ -75,7 +77,14 @@ async function startApp() {
       colours: { "leave:Annual": 7, "work:Leave": 2 }
     }
   });
-  return { base: base, projectId: project.id, assignmentId: assignment.id };
+  const plain = plan.projects.find((p) => p.absence !== true);
+  return {
+    base: base,
+    projectId: project.id,
+    assignmentId: assignment.id,
+    plainId: plain.id,
+    plainColour: plain.colour
+  };
 }
 
 function measureBlock(assignmentId) {
@@ -91,6 +100,28 @@ function measureBlock(assignmentId) {
       hollow: blk.classList.contains('is-hollow'),
       hatch: getComputedStyle(blk, '::before').backgroundImage,
       tagInk: getComputedStyle(blk.querySelector('.blk__tag')).color
+    };
+  })()`;
+}
+
+// The Projects stack rail's chips: the fill each one draws and the --chip it
+// sets, for the absence Project and for a Project that is not one.
+function measureRailChips(app) {
+  return `(function () {
+    var root = getComputedStyle(document.documentElement);
+    function chip(id) {
+      var el = document.querySelector('.stack__item[data-project="' + id + '"] .stack__chip');
+      if (!el) return null;
+      return {
+        inline: el.style.getPropertyValue('--chip'),
+        bg: getComputedStyle(el).backgroundColor
+      };
+    }
+    return {
+      off: root.getPropertyValue('--off').trim(),
+      plainFill: root.getPropertyValue('--proj-${app.plainColour}').trim(),
+      absence: chip('${app.projectId}'),
+      plain: chip('${app.plainId}')
     };
   })()`;
 }
@@ -134,6 +165,20 @@ test("an absence block draws the calendar grey and the dialog disables the picke
     assert.equal(block.tagInk, "rgb(" + rgb(DEEP_INK) + ")", "the absence's label does not draw the deep ink");
     assert.equal(block.hollow, false, "an absence block drew hollow");
     assert.match(block.hatch, /repeating-linear-gradient/, "the absence block lost its hatch");
+
+    // Rule 1b: the Projects stack rail draws the same grey for the absence
+    // Project's chip, while a Project that is not an absence keeps its slot.
+    const chips = await browser.evaluate(measureRailChips(app));
+    assert.ok(chips.absence, "the absence Project drew no rail chip");
+    assert.equal(chips.absence.inline, "var(--off)",
+      "the absence Project's rail chip --chip is " + chips.absence.inline);
+    assert.equal(chips.absence.bg, "rgb(" + rgb(chips.off) + ")",
+      "the absence Project's rail chip draws " + chips.absence.bg + ", not the calendar grey " + chips.off);
+    assert.ok(chips.plain, "the non-absence Project drew no rail chip");
+    assert.equal(chips.plain.inline, "var(--proj-" + app.plainColour + ")",
+      "the non-absence Project's rail chip --chip is " + chips.plain.inline);
+    assert.equal(chips.plain.bg, "rgb(" + rgb(chips.plainFill) + ")",
+      "the non-absence Project's rail chip draws " + chips.plain.bg + ", not its palette slot " + chips.plainFill);
 
     // Rule 2: opening the absence Project shows the picker disabled and greyed,
     // with the grey chip in place of a pressed slot.
