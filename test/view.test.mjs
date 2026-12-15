@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { VIEW_DEFAULTS, VIEW_KEYS, normalizeView, normalizeSort } from "../public/lib/view.mjs";
+import { VIEW_DEFAULTS, VIEW_KEYS, normalizeView, normalizeSort, normalizeAdoStackRanks } from "../public/lib/view.mjs";
 import {
   ZOOM_DEFAULT,
   GRID_SPACING_DEFAULTS,
@@ -36,7 +36,8 @@ test("the defaults are exactly what the app shipped with", () => {
     palette: "paired",
     blockLabel: "project",
     stackCollapsed: false,
-    sort: { projects: null, people: null }
+    sort: { projects: null, people: null },
+    adoStackRanks: {}
   });
   // The single owners of each value, so the two cannot drift.
   assert.equal(VIEW_DEFAULTS.zoom, ZOOM_DEFAULT);
@@ -69,7 +70,8 @@ test("an absent view, or any non-object, reads as every default", () => {
       palette: "paired",
       blockLabel: "project",
       stackCollapsed: false,
-      sort: { projects: null, people: null }
+      sort: { projects: null, people: null },
+      adoStackRanks: {}
     });
   });
 });
@@ -110,9 +112,19 @@ test("every key survives a normalise at a non-default value", () => {
     sort: {
       projects: { key: "fte", direction: ASCENDING },
       people: { key: "free", direction: ASCENDING }
-    }
+    },
+    adoStackRanks: { atlas: 1250.5, borealis: 3 }
   };
   assert.deepEqual(normalizeView(stored), stored);
+});
+
+test("the ADO stack ranks keep only finite numbers, dropping the rest alone", () => {
+  assert.deepEqual(normalizeAdoStackRanks({ atlas: 100, borealis: 2.5 }), { atlas: 100, borealis: 2.5 });
+  assert.deepEqual(normalizeAdoStackRanks({ atlas: "100", borealis: Number.NaN, cirrus: null, delta: Infinity, echo: 0 }),
+    { echo: 0 });
+  [undefined, null, [], "ranks", 42].forEach((raw) => assert.deepEqual(normalizeAdoStackRanks(raw), {}));
+  assert.deepEqual(normalizeView({ adoStackRanks: { atlas: 100, borealis: "x" } }).adoStackRanks,
+    { atlas: 100 });
 });
 
 test("a stored view naming the removed report view opens on the default", () => {
@@ -179,7 +191,8 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     palette: "paired",
     blockLabel: "project",
     stackCollapsed: false,
-    sort: { projects: null, people: null }
+    sort: { projects: null, people: null },
+    adoStackRanks: {}
   });
 });
 

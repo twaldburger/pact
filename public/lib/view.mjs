@@ -5,7 +5,8 @@
  * the milestone rules, the availability lines, the assignment blocks, the Grid
  * dividers, the Minimap and the Marker's own visibility, the ADO marks, the
  * Colour palette, what a block's label names, whether the Stack rail is folded,
- * and the two sort keys. It lives in
+ * the two sort keys and the ADO stack ranks the Projects sort holds beside
+ * them. It lives in
  * `data/config.json` beside the active plan file, so it survives a reload; the
  * Filter and the Marker's date do not, being a query and a cursor rather than
  * settings.
@@ -75,7 +76,11 @@ export const VIEW_DEFAULTS = Object.freeze({
   // could have a name, so an untouched plan draws exactly as it did.
   blockLabel: BLOCK_LABEL_DEFAULT,
   stackCollapsed: STACK_COLLAPSED_DEFAULT,
-  sort: Object.freeze({ projects: null, people: null })
+  sort: Object.freeze({ projects: null, people: null }),
+  // The ADO stack rank of each linked Project's work item, read only when
+  // someone picks the Projects sort key that needs them. Stored beside the
+  // sort so a reload keeps the order without a call; empty until then.
+  adoStackRanks: Object.freeze({})
 });
 
 // The keys the view owns, in one place so a writer knows what it may store.
@@ -97,7 +102,8 @@ export const VIEW_KEYS = Object.freeze([
   "palette",
   "blockLabel",
   "stackCollapsed",
-  "sort"
+  "sort",
+  "adoStackRanks"
 ]);
 
 function isPlainObject(value) {
@@ -121,6 +127,19 @@ export function normalizeSort(kind, value) {
     ? value.direction
     : defaultDirection(kind, def.key);
   return { key: def.key, direction: direction };
+}
+
+// The ADO stack ranks as stored: only finite numbers are kept, keyed by Project
+// id. Anything else is dropped on its own, so a malformed rank cannot break the
+// view or displace a Project that has one.
+export function normalizeAdoStackRanks(raw) {
+  if (!isPlainObject(raw)) return {};
+  const out = {};
+  Object.keys(raw).forEach(function (id) {
+    const value = raw[id];
+    if (id !== "" && typeof value === "number" && Number.isFinite(value)) out[id] = value;
+  });
+  return out;
 }
 
 // One zoom's spacing as stored: a whole number of pixels inside the range, or
@@ -173,6 +192,7 @@ export function normalizeView(raw) {
     sort: {
       projects: normalizeSort("projects", source.sort && source.sort.projects),
       people: normalizeSort("people", source.sort && source.sort.people)
-    }
+    },
+    adoStackRanks: normalizeAdoStackRanks(source.adoStackRanks)
   };
 }

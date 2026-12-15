@@ -23,7 +23,8 @@ export const PROJECT_SORT_KEYS = [
   { key: "name", label: "Name", direction: ASCENDING },
   { key: "start", label: "First assignment start", direction: ASCENDING },
   { key: "end", label: "Last assignment end", direction: DESCENDING },
-  { key: "fte", label: "Total assigned FTE", direction: DESCENDING }
+  { key: "fte", label: "Total assigned FTE", direction: DESCENDING },
+  { key: "adoStackRank", label: "ADO stack rank", direction: ASCENDING }
 ];
 
 export const PEOPLE_SORT_KEYS = [
@@ -220,11 +221,17 @@ function compareNameThenId(a, b) {
   return ai < bi ? -1 : ai > bi ? 1 : 0;
 }
 
-function projectValue(project, key, measures) {
+function projectValue(project, key, measures, stackRanks) {
   const m = measures[project.id] || { firstStart: null, lastEnd: null, fteDays: 0 };
   if (key === "start") return m.firstStart;
   if (key === "end") return m.lastEnd;
   if (key === "fte") return m.fteDays;
+  // The stack rank is external data held beside the sort, keyed by Project id;
+  // a Project with no stored rank is missing and sorts last.
+  if (key === "adoStackRank") {
+    const rank = stackRanks ? stackRanks[project.id] : undefined;
+    return typeof rank === "number" && Number.isFinite(rank) ? rank : null;
+  }
   return null;
 }
 
@@ -252,17 +259,19 @@ function personValue(person, key, measures, plan, markerISO) {
 /*
  * The Projects in display order. A null or unknown state means the plan's own
  * order, returned as a copy so the caller's list is never touched. Otherwise
- * the sort is by the chosen key, with the name tie-break.
+ * the sort is by the chosen key, with the name tie-break. `stackRanks` is the
+ * Project-id keyed map the ADO stack rank key reads; absent for every other
+ * key, and absent ranks sort last like any other missing value.
  */
-export function sortProjects(projects, state, plan) {
+export function sortProjects(projects, state, plan, stackRanks) {
   const list = (projects || []).slice();
   if (!state || !isSortKey("projects", state.key)) return list;
   const measures = projectMeasures(plan);
   const direction = state.direction === DESCENDING ? DESCENDING : ASCENDING;
   return list.sort(function (a, b) {
     if (state.key !== "name") {
-      const d = compareValues(projectValue(a, state.key, measures),
-        projectValue(b, state.key, measures), direction);
+      const d = compareValues(projectValue(a, state.key, measures, stackRanks),
+        projectValue(b, state.key, measures, stackRanks), direction);
       if (d !== 0) return d;
     } else {
       const d = compareValues(String(a.name == null ? "" : a.name).toLowerCase(),

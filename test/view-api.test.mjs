@@ -88,7 +88,8 @@ test("a changed view is stored and read back", async () => {
     sort: {
       projects: { key: "fte", direction: "asc" },
       people: { key: "free", direction: "asc" }
-    }
+    },
+    adoStackRanks: { atlas: 1250.5 }
   };
   const written = await api(base, "POST", "/api/view", sent);
   assert.equal(written.status, 200);

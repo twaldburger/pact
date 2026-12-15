@@ -539,7 +539,8 @@ export const ADO_EGRESS_ACTIONS = Object.freeze([
   "Save mapping",
   "an import",
   "a sync",
-  "a write back"
+  "a write back",
+  "picking the ADO stack rank sort"
 ]);
 
 // A mapping is in the plan when the store would accept it: the address pair
@@ -664,7 +665,8 @@ export const ADO_FIELDS = Object.freeze({
   parent: "System.Parent",
   iterationPath: "System.IterationPath",
   rev: "System.Rev",
-  startDate: "Microsoft.VSTS.Scheduling.StartDate"
+  startDate: "Microsoft.VSTS.Scheduling.StartDate",
+  stackRank: "Microsoft.VSTS.Common.StackRank"
 });
 
 /*

@@ -504,15 +504,25 @@ dragged onto the grid to make an Assignment.
 ## Sorting the rail and the rows
 
 Each list has its own display order, chosen from a small set of keys: the
-Projects by Name, First assignment start, Last assignment end or Total assigned
-FTE; the People by Name, Location, Free at the Marker, Load at the Marker or
-Earliest assignment. A key is applied on its first press in its own sensible
-direction, and a separate Ascending/Descending row flips it.
+Projects by Name, First assignment start, Last assignment end, Total assigned
+FTE or ADO stack rank; the People by Name, Location, Free at the Marker, Load at
+the Marker or Earliest assignment. A key is applied on its first press in its
+own sensible direction, and a separate Ascending/Descending row flips it.
 
 Ordering is display order only. It is a view setting, never written to the plan,
 and with no key chosen each list keeps the plan's own order. Ties break by name
 in every case, and a missing value - a Person with no Location, a Project with no
 Assignment - sorts last in both directions rather than displacing real work.
+
+`ADO stack rank` reads each linked Project's work item stack rank from Azure
+DevOps in one batch call, made when the key is picked in the menu; picking it
+again while it is in force is the refresh. The ranks are kept in the view beside
+the sort, so a reload with that key still orders the rail from them without a
+call, and flipping the direction reuses the held ranks. A lower rank comes
+first, which is the key's own direction. A Project with no ADO link, or whose
+work item holds no stack rank, sorts last in both directions like any other
+missing value. A stack rank is only comparable within one backlog level; the key
+sorts across levels anyway.
 
 `Load at the Marker` and `Free at the Marker` read the Marker's date, so they
 are recomputed when the order is applied and when the Marker is released, but
@@ -1053,7 +1063,7 @@ redirect to the sign-in page, which says the token was not accepted - it may be
 wrong for this organisation, expired or revoked, or missing a scope, because
 PACT needs Work Items (read) and Project and Team (read). Every ADO
 call is the direct result of a press - opening the settings panel,
-`Test connection`, `Save mapping`, an import, a sync or a write back - and never
+`Test connection`, `Save mapping`, an import, a sync, a write back or picking the ADO stack rank sort - and never
 of a timer, a poll or a background check. Opening the settings panel reads the instance's types
 once, because the mapping's lists are chosen from them, and tests the connection
 when a token and an address are already stored. Writing or clearing the token
