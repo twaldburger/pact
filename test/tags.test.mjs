@@ -18,6 +18,8 @@ import {
   assignmentSlot,
   personSlot,
   blockIsHollow,
+  blockDraw,
+  ABSENCE_FILL,
   planTypedTags,
   tagKindGroups,
   tagsUnderKeys,
@@ -25,6 +27,7 @@ import {
   chooseTagSlot,
   cleanTagColours
 } from "../public/lib/tags.mjs";
+import { DEEP_INK, LABEL_WHITE } from "../public/lib/palette.mjs";
 
 test("the kind is everything before the first colon, the value everything after", () => {
   assert.equal(tagKind("api:Stellar"), "api");
@@ -180,6 +183,47 @@ test("an untagged block draws hollow only once a key colours blocks by", () => {
   // Choosing only the assignments key hollows a block with no own tag, since
   // the projects key is not there to colour it.
   assert.equal(blockIsHollow([], ["api:Stellar"], { assignments: "work" }, colours), true);
+});
+
+/*
+ * What a block draws, as one rule: the fill, the ink the label takes on it and
+ * whether it draws hollow. The slot resolution above feeds it, and an absence
+ * overrides all of it.
+ */
+test("a block draws its resolved slot in the ink that reads on that fill", () => {
+  const keys = { projects: "api", assignments: "work" };
+  const colours = { "api:Stellar": 1, "work:Release": 5 };
+  // Its own key tag wins: slot 5 is Paired's dark red, which takes white ink.
+  assert.deepEqual(blockDraw(["work:Release"], ["api:Stellar"], 0, false, keys, colours, "paired"),
+    { fill: "var(--proj-5)", ink: LABEL_WHITE, hollow: false });
+  // No key chosen at all, so it keeps its Project's slot - slot 2 is a pastel
+  // and takes the deep ink.
+  assert.deepEqual(blockDraw([], [], 2, false, {}, {}, "paired"),
+    { fill: "var(--proj-2)", ink: DEEP_INK, hollow: false });
+  // Once a key colours blocks, one it does not colour draws hollow: no fill,
+  // and its label on the paper in the deep ink.
+  assert.deepEqual(blockDraw([], [], 2, false, keys, colours, "paired"),
+    { fill: null, ink: DEEP_INK, hollow: true });
+  // A slot that is not a colour falls back to the palette's first fill, as the
+  // app's own activeColour reads it.
+  assert.equal(blockDraw([], [], 99, false, {}, {}, "paired").fill, "var(--proj-0)");
+  assert.equal(blockDraw([], [], 99, false, {}, {}, "vibrant").fill, "var(--proj-0)");
+});
+
+test("an absence draws the calendar grey in the deep ink and is never hollow", () => {
+  const keys = { projects: "api", assignments: "work" };
+  const colours = { "api:Stellar": 1, "work:Release": 5 };
+  // Its Project's slot, its own tags and the chosen keys all name a palette
+  // colour; the flag wins over every one of them, in both palettes.
+  ["paired", "set3"].forEach((palette) => {
+    assert.deepEqual(blockDraw(["work:Release"], ["api:Stellar"], 0, true, keys, colours, palette),
+      { fill: ABSENCE_FILL, ink: DEEP_INK, hollow: false });
+  });
+  // The grey is the stylesheet's own --off token, the weekend band's fill.
+  assert.equal(ABSENCE_FILL, "var(--off)");
+  // Where a chosen key leaves an ordinary block hollow, an absence is filled.
+  assert.deepEqual(blockDraw([], [], 9, true, keys, colours, "paired"),
+    { fill: ABSENCE_FILL, ink: DEEP_INK, hollow: false });
 });
 
 // A Person has no palette colour to fall back to, so an untagged Person shows

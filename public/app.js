@@ -91,9 +91,7 @@ import {
   PALETTE_DEFAULT,
   SLOT_COUNT,
   isPalette,
-  labelInkFor,
-  leastUsedSlot,
-  DEEP_INK
+  leastUsedSlot
 } from "./lib/palette.mjs";
 import {
   TAG_LEVELS,
@@ -102,9 +100,9 @@ import {
   tagKind,
   tagKeys,
   tagColourSlots,
-  assignmentSlot,
   personSlot,
-  blockIsHollow,
+  blockDraw,
+  ABSENCE_FILL,
   planTypedTags,
   tagKindGroups,
   assignTagSlots,
@@ -432,15 +430,6 @@ function r4(n) { return Math.round(n * 10000) / 10000; }
 function activeColour(slot) {
   var palette = PALETTES[activePalette] || PALETTES[PALETTE_DEFAULT];
   return Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT ? palette[slot] : palette[0];
-}
-
-// The slot an Assignment's block draws in, from the typed tags resolved at
-// index time, or its Project's own palette colour when no key colours it. The
-// rule is public/lib/tags.mjs': its own tag under the assignments key, then its
-// Project's under the projects key, then the Project colour.
-function blockColourSlot(a) {
-  var slot = assignmentSlot(a.raw && a.raw.tags, a.project && a.project.tags, tagKeyMap, tagSlotMap);
-  return slot !== null ? slot : a.project.colour;
 }
 
 /* --- data index ---------------------------------------------------------- */
@@ -1006,12 +995,15 @@ function blockFor(group, s) {
   // Once a key that colours blocks is chosen, a block no chosen key colours
   // draws hollow instead of falling back to its Project's palette colour. With
   // no such key chosen it keeps that colour, so an untouched plan is unchanged.
-  var hollow = blockIsHollow(a.raw && a.raw.tags, a.project && a.project.tags, tagKeyMap, tagSlotMap);
+  // An absence draws the calendar grey in the deep ink whatever its tags and
+  // its Project's colour say, and is never hollow.
+  var draw = blockDraw(a.raw && a.raw.tags, a.project && a.project.tags,
+    a.project && a.project.colour, absence, tagKeyMap, tagSlotMap, activePalette);
   // What the label names, by the Block label setting: the Project, the
   // Assignment's own name, or both. A nameless Assignment falls back to its
   // Project's name, so no block is left with a percentage alone.
   var title = blockTitle(blockLabelSetting, a.project.name, a.raw && a.raw.name);
-  var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") + (hollow ? " is-hollow" : ""));
+  var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") + (draw.hollow ? " is-hollow" : ""));
   b.setAttribute("role", "button");
   b.setAttribute("tabindex", "0");
   b.setAttribute("data-assignment", a.id);
@@ -1026,12 +1018,12 @@ function blockFor(group, s) {
     (archived ? ", archived" : "") +
     (workItem ? ", linked to " + workItem : "") +
     ". Enter for details.");
-  b.style.setProperty("--block-ink", "var(--proj-" + blockColourSlot(a) + ")");
+  b.style.setProperty("--block-ink", draw.fill);
   // The label ink is chosen per fill, so a pastel takes the deep ink and a dark
   // member takes white. It is a property of the drawn fill, not of the slot. A
   // hollow block has no fill, so its label sits on the canvas and takes the
   // deep ink the pastel fills already use.
-  b.style.setProperty("--block-label", hollow ? DEEP_INK : labelInkFor(activeColour(blockColourSlot(a))));
+  b.style.setProperty("--block-label", draw.ink);
   set(b, s.start, s.end - s.start + 1);
   b.style.setProperty("--blk-bottom", yPx(s.offset) + "px");
   b.style.setProperty("--blk-height", (yPx(s.offset + group.h) - yPx(s.offset)) + "px");
@@ -1522,7 +1514,7 @@ function gridCreateRefusal(person, project) {
 // A ghost of the extent a drag would create or move: a block outline in the
 // row it would land on, with a small label carrying its dates. `--i`/`--n`
 // place it, `--blk-bottom`/`--blk-height` size it and `--block-ink` gives it
-// the project colour.
+// the project colour, or the calendar grey for an absence.
 function makeExtentPreview() {
   var node = el("div", "preview");
   var label = el("span", "preview__label");
@@ -1530,12 +1522,15 @@ function makeExtentPreview() {
   return { node: node, label: label };
 }
 
-function placePreview(preview, row, range, colour, height, offset) {
+function placePreview(preview, row, range, project, height, offset) {
   preview.node.style.setProperty("--i", range.start);
   preview.node.style.setProperty("--n", range.end - range.start + 1);
   preview.node.style.setProperty("--blk-bottom", yPx(offset) + "px");
   preview.node.style.setProperty("--blk-height", (yPx(offset + height) - yPx(offset)) + "px");
-  preview.node.style.setProperty("--block-ink", "var(--proj-" + colour + ")");
+  // The ghost of an absence draws the same grey its block does, so dragging or
+  // pasting one never promises a palette colour it will not keep.
+  preview.node.style.setProperty("--block-ink",
+    project && project.absence === true ? ABSENCE_FILL : "var(--proj-" + (project && project.colour) + ")");
   preview.label.textContent = fmtRange(addDays(rangeStart, range.start), addDays(rangeStart, range.end));
   if (preview.node.parentNode !== row) row.appendChild(preview.node);
 }
@@ -1562,7 +1557,7 @@ function beginStackDrag(e, project) {
     var person = personById[row.personId];
     if (project.archived || (person && person.archived)) { clearPreview(); return; }
     if (!preview) preview = makeExtentPreview();
-    placePreview(preview, row.el, dropRange(dayIndex, DAYS, DROP_DAYS), project.colour, 1, 0);
+    placePreview(preview, row.el, dropRange(dayIndex, DAYS, DROP_DAYS), project, 1, 0);
   }
 
   function onMove(ev) {
@@ -1806,7 +1801,7 @@ function updatePastePreview() {
   if (!pastePreview) pastePreview = makeExtentPreview();
   placePreview(pastePreview, row.el,
     dropRange(indexFromClientX(clipboardPointer.x), DAYS, clipboard.days),
-    project.colour, clipboard.share / 100, 0);
+    project, clipboard.share / 100, 0);
 }
 
 // A paste is an ordinary new Assignment: the same create path, carrying the
@@ -2061,7 +2056,7 @@ function beginBodyDrag(a, block, e) {
     if (row.el !== dropRow) { clearRow(); dropRow = row.el; dropRow.classList.add("is-drop"); }
     var person = personById[row.personId];
     if (person && person.archived) { if (preview) preview.node.remove(); return; }
-    placePreview(preview, row.el, range, a.project.colour, r4(a.share / 100),
+    placePreview(preview, row.el, range, a.project, r4(a.share / 100),
       Number(block.dataset.offset) || 0);
   }
 
@@ -3169,10 +3164,27 @@ function suggestedInput(value, suggest) {
 // The palette picker: the ten slots, exactly one pressed. One control serves
 // the Project and Milestone forms, so both offer the same colours and the same
 // way of choosing one.
+//
+// An absence carries no palette colour: its block draws the calendar grey by
+// the flag alone. While Absence is ticked the picker therefore shows no slot
+// pressed and offers no choice - every swatch is disabled and greyed, and a
+// grey chip stands where the chosen colour is read. `value()` still returns the
+// slot the picker holds, so saving an absence keeps the stored colour and
+// unticking Absence brings that swatch back as the choice.
 function colourPicker(initial) {
   var slot = Number.isInteger(initial) ? initial : 0;
   var wrap = el("span", "swatches");
   var buttons = [];
+  var grey = el("span", "swatch swatch--absence");
+  grey.style.setProperty("--pick", ABSENCE_FILL);
+  grey.setAttribute("aria-hidden", "true");
+  grey.hidden = true;
+  wrap.appendChild(grey);
+  function showSlot(absenceOn) {
+    buttons.forEach(function (b) {
+      b.setAttribute("aria-pressed", !absenceOn && Number(b.dataset.slot) === slot ? "true" : "false");
+    });
+  }
   for (var i = 0; i < SLOT_COUNT; i++) {
     var sw = el("button", "swatch");
     sw.type = "button";
@@ -3181,15 +3193,25 @@ function colourPicker(initial) {
     sw.setAttribute("aria-pressed", i === slot ? "true" : "false");
     sw.dataset.slot = String(i);
     sw.addEventListener("click", function () {
+      if (wrap.classList.contains("is-disabled")) return;
       slot = Number(this.dataset.slot);
-      buttons.forEach(function (b) {
-        b.setAttribute("aria-pressed", Number(b.dataset.slot) === slot ? "true" : "false");
-      });
+      showSlot(false);
     });
     wrap.appendChild(sw);
     buttons.push(sw);
   }
-  return { node: wrap, value: function () { return slot; } };
+  function setAbsence(on) {
+    var off = on === true;
+    wrap.classList.toggle("is-disabled", off);
+    grey.hidden = !off;
+    buttons.forEach(function (b) { b.disabled = off; });
+    showSlot(off);
+  }
+  return {
+    node: wrap,
+    value: function () { return slot; },
+    setAbsence: setAbsence
+  };
 }
 
 function openPersonPanel(person, trigger) {
@@ -3465,6 +3487,11 @@ function openProjectPanel(project, trigger) {
   // never how the Project is stored.
   var absence = checkbox(editing ? !!project.absence : false, "Absence");
   form.appendChild(formRow("Absence", absence.node));
+  // The Absence mark owns the block's colour: while it is ticked the colour
+  // picker is disabled and shows the grey an absence draws, and unticking it
+  // gives the picker and its stored slot back.
+  absence.node.addEventListener("change", function () { colour.setAbsence(absence.value()); });
+  colour.setAbsence(absence.value());
 
   // A Project can carry a link, so its panel says whether one exists - and
   // always, because reading that a Project has no work item behind it is

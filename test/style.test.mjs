@@ -441,20 +441,24 @@ test("a hollow block is unfilled and bordered inside its own box", () => {
   // lifts with a faint tint that leaves the border standing.
   assert.ok(HOLLOW_HOVER, "the hollow hover rule is missing");
   assert.match(declaration(HOLLOW_HOVER[1], "background"), /transparent/);
-  // The state comes from the shared rule and the label takes the deep ink.
-  assert.match(APP, /blockIsHollow\(/);
-  assert.match(APP, /hollow \? " is-hollow" : ""/);
-  assert.match(APP, /hollow \? DEEP_INK : labelInkFor\(/);
+  // The state comes from the shared rule and the label takes the ink it hands
+  // back: the deep ink for a hollow block and for an absence alike.
+  assert.match(APP, /blockDraw\(/);
+  assert.match(APP, /draw\.hollow \? " is-hollow" : ""/);
+  assert.match(APP, /--block-label", draw\.ink/);
 });
 
-// An untagged absence must read as both: the hatch paints over the hollow
-// block and takes the same --block-label, so neither replaces the other.
-test("a hollow absence keeps its hatch", () => {
+// An absence keeps its hatch, and the grey fill it draws carries the deep ink:
+// the shared rule never calls an absence hollow, so the two treatments no
+// longer compose on one block. Pinned in tags.test.mjs.
+test("an absence keeps its hatch on the calendar grey, never hollow", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   assert.ok(ABSENCE_HATCH, "the .blk.is-absence::before rule is missing");
   assert.match(ABSENCE_HATCH[1], /var\(--block-label\)/);
-  // Both classes land on the one block, so the two treatments compose.
-  assert.match(APP, /is-absence" : ""\) \+ \(hollow \? " is-hollow"/);
+  // The rule that overrides the fill and the ink is the shared one, called
+  // with the absence flag, and the block still wears its absence class.
+  assert.match(APP, /blockDraw\([\s\S]*?absence, tagKeyMap/);
+  assert.match(APP, /\(absence \? " is-absence" : ""\)/);
 });
 
 /* --- the absence and holiday check marks --------------------------------- */

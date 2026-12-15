@@ -2928,6 +2928,23 @@ down to the last row and no further. */
   outline-offset: var(--base);
 }
 
+/* A disabled swatch cannot be chosen: the palette picker greys out while an
+   absence owns the block's colour. */
+.swatch:disabled {
+  opacity: var(--op-disabled);
+  cursor: default;
+}
+
+/* The grey chip an absence shows where the chosen colour is read. It is not a
+   choice - the absence flag decides the fill - so it is a span, ringed like a
+   chosen swatch, and its fill is the same --off the weekend band uses. */
+.swatch--absence {
+  border-color: var(--rule-strong);
+  outline: 2px solid var(--ink);
+  outline-offset: var(--base);
+  cursor: default;
+}
+
 /* The footer holds a panel's actions, so it stays against the bottom of the
    panel while the body scrolls under it instead of scrolling away with the
    content. Its own bottom padding replaces the panel's, so the panel's
