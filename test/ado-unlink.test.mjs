@@ -32,28 +32,10 @@ const MAPPING = {
   assignmentLevels: ["Feature", "User Story"]
 };
 
-const ASSIGNMENT_LINK = {
-  workItemId: 17,
-  rev: 9,
-  workItemType: "User Story",
-  datesAssumed: false,
-  values: {
-    title: "Invite a colleague by email",
-    personEmail: "anna@example.com",
-    project: "Atlas",
-    start: "2026-12-01",
-    end: "2026-12-19",
-    iterationPath: "PACT\\Sprint 01"
-  }
-};
-
-const PROJECT_LINK = {
-  workItemId: 12,
-  rev: 4,
-  workItemType: "Epic",
-  datesAssumed: false,
-  values: { title: "Warehouse move", project: "Warehouse move", start: null, end: null, iterationPath: null }
-};
+const ASSIGNMENT_LINK = { workItemId: 17, workItemType: "User Story", datesAssumed: false };
+const PROJECT_LINK = { workItemId: 12, workItemType: "Epic", datesAssumed: false };
+const ASSIGNMENT_BASELINE = { rev: 9, workItemType: "User Story", values: { title: "Invite a colleague by email" } };
+const PROJECT_BASELINE = { rev: 4, workItemType: "Epic", values: { title: "Warehouse move" } };
 
 // A plan carrying one linked Assignment and one linked Project, both with every
 // field a record has filled in, so "nothing else changed" has something to be
@@ -75,6 +57,10 @@ function linkedPlan() {
   project.notes = "The warehouse move, as agreed.";
   project.tags = ["logistics"];
   project.link = structuredClone(PROJECT_LINK);
+  plan.adoBaselines = {
+    "17": structuredClone(ASSIGNMENT_BASELINE),
+    "12": structuredClone(PROJECT_BASELINE)
+  };
   return plan;
 }
 
@@ -112,11 +98,16 @@ test("unlinking an Assignment removes its link and its baseline, and nothing els
   assert.equal(after.share, 60);
   assert.equal(after.personId, before.personId);
   assert.equal(after.projectId, before.projectId);
+  // Its shared baseline is gone with it too, because no record links the item
+  // any more.
+  assert.equal(store.get().adoBaselines["17"], undefined);
+  assert.deepEqual(store.get().adoBaselines["12"], PROJECT_BASELINE);
   // The file itself holds the record without its link, not a null or an empty
   // object a later reader would have to interpret.
   const written = JSON.parse(fs.readFileSync(store.planFilePath(), "utf8"));
   assert.equal(Object.prototype.hasOwnProperty.call(written.assignments[0], "link"), false);
   assert.deepEqual(written.assignments[0], withoutLink(before));
+  assert.equal(written.adoBaselines["17"], undefined);
 });
 
 test("unlinking a Project removes its link and its baseline, and nothing else", () => {
@@ -133,6 +124,10 @@ test("unlinking a Project removes its link and its baseline, and nothing else", 
   assert.equal(after.colour, before.colour);
   assert.equal(after.notes, before.notes);
   assert.deepEqual(after.tags, before.tags);
+  // The Project's shared baseline goes with its last link; the Assignment's
+  // baseline stays because its link still references it.
+  assert.equal(store.get().adoBaselines["12"], undefined);
+  assert.deepEqual(store.get().adoBaselines["17"], ASSIGNMENT_BASELINE);
   // A Project's Assignments are untouched, because the unlink is about the
   // connection rather than the work.
   assert.deepEqual(store.get().assignments, assignmentsBefore);

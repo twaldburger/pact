@@ -1,8 +1,8 @@
 /*
  * The rules behind importing one Azure DevOps work item: what a paste may be,
  * which date field a work-item type carries, who an AssignedTo is, which parent
- * is the Project, where a block goes when ADO has no dates, and the shape of the
- * baseline the link stores.
+ * is the Project, where a block goes when ADO has no dates, and the thin link
+ * and shared baseline an import writes.
  *
  * No network call is made here: these are the pure rules the server, the browser
  * and this file read from one source. The calls themselves, against stubbed ADO
@@ -20,13 +20,18 @@ import { sprintsFor } from "../public/lib/sprints.mjs";
 import { leastUsedSlot } from "../public/lib/palette.mjs";
 import {
   ADO_FIELDS,
+  adoLinkGroupRefusals,
+  adoLinkRefusals,
   assignedIdentity,
+  baselineRefusals,
   assumedWindow,
   childIdsOf,
   datePart,
   existingProjectOffer,
   importLevel,
   importLevelRefusal,
+  isLegacyLink,
+  legacyLinkBaseline,
   importLine,
   importPlacement,
   importPreviewLine,
@@ -37,6 +42,7 @@ import {
   linkRow,
   linkType,
   nestingOffer,
+  normalizeBaseline,
   normalizeLink,
   parentIdOf,
   personForEmail,
@@ -487,7 +493,14 @@ const MAPPING = {
   assignmentLevels: ["Feature"]
 };
 
-const LINK = {
+// The thin link and the shared baseline an import writes: the link is the
+// membership, the baseline owns the revision and the one agreed title.
+const LINK = { workItemId: 1234, workItemType: "Feature", datesAssumed: true };
+const BASELINE = { rev: 7, workItemType: "Feature", values: { title: "PDF export" } };
+
+// The shape an older build wrote, still readable so an old plan loads and is
+// migrated.
+const LEGACY_LINK = {
   workItemId: 1234,
   rev: 7,
   workItemType: "Feature",
@@ -495,31 +508,67 @@ const LINK = {
   values: { title: "PDF export", personEmail: "anna@example.com", project: "Invoices", start: null, end: null, iterationPath: "PACT\\Sprint 02" }
 };
 
-test("a baseline round-trips through the plan unchanged", () => {
-  const stored = normalizeLink(LINK);
-  assert.deepEqual(stored, LINK);
+test("a thin link and its shared baseline round-trip through the plan unchanged", () => {
+  assert.deepEqual(normalizeLink(LINK), LINK);
   const plan = seedPlan();
-  plan.assignments[0].link = stored;
+  plan.assignments[0].link = LINK;
+  plan.adoBaselines = { "1234": BASELINE };
   assert.deepEqual(validatePlan(plan), []);
   // And through a plan file and back.
   const dir = tempDir();
   const file = path.join(dir, "plan.json");
   const store = createStore(file);
-  store.updateAssignment(plan.assignments[0].id, { link: stored });
-  const read = createStore(file).get().assignments[0].link;
-  assert.deepEqual(read, LINK);
+  store.updateAssignment(plan.assignments[0].id, { link: LINK, baseline: BASELINE });
+  const read = createStore(file).get();
+  assert.deepEqual(read.assignments[0].link, LINK);
+  assert.deepEqual(read.adoBaselines["1234"], BASELINE);
 });
 
-test("a link refuses a credential-shaped key, in the link or inside its values", () => {
+test("a legacy link is still readable, and normalises to the thin shape", () => {
+  assert.equal(isLegacyLink(LEGACY_LINK), true);
+  assert.equal(isLegacyLink(LINK), false);
+  assert.deepEqual(linkRefusals(LEGACY_LINK), []);
+  assert.deepEqual(normalizeLink(LEGACY_LINK), LINK);
+  assert.deepEqual(legacyLinkBaseline(LEGACY_LINK), BASELINE);
+});
+
+test("the baseline refuses unknown, credential-shaped and malformed fields", () => {
+  assert.deepEqual(baselineRefusals(BASELINE), []);
+  assert.deepEqual(normalizeBaseline(BASELINE), BASELINE);
+  // rev is a whole number from zero; title is required; only title is stored.
+  assert.match(baselineRefusals(Object.assign({}, BASELINE, { rev: -1 })).join(" "), /rev must be the work item's revision/);
+  assert.match(baselineRefusals(Object.assign({}, BASELINE, { rev: "7" })).join(" "), /rev must be/);
+  assert.match(baselineRefusals(Object.assign({}, BASELINE, { values: { title: "" } })).join(" "), /values\.title/);
+  assert.match(baselineRefusals({ rev: 1, values: {} }).join(" "), /values\.title/);
+  assert.match(baselineRefusals(Object.assign({}, BASELINE, { extra: 1 })).join(" "), /unknown field 'extra'/);
+  assert.match(baselineRefusals({ rev: 1, values: { title: "X", start: "2026-01-05" } }).join(" "), /unknown field 'start'/);
+  assert.match(baselineRefusals(Object.assign({}, BASELINE, { workItemType: "  " })).join(" "), /workItemType must be/);
+  ["token", "pat", "password"].forEach((key) => {
+    assert.match(baselineRefusals(Object.assign({}, BASELINE, { [key]: "a-secret" })).join(" "),
+      new RegExp("remove baseline\\." + key));
+    assert.match(baselineRefusals({ rev: 1, values: { title: "X", [key]: "a-secret" } }).join(" "),
+      new RegExp("remove baseline\\.values\\." + key));
+  });
+});
+
+test("a link refuses a credential-shaped key", () => {
   ["token", "pat", "password", "personalAccessToken"].forEach((key) => {
     const onLink = Object.assign({}, LINK, { [key]: "a-secret" });
     assert.notDeepEqual(linkRefusals(onLink), [], "link." + key + " was stored");
-    const inValues = Object.assign({}, LINK, { values: Object.assign({}, LINK.values, { [key]: "a-secret" }) });
-    assert.notDeepEqual(linkRefusals(inValues), [], "link.values." + key + " was stored");
     // The refusal is the plan's, so a plan carrying one cannot load.
     const plan = seedPlan();
     plan.assignments[0].link = onLink;
+    plan.adoBaselines = { "1234": BASELINE };
     assert.notDeepEqual(validatePlan(plan), []);
+    // A baseline carrying one is refused just as a link is.
+    assert.notDeepEqual(validatePlan({
+      range: plan.range,
+      people: plan.people,
+      projects: plan.projects,
+      assignments: [{ id: "a1", projectId: plan.projects[0].id, personId: plan.people[0].id,
+        start: plan.assignments[0].start, end: plan.assignments[0].end, share: 10, tags: [], link: LINK }],
+      adoBaselines: { "1234": Object.assign({}, BASELINE, { [key]: "a-secret" }) }
+    }), []);
   });
 });
 
@@ -527,17 +576,70 @@ test("a malformed link is refused field by field", () => {
   const broken = [
     Object.assign({}, LINK, { workItemId: 0 }),
     Object.assign({}, LINK, { workItemId: "1234" }),
-    Object.assign({}, LINK, { rev: -1 }),
     Object.assign({}, LINK, { datesAssumed: "yes" }),
     Object.assign({}, LINK, { unknownKey: "x" }),
-    Object.assign({}, LINK, { values: null }),
-    Object.assign({}, LINK, { values: Object.assign({}, LINK.values, { title: "" }) }),
-    Object.assign({}, LINK, { values: Object.assign({}, LINK.values, { start: "next week" }) }),
-    Object.assign({}, LINK, { values: Object.assign({}, LINK.values, { iterationPath: 4 }) })
+    Object.assign({}, LINK, { workItemType: "  " })
   ];
   broken.forEach((link, index) => {
     assert.notDeepEqual(linkRefusals(link), [], "case " + index + " was accepted");
   });
+  // A legacy link with a malformed baseline is refused in its own words too.
+  broken.push(
+    Object.assign({}, LEGACY_LINK, { rev: -1 }),
+    Object.assign({}, LEGACY_LINK, { values: null }),
+    Object.assign({}, LEGACY_LINK, { values: Object.assign({}, LEGACY_LINK.values, { title: "" }) }),
+    Object.assign({}, LEGACY_LINK, { values: Object.assign({}, LEGACY_LINK.values, { start: "next week" }) }),
+    Object.assign({}, LEGACY_LINK, { values: Object.assign({}, LEGACY_LINK.values, { iterationPath: 4 }) })
+  );
+  broken.forEach((link, index) => {
+    assert.notDeepEqual(linkRefusals(link), [], "case " + index + " was accepted");
+  });
+});
+
+test("every thin link needs a baseline, and no baseline may be an orphan", () => {
+  const plan = seedPlan();
+  plan.assignments[0].link = LINK;
+  // No baseline entry: the link's work item has nothing to compare against.
+  assert.match(validatePlan(plan).join(" "), /work item #1234 with no baseline entry/);
+  plan.adoBaselines = { "1234": BASELINE };
+  assert.deepEqual(validatePlan(plan), []);
+  // A baseline whose work item no record links to is an orphan.
+  plan.assignments[0].link = LINK;
+  delete plan.assignments[0].link;
+  assert.match(validatePlan(plan).join(" "), /adoBaselines\.1234 has no link referencing it/);
+  // Non-numeric and non-canonical keys are refused.
+  plan.assignments[0].link = LINK;
+  plan.adoBaselines = { "1234": BASELINE, "abc": BASELINE };
+  assert.match(validatePlan(plan).join(" "), /not a work item id/);
+  // A legacy link carries its own baseline and needs no entry to load.
+  const legacy = seedPlan();
+  legacy.assignments[0].link = LEGACY_LINK;
+  assert.deepEqual(validatePlan(legacy), []);
+});
+
+test("live linked records on one work item must share one Project, and not mix Project with Assignments", () => {
+  const plan = seedPlan();
+  const projectNames = plan.projects.map((project) => project.name);
+  assert.ok(projectNames.length >= 2);
+  plan.projects[0].name = "Atlas";
+  plan.projects[1].name = "Borealis";
+  const anna = plan.assignments[0];
+  const ben = plan.assignments[1];
+  anna.link = { workItemId: 42, workItemType: "User Story", datesAssumed: false };
+  ben.link = { workItemId: 42, workItemType: "User Story", datesAssumed: false };
+  anna.projectId = plan.projects[0].id;
+  ben.projectId = plan.projects[1].id;
+  const mismatch = adoLinkGroupRefusals(plan);
+  assert.equal(mismatch.length, 1);
+  assert.match(mismatch[0], /work item #42 sit on two Projects, "Atlas" and "Borealis"/);
+  // Two live Assignments on the same Project are allowed, even for one Person.
+  ben.projectId = anna.projectId;
+  assert.deepEqual(adoLinkGroupRefusals(plan), []);
+  // A live Project link and live Assignment links on one item are refused.
+  plan.projects[2].link = { workItemId: 42, workItemType: "Epic", datesAssumed: false };
+  const mixed = adoLinkGroupRefusals(plan);
+  assert.equal(mixed.length, 1);
+  assert.match(mixed[0], /linked by both the Project ".*" and the Assignment/);
 });
 
 test("a plan without any link, and a Person without an email, stay valid", () => {
@@ -565,29 +667,30 @@ test("the link row names the type and the id, on either kind of record", () => {
   // The type is the link's own recorded name, with no lookup: a link that
   // recorded none shows the id alone rather than being called a work item.
   assert.equal(linkLabel(LINK), "1234");
-  assert.equal(linkType({ workItemId: 5, rev: 1, workItemType: "  Bug " }), "Bug");
-  assert.equal(linkType({ workItemId: 5, rev: 1 }), "");
-  const untyped = linkRow({ workItemId: 12, rev: 1, datesAssumed: false }, MAPPING);
+  assert.equal(linkType({ workItemId: 5, workItemType: "  Bug " }), "Bug");
+  assert.equal(linkType({ workItemId: 5 }), "");
+  const untyped = linkRow({ workItemId: 12, datesAssumed: false }, MAPPING);
   assert.equal(untyped.type, "");
   assert.equal(untyped.text, "12");
 });
 
 test("the facts the row used to spell out are its hover title", () => {
   const assignment = linkRow(LINK, MAPPING);
-  assert.match(assignment.title, /Feature #1234, revision 7/);
+  assert.match(assignment.title, /Feature #1234/);
   assert.match(assignment.title, /its dates are assumed/);
   assert.match(assignment.title, /an import establishes the link/);
+  assert.match(assignment.title, /a sync compares and writes the title only/);
   // PACT writes one thing to ADO, and the link is not it: the write back
   // publishes the allocation and the start sprint beside this row.
   assert.match(assignment.title, /the write back publishes/);
   assert.doesNotMatch(assignment.title, /does not write to ADO/);
-  // A Project's link carries the type and revision it has and no assumed
-  // marker, because a Project has no dates to assume.
+  // A Project's link carries the type it has and no assumed marker, because a
+  // Project has no dates to assume.
   const project = linkRow(PROJECT_LINK, MAPPING);
-  assert.match(project.title, /Epic #2000, revision 4/);
+  assert.match(project.title, /Epic #2000/);
   assert.doesNotMatch(project.title, /assumed/);
   // An untyped link is a work item rather than nothing.
-  assert.equal(linkFacts({ workItemId: 12, rev: 1, datesAssumed: false }), "Work item #12, revision 1.");
+  assert.equal(linkFacts({ workItemId: 12, datesAssumed: false }), "Work item #12.");
 });
 
 test("the row's address comes from the mapping, and is the work item's own page", () => {
@@ -644,7 +747,8 @@ test("importing an Assignment and its Person lands as one write and one undo", (
       tags: [],
       note: "",
       link: LINK
-    }
+    },
+    baseline: BASELINE
   });
   assert.ok(saved.person && saved.person.id);
   assert.equal(saved.assignment.personId, saved.person.id);
@@ -867,31 +971,15 @@ test("the project import's line says whether a Project was created or linked, an
 
 /* --- the link's second home --------------------------------------------- */
 
-const PROJECT_LINK = {
-  workItemId: 2000,
-  rev: 4,
-  workItemType: "Epic",
-  datesAssumed: false,
-  values: { title: "Super Epic Project", project: "Super Epic Project", start: null, end: null, iterationPath: null }
-};
+const PROJECT_LINK = { workItemId: 2000, workItemType: "Epic", datesAssumed: false };
+const PROJECT_BASELINE = { rev: 4, workItemType: "Epic", values: { title: "Super Epic Project" } };
 
-test("a Project's link is the same rule as an Assignment's, without an owner's email", () => {
-  assert.deepEqual(linkRefusals(PROJECT_LINK, "project"), []);
-  // Normalised, it stays exactly that: no empty email field is invented.
-  assert.deepEqual(normalizeLink(PROJECT_LINK, "project"), PROJECT_LINK);
-  // An Assignment's link still needs the email; a Project's may carry one but
-  // never a blank one.
-  assert.notDeepEqual(linkRefusals(PROJECT_LINK), []);
-  assert.notDeepEqual(linkRefusals({
-    workItemId: 1, rev: 1, datesAssumed: false,
-    values: { title: "X", project: "X", personEmail: "  ", start: null, end: null, iterationPath: null }
-  }, "project"), []);
-  // The credential refusal is the same one, in the link and inside its values.
+test("a Project's link is the same thin rule as an Assignment's", () => {
+  assert.deepEqual(linkRefusals(PROJECT_LINK), []);
+  assert.deepEqual(normalizeLink(PROJECT_LINK), PROJECT_LINK);
+  // The credential refusal is the same one.
   ["token", "pat", "password"].forEach((key) => {
-    assert.notDeepEqual(linkRefusals(Object.assign({}, PROJECT_LINK, { [key]: "a-secret" }), "project"), []);
-    assert.notDeepEqual(linkRefusals(Object.assign({}, PROJECT_LINK, {
-      values: Object.assign({}, PROJECT_LINK.values, { [key]: "a-secret" })
-    }), "project"), []);
+    assert.notDeepEqual(linkRefusals(Object.assign({}, PROJECT_LINK, { [key]: "a-secret" })), []);
   });
 });
 
@@ -899,10 +987,12 @@ test("validatePlan accepts a link on a Project, and refuses one on a Person or a
   const plan = seedPlan();
   assert.deepEqual(validatePlan(plan), []);
   plan.projects[0].link = PROJECT_LINK;
+  plan.adoBaselines = { "2000": PROJECT_BASELINE };
   assert.deepEqual(validatePlan(plan), []);
 
   const broken = seedPlan();
   broken.projects[0].link = Object.assign({}, PROJECT_LINK, { token: "a-secret" });
+  broken.adoBaselines = { "2000": PROJECT_BASELINE };
   assert.notDeepEqual(validatePlan(broken), []);
 
   const onPerson = seedPlan();
@@ -924,11 +1014,13 @@ test("a Project created by an import and its link are one write and one undo", (
   const before = store.get();
   const created = store.importProject({
     project: { name: "Super Epic Project", notes: "", tags: [] },
-    link: PROJECT_LINK
+    link: PROJECT_LINK,
+    baseline: PROJECT_BASELINE
   });
   // The least-used colour, as any new Project takes when nobody names one.
   assert.equal(created.colour, leastUsedSlot(before.projects));
   assert.deepEqual(created.link, PROJECT_LINK);
+  assert.deepEqual(store.get().adoBaselines["2000"], PROJECT_BASELINE);
   assert.equal(store.get().projects.length, before.projects.length + 1);
   assert.equal(store.historyDepth().undo, 1);
   store.undo();
@@ -940,9 +1032,10 @@ test("using an existing Project stores the link on it as its own write", () => {
   const store = createStore(path.join(dir, "plan.json"));
   const target = store.get().projects[0];
   const countBefore = store.get().projects.length;
-  const linked = store.linkProject({ projectId: target.id, link: PROJECT_LINK });
+  const linked = store.linkProject({ projectId: target.id, link: PROJECT_LINK, baseline: PROJECT_BASELINE });
   assert.equal(linked.id, target.id);
   assert.deepEqual(linked.link, PROJECT_LINK);
+  assert.deepEqual(store.get().adoBaselines["2000"], PROJECT_BASELINE);
   assert.equal(store.get().projects.length, countBefore, "linking created a Project");
   assert.deepEqual(store.get().projects.filter((project) => project.id === target.id)[0], linked);
   assert.equal(store.historyDepth().undo, 1);

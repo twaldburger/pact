@@ -354,11 +354,11 @@ test("ado workitem says an id is already on the plan, and writes nothing", async
       plan.assignments.push({
         id: "a-already", projectId: "invoices", personId: "anna", start: day(4), end: day(9),
         share: 100, name: "Already linked work", tags: [], note: "",
-        link: {
-          workItemId: 107, rev: 3, workItemType: "Feature", datesAssumed: false,
-          values: { title: "Already linked work", personEmail: "anna@example.com", project: "Invoices", start: day(4), end: day(9), iterationPath: null }
-        }
+        link: { workItemId: 107, workItemType: "Feature", datesAssumed: false }
       });
+      plan.adoBaselines = {
+        "107": { rev: 3, workItemType: "Feature", values: { title: "Already linked work" } }
+      };
     }
   });
   const before = app.bytes();
@@ -406,7 +406,8 @@ test("ado import previews every id and writes only once --apply is given", async
   assert.equal(created[0].name, "Refine the invoice list");
   assert.equal(created[0].projectId, "invoices");
   assert.equal(created[0].share, 100);
-  assert.equal(created[0].link.values.title, "Refine the invoice list");
+  assert.equal(app.file().adoBaselines["101"].values.title, "Refine the invoice list");
+  assert.deepEqual(created[0].link, { workItemId: 101, workItemType: "Feature", datesAssumed: false });
 });
 
 test("a batch keeps going after a refusal, and each line says what happened to its own id", async () => {
@@ -415,11 +416,11 @@ test("a batch keeps going after a refusal, and each line says what happened to i
       plan.assignments.push({
         id: "a-already", projectId: "invoices", personId: "anna", start: day(4), end: day(9),
         share: 100, name: "Already linked work", tags: [], note: "",
-        link: {
-          workItemId: 107, rev: 3, workItemType: "Feature", datesAssumed: false,
-          values: { title: "Already linked work", personEmail: "anna@example.com", project: "Invoices", start: day(4), end: day(9), iterationPath: null }
-        }
+        link: { workItemId: 107, workItemType: "Feature", datesAssumed: false }
       });
+      plan.adoBaselines = {
+        "107": { rev: 3, workItemType: "Feature", values: { title: "Already linked work" } }
+      };
     }
   });
   // 101 imports, 107 refuses because its work item is already linked, and 106 is
@@ -575,38 +576,32 @@ test("ado sync previews the diff and writes nothing, and --apply writes it once"
     "Refine the invoice list, renamed in PACT");
 });
 
-test("a sync conflict applies the other fields, prints both values, and leaves that field alone", async () => {
+test("a title conflict prints both values, writes nothing, and leaves the baseline alone", async () => {
   const app = await start();
   await cli(app, ["ado", "import", "101", "--apply"]);
   const record = importedBy(app, 101)[0];
-  // Both sides moved, on different fields: PACT renamed its Assignment and moved
-  // its end date, and ADO renamed the work item. The title is the conflict; the
-  // end date is the field only PACT moved.
+  // Both sides moved the one field sync compares: PACT renamed its Assignment
+  // and ADO renamed the work item. A date moved in PACT is not a sync field.
   await renameAssignment(app, record.id, { name: "Renamed in PACT", end: day(20) });
   app.stub.items.get(101).fields["System.Title"] = "Renamed in ADO";
 
   const preview = await cli(app, ["ado", "sync"]);
   assert.equal(preview.status, 0, preview.stderr);
-  assert.match(preview.stdout, /0 from ADO, 1 to ADO, 1 conflict\./);
+  assert.match(preview.stdout, /0 from ADO, 0 to ADO, 1 conflict\./);
   assert.match(preview.stdout, /Title: PACT has Renamed in PACT, Azure DevOps has Renamed in ADO\./);
-  assert.match(preview.stdout, /End date: to ADO - /);
+  assert.doesNotMatch(preview.stdout, /End date/);
 
   const applied = await cli(app, ["ado", "sync", "--apply"]);
   assert.equal(applied.status, 0, applied.stderr);
   assert.match(applied.stdout, /1 conflict/);
   assert.match(applied.stdout, /Title: PACT has Renamed in PACT, Azure DevOps has Renamed in ADO\./);
   assert.match(applied.stdout, /Left as it is/);
-  // The field only PACT moved landed on the plan as the baseline, and the
-  // conflict is exactly where it was: nothing chose a side for it.
+  // The conflict is exactly where it was: nothing chose a side for it, no patch
+  // went to ADO, and the baseline keeps the last agreed title.
   const after = app.file().assignments.filter((assignment) => assignment.id === record.id)[0];
-  assert.equal(after.end, day(20));
-  assert.equal(after.link.values.end, day(20));
   assert.equal(after.name, "Renamed in PACT");
-  assert.equal(after.link.values.title, "Refine the invoice list");
-  // One conditional write, and it carried no title.
-  assert.equal(app.stub.patches.length, 1);
-  assert.equal(JSON.parse(app.stub.patches[0].body).filter((change) =>
-    change.path === "/fields/System.Title").length, 0, "the conflict was written to ADO");
+  assert.equal(app.file().adoBaselines["101"].values.title, "Refine the invoice list");
+  assert.equal(app.stub.patches.length, 0);
 });
 
 test("ado sync answers with the app's own reply, nested unchanged under --json", async () => {

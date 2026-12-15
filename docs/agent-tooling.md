@@ -36,7 +36,7 @@ It is restorable by adding the date back, it costs one Undo step, and every
 other date of that Location is untouched.
 
 The three Azure DevOps commands add nothing to any of that. An import creates a
-record, a sync changes fields and a baseline, and neither removes anything: a
+record, a sync changes titles and a baseline, and neither removes anything: a
 linked record's `Unlink` - the one press that takes a link and its baseline off
 - stays in the app, where it can be seen.
 
@@ -237,15 +237,18 @@ simply unused, so one batch can carry a flag only some of its ids need. An id
 that raises two offers in turn is asked again after each answer, and every
 refusal names the offer that came back.
 
-**`ado sync` is the comparison the app makes**, over every record the plan links
-to a work item: the counts, each field that moved and to which side, the records
-whose work item was re-parented, the items that are gone, and the ones Azure
-DevOps would not answer for. `--apply` applies what agreed - the fields only one
+**`ado sync` is the comparison the app makes**, over every work item the plan
+links to, one work item at a time: it compares **the title only** - start and end
+dates, iteration and owner are never compared, conflicted or written - and prints
+the counts (per work-item field), each item whose title moved and to which side,
+the moves a re-parented item offers, the items that are gone, and the ones Azure
+DevOps would not answer for. `--apply` applies what agreed - a title only one
 side moved, in both directions - as one plan write, so the run is one Undo step
-back. A field both sides moved is a [Sync conflict](../GLOSSARY.md#sync-conflict):
-it is left exactly as it is and printed with both values, for a human to settle in
-the app, which asks for one of the two. There is deliberately no flag to resolve
-one, because nothing here may guess a side.
+back. A title both sides moved is a [Sync conflict](../GLOSSARY.md#sync-conflict)
+keyed by work item id and field: it is left exactly as it is and printed with
+both values, for a human to settle in the app, which asks for one of the two.
+There is deliberately no flag to resolve one, because nothing here may guess a
+side.
 
 A server that is not running is named as that and nothing else, and a record the
 token cannot read or write is reported with Azure DevOps' own refusal rather than
@@ -351,7 +354,7 @@ a connection set up as well, which the refusal names.
 | `milestone edit <name>`          | move or change one Milestone                            | the app                       |
 | `ado workitem <id>`              | what ADO holds, and what an import would do             | the app and ADO, reading only |
 | `ado import <id>...`             | import work items, one at a time                        | the app and ADO               |
-| `ado sync`                       | compare every linked record, and apply what agrees      | the app and ADO               |
+| `ado sync`                       | compare every linked work item, and apply what agrees   | the app and ADO               |
 | `view`                           | how the app is displaying the plan, and where it serves | the app, reading only         |
 | `view set <key> <value>`         | change one View setting                                 | the app                       |
 <!-- command-table:end -->

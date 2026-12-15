@@ -38,20 +38,8 @@ const MAPPING = {
   assignmentLevels: ["Feature", "User Story"]
 };
 
-const LINK = {
-  workItemId: 4,
-  rev: 7,
-  workItemType: "User Story",
-  datesAssumed: false,
-  values: {
-    title: "My first Story",
-    personEmail: "anna@example.com",
-    project: "Super Epic Project",
-    start: null,
-    end: null,
-    iterationPath: null
-  }
-};
+const LINK = { workItemId: 4, workItemType: "User Story", datesAssumed: false };
+const BASELINE = { rev: 7, workItemType: "User Story", values: { title: "My first Story" } };
 
 /* --- what may be published, and why not ---------------------------------- */
 
@@ -228,6 +216,7 @@ function linkedPlan() {
   plan.people[0].email = "anna@example.com";
   const assignment = plan.assignments[0];
   assignment.link = JSON.parse(JSON.stringify(LINK));
+  plan.adoBaselines = { "4": JSON.parse(JSON.stringify(BASELINE)) };
   return plan;
 }
 
@@ -253,20 +242,7 @@ test("a person setting the dates is what stops them being assumed", () => {
   assert.equal(store.get().assignments[0].link.datesAssumed, false);
 });
 
-const ASSUMED_DATES = {
-  workItemId: 4,
-  rev: 7,
-  workItemType: "User Story",
-  datesAssumed: true,
-  values: {
-    title: "My first Story",
-    personEmail: "anna@example.com",
-    project: "Super Epic Project",
-    start: null,
-    end: null,
-    iterationPath: null
-  }
-};
+const ASSUMED_DATES = { workItemId: 4, workItemType: "User Story", datesAssumed: true };
 
 test("a plan still refuses a credential in its ado block, and in a link", () => {
   const plan = linkedPlan();
@@ -276,8 +252,11 @@ test("a plan still refuses a credential in its ado block, and in a link", () => 
     broken.ado = Object.assign({}, MAPPING, { [key]: "abcdef" });
     assert.notDeepEqual(validatePlan(broken), [], "the ado block carried " + key);
     const linked = linkedPlan();
-    linked.assignments[0].link.values = Object.assign({}, LINK.values, { [key]: "abcdef" });
+    linked.assignments[0].link = Object.assign({}, LINK, { [key]: "abcdef" });
     assert.notDeepEqual(validatePlan(linked), [], "a link carried " + key);
+    const baselined = linkedPlan();
+    baselined.adoBaselines["4"].values = Object.assign({}, BASELINE.values, { [key]: "abcdef" });
+    assert.notDeepEqual(validatePlan(baselined), [], "a baseline carried " + key);
   });
 });
 
@@ -287,7 +266,7 @@ test("the link's row is the work item's, and the write back does not edit it", (
   const row = linkRow(LINK, MAPPING);
   assert.equal(row.linked, true);
   assert.equal(row.text, "4");
-  assert.match(row.title, /revision 7/);
+  assert.match(row.title, /User Story #4/);
   // The row says what the press does and what stays read-only, rather than
   // claiming PACT writes nothing.
   assert.match(row.title, /an import establishes the link/);

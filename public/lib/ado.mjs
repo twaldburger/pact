@@ -1231,36 +1231,55 @@ export function importPlacement(input) {
 }
 
 /*
- * The Link: what an imported Assignment carries so a later sync knows what both
- * sides agreed, in which field, at which revision.
+ * The Link: the membership that ties a record to an Azure DevOps work item.
  *
- * It sits in the plan beside the Assignment, because the plan is what travels.
- * The four facts are the work item's id, the revision both sides last agreed,
- * the values both sides agreed (`values`), and whether the dates are PACT's own
- * guess rather than ADO's answer (`datesAssumed`). A type name may appear beside
- * them - it is what resolves the date field on the next read - and an address
- * may not, nor anything shaped like a credential: a plan is a file people share,
- * and a key shaped like a secret is refused here exactly as it is inside the
- * mapping.
+ * It sits in the plan beside the Assignment or the Project, because the plan is
+ * what travels, and it is deliberately thin: the work item's id, the type name
+ * the row shows, and whether the Assignment's dates are PACT's own guess rather
+ * than ADO's answer. Everything shared with the work item - the revision and the
+ * agreed title - lives once in `plan.adoBaselines`, so several linked records on
+ * one work item cannot disagree about what both sides last agreed.
+ *
+ * The shape an older build wrote - a baseline copied into every link - is still
+ * read so existing plans load and are migrated (`migrateAdoLinks` in
+ * lib/plan.mjs). A credential-shaped key is refused in either shape, exactly as
+ * it is inside the mapping.
  */
-export const LINK_KEYS = Object.freeze(["workItemId", "rev", "workItemType", "values", "datesAssumed"]);
-export const LINK_VALUE_KEYS = Object.freeze(["title", "personEmail", "project", "start", "end", "iterationPath"]);
+export const LINK_KEYS = Object.freeze(["workItemId", "workItemType", "datesAssumed"]);
+export const LEGACY_LINK_KEYS = Object.freeze(["workItemId", "rev", "workItemType", "values", "datesAssumed"]);
+export const LEGACY_LINK_VALUE_KEYS = Object.freeze(["title", "personEmail", "project", "start", "end", "iterationPath"]);
+export const BASELINE_KEYS = Object.freeze(["rev", "workItemType", "values"]);
+export const BASELINE_VALUE_KEYS = Object.freeze(["title"]);
 
-/*
- * `place` is where the link sits: `"project"` for a Project's own link, and
- * nothing for an Assignment's. Both homes are checked by this one rule, so a
- * Project's link can never be shaped differently from an Assignment's. The one
- * thing a Project's link does not carry is an owner's email: an import at the
- * project level never reads `AssignedTo`, so there is no person to record.
- */
-export function linkRefusals(link, place) {
-  if (!link || typeof link !== "object" || Array.isArray(link)) return ["link must be an object"];
+// A link carrying the older build's own baseline: `rev`, or a `values` object.
+// A thin link has neither, so the two shapes are told apart by what they carry
+// rather than by a version number.
+export function isLegacyLink(link) {
+  if (!link || typeof link !== "object" || Array.isArray(link)) return false;
+  return Object.prototype.hasOwnProperty.call(link, "rev") ||
+    Object.prototype.hasOwnProperty.call(link, "values");
+}
+
+function baselineValueRefusals(values, what, errors, keys) {
+  if (!values || typeof values !== "object" || Array.isArray(values)) {
+    errors.push(what + " must be an object");
+    return;
+  }
+  Object.keys(values).forEach(function (key) {
+    if (isCredentialKey(key)) {
+      errors.push(what + " must never carry a credential: remove " + what + "." + key);
+    } else if (!keys.includes(key)) {
+      errors.push(what + " has an unknown field '" + key + "'");
+    }
+  });
+}
+
+function legacyLinkRefusals(link) {
   const errors = [];
-  const onProject = place === "project";
   Object.keys(link).forEach(function (key) {
     if (isCredentialKey(key)) {
       errors.push("the link must never carry a credential: remove link." + key);
-    } else if (!LINK_KEYS.includes(key)) {
+    } else if (!LEGACY_LINK_KEYS.includes(key)) {
       errors.push("link has an unknown field '" + key + "'");
     }
   });
@@ -1275,27 +1294,13 @@ export function linkRefusals(link, place) {
     errors.push("link.workItemType must be a work-item type name when it is given");
   }
   const values = link.values;
-  if (!values || typeof values !== "object" || Array.isArray(values)) {
-    errors.push("link.values must be an object");
-    return errors;
-  }
-  Object.keys(values).forEach(function (key) {
-    if (isCredentialKey(key)) {
-      errors.push("the link must never carry a credential: remove link.values." + key);
-    } else if (!LINK_VALUE_KEYS.includes(key)) {
-      errors.push("link.values has an unknown field '" + key + "'");
-    }
-  });
+  baselineValueRefusals(values, "link.values", errors, LEGACY_LINK_VALUE_KEYS);
+  if (!values || typeof values !== "object" || Array.isArray(values)) return errors;
   ["title", "project"].forEach(function (key) {
     if (!isNonEmptyText(values[key])) errors.push("link.values." + key + " must be a non-empty string");
   });
-  // An Assignment's link is what ties a person's time to the item, so the email
-  // is required there. A Project's link may carry one, but never a blank one.
-  if (!onProject) {
-    if (!isNonEmptyText(values.personEmail)) errors.push("link.values.personEmail must be a non-empty string");
-  } else if (values.personEmail !== undefined && !isNonEmptyText(values.personEmail)) {
-    errors.push("link.values.personEmail must be a non-empty string when it is given");
-  }
+  // The old owner's email is tolerated on a legacy link only so an old plan
+  // loads and migrates; it is no longer validated and never stored.
   ["start", "end"].forEach(function (key) {
     if (values[key] !== null && !isDateText(values[key])) {
       errors.push("link.values." + key + " must be a YYYY-MM-DD date or null");
@@ -1307,38 +1312,224 @@ export function linkRefusals(link, place) {
   return errors;
 }
 
-// The link as it is stored: the texts trimmed, an absent date kept as null
-// rather than left out, and an unset type name or iteration path left out
-// rather than stored as an empty string.
-export function normalizeLink(link, place) {
-  const onProject = place === "project";
-  const values = (link && link.values) || {};
-  const start = values.start === undefined || values.start === null || values.start === "" ? null : String(values.start);
-  const end = values.end === undefined || values.end === null || values.end === "" ? null : String(values.end);
-  const path = values.iterationPath === undefined || values.iterationPath === null
-    ? ""
-    : String(values.iterationPath).trim();
+/*
+ * The same rule checks a Project's link and an Assignment's: the thin shape is
+ * identical for both homes.
+ */
+export function linkRefusals(link) {
+  if (!link || typeof link !== "object" || Array.isArray(link)) return ["link must be an object"];
+  if (isLegacyLink(link)) return legacyLinkRefusals(link);
+  const errors = [];
+  Object.keys(link).forEach(function (key) {
+    if (isCredentialKey(key)) {
+      errors.push("the link must never carry a credential: remove link." + key);
+    } else if (!LINK_KEYS.includes(key)) {
+      errors.push("link has an unknown field '" + key + "'");
+    }
+  });
+  if (!Number.isInteger(link.workItemId) || link.workItemId <= 0) {
+    errors.push("link.workItemId must be a work item id");
+  }
+  if (typeof link.datesAssumed !== "boolean") errors.push("link.datesAssumed must be a boolean");
+  if (link.workItemType !== undefined && !isNonEmptyText(link.workItemType)) {
+    errors.push("link.workItemType must be a work-item type name when it is given");
+  }
+  return errors;
+}
+
+// The thin link as it is stored: the type trimmed and left out when empty. A
+// legacy link normalises to the same thin shape, its shared values left for the
+// baseline and its dropped fields (owner, dates, iteration, project, revision)
+// gone.
+export function normalizeLink(link) {
   const normalized = {
-    workItemId: Number(link.workItemId),
-    rev: Number(link.rev),
-    values: {
-      title: String(values.title === undefined || values.title === null ? "" : values.title).trim(),
-      personEmail: String(values.personEmail === undefined || values.personEmail === null ? "" : values.personEmail).trim(),
-      project: String(values.project === undefined || values.project === null ? "" : values.project).trim(),
-      start: start,
-      end: end,
-      iterationPath: path === "" ? null : path
-    },
-    datesAssumed: !!link.datesAssumed
+    workItemId: Number(link && link.workItemId),
+    datesAssumed: !!(link && link.datesAssumed)
   };
-  // A Project's link has no owner, so an empty email is left out of its values
-  // rather than stored as a blank field a sync would have to read as one.
-  if (onProject && normalized.values.personEmail === "") delete normalized.values.personEmail;
-  const type = link.workItemType === undefined || link.workItemType === null
-    ? ""
-    : String(link.workItemType).trim();
-  if (type !== "") normalized.workItemType = type;
+  const type = link && link.workItemType !== undefined && link.workItemType !== null
+    ? String(link.workItemType).trim()
+    : "";
+  if (type !== "") {
+    // Canonical key order beside workItemId, as one row's identity reads.
+    return { workItemId: normalized.workItemId, workItemType: type, datesAssumed: normalized.datesAssumed };
+  }
   return normalized;
+}
+
+// The baseline an older build copied into a link: the work item's revision, its
+// type name and the title both sides agreed. Dates and iteration are dropped -
+// sync compares and writes title only - and the owner's email was never a
+// shared value at all.
+export function legacyLinkBaseline(link) {
+  const baseline = { rev: Number(link && link.rev) };
+  const type = link && link.workItemType !== undefined && link.workItemType !== null
+    ? String(link.workItemType).trim()
+    : "";
+  if (type !== "") baseline.workItemType = type;
+  const title = link && link.values ? link.values.title : "";
+  baseline.values = { title: String(title === undefined || title === null ? "" : title).trim() };
+  return baseline;
+}
+
+/*
+ * The shared baseline: one per work item, keyed in `plan.adoBaselines` by the
+ * work item's id. It holds the revision both sides last agreed and the title
+ * they agreed on - the only field sync compares and writes. The optional type
+ * name is kept because it is the work item's own fact.
+ */
+export function baselineRefusals(baseline, what) {
+  const name = what || "baseline";
+  if (!baseline || typeof baseline !== "object" || Array.isArray(baseline)) {
+    return [name + " must be an object"];
+  }
+  const errors = [];
+  Object.keys(baseline).forEach(function (key) {
+    if (isCredentialKey(key)) {
+      errors.push(name + " must never carry a credential: remove " + name + "." + key);
+    } else if (!BASELINE_KEYS.includes(key)) {
+      errors.push(name + " has an unknown field '" + key + "'");
+    }
+  });
+  if (!Number.isInteger(baseline.rev) || baseline.rev < 0) {
+    errors.push(name + ".rev must be the work item's revision, a whole number from 0");
+  }
+  if (baseline.workItemType !== undefined && !isNonEmptyText(baseline.workItemType)) {
+    errors.push(name + ".workItemType must be a work-item type name when it is given");
+  }
+  const values = baseline.values;
+  baselineValueRefusals(values, name + ".values", errors, BASELINE_VALUE_KEYS);
+  if (values && typeof values === "object" && !Array.isArray(values) && !isNonEmptyText(values.title)) {
+    errors.push(name + ".values.title must be a non-empty string");
+  }
+  return errors;
+}
+
+export function normalizeBaseline(baseline) {
+  const normalized = { rev: Number(baseline && baseline.rev) };
+  const type = baseline && baseline.workItemType !== undefined && baseline.workItemType !== null
+    ? String(baseline.workItemType).trim()
+    : "";
+  if (type !== "") normalized.workItemType = type;
+  const title = baseline && baseline.values ? baseline.values.title : "";
+  normalized.values = { title: String(title === undefined || title === null ? "" : title).trim() };
+  return normalized;
+}
+
+/*
+ * The reference rules that tie links and baselines together on a whole plan:
+ * every thin link's work item has a baseline entry, no baseline is orphaned with
+ * no link pointing at it, and the baseline shapes hold. A legacy link carries
+ * its own baseline and is migrated on load, so it needs no entry to be valid.
+ */
+export function adoLinkRefusals(plan) {
+  const errors = [];
+  const baselines = plan && plan.adoBaselines;
+  const entries = {};
+  if (baselines !== undefined) {
+    if (!baselines || typeof baselines !== "object" || Array.isArray(baselines)) {
+      errors.push("adoBaselines must be an object");
+    } else {
+      Object.keys(baselines).forEach(function (key) {
+        if (!/^[1-9]\d*$/.test(key)) {
+          errors.push("adoBaselines has a key that is not a work item id: '" + key + "'");
+          return;
+        }
+        entries[key] = baselines[key];
+        baselineRefusals(baselines[key], "adoBaselines." + key).forEach(function (message) {
+          errors.push(message);
+        });
+      });
+    }
+  }
+  const referenced = new Set();
+  const records = [];
+  const listOf = function (list, place) {
+    (Array.isArray(list) ? list : []).forEach(function (record) {
+      if (!record || !record.link) return;
+      const id = Number(record.link.workItemId);
+      if (Number.isInteger(id) && id > 0) {
+        referenced.add(String(id));
+        records.push({ record: record, place: place });
+      }
+    });
+  };
+  listOf(plan && plan.projects, "project");
+  listOf(plan && plan.assignments, "assignment");
+  records.forEach(function (entry) {
+    const link = entry.record.link;
+    if (isLegacyLink(link)) return;
+    const id = String(Number(link.workItemId));
+    if (!Object.prototype.hasOwnProperty.call(entries, id)) {
+      errors.push("the " + entry.place + " " + (entry.record.id || "") + " links work item #" + id +
+        " with no baseline entry in adoBaselines");
+    }
+  });
+  Object.keys(entries).forEach(function (key) {
+    if (!referenced.has(key)) {
+      errors.push("adoBaselines." + key + " has no link referencing it");
+    }
+  });
+  return errors;
+}
+
+/*
+ * The rule for a live work item's links as a group: live linked Assignments on
+ * one item share one Project, and a live Project link never shares its item with
+ * live Assignments. Legacy plans still load with a mismatch; the store refuses to
+ * create or change one, and a sync refuses the group with one of these sentences.
+ */
+export function adoLinkGroupRefusal(plan, workItemId) {
+  const id = Number(workItemId);
+  if (!(id > 0)) return "";
+  const projectNames = new Map();
+  (plan && Array.isArray(plan.projects) ? plan.projects : []).forEach(function (project) {
+    if (project) projectNames.set(project.id, project.name || "");
+  });
+  const projects = [];
+  const assignments = [];
+  (plan && Array.isArray(plan.projects) ? plan.projects : []).forEach(function (project) {
+    if (project && !project.archived && project.link && Number(project.link.workItemId) === id) {
+      projects.push(project);
+    }
+  });
+  (plan && Array.isArray(plan.assignments) ? plan.assignments : []).forEach(function (assignment) {
+    if (assignment && !assignment.archived && assignment.link && Number(assignment.link.workItemId) === id) {
+      assignments.push(assignment);
+    }
+  });
+  if (projects.length > 0 && assignments.length > 0) {
+    return "Work item #" + id + " is linked by both the Project \"" + (projects[0].name || "") +
+      "\" and the Assignment \"" + (assignments[0].name || "an unnamed Assignment") +
+      "\": a live work item may be linked by a Project or by Assignments, not both.";
+  }
+  const projectIds = [];
+  assignments.forEach(function (assignment) {
+    if (!projectIds.includes(assignment.projectId)) projectIds.push(assignment.projectId);
+  });
+  if (projectIds.length > 1) {
+    const names = projectIds.map(function (projectId) {
+      return "\"" + (projectNames.get(projectId) || "an unknown Project") + "\"";
+    });
+    return "Assignments linked to work item #" + id + " sit on two Projects, " +
+      names.join(" and ") + ": live Assignments linked to one work item must share one Project.";
+  }
+  return "";
+}
+
+export function adoLinkGroupRefusals(plan) {
+  const ids = [];
+  const add = function (record) {
+    const id = Number(record && record.link && record.link.workItemId);
+    if (id > 0 && !ids.includes(id)) ids.push(id);
+  };
+  (plan && Array.isArray(plan.projects) ? plan.projects : []).forEach(function (project) {
+    if (project && !project.archived && project.link) add(project);
+  });
+  (plan && Array.isArray(plan.assignments) ? plan.assignments : []).forEach(function (assignment) {
+    if (assignment && !assignment.archived && assignment.link) add(assignment);
+  });
+  return ids.map(function (id) { return adoLinkGroupRefusal(plan, id); })
+    .filter(function (message) { return message !== ""; });
 }
 
 /*
@@ -1462,18 +1653,14 @@ export function linkType(link) {
 }
 
 /*
- * What the row used to spell out, kept where this app explains things: the
- * work item's type, the revision both sides last agreed, and the assumed marker
- * when its dates are PACT's own guess rather than ADO's answer. The marker is
- * there because an assumed date is never written back to ADO until a person
- * confirms it, so a reader should be able to see which kind of date a block
- * carries.
+ * What a row's hover title says: the work item's type and id, and the assumed
+ * marker when its dates are PACT's own guess rather than ADO's answer. The
+ * revision is the shared baseline's business and is not repeated here.
  */
 export function linkFacts(link) {
   const facts = link || {};
   const type = String(facts.workItemType === undefined || facts.workItemType === null ? "" : facts.workItemType).trim();
-  let text = (type === "" ? "Work item " : type + " ") + "#" + facts.workItemId +
-    ", revision " + facts.rev;
+  let text = (type === "" ? "Work item " : type + " ") + "#" + facts.workItemId;
   if (facts.datesAssumed) text += " - its dates are assumed";
   return text + ".";
 }
@@ -1482,8 +1669,8 @@ export function linkFacts(link) {
 // lead it; these say what the row is not, which is the part a reader cannot
 // tell by looking at it.
 const LINK_READ_ONLY_TIP =
-  "It is read-only here: an import establishes the link, and the write back publishes the Assignment's " +
-  "allocation and its start sprint rather than editing the link.";
+  "It is read-only here: an import establishes the link, a sync compares and writes the title only, " +
+  "and the write back publishes the Assignment's allocation and its start sprint rather than editing the link.";
 const LINK_NOT_LINKED_TIP =
   "No Azure DevOps work item behind this record: an import creates the link, and PACT does not " +
   "write to ADO yet.";
@@ -1503,8 +1690,6 @@ const LINK_NOT_LINKED_TIP =
  * the plan's mapping can build its address, so a plan with no mapping reads `not
  * linked` rather than any invented one.
  *
- * Nothing here reads `values.personEmail`: a Project's link carries no owner, so
- * a row that assumed one would break on the half of the plan that has no owner.
  */
 export function linkRow(link, mapping) {
   const url = workItemUrl(link, mapping);
@@ -1568,10 +1753,10 @@ export function workItemName(link) {
  * sit in - a state a plan cannot reach through the app, since deleting a Project
  * takes its Assignments with it.
  *
- * A row carries the link's identity only - the item, its revision and the type
- * and assumed marker the row's hover title reads - and never its baseline: the
- * list needs to say which item a record is, and the agreed values are the sync's
- * business rather than the panel's.
+ * A row carries the link's identity only - the item, the revision read from its
+ * shared baseline, and the type and assumed marker the row's hover title reads -
+ * and none of the agreed title: the list needs to say which item a record is,
+ * and the agreed values are the sync's business rather than the panel's.
  */
 export function linkGroups(plan) {
   const source = plan || {};
@@ -1585,20 +1770,32 @@ export function linkGroups(plan) {
     rowsOf.set(project.id, rows);
     groups.push({ projectId: project.id, project: project.name || "", rows: rows });
   });
+  const baselines = baselinesOf(source);
   projects.forEach(function (project) {
-    if (project && project.id && project.link) rowsOf.get(project.id).push(linkedRowOf("project", project));
+    if (project && project.id && project.link) {
+      rowsOf.get(project.id).push(linkedRowOf("project", project, baselines));
+    }
   });
   assignments.forEach(function (assignment) {
     if (!assignment || !assignment.link) return;
     const rows = rowsOf.get(assignment.projectId);
-    if (rows) rows.push(linkedRowOf("assignment", assignment));
+    if (rows) rows.push(linkedRowOf("assignment", assignment, baselines));
   });
   return groups.filter(function (group) { return group.rows.length > 0; });
 }
 
-// One row of that list: what the record is, and the link's identity alone.
-function linkedRowOf(kind, record) {
+function baselinesOf(plan) {
+  const baselines = plan && plan.adoBaselines;
+  return baselines && typeof baselines === "object" && !Array.isArray(baselines) ? baselines : {};
+}
+
+// One row of that list: what the record is, and the link's identity alone. The
+// revision is read from the shared baseline where the plan has one, and from a
+// legacy link's own copy otherwise.
+function linkedRowOf(kind, record, baselines) {
   const link = record.link || {};
+  const baseline = (baselines || {})[String(Number(link.workItemId))];
+  const rev = baseline && Number.isInteger(baseline.rev) ? baseline.rev : (Number(link.rev) || 0);
   return {
     kind: kind,
     recordId: record.id,
@@ -1606,7 +1803,7 @@ function linkedRowOf(kind, record) {
     archived: record.archived === true,
     link: {
       workItemId: Number(link.workItemId) || 0,
-      rev: Number(link.rev) || 0,
+      rev: rev,
       workItemType: typeof link.workItemType === "string" ? link.workItemType : "",
       datesAssumed: link.datesAssumed === true
     }
@@ -1968,19 +2165,16 @@ export function goneOffer(facts) {
  */
 
 /*
- * The fields a link's baseline holds and a sync compares. Nothing ADO carries
- * that PACT does not - state, tags, story points, the owner - is compared or
- * imported here, and `values.project` and `values.personEmail` are left out for
- * a reason of their own: a Project's name is where the item sits rather than a
- * field of it, and an owner is ADO's assignment rather than the work.
+ * The fields a sync compares: the title, and nothing else. The captain's rule is
+ * that sync stays simple enough to understand what it does and does not sync -
+ * start and end dates and the iteration path are never compared, conflicted or
+ * written, and the owner's email is not stored on the link at all. The shared
+ * baseline holds the revision and the one agreed title.
  */
-export const SYNC_FIELDS = Object.freeze(["title", "start", "end", "iterationPath"]);
+export const SYNC_FIELDS = Object.freeze(["title"]);
 
 const SYNC_LABELS = Object.freeze({
-  title: "Title",
-  start: "Start date",
-  end: "End date",
-  iterationPath: "Iteration path"
+  title: "Title"
 });
 
 // A field as a person reads it in the conflict ask, and as the press's own
@@ -1990,53 +2184,40 @@ export function syncFieldLabel(field) {
 }
 
 /*
- * A field's value as both sides are compared: the day of a date, the trimmed
- * text of a title or a path, and null for nothing at all. So `""` and `null`
- * never read as two different answers, and a date ADO wrote as an instant is
- * compared by the day it lands on - the same rule the import and the write back
- * read dates by.
+ * A title as both sides are compared: trimmed text, and null for nothing at
+ * all, so `""` and `null` never read as two different answers.
  */
-export function syncValue(field, value) {
-  if (field === "start" || field === "end") return datePart(value) || null;
+export function syncValue(value) {
   const text = String(value === undefined || value === null ? "" : value).trim();
   return text === "" ? null : text;
 }
 
 /*
- * Whether PACT's value in a field is a decision that may be published, or has
- * no standing at all.
- *
- * An assumed date is PACT's guess rather than a person's decision, so it is
- * never sent to ADO and never counted against ADO's: it simply has no standing,
- * which means it can neither move nor conflict - ADO's real date arrives
- * silently if ADO has one, and nothing is written for that field if it has
- * none. The iteration path is PACT's opinion on the same terms, because PACT
- * derives it from the day its block starts rather than storing it; it is only
- * given a value when PACT's own dates moved. An Assignment with no name has
- * nothing to call the item in ADO, so a blank title is no standing either.
+ * PACT's own title opinion for a work item: the common non-empty trimmed name
+ * when every active linked Assignment agrees on one, and null (no opinion) when
+ * they differ or any is unnamed. For one Assignment this is today's title rule;
+ * for several it stops one person's local label from renaming the ADO item.
  */
-function pactStanding(field, pactValues) {
-  const pact = pactValues || {};
-  const value = syncValue(field, pact[field]);
-  if (field === "title") return value !== null;
-  if (pact.datesAssumed) return false;
-  return value !== null;
+export function agreedTitle(names) {
+  const list = Array.isArray(names) ? names : [];
+  if (list.length === 0) return null;
+  const values = list.map(function (name) {
+    return String(name === undefined || name === null ? "" : name).trim();
+  });
+  if (values.some(function (value) { return value === ""; })) return null;
+  return values.every(function (value) { return value === values[0]; }) ? values[0] : null;
 }
 
 /*
- * One link's per-field diff: what each side holds, which side moved it since
- * the baseline, and therefore what to do about it.
+ * One work item's per-field diff: what each side holds, which side moved it
+ * since the shared baseline, and therefore what to do about it.
  *
  * Three outcomes and a silence. `ado` only ADO moved, so its value is taken;
  * `pact` only PACT moved, so PACT's value is written back; `conflict` both
  * moved, so a person is asked and the sync never chooses. A field neither side
  * moved is absent from the answer rather than reported as agreed, because a
- * list of everything that did not change is not a diff.
- *
- * `fields` is what the record and its item are compared on: an Assignment
- * carries the four, a Project's link its title alone, and a work-item type ADO
- * gives no end date cannot carry one, so that field is left out rather than
- * shown as a difference that can never be written.
+ * list of everything that did not change is not a diff. An unnamed PACT record
+ * has no title opinion, so its blank value can neither move nor conflict.
  */
 export function diffLink(baseline, pactValues, adoFields, fields) {
   const before = baseline || {};
@@ -2044,11 +2225,11 @@ export function diffLink(baseline, pactValues, adoFields, fields) {
   const ado = adoFields || {};
   const results = [];
   (fields || SYNC_FIELDS).forEach((field) => {
-    const agreed = syncValue(field, before[field]);
-    const pactValue = syncValue(field, pact[field]);
-    const adoValue = syncValue(field, ado[field]);
+    const agreed = syncValue(before[field]);
+    const pactValue = syncValue(pact[field]);
+    const adoValue = syncValue(ado[field]);
     const adoMoved = adoValue !== agreed;
-    const pactMoved = pactStanding(field, pactValues) && pactValue !== agreed;
+    const pactMoved = pactValue !== null && pactValue !== agreed;
     if (!adoMoved && !pactMoved) return;
     results.push({
       field: field,
@@ -2059,43 +2240,6 @@ export function diffLink(baseline, pactValues, adoFields, fields) {
     });
   });
   return results;
-}
-
-/*
- * The fields one linked record is compared on. A Project's link holds a title
- * and no dates, so a Project is compared on its name alone. An Assignment is
- * compared on the title, its start, its end and the iteration path - except
- * that a work-item type with no end field is left out, because ADO has no field
- * to write an end date to and comparing one would report a change that can
- * never land.
- */
-export function syncFieldsFor(place, workItemType) {
-  if (place === "project") return ["title"];
-  const fields = ["title", "start"];
-  if (schedulingFields(workItemType).end !== "") fields.push("end");
-  fields.push("iterationPath");
-  return fields;
-}
-
-// The work-item reference name a compared field is written to, resolved per
-// type for the end date as the import reads it.
-export function syncWriteField(field, workItemType) {
-  if (field === "title") return ADO_FIELDS.title;
-  if (field === "start") return ADO_FIELDS.startDate;
-  if (field === "end") return schedulingFields(workItemType).end;
-  if (field === "iterationPath") return ADO_FIELDS.iterationPath;
-  return "";
-}
-
-/*
- * The value a field is written with. A date goes as ADO's own instant form at
- * midnight UTC, because that is what its date fields are and what the field
- * then reads back as: the day, not a day shifted by this machine's zone. Every
- * other field is written as the value it was compared as.
- */
-export function syncWriteValue(field, value) {
-  if (field === "start" || field === "end") return syncValue(field, value) + "T00:00:00Z";
-  return syncValue(field, value);
 }
 
 /*
@@ -2206,13 +2350,11 @@ export function syncAgeLine(at, now) {
   return days === 1 ? "Last full sync: 1 day ago" : "Last full sync: " + days + " days ago";
 }
 
-// A value as the conflict's own words name it: the day, the path, the title, and
-// `no iteration` for a path ADO holds none of - a blank would read as a missing
-// value rather than as the answer it is.
-export function syncValueText(field, value) {
-  const held = syncValue(field, value);
-  if (held !== null) return held;
-  return field === "iterationPath" ? "no iteration" : "not set";
+// A title as the conflict's own words name it: the trimmed text, and `not set`
+// for a blank that would otherwise read as a missing value.
+export function syncValueText(value) {
+  const held = syncValue(value);
+  return held !== null ? held : "not set";
 }
 
 // The one sentence a conflict is asked with: which field, what PACT has and
@@ -2220,29 +2362,6 @@ export function syncValueText(field, value) {
 // are the two answers; there is deliberately no default.
 export function syncConflictQuestion(conflict) {
   const c = conflict || {};
-  return syncFieldLabel(c.field) + ": PACT has " + syncValueText(c.field, c.pact) +
-    ", Azure DevOps has " + syncValueText(c.field, c.ado) + ".";
-}
-
-/*
- * Why a field cannot be applied to the plan's own record, when ADO's date is
- * the cause: taking ADO's start or end could put the block outside the plan's
- * period, or turn its dates around, and neither is a plan PACT will write. The
- * refusal names the item and says nothing was applied to it.
- */
-export function syncDateRefusal(facts) {
-  const f = facts || {};
-  const item = "work item " + f.workItemId;
-  if (f.cause === "crossed") {
-    return "Azure DevOps gives " + item + " a start of " + f.start + " and an end of " + f.end +
-      ", which would put this Assignment's start after its end, so nothing was applied to it. " +
-      "Fix the dates on one side and sync again.";
-  }
-  if (f.cause === "missing") {
-    return "Azure DevOps no longer holds a " + (f.field === "end" ? "end" : "start") + " date for " +
-      item + ", and a block needs both ends, so nothing was applied to it. Set the date on one side " +
-      "and sync again.";
-  }
-  return "Azure DevOps gives " + item + " dates outside the plan's period, so nothing was applied to it. " +
-    "Widen the plan's period or archive the record, then sync again: " + f.detail;
+  return syncFieldLabel(c.field) + ": PACT has " + syncValueText(c.pact) +
+    ", Azure DevOps has " + syncValueText(c.ado) + ".";
 }

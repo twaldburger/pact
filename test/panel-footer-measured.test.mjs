@@ -35,32 +35,16 @@ const ARCHIVED_FOOTER = ["Unlink", "Restore", "Delete", "Save"];
 
 /* --- the app, with a link on a Project and on an Assignment -------------- */
 
-const LINK_VALUES = {
-  title: "Work on the plan",
-  project: "Plan",
-  start: null,
-  end: null,
-  iterationPath: null
-};
-
 function projectLink(id) {
-  return {
-    workItemId: id,
-    rev: 1,
-    datesAssumed: false,
-    workItemType: "User Story",
-    values: Object.assign({}, LINK_VALUES)
-  };
+  return { workItemId: id, datesAssumed: false, workItemType: "User Story" };
 }
 
-function assignmentLink(id, email) {
-  return {
-    workItemId: id,
-    rev: 1,
-    datesAssumed: true,
-    workItemType: "Task",
-    values: Object.assign({}, LINK_VALUES, { personEmail: email })
-  };
+function assignmentLink(id) {
+  return { workItemId: id, datesAssumed: true, workItemType: "Task" };
+}
+
+function baselineFor(id) {
+  return { rev: 1, workItemType: "User Story", values: { title: "Work on the plan" } };
 }
 
 async function api(base, method, urlPath, body) {
@@ -91,12 +75,10 @@ async function startApp() {
   const plan = await api(base, "GET", "/api/plan");
   const project = plan.projects[0];
   const assignment = plan.assignments[0];
-  const person = plan.people.find((p) => p.id === assignment.personId);
-  // A link holds the work item's owner email, so the record it sits on needs one.
-  if (!person.email) await api(base, "PATCH", "/api/people/" + encodeURIComponent(person.id), { email: person.id + "@example.com" });
-  const email = person.email || person.id + "@example.com";
-  await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { link: projectLink(101) });
-  await api(base, "PATCH", "/api/assignments/" + encodeURIComponent(assignment.id), { link: assignmentLink(102, email) });
+  await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id),
+    { link: projectLink(101), baseline: baselineFor(101) });
+  await api(base, "PATCH", "/api/assignments/" + encodeURIComponent(assignment.id),
+    { link: assignmentLink(102), baseline: baselineFor(102) });
 
   // The archived foot is the same rule with different labels, so it is measured
   // too: an Assignment inside the plan's period, linked, then archived.
@@ -108,7 +90,7 @@ async function startApp() {
     share: 20
   });
   await api(base, "PATCH", "/api/assignments/" + encodeURIComponent(archived.id),
-    { link: assignmentLink(103, email) });
+    { link: assignmentLink(103), baseline: baselineFor(103) });
   await api(base, "DELETE", "/api/assignments/" + encodeURIComponent(archived.id));
 
   return {
