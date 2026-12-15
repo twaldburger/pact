@@ -5651,7 +5651,9 @@ function reportTagBlockRow(label, columns) {
 }
 
 // FTE-days by tag: one block per key, a subtotal closing each, and the plan's
-// own total under them all. A key is a dimension of its own, so every block
+// own total under them all. A row under a keyed heading prints the tag's value
+// alone, since the heading already names its key. A key is a dimension of its
+// own, so every block
 // counts the same plan's days once and the blocks do not add up; the subtotal
 // says what its own dimension came to.
 function reportTagSection(model) {
@@ -5823,9 +5825,8 @@ function reportMatrixEntries(entries) {
 // than three views. The chips are the same chooser the by-tag views draw, told
 // to read all three levels; they narrow which rows are listed, never a listed
 // tag's counts, and the Filter narrows that list further as it does in every
-// view. A key is grouped by the rows' order and by the key every first cell
-// keeps rather than by a heading row: the report's table spans no columns, so a
-// heading would be a row of blanks. Nothing here is a time series, and the
+// view. The rows are one flat alphabetical list by the whole tag text, with no
+// key blocks. Nothing here is a time series, and the
 // heading says what a dash is. It draws no bucket columns and reads no zoom,
 // because a count has no period, and it carries no absences line: that line is
 // for the views whose figures are net of absences (owner's decision,
