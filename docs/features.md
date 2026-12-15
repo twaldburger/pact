@@ -1188,8 +1188,9 @@ never required.
   [Project](../GLOSSARY.md#project): the title verbatim as its name, the
   least-used colour slot as any new Project takes, and no notes. Its `AssignedTo`
   is not read at all - a Project needs no owner - and no Assignment is created.
-  The import records the item's [Link](../GLOSSARY.md#link), with its baseline, on
-  that Project, so a later sync can keep its name current.
+  The import records the item's [Link](../GLOSSARY.md#link) and its shared
+  [Baseline](../GLOSSARY.md#baseline) on that Project, so a later sync can keep
+  its name current.
 - An item whose type is in the **assignment levels** becomes an
   [Assignment](../GLOSSARY.md#assignment): the title as its own Name, the owner
   matched to a Person, the parents walked for the Project, and the dates by the
@@ -1304,22 +1305,23 @@ grid rather than understating the work. The plan's
 [Step](../GLOSSARY.md#step) still governs the Share steppers and the vertical
 drag; it no longer decides what an import starts at.
 
-The import records a [Link](../GLOSSARY.md#link) beside the Assignment:
-`{ workItemId, rev, workItemType, values, datesAssumed }`, where `values` are the
-fields both sides agreed - the title, the owner's email, the project-level item's
-title, ADO's start and end (null when it holds none) and the iteration path. A
-project-level import stores the same link shape on the Project, with no owner's
-email because it read no owner, and with the dates empty because a Project has
-none. That
-[Baseline](../GLOSSARY.md#baseline) is what a later sync compares field by field,
-so an empty start means "PACT moved this", not "both agree on today". A
-credential-shaped key inside the link is refused when the plan is read or
-written, exactly as one inside the mapping is, and a link anywhere but an
-Assignment or a Project - on a Person or a Milestone - is refused too. The link
-is optional throughout: a
-plan without one loads, validates and behaves as it did before, and a linked
-record is ordinary afterwards - same panels, same figures, same
-rules.
+The import records a thin [Link](../GLOSSARY.md#link) beside the Assignment:
+`{ workItemId, workItemType, datesAssumed }`. Everything shared with the work
+item lives once per work item in the plan's `adoBaselines`, keyed by the work
+item's id, as `{ rev, workItemType, values: { title } }` - the revision both
+sides last agreed and the one title sync compares and writes. Dates and the
+iteration path are not part of it: the import still reads ADO's dates and
+iteration once to place the block, but sync never compares or writes them, and
+the owner is the Assignment's Person rather than a field on the link. A
+project-level import stores the same thin link and shared baseline on the
+Project. A credential-shaped key inside the link or the baseline is refused when
+the plan is read or written, exactly as one inside the mapping is, and a link
+anywhere but an Assignment or a Project - on a Person or a Milestone - is refused
+too. An old plan whose links carry their own copy of the baseline still loads and
+is migrated: the shared entry takes the highest revision when one work item
+appears twice, and nothing is merged. The link is optional throughout: a plan
+without one loads, validates and behaves as it did before, and a linked record
+is ordinary afterwards - same panels, same figures, same rules.
 
 **A copy never inherits the link.** Copying a linked Assignment, or a linked
 Project, makes an unlinked record. Two records pointing at one work item would
@@ -1347,14 +1349,13 @@ linked` in the same quiet style, because an invented address would point at
 something real and wrong.
 
 The facts the row used to spell out are its hover title, which is where this app
-explains things: the work item's type, the revision both sides last agreed, and
-whether the dates are assumed, beside the sentence saying what the row is not.
-The row itself edits nothing and presses nothing: an import establishes the
-link, a [sync](#syncing-a-plan-with-azure-devops) takes the fields both sides
-agree and writes PACT's back, and an `Unlink` in the record's footer removes the
-link altogether - none of them rewrites the link by hand, so the row is
-read-only on both records. It assumes no owner either, because a Project's link
-carries none.
+explains things: the work item's type and id, and whether the dates are assumed,
+beside the sentence saying what the row is not. The row itself edits nothing and
+presses nothing: an import establishes the link, a
+[sync](#syncing-a-plan-with-azure-devops) compares and writes the title only and
+never dates or iteration, and an `Unlink` in the record's footer removes the link
+altogether - none of them rewrites the link by hand, so the row is read-only on
+both records. It stores no owner either: the owner is the record's Person.
 
 **`Unlink` takes the link off and keeps everything else.** It is a plan change
 on the record rather than an Azure DevOps operation, so its press sits in the
@@ -1362,10 +1363,10 @@ record's footer with `Copy`, `Archive`, `Delete` and `Save` - left of the two
 that destroy something, because it destroys nothing - and it is drawn wherever
 a link exists: an Assignment's panel and a Project's alike, an archived
 record's included, and for nothing at all when there is no link. `Unlink`
-removes the record's link and the baseline it holds
-and **nothing else**: the dates, the share, the tags, the note and both ends stay
-exactly as they were, so a record stops being connected without becoming a
-different record. It is one plan write and therefore one step of
+removes the record's link and - when no other record still links that work item
+- its shared [Baseline](../GLOSSARY.md#baseline), and **nothing else**: the
+dates, the share, the tags, the note and both ends stay exactly as they were, so
+a record stops being connected without becoming a different record. It is one plan write and therefore one step of
 [Undo](../GLOSSARY.md#undo), reversible in one press, and it raises no
 confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
@@ -1417,7 +1418,7 @@ or the refusal's own sentence. Below the import it holds `Sync all` with the
 preview showed, and below that the list of every linked record, grouped by
 Project, with a count line above it and each row's own `Sync` and `Unlink`. The
 two explanations that used to sit under those presses are gone: what an import
-does one item at a time, and that a sync compares field by field and writes
+does one item at a time, and that a sync compares the title only and writes
 nothing until Apply, are on the presses' own titles. Nothing about the URL, the
 token or the
 mapping's levels is in it: the settings are the other door. The row a linked record shows
@@ -1443,10 +1444,13 @@ it while it does: only values a person decided go out. ADO's own dates and dates
 a person set are not assumed, and a person setting either end of a linked
 Assignment is what clears the marker. The marker is stored rather than inferred,
 so a save that sends the same dates back leaves it as it was and only a real
-decision unblocks the write. A [sync](#syncing-a-plan-with-azure-devops) gives an
-assumed date no standing either, so the rule holds whichever run writes.
+decision unblocks the write.
 
-**One comment per work item, updated in place.** The comment's own first line is
+**The shared baseline holds the title and the revision.** The write back reads
+the item's title and the revision it must test from the shared
+[Baseline](../GLOSSARY.md#baseline), and reads the dates and the start sprint it
+publishes from the Assignment itself; on success it records the settled revision
+back in that baseline. **One comment per work item, updated in place.** The comment's own first line is
 the marker - **Allocation, from PACT**, the words in bold rather than an HTML
 comment, so a reader can see which comment PACT maintains. PACT's own comment is
 edited; a comment that does not begin with the marker is somebody else's and is
@@ -1488,10 +1492,9 @@ claims a state the item is not in. When the comment fails afterwards, the
 refusal says exactly that: the iteration moved and the comment did not, followed
 by the reason the comment failed. The baseline is written once both calls have
 landed: it takes the revision the item is at after the comment - a comment is a
-revision of the work item too, one past the patch's - beside the agreed dates,
-the iteration path and the cleared assumed marker, because a baseline one behind
-the comment would read PACT's own comment as somebody else's change and refuse
-every later write. When the comment fails instead, the plan records the revision
+revision of the work item too, one past the patch's - beside the agreed title,
+because a baseline one behind the comment would read PACT's own comment as
+somebody else's change and refuse every later write. When the comment fails instead, the plan records the revision
 the patch answered with and the refusal says so, so a later write back reports a
 moved item rather than claiming the two agreed.
 
@@ -1536,120 +1539,112 @@ calls nothing - documented under
 
 ## Syncing a plan with Azure DevOps
 
-**The sync.** Every record on the plan that carries a
-[Link](../GLOSSARY.md#link) - an Assignment or a Project - can be compared with
-its work item, field by field, and what the comparison agrees applied. The
-comparison is against the [Baseline](../GLOSSARY.md#baseline) the import
-recorded, never against a timestamp: the baseline is what both sides last
-agreed, so it says which side moved which field without PACT keeping a
-field-level log of its own. A run is a
+**The sync.** Every work item the plan links to - one group per work item, made
+of its shared [Baseline](../GLOSSARY.md#baseline) and its active (non-archived)
+linked records - can be compared with Azure DevOps, and what the comparison
+agrees applied. The comparison is against the shared baseline, never against a
+timestamp: the baseline is what both sides last agreed, so it says which side
+moved without PACT keeping a field-level log of its own. A run is a
 [Sync](../GLOSSARY.md#sync), and it is manual: it happens when a person presses
 `Sync all`, or a row's own `Sync`, and at no other time.
 
-**Per field, three outcomes and a silence.** A field that moved on exactly one
-side since the baseline takes that side silently: ADO's value arrives on the
-plan, or PACT's is written back to ADO. A field that moved on **both** sides is a
-conflict, and the sync asks. A field neither side moved is not mentioned at all -
+**Only the title is compared and written.** Start and end dates, the iteration
+path, the owner, the Share, tags, state and story points are never compared,
+never conflicted and never written. Import still reads ADO's dates and iteration
+once to place the block, but that is placement rather than sync. What sync
+compares is the one agreed title in the shared baseline: a Project's title is its
+name, and for active linked Assignments PACT's title is the common non-empty
+trimmed name when every active linked Assignment agrees on it. When they
+disagree, or any is unnamed, PACT has no title opinion, so a local label on one
+person's block never renames the ADO item; for a single link this is exactly the
+older title rule.
+
+**Per field, three outcomes and a silence.** A title that moved on exactly one
+side since the baseline takes that side silently: ADO's title arrives on the
+plan, or PACT's is written back to ADO. A title that moved on **both** sides is a
+conflict, and the sync asks. A title neither side moved is not mentioned at all -
 a list of everything that did not change is not a diff, so the preview names only
 what would move.
 
-**The fields are the baseline's own** - the title, the start date, the end date
-and the iteration path - and nothing else. What ADO carries that PACT does not
-is not imported here: state, tags and story points are a team's own business, and
-an owner is an assignment rather than the work. `values.project` is the Project a
-record sits in rather than a field of the item, and the owner's email is how the
-import matched a Person. A Project's link holds a title and no dates, so a
-Project is compared on its name alone. A work-item type ADO gives no end field -
-a Bug carries neither date-field name the other types use - is not compared on
-an end date at all, because a difference there could never be written.
+**An arriving title renames the group.** An ADO title that arrives sets the
+`name` of every active linked Assignment on the work item (or the Project), and
+updates the baseline title in the same plan write. An archived linked record is
+excluded from the active set: it contributes no title, receives no arriving name
+and is never moved. A blank ADO title is refused rather than written as a name,
+and nothing else about the work item - dates, iteration, owner - arrives with it.
 
-**The iteration path is derived, not stored.** PACT records dates, and the
-sprint is the window those dates fall in: PACT's opinion on an item's iteration
-is the ADO iteration whose window contains the day its block starts, **both ends
-inclusive and read in UTC** - the same rule the write back resolves its sprint
-by. So PACT has an opinion only when its own start moved; an item whose dates
-nobody touched is quiet about its sprint even when ADO's iteration is not the one
-covering its start, and an iteration that moved in ADO arrives on its own. A day
-no ADO iteration covers, or two of them, gives PACT no opinion rather than a
-guess, and the item keeps the iteration ADO has.
+**A conflict is asked once per work item and field.** The preview draws it with
+PACT's value and ADO's value, with a press for each - `Take PACT's` and `Take
+ADO's` - and **no default**, so a title both sides moved is never decided for
+anybody. It is keyed by work item id and field (`workItemId.field`), because one
+work item is one group. Taking PACT's value writes it to the work item through
+the conditional patch; taking ADO's renames every active linked record and
+updates the baseline title. Unanswered conflicts do not block the rest: what can
+be applied is applied, and conflicts left are listed again and simply not
+applied.
 
-**An assumed date has no standing.** A date still marked assumed is PACT's guess
-rather than a person's decision, so it is never sent to ADO and never counted
-against ADO's. ADO's real date arrives in its place silently, whichever side of
-the comparison the baseline sits on; if ADO holds no date either, nothing is
-written for that field and the guess stays a guess. The assumed marker clears as
-soon as a real date lands, from either side. An arriving date that the plan
-cannot hold refuses that record rather than half-applying it: a start later than
-PACT's end, a date outside the plan's period, or a date ADO has cleared, which a
-block needs both of. A blank title is no standing either, for the same reason:
-ADO has nothing to call an item by.
-
-**A conflict is asked, with both values.** The preview draws each one as the
-record it is on, the field's own name, PACT's value and ADO's value, with a press
-for each - `Take PACT's` and `Take ADO's` - and **no default**, so a field both
-sides moved is never decided for anybody. Taking PACT's value writes it to the
-work item through the same conditional write the write back uses; taking ADO's
-takes it onto the record. Unanswered conflicts do not block the rest: what can be
-applied is applied, and the conflicts that were left are listed again and simply
-not applied. A conflict is a field rather than a record, so one field may wait
-while the record's others land.
+**PACT-to-ADO is one conditional patch per work item.** One JSON Patch carries a
+`test` op against the shared baseline revision and the title as its only field,
+because `If-Match` is silently ignored by this API. An item that changed answers
+**412**, and that refuses that **whole work item**: nothing is applied to any of
+its records, its baseline stays exactly as PACT found it, and the rest of the run
+continues. On success the baseline records the revision the item is at once the
+write has landed, read after the write rather than taken from the patch's own
+answer - a comment is a revision too - and a quiet item records the revision the
+run read. A sync writes **titles and nothing else**: no comment, no date, no
+iteration, and nothing a team reports on.
 
 **The items are read in calls, not in a call each.** Azure DevOps' work-item
-endpoint takes a list of ids, so a run reads its linked records in **one call**
-and the parents its chains walk in **one more per depth**, rather than one call
-per item. An item that is both a linked record and somebody else's ancestor is
-read **once**, because the run remembers what it already holds - and only within
-that press: the memory is made for the request and thrown away with it, so a
-second press reads Azure DevOps again, which is what makes its numbers
-trustworthy. A press is therefore a call or two rather than one per item, and the
-terminal log still prints one line per call - [Logging](#logging) - so the
-saving is visible. The list answers only what it can: an id that is gone comes back
-from its own read, so the `Unlink` flag below is drawn from the same **404** it
-always was, and an instance that refuses the list outright costs every id its
-own read - no worse than before.
+endpoint takes a list of ids, so a run reads its linked work items in **one
+call** and the parents its chains walk in **one more per depth**, rather than one
+call per item. An item that is both a linked record's item and somebody else's
+ancestor is read **once**, and only within that press: the memory is made for
+the request and thrown away with it. The list answers only what it can: an id
+that is gone comes back from its own read, so the `Unlink` flag below is drawn
+from the same **404** it always was, and an instance that refuses the list
+outright costs every id its own read.
 
-**A preview, then one commit.** `Sync all` reads every linked item, compares, and
-says how it found the plan: **N from ADO, M to ADO, K conflicts**, with the
-per-field detail under it - and `, N moves` when a [re-parenting](../GLOSSARY.md#re-parent)
-offers some, because a move is a row of its own rather than a field. A preview
-whose only row is a move says so rather than claiming the plan agrees with
-itself. The preview writes nothing anywhere, to the plan or to ADO. `Apply` is the second press, and it compares afresh before applying - an
-answer given to a conflict that has since settled is not used - so what lands is
-what the press was shown. The whole run is **one plan write and one Undo step
-back**, and a run that applies nothing writes nothing at all, not even the record
-of when it ran. The counts name the fields of records already linked. They carry
-no "would add" figure: linking something the plan does not have - a newly linked
-item, or one of its children - is not part of this slice, and a figure nothing
-could honestly populate is left out rather than invented.
+**A preview, then one commit.** `Sync all` reads every linked work item,
+compares, and says how it found the plan: **N from ADO, M to ADO, K conflicts**,
+with the per-field detail under it - and `, N moves` when a
+[re-parenting](../GLOSSARY.md#re-parent) offers some, because a move is a row of
+its own rather than a field. Counts are per work-item field: one arriving title
+that renames two Assignments is `1 from ADO`, not two. A preview whose only row
+is a move says so rather than claiming the plan agrees with itself. The preview
+writes nothing anywhere, to the plan or to ADO. `Apply` is the second press, and
+it compares afresh before applying - an answer given to a conflict that has since
+settled is not used - so what lands is what the press was shown. The whole run is
+**one plan write and one Undo step back**, and a run that applies nothing writes
+nothing at all, not even the record of when it ran.
 
-**A work item somebody re-parented is offered, never applied.** A linked
-Assignment's parent chain is read with the very walk an import places a block by,
-and resolves through the mapping's project levels to the **nearest one that is a
-live Project on the plan** - walked afresh at every sync rather than recorded at
-import time, so a level the plan has since caught up with is found by itself.
-When that Project is another one, the preview carries a row of its own - `moved
-from Atlas to Invoices`, both Projects named - and the Assignment moves **only
-when the run is applied**: nothing in the plan moves because somebody edited
-Azure DevOps. Applying it moves the Assignment to the new Project in the same
-plan write as every arriving field, so the run is still one Undo step, and its
-dates, share, tags and note go with it unchanged; the baseline records the
-Project both sides now agree on. A chain the plan has **no Project at any level
-above** is **reported and moved nowhere** - the sentence names the missing level,
-says the record stays where it is, and a sync never creates a Project as a side
-effect. A chain that reaches no project level says nothing at all, because the
-plan already says where the work is, and a Project's own link is never
-re-parented: PACT's Projects do not nest, so the level above a Project's item is
-context rather than somewhere it could move to.
+**A work item somebody re-parented is offered once, never applied.** A linked
+work item's parent chain is read once and walks the very path an import places a
+block by, resolving through the mapping's project levels to the **nearest one
+that is a live Project on the plan** - walked afresh at every sync rather than
+recorded at import time, so a level the plan has since caught up with is found
+by itself. When that Project is another one, the preview carries one row for the
+work item - `moved from Atlas to Invoices`, both Projects named - and its active
+linked Assignments move **only when the run is applied**: nothing in the plan
+moves because somebody edited Azure DevOps. Applying it moves every active linked
+Assignment not already on that Project, in the same plan write as every arriving
+title, so the run is still one Undo step, and each record's dates, share, tags
+and note go with it unchanged; archived linked records stay put. A chain the
+plan has **no Project at any level above** is **reported once and moves
+nothing** - the sentence names the missing level and a sync never creates a
+Project as a side effect. A chain that reaches no project level says nothing at
+all, and a Project's own link is never re-parented: PACT's Projects do not nest,
+so the level above a Project's item is context rather than somewhere it could
+move to.
 
-**A work item that is gone is flagged, with the press that ends the link.** An
-item that answers **404** has been deleted in Azure DevOps, or moved somewhere
-this token cannot see. Its record is **not** touched: it keeps its dates, its
-share, its tags and its note, and its baseline stays exactly where the import put
-it, because a read that failed must never be able to erase the record of what
-both sides agreed. The preview draws it as a row of its own, under the sentence
-counting the items that are gone, carrying the `Unlink` press - which is the one
-action that ends a link without touching the record and makes no call, so it
-works for exactly this case. One gone item does not stop the rest of the run.
+**A work item that is gone is flagged once, with the press that ends the link.**
+An item that answers **404** has been deleted in Azure DevOps, or moved
+somewhere this token cannot see. Its records are **not** touched: they keep
+their dates, their share, their tags and their note, and the shared baseline
+stays exactly where it was, because a read that failed must never be able to
+erase the record of what both sides agreed. The preview draws one gone row for
+the work item, carrying the `Unlink` press per linked record - the one action
+that ends a link without touching the record and makes no call, so it works for
+exactly this case. One gone work item does not stop the rest of the run.
 
 **A closed work item is not even reported.** PACT plans time rather than tracking
 work state, so `System.State` is not read, is not compared, and is named nowhere
@@ -1657,19 +1652,14 @@ in a sync's answer: an item somebody closed produces no line at all, in the
 preview or in what a run reports. Closing work is a change to the work, not to
 the plan, and a line about it would be noise dressed as information.
 
-**The write is the write back's own.** One JSON Patch per item: a `test` op
-against the baseline's revision and then the fields PACT's values move, because
-`If-Match` is silently ignored by this API. An item that changed answers
-**412**, and a sync that hits it applies nothing to that item and reports it as
-changed, leaving its baseline exactly as PACT found it - the revision both sides
-agreed is what the next comparison should be against. The baseline is then
-rewritten to the values both sides agree on at the revision the item is at **once
-the run's last write has landed**, and as the write back learned, that revision
-comes from the read that follows the write rather than from the patch's own
-answer: a comment is a revision too. An item nothing was written to records the
-revision the run read. A sync writes **fields and nothing else** - no comment,
-so the item that had none still has none - and the values it writes are the
-baseline's own fields.
+**Live links on one work item must share one Project.** More than one Assignment
+may carry a link to the same work item - the same Person may even hold two linked
+Assignments on it - but the live linked Assignments on one item must sit on one
+Project, and a live Project link must not share its item with live Assignment
+links. The store refuses a write that would create or change such a mismatch,
+naming both sides. A legacy plan that already carries one still loads; its sync
+refuses that work item with a sentence naming both, leaving its baseline
+untouched until the person unlinks or moves a record.
 
 **A run records when it happened.** The plan's `adoSync.at` holds one instant -
 the moment of the last run that compared **every** link and applied something,
@@ -1686,7 +1676,7 @@ to that one work item: one implementation with a filter, never a second diff. It
 is the two-way press in one go - it applies what the comparison agreed, so it is
 what the per-item `Write back` used to be, on the row of exactly the item a
 person means. A conflict it finds is asked in that row rather than in a list of
-its own: the field, PACT's value, Azure DevOps' value, and `Take PACT's` /
+its own: the title, PACT's value, Azure DevOps' value, and `Take PACT's` /
 `Take ADO's`, with no default. An answer is applied by the next press of that
 row's `Sync`, because the server compares afresh and applies an answer only where
 its conflict is still there. Nothing else on the plan moves, and `Last full sync`
@@ -1712,41 +1702,30 @@ honest state - nothing has been compared since.
 **404** stays in the list, flagged `Gone`, with the `Unlink` press that ends the
 link and leaves the record's dates, share, tags and note exactly as they were. An
 **archived** record's row is listed too, marked `Archived`, with `Unlink` alone
-and no `Sync`: its work is history and is not rewritten, but a stale link on it
-still needs a way off.
+and no `Sync`: its work is history and is not rewritten or synced, but a stale
+link on it still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
 on the plan to compare, a token that may not write (403, naming **Work Items
-(write)**), an item that moved during the run (412),
-dates that would cross or fall outside the plan's period, and an item ADO holds
-without a title. A record ADO will not answer for is reported with that answer's
-own sentence and does not stop the others; every refusal leaves the record it
-names exactly as PACT found it.
+(write)**), a work item that moved during the run (412, refusing that whole work
+item), an item ADO holds without a title, and a legacy live group whose links
+span two Projects or mix a Project with Assignments. A work item ADO will not
+answer for is reported with that answer's own sentence and does not stop the
+others; every refusal leaves the records it names and their baseline exactly as
+PACT found them.
 
 **Where the controls are.** The operations panel, behind the `ADO` button in the
 top bar, holds three things and no prose. The import is a field and its `Import`
 press. Under it `Sync all` reads every linked item and draws the preview line,
-with each record's moving fields laid on that record's own row, then holds the
-`Apply` press that commits them, and carries `Last full sync: …` beside it.
-Under that is the list: the count line, the
-rows grouped by Project, and on each row its `Sync` and its `Unlink`. A conflict
-is a box in the row of the record it is on, with `Take PACT's` and `Take ADO's`.
-The whole sync block follows the same rule as the button that opened the panel:
+with each item's moving fields laid on that item's row, then holds the `Apply`
+press that commits them, and carries `Last full sync: …` beside it. Under that is
+the list: the count line, the rows grouped by Project, and on each row its `Sync`
+and its `Unlink`. A conflict is a box in the row of the item it is on, with
+`Take PACT's` and `Take ADO's`. The whole sync block follows the same rule as the
+button that opened the panel:
 its presses are withheld while the connection is half missing, with the reason on
-the press's title and in the app's toast, drawn with `aria-disabled` rather than
-`disabled` so they keep their focus and their title. `Apply` is hidden until
-there is something it would apply. `Unlink` is never withheld: it is a plan write
-that calls nothing, and a link nobody can reach is exactly the one that needs
-removing. The list scrolls inside its own section rather than growing the panel,
-and a long record name truncates with an ellipsis rather than pushing a row's
-presses off it. What a run did is reported in the panel's own line, or - for a
-row's own press - in that row; and the plan is redrawn afterwards, because its
-records and their baselines have moved.
-
-**What it did in the terminal.** Every request that touches Azure DevOps, and
-every call the server made during it, gets a line there, the two joined by one
-id. [Logging](#logging) has the command that starts PACT at each level, what a
-line holds, and what never appears in one.
+the press and in the panel's line, and a run's findings land on the row of the
+item they are about.
 
 ## Logging
 

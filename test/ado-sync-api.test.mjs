@@ -39,8 +39,8 @@ function day(offset) {
 }
 
 // The plan both sides start from: the seed's two Atlas Assignments, each linked
-// to a work item whose baseline is exactly what the stub's item holds, so a run
-// with nothing changed is quiet.
+// thinly to a work item whose shared baseline is exactly what the stub's item
+// holds, so a run with nothing changed is quiet.
 function basePlan(settings) {
   const options = settings || {};
   const plan = seedPlan();
@@ -51,52 +51,27 @@ function basePlan(settings) {
   const ben = plan.assignments.filter((entry) => entry.id === BEN)[0];
   anna.name = "My first Story";
   ben.name = "My second Story";
+  plan.adoBaselines = {
+    [ANNA_ITEM]: { rev: 7, workItemType: "User Story", values: { title: anna.name } },
+    [BEN_ITEM]: { rev: 3, workItemType: "User Story", values: { title: ben.name } }
+  };
   anna.link = {
     workItemId: ANNA_ITEM,
-    rev: 7,
     workItemType: "User Story",
-    datesAssumed: options.datesAssumed === true,
-    values: {
-      title: anna.name,
-      personEmail: "anna@example.com",
-      project: "Atlas",
-      start: anna.start,
-      end: anna.end,
-      iterationPath: "PACT\\Sprint 01"
-    }
+    datesAssumed: options.datesAssumed === true
   };
   ben.link = {
     workItemId: BEN_ITEM,
-    rev: 3,
     workItemType: "User Story",
-    datesAssumed: false,
-    values: {
-      title: ben.name,
-      personEmail: "ben@example.com",
-      project: "Atlas",
-      start: ben.start,
-      end: ben.end,
-      iterationPath: "PACT\\Sprint 01"
-    }
+    datesAssumed: false
   };
   if (options.projectLink) {
-    plan.projects[0].link = {
-      workItemId: 9,
-      rev: 2,
-      workItemType: "Epic",
-      datesAssumed: false,
-      values: { title: plan.projects[0].name, project: plan.projects[0].name, start: null, end: null, iterationPath: null }
-    };
+    plan.projects[0].link = { workItemId: 9, workItemType: "Epic", datesAssumed: false };
+    plan.adoBaselines["9"] = { rev: 2, workItemType: "Epic", values: { title: plan.projects[0].name } };
   }
   if (options.pactRenamed) {
     const target = options.pactRenamed === BEN ? ben : anna;
     target.name = options.pactRenamed === BEN ? "Ben's new name" : "Anna's new name";
-  }
-  if (options.pactStartMoved) {
-    // Only the start moves, so the iteration follows it into Sprint 02's window
-    // without a second date changing beside it.
-    const target = options.pactStartMoved === BEN ? ben : anna;
-    target.start = day(25);
   }
   return plan;
 }
@@ -111,7 +86,7 @@ function baseItems(settings) {
   return {
     [ANNA_ITEM]: {
       rev: 7,
-      title: anna.link.values.title,
+      title: plan.adoBaselines[String(ANNA_ITEM)].values.title,
       type: "User Story",
       start: anna.start,
       end: anna.end,
@@ -119,7 +94,7 @@ function baseItems(settings) {
     },
     [BEN_ITEM]: {
       rev: 3,
-      title: ben.link.values.title,
+      title: plan.adoBaselines[String(BEN_ITEM)].values.title,
       type: "User Story",
       start: ben.start,
       end: ben.end,
@@ -301,6 +276,11 @@ function linkIn(app, id) {
   return stored(app).assignments.filter((entry) => entry.id === id)[0].link;
 }
 
+function baselineIn(app, workItemId) {
+  const baselines = stored(app).adoBaselines || {};
+  return baselines[String(Number(workItemId))];
+}
+
 function recordIn(app, id) {
   return stored(app).assignments.filter((entry) => entry.id === id)[0];
 }
@@ -325,7 +305,6 @@ function planWithLevels() {
   plan.projects.push({ id: "billing", name: "Billing", colour: 3, notes: "", tags: [] });
   const anna = plan.assignments.filter((entry) => entry.id === ANNA)[0];
   anna.projectId = "billing";
-  anna.link.values.project = "Billing";
   return plan;
 }
 
@@ -380,8 +359,9 @@ test("the ancestors are read in a second call, but never the item a chain repeat
     name: "My third Story",
     tags: [],
     note: "",
-    link: Object.assign(structuredClone(anna.link), { workItemId: 6, rev: 1 })
+    link: { workItemId: 6, workItemType: "User Story", datesAssumed: false }
   });
+  plan.adoBaselines["6"] = { rev: 1, workItemType: "User Story", values: { title: "My third Story" } };
   items[6] = {
     rev: 1, title: "My third Story", type: "User Story", start: anna.start, end: anna.end,
     iterationPath: "PACT\\Sprint 01"
@@ -503,7 +483,7 @@ test("a preview reads the linked items, counts the diff and writes nothing", asy
   assert.deepEqual(patches(app), []);
   assert.deepEqual(commentCalls(app), []);
   assert.equal(stored(app).adoSync, undefined);
-  assert.equal(linkIn(app, ANNA).values.title, "My first Story");
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "My first Story");
 });
 
 test("a quiet plan previews as nothing to sync", async () => {
@@ -545,15 +525,16 @@ test("an applied run takes ADO's value onto the plan with the revision and the r
 
   const anna = recordIn(app, ANNA);
   assert.equal(anna.name, "Renamed in ADO");
-  assert.equal(anna.link.values.title, "Renamed in ADO");
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "Renamed in ADO");
   // Nothing was written to ADO, so the revision the baseline records is the one
   // the run read, which is the state both sides now agree on.
-  assert.equal(anna.link.rev, 7);
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 7);
+  assert.deepEqual(anna.link, { workItemId: ANNA_ITEM, workItemType: "User Story", datesAssumed: false });
   // The commitment is the run's, and one press is one Undo step back.
   assert.equal(app.store.canUndo(), true);
   app.store.undo();
   assert.equal(recordIn(app, ANNA).name, "My first Story");
-  assert.equal(linkIn(app, ANNA).values.title, "My first Story");
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "My first Story");
   assert.equal(stored(app).adoSync, undefined);
 });
 
@@ -569,19 +550,33 @@ test("a second run after an applied one is quiet", async () => {
   assert.match(again.json.line, /Nothing to sync/);
 });
 
-test("an arriving date is taken, and the assumed marker is cleared with it", async () => {
+test("dates and iteration are never compared, conflicted or written", async () => {
   const items = baseItems();
+  // ADO's dates and iteration all changed, and PACT's own dates differ too. A
+  // title-only sync sees none of it.
   items[ANNA_ITEM].start = day(1);
   items[ANNA_ITEM].end = day(21);
+  items[ANNA_ITEM].iterationPath = "PACT\\Sprint 02";
+  items[BEN_ITEM].start = day(2);
   const app = await start({ items: items, datesAssumed: true });
+  const before = recordIn(app, ANNA);
+  const preview = await previewOf(app);
+  assert.equal(preview.status, 200, preview.text);
+  assert.deepEqual(preview.json.counts, { fromAdo: 0, toAdo: 0, conflicts: 0 });
+  assert.deepEqual(preview.json.items, []);
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  const anna = recordIn(app, ANNA);
-  assert.equal(anna.start, day(1));
-  assert.equal(anna.end, day(21));
-  assert.equal(anna.link.values.start, day(1));
-  assert.equal(anna.link.datesAssumed, false);
+  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 0, moved: 0 });
   assert.deepEqual(patches(app), []);
+  // The records keep their own dates and assumed marker, and the baseline keeps
+  // only the agreed title.
+  const anna = recordIn(app, ANNA);
+  assert.equal(anna.start, before.start);
+  assert.equal(anna.end, before.end);
+  assert.equal(anna.link.datesAssumed, true);
+  assert.deepEqual(baselineIn(app, ANNA_ITEM), {
+    rev: 7, workItemType: "User Story", values: { title: "My first Story" }
+  });
 });
 
 /* --- applying what goes back ---------------------------------------------- */
@@ -605,8 +600,8 @@ test("PACT's value is written back as one conditional patch, and no comment is p
   assert.deepEqual(commentCalls(app), []);
   // The baseline now holds the agreed title at the revision the read after the
   // write answered.
-  assert.equal(linkIn(app, ANNA).values.title, "Anna's new name");
-  assert.equal(linkIn(app, ANNA).rev, 8);
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "Anna's new name");
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 8);
 });
 
 test("the baseline takes the revision of the read after the write, not the patch's own", async () => {
@@ -618,45 +613,13 @@ test("the baseline takes the revision of the read after the write, not the patch
   const app = await start({ items: items, pactRenamed: ANNA });
   const answer = await applyOf(app);
   assert.equal(answer.status, 200, answer.text);
-  assert.equal(linkIn(app, ANNA).rev, 11);
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 11);
   // The read of the revision is the last call of that item's write, not its
   // first: the run's own read comes before the patch.
   const order = app.stub.calls.map((entry) => entry.method + " " + entry.path);
   const patch = order.lastIndexOf("PATCH /PACT/_apis/wit/workitems/4");
   const read = order.lastIndexOf("GET /PACT/_apis/wit/workitems/4");
   assert.ok(patch !== -1 && read > patch, order.join(" | "));
-});
-
-test("a moved start writes the date and the iteration its day falls in", async () => {
-  const app = await start({ pactStartMoved: ANNA });
-  const answer = await applyOf(app);
-  assert.equal(answer.status, 200, answer.text);
-  assert.deepEqual(answer.json.applied, { fromAdo: 0, toAdo: 2, moved: 0 });
-  const patch = JSON.parse(patches(app)[0].body);
-  // PACT moved the block into Sprint 02's window, and the iteration follows the
-  // same date rule the write back uses: one patch carries both.
-  assert.deepEqual(patch[0], { op: "test", path: "/rev", value: 7 });
-  assert.deepEqual(patch.slice(1), [
-    { op: "add", path: "/fields/Microsoft.VSTS.Scheduling.StartDate", value: day(25) + "T00:00:00Z" },
-    { op: "add", path: "/fields/System.IterationPath", value: "PACT\\Sprint 02" }
-  ]);
-  assert.equal(linkIn(app, ANNA).values.start, day(25));
-  assert.equal(linkIn(app, ANNA).values.iterationPath, "PACT\\Sprint 02");
-});
-
-test("a PACT end date is not compared, or written, for a type ADO gives no end field", async () => {
-  const items = baseItems();
-  items[ANNA_ITEM].type = "Bug";
-  delete items[ANNA_ITEM].end;
-  const app = await start({ items: items, pactStartMoved: ANNA });
-  const preview = await previewOf(app);
-  // The start moved and the iteration moved with it; the end did not, because a
-  // Bug carries none and a difference there could never land.
-  assert.deepEqual(preview.json.items[0].fields.map((field) => field.field), ["start", "iterationPath"]);
-  const answer = await applyOf(app);
-  assert.equal(answer.status, 200, answer.text);
-  const patch = JSON.parse(patches(app)[0].body);
-  assert.equal(patch.some((op) => String(op.path).includes("FinishDate")), false);
 });
 
 /* --- conflicts ------------------------------------------------------------ */
@@ -684,7 +647,7 @@ test("a conflict is offered with both values, and nothing is applied without an 
   assert.equal(answer.json.unresolved[0].field, "title");
   assert.deepEqual(patches(app), []);
   assert.equal(recordIn(app, ANNA).name, "Anna's new name");
-  assert.equal(linkIn(app, ANNA).values.title, "My first Story");
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "My first Story");
   assert.equal(stored(app).adoSync, undefined);
 });
 
@@ -693,18 +656,18 @@ test("a conflict answered ADO's way takes ADO's value, and one answered PACT's w
   items[ANNA_ITEM].title = "Renamed in ADO";
 
   const takers = await start({ items: items, pactRenamed: ANNA });
-  const taken = await applyOf(takers, { [ANNA + ".title"]: "ado" });
+  const taken = await applyOf(takers, { [ANNA_ITEM + ".title"]: "ado" });
   assert.equal(taken.status, 200, taken.text);
   assert.equal(recordIn(takers, ANNA).name, "Renamed in ADO");
-  assert.equal(linkIn(takers, ANNA).values.title, "Renamed in ADO");
+  assert.equal(baselineIn(takers, ANNA_ITEM).values.title, "Renamed in ADO");
   assert.deepEqual(patches(takers), []);
 
   items[ANNA_ITEM].title = "Renamed in ADO";
   const writers = await start({ items: items, pactRenamed: ANNA });
-  const written = await applyOf(writers, { [ANNA + ".title"]: "pact" });
+  const written = await applyOf(writers, { [ANNA_ITEM + ".title"]: "pact" });
   assert.equal(written.status, 200, written.text);
   assert.equal(recordIn(writers, ANNA).name, "Anna's new name");
-  assert.equal(linkIn(writers, ANNA).values.title, "Anna's new name");
+  assert.equal(baselineIn(writers, ANNA_ITEM).values.title, "Anna's new name");
   const patch = JSON.parse(patches(writers)[0].body);
   assert.deepEqual(patch[1], { op: "add", path: "/fields/System.Title", value: "Anna's new name" });
 });
@@ -725,15 +688,15 @@ test("a 412 mid-run leaves that item's baseline untouched and applies the rest",
   assert.match(answer.json.refused[0].message, /baseline is exactly as PACT found it/);
   // The item that moved keeps its baseline, revision and all; the other one's
   // value arrived, in the same single write.
-  const anna = linkIn(app, ANNA);
+  const anna = baselineIn(app, ANNA_ITEM);
   assert.equal(anna.rev, 7);
   assert.equal(anna.values.title, "My first Story");
   assert.equal(recordIn(app, BEN).name, "Renamed in ADO");
-  assert.equal(linkIn(app, BEN).rev, 3);
+  assert.equal(baselineIn(app, BEN_ITEM).rev, 3);
   // One plan write for the run, so one Undo step back.
   assert.equal(app.store.canUndo(), true);
   app.store.undo();
-  assert.equal(linkIn(app, BEN).values.title, "My second Story");
+  assert.equal(baselineIn(app, BEN_ITEM).values.title, "My second Story");
 });
 
 test("a work item that is gone is flagged with the unlink offer, and does not stop the rest", async () => {
@@ -767,29 +730,21 @@ test("a write scope the token lacks is named, and the item's baseline is left al
   assert.equal(answer.status, 200, answer.text);
   assert.match(answer.json.refused[0].message, /Work Items \(write\)/);
   assert.match(answer.json.refused[0].message, /403/);
-  assert.equal(linkIn(app, ANNA).rev, 7);
-  assert.equal(linkIn(app, ANNA).values.title, "My first Story");
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 7);
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "My first Story");
 });
 
-test("dates that would cross, or fall outside the plan, refuse that record and apply nothing", async () => {
-  const crossed = baseItems();
-  // ADO's start lands after PACT's end: taking it would make the Assignment's
-  // start later than its end, which no plan holds.
-  crossed[ANNA_ITEM].start = day(60);
-  const crossedApp = await start({ items: crossed });
-  const crossedAnswer = await applyOf(crossedApp);
-  assert.equal(crossedAnswer.status, 200, crossedAnswer.text);
-  assert.match(crossedAnswer.json.refused[0].message, /start after its end/);
-  assert.equal(recordIn(crossedApp, ANNA).start, stored(crossedApp).assignments[0].start);
-  assert.equal(linkIn(crossedApp, ANNA).values.start, basePlan().assignments[0].start);
-
-  const outside = baseItems();
-  outside[BEN_ITEM].start = day(900);
-  outside[BEN_ITEM].end = day(920);
-  const outsideApp = await start({ items: outside });
-  const outsideAnswer = await applyOf(outsideApp);
-  assert.equal(outsideAnswer.status, 200, outsideAnswer.text);
-  assert.match(outsideAnswer.json.refused[0].message, /outside the plan's period/);
+test("ADO and PACT titles that both moved conflict, and a blank ADO title refuses the item", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].title = "";
+  const app = await start({ items: items });
+  const blank = await applyOf(app);
+  assert.equal(blank.status, 200, blank.text);
+  assert.equal(blank.json.refused.length, 1);
+  assert.match(blank.json.refused[0].message, /holds no title for work item 4/);
+  assert.equal(recordIn(app, ANNA).name, "My first Story");
+  assert.equal(baselineIn(app, ANNA_ITEM).values.title, "My first Story");
+  assert.deepEqual(patches(app), []);
 });
 
 /* --- the route's own refusals --------------------------------------------- */
@@ -812,6 +767,7 @@ test("the route refuses without a connection, without a mapping, and with no lin
 
   const unlinked = basePlan();
   unlinked.assignments.forEach((entry) => delete entry.link);
+  delete unlinked.adoBaselines;
   const none = await start({ plan: unlinked });
   const noLinks = await previewOf(none);
   assert.equal(noLinks.status, 409);
@@ -849,7 +805,6 @@ test("a work item moved to another parent is offered as a move, and the plan mov
   assert.match(move.message, /It moves only when the sync is applied/);
   // Nothing moved behind anybody's back: the preview wrote nothing at all.
   assert.equal(recordIn(app, ANNA).projectId, "atlas");
-  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
   assert.deepEqual(patches(app), []);
 
   const applied = await applyOf(app);
@@ -860,12 +815,10 @@ test("a work item moved to another parent is offered as a move, and the plan mov
   // baseline records the Project both sides now agree on.
   assert.equal(recordIn(app, ANNA).name, "My first Story");
   assert.equal(recordIn(app, ANNA).start, basePlan({}).assignments.filter((entry) => entry.id === ANNA)[0].start);
-  assert.equal(linkIn(app, ANNA).values.project, "Invoices");
   // One Undo takes the move back, because the run is one plan write.
   const undone = await call(app.base, "POST", "/api/undo");
   assert.equal(undone.status, 200);
   assert.equal(recordIn(app, ANNA).projectId, "atlas");
-  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
 });
 
 test("a move to a Project the plan does not have is reported, and nothing moves", async () => {
@@ -890,7 +843,6 @@ test("a move to a Project the plan does not have is reported, and nothing moves"
   assert.equal(applied.json.applied.moved, 0);
   assert.equal(applied.json.missing.length, 1);
   assert.equal(recordIn(app, ANNA).projectId, "atlas");
-  assert.equal(linkIn(app, ANNA).values.project, "Atlas");
   // No Project was created as a side effect of a sync: that is the promise the
   // sentence makes, and the plan is the proof of it.
   assert.equal(stored(app).projects.filter((project) => project.name === "Billing").length, 0);
@@ -990,7 +942,7 @@ test("a closed work item produces no line at all, and no answer mentions its sta
   assert.doesNotMatch(applied.text, /state/i);
   assert.doesNotMatch(applied.text, /closed/i);
   // Nothing was written for it, and its baseline is untouched.
-  assert.equal(linkIn(app, ANNA).rev, 7);
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 7);
 });
 
 /* --- one item's own run --------------------------------------------------- */
@@ -1023,8 +975,8 @@ test("a row's run applies its own record and leaves every other baseline alone",
   // The item it named moved, and only it: Ben's change was never read.
   assert.equal(recordIn(app, ANNA).name, "Renamed in ADO");
   assert.equal(recordIn(app, BEN).name, "My second Story");
-  assert.equal(linkIn(app, BEN).rev, 3);
-  assert.equal(linkIn(app, BEN).values.title, "My second Story");
+  assert.equal(baselineIn(app, BEN_ITEM).rev, 3);
+  assert.equal(baselineIn(app, BEN_ITEM).values.title, "My second Story");
   // One run is still one Undo step back.
   assert.equal(app.store.canUndo(), true);
 });

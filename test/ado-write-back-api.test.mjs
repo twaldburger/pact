@@ -42,19 +42,9 @@ function basePlan(datesAssumed) {
   plan.ado = MAPPING;
   plan.people[0].email = "anna@example.com";
   const assignment = plan.assignments[0];
-  assignment.link = {
-    workItemId: 4,
-    rev: 7,
-    workItemType: "User Story",
-    datesAssumed: datesAssumed === true,
-    values: {
-      title: "My first Story",
-      personEmail: "anna@example.com",
-      project: "Super Epic Project",
-      start: null,
-      end: null,
-      iterationPath: null
-    }
+  assignment.link = { workItemId: 4, workItemType: "User Story", datesAssumed: datesAssumed === true };
+  plan.adoBaselines = {
+    "4": { rev: 7, workItemType: "User Story", values: { title: "My first Story" } }
   };
   return plan;
 }
@@ -248,29 +238,28 @@ test("the comment is the plan's own table, with the person, share, dates and FTE
 
 /* --- the baseline -------------------------------------------------------- */
 
-test("the baseline takes the new revision, the agreed dates and stops being assumed", async () => {
+test("the baseline takes the new revision, and the link stays thin", async () => {
   const app = await start();
   const before = stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0];
   const answer = await writeBackOf(app);
   assert.equal(answer.status, 200, answer.text);
   const link = stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link;
+  const baseline = stored(app).adoBaselines["4"];
   // The revision recorded is the item's after both writes, not the patch's: the
   // comment is a revision of its own, and a baseline one behind it would see
   // PACT's own comment as somebody else's change on the next write.
-  assert.equal(link.rev, 9);
+  assert.equal(baseline.rev, 9);
+  assert.equal(baseline.values.title, "My first Story");
+  // The baseline holds only the revision and the agreed title: dates and
+  // iteration are read from the Assignment, and the link carries no baseline.
+  assert.deepEqual(baseline, { rev: 9, workItemType: "User Story", values: { title: "My first Story" } });
+  assert.deepEqual(link, { workItemId: 4, workItemType: "User Story", datesAssumed: false });
   assert.equal(link.datesAssumed, false);
-  assert.equal(link.values.start, before.start);
-  assert.equal(link.values.end, before.end);
-  assert.equal(link.values.iterationPath, "PACT\\Sprint 01");
-  // The rest of the baseline is what both sides already agreed, unchanged: a
-  // write back publishes the allocation, not a rewritten record.
-  assert.equal(link.values.title, "My first Story");
-  assert.equal(link.values.personEmail, "anna@example.com");
-  assert.equal(link.values.project, "Super Epic Project");
+  assert.equal(before.link.datesAssumed, false);
   // One plan write, so one Undo step back to what it was.
   assert.equal(app.store.canUndo(), true);
   app.store.undo();
-  assert.equal(stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link.rev, 7);
+  assert.equal(stored(app).adoBaselines["4"].rev, 7);
 });
 
 test("a patch that changes nothing keeps the revision the item was already at", async () => {
@@ -282,9 +271,7 @@ test("a patch that changes nothing keeps the revision the item was already at", 
   const answer = await writeBackOf(app);
   assert.equal(answer.status, 200, answer.text);
   assert.equal(answer.json.facts.rev, 8);
-  const link = stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link;
-  assert.equal(link.rev, 8);
-  assert.equal(link.values.iterationPath, "PACT\\Sprint 01");
+  assert.equal(stored(app).adoBaselines["4"].rev, 8);
 });
 
 test("the revision is read back after the comment, and only a failed read keeps the patch's", async () => {
@@ -305,7 +292,7 @@ test("a write that never landed changes neither the revision nor the marker", as
   const answer = await writeBackOf(app);
   assert.equal(answer.status, 409);
   const link = stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link;
-  assert.equal(link.rev, 7);
+  assert.equal(stored(app).adoBaselines["4"].rev, 7);
   assert.equal(link.datesAssumed, false);
   assert.deepEqual(commentCalls(app), [], "a comment was written after the item moved");
 });
@@ -397,7 +384,7 @@ test("a day no iteration covers refuses without writing, and names the day", asy
   assert.match(answer.json.error, /No Azure DevOps iteration/);
   // Only the iteration read was made: nothing was written anywhere.
   assert.deepEqual(app.stub.calls.map((entry) => entry.method), ["GET"]);
-  assert.equal(stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link.rev, 7);
+  assert.equal(stored(app).adoBaselines["4"].rev, 7);
 });
 
 test("an Assignment with no link, and one whose dates are assumed, are refused before any call", async () => {
@@ -426,8 +413,8 @@ test("a comment that fails after the iteration landed says both halves", async (
   // The half that landed is recorded rather than rolled back: the plan holds the
   // revision the item is at, which is what a later write diffs against.
   const link = stored(app).assignments.filter((entry) => entry.id === "a-atlas-anna")[0].link;
-  assert.equal(link.rev, 8);
-  assert.equal(link.values.iterationPath, "PACT\\Sprint 01");
+  assert.equal(stored(app).adoBaselines["4"].rev, 8);
+  assert.equal(link.datesAssumed, false);
 });
 
 test("a plan with no mapping, and an unknown Assignment, are refused", async () => {

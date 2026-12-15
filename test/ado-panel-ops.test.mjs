@@ -58,12 +58,18 @@ function linkedPlan() {
       { id: "borealis", name: "Borealis" },
       { id: "quiet", name: "Quiet" }
     ],
+    adoBaselines: {
+      "11": { rev: 3, workItemType: "User Story", values: { title: "x" } },
+      "12": { rev: 1, workItemType: "Feature", values: { title: "y" } },
+      "13": { rev: 2, workItemType: "Bug", values: { title: "z" } },
+      "14": { rev: 1, workItemType: "Task", values: { title: "w" } }
+    },
     assignments: [
       {
         id: "a-atlas-anna",
         projectId: "atlas",
         name: "Sign in with the company SSO provider",
-        link: { workItemId: 11, rev: 3, workItemType: "User Story", values: { title: "x", personEmail: "a@b" } }
+        link: { workItemId: 11, workItemType: "User Story", datesAssumed: false }
       },
       { id: "a-atlas-unlinked", projectId: "atlas", name: "Typed onto the grid" },
       {
@@ -71,19 +77,19 @@ function linkedPlan() {
         projectId: "atlas",
         name: "Last year's work",
         archived: true,
-        link: { workItemId: 12, rev: 1, workItemType: "Feature", datesAssumed: true, values: { title: "y" } }
+        link: { workItemId: 12, workItemType: "Feature", datesAssumed: true }
       },
       {
         id: "a-borealis-ben",
         projectId: "borealis",
         name: "",
-        link: { workItemId: 13, rev: 2, workItemType: "Bug", values: { title: "z" } }
+        link: { workItemId: 13, workItemType: "Bug", datesAssumed: false }
       },
       {
         id: "a-orphan",
         projectId: "departed",
         name: "Orphan",
-        link: { workItemId: 14, rev: 1, workItemType: "Task", values: { title: "w" } }
+        link: { workItemId: 14, workItemType: "Task", datesAssumed: false }
       }
     ]
   };
@@ -91,7 +97,8 @@ function linkedPlan() {
 
 test("the list groups by Project, in the plan's own order, and only where a link sits", () => {
   const plan = linkedPlan();
-  plan.projects[0].link = { workItemId: 9, rev: 2, workItemType: "Epic", values: { title: "Atlas" } };
+  plan.projects[0].link = { workItemId: 9, workItemType: "Epic", datesAssumed: false };
+  plan.adoBaselines["9"] = { rev: 2, workItemType: "Epic", values: { title: "Atlas" } };
   const groups = linkGroups(plan);
   // The Projects as the plan lists them, and only those that hold a link: the
   // quiet one has nothing to show and gets no heading.
@@ -257,8 +264,9 @@ test("the two paragraphs are gone, and the presses carry what they said", () => 
   assert.match(APP, /One work item at a time; its children are not imported\./);
   // `Sync all`'s title says what is compared, against what, and when anything is
   // written - the existing wording, extended by what the paragraph carried.
-  assert.match(APP, /the baseline an import recorded\. A field only one side moved is taken from that side;/);
-  assert.match(APP, /sides moved is a conflict, and you choose\. Nothing is written until Apply\./);
+  assert.match(APP, /compares its title with the shared baseline an/);
+  assert.match(APP, /dates and iteration are never compared or written\. A title only one side moved is/);
+  assert.match(APP, /sides moved is a conflict, and you choose\. Nothing is written/);
   // The rules those titles come from are the panel's own, not a second copy.
   assert.match(APP, /var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES \+/);
   assert.match(APP, /var ADO_SYNC_TIP = /);
@@ -267,7 +275,7 @@ test("the two paragraphs are gone, and the presses carry what they said", () => 
 
 test("the panel's own subtitle stays: it says what the panel is and where the connection lives", () => {
   assert.match(OPERATIONS,
-    /"Import one work item by its id or the link to it, or sync every linked item with its fields\. " \+\s*"The connection these use is set up in the Azure DevOps settings, under Options\."/);
+    /"Import one work item by its id or the link to it, or sync every linked item's title\. " \+\s*"The connection these use is set up in the Azure DevOps settings, under Options\."/);
 });
 
 /* --- the one line rule ---------------------------------------------------- */

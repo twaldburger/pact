@@ -1509,3 +1509,223 @@ test("editing or deleting a milestone that is not there is an ordinary not-found
   assert.throws(() => store.destroyMilestone("nope"), NotFoundError);
   assert.throws(() => store.updateMilestone("nope", { bogus: 1 }), /unknown field 'bogus'/);
 });
+
+/* --- ADO links: shared baseline, migration and pruning ------------------- */
+
+function legacyLink(workItemId, rev, title, extra) {
+  return Object.assign({
+    workItemId: workItemId,
+    rev: rev,
+    workItemType: "User Story",
+    datesAssumed: false,
+    values: {
+      title: title,
+      personEmail: "anna@example.com",
+      project: "Atlas",
+      start: day(1),
+      end: day(5),
+      iterationPath: "PACT\\Sprint 01"
+    }
+  }, extra || {});
+}
+
+function thinLink(workItemId, datesAssumed) {
+  return { workItemId: workItemId, workItemType: "User Story", datesAssumed: datesAssumed === true };
+}
+
+function baselineOf(workItemId, rev, title) {
+  return { rev: rev, workItemType: "User Story", values: { title: title } };
+}
+
+test("a legacy link migrates to a shared baseline and a thin link, and the file is rewritten", () => {
+  const file = tempFile();
+  const plan = seedPlan();
+  plan.assignments[0].link = legacyLink(77, 5, "PDF export", { datesAssumed: true });
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2) + "\n");
+
+  const loaded = createStore(file).get();
+  assert.deepEqual(loaded.adoBaselines["77"], baselineOf(77, 5, "PDF export"));
+  assert.deepEqual(loaded.assignments[0].link, thinLink(77, true));
+  // Owner, dates and iteration are dropped from the link; the assumed marker
+  // stays because the panel still says when dates were assumed at import.
+  const link = loaded.assignments[0].link;
+  assert.equal("rev" in link, false);
+  assert.equal("values" in link, false);
+  assert.equal(JSON.stringify(loaded).includes("personEmail"), false);
+  assert.equal(JSON.stringify(loaded).includes("PACT\\\\Sprint 01"), false);
+  // The migrated shape is what the file holds now.
+  const filed = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(filed.adoBaselines["77"], baselineOf(77, 5, "PDF export"));
+  assert.deepEqual(filed.assignments[0].link, thinLink(77, true));
+});
+
+test("a legacy duplicate takes the highest revision as its baseline and never invents a merge", () => {
+  const file = tempFile();
+  const plan = seedPlan();
+  plan.assignments[0].link = legacyLink(77, 5, "Newer agreement", { datesAssumed: true });
+  plan.assignments[1].link = legacyLink(77, 3, "Older agreement", {
+    datesAssumed: false,
+    values: {
+      title: "Older agreement", personEmail: "ben@example.com", project: "Atlas",
+      start: day(2), end: day(6), iterationPath: "PACT\\Sprint 02"
+    }
+  });
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2) + "\n");
+
+  const loaded = createStore(file).get();
+  assert.deepEqual(loaded.adoBaselines["77"], baselineOf(77, 5, "Newer agreement"));
+  assert.deepEqual(loaded.assignments[0].link, thinLink(77, true));
+  assert.deepEqual(loaded.assignments[1].link, thinLink(77, false));
+  // The other record keeps its own name: the migration replaces the link, not
+  // the record's fields.
+  assert.equal(loaded.assignments[1].name, plan.assignments[1].name);
+});
+
+test("a plan without links is not migrated and gains no adoBaselines key", () => {
+  const file = tempFile();
+  const plan = seedPlan();
+  const text = JSON.stringify(plan, null, 2) + "\n";
+  fs.writeFileSync(file, text);
+  const loaded = createStore(file).get();
+  // The seed's own defaults are added by the store before it writes only when
+  // the file is missing; an existing plan's file is untouched by a migration
+  // that had nothing to do.
+  assert.equal("adoBaselines" in loaded, false);
+  assert.equal("adoBaselines" in JSON.parse(fs.readFileSync(file, "utf8")), false);
+});
+
+test("unlinking one of two links keeps the shared baseline until the last one goes", () => {
+  const file = tempFile();
+  const store = createStore(file);
+  const first = store.importAssignment({
+    assignment: {
+      projectId: "atlas", personId: "anna", start: day(1), end: day(5), share: 50,
+      name: "Shared work", tags: [], note: "", link: thinLink(77, false)
+    },
+    baseline: baselineOf(77, 5, "Shared work")
+  });
+  const second = store.importAssignment({
+    assignment: {
+      projectId: "atlas", personId: "ben", start: day(1), end: day(5), share: 50,
+      name: "Shared work", tags: [], note: "", link: thinLink(77, false)
+    }
+  });
+  assert.equal(second.assignment.link.workItemId, 77);
+  assert.deepEqual(store.get().adoBaselines["77"], baselineOf(77, 5, "Shared work"));
+  // The second link attaches to the existing baseline and does not overwrite it.
+  assert.equal(store.get().adoBaselines["77"].values.title, "Shared work");
+
+  store.unlinkAssignmentLink(first.assignment.id);
+  assert.deepEqual(store.get().adoBaselines["77"], baselineOf(77, 5, "Shared work"));
+  store.undo();
+  assert.deepEqual(store.get().adoBaselines["77"], baselineOf(77, 5, "Shared work"));
+  assert.equal(store.get().assignments.filter((a) => a.link).length, 2);
+
+  store.unlinkAssignmentLink(first.assignment.id);
+  store.unlinkAssignmentLink(second.assignment.id);
+  assert.equal(store.get().adoBaselines, undefined);
+  // One undo brings the last link and its baseline back together.
+  store.undo();
+  assert.deepEqual(store.get().adoBaselines["77"], baselineOf(77, 5, "Shared work"));
+  assert.equal(store.get().assignments.filter((a) => a.link).length, 1);
+});
+
+test("deleting the last record that references a baseline prunes it in the same commit", () => {
+  const store = createStore(tempFile());
+  const saved = store.importAssignment({
+    assignment: {
+      projectId: "atlas", personId: "anna", start: day(1), end: day(5), share: 100,
+      name: "Solo work", tags: [], note: "", link: thinLink(88, false)
+    },
+    baseline: baselineOf(88, 2, "Solo work")
+  });
+  assert.deepEqual(store.get().adoBaselines["88"], baselineOf(88, 2, "Solo work"));
+  store.destroyAssignment(saved.assignment.id);
+  assert.equal(store.get().adoBaselines, undefined);
+  store.undo();
+  assert.deepEqual(store.get().adoBaselines["88"], baselineOf(88, 2, "Solo work"));
+});
+
+test("the store allows two linked Assignments on one item, even for one Person, on the same Project", () => {
+  const store = createStore(tempFile());
+  const first = store.importAssignment({
+    assignment: {
+      projectId: "atlas", personId: "anna", start: day(1), end: day(5), share: 50,
+      name: "Shared work", tags: [], note: "", link: thinLink(91, false)
+    },
+    baseline: baselineOf(91, 4, "Shared work")
+  });
+  const second = store.createAssignment({
+    projectId: "atlas", personId: "anna", start: day(8), end: day(12), share: 50,
+    name: "Shared work", tags: [], note: "", link: thinLink(91, false)
+  });
+  assert.equal(first.assignment.link.workItemId, 91);
+  assert.equal(second.link.workItemId, 91);
+  assert.equal(store.get().assignments.filter((a) => a.link && a.link.workItemId === 91).length, 2);
+});
+
+test("store writes refuse creating or changing a live mismatched group, naming both Projects", () => {
+  const store = createStore(tempFile());
+  const first = store.importAssignment({
+    assignment: {
+      projectId: "atlas", personId: "anna", start: day(1), end: day(5), share: 50,
+      name: "Shared work", tags: [], note: "", link: thinLink(92, false)
+    },
+    baseline: baselineOf(92, 4, "Shared work")
+  });
+  // A second link on another Project is refused, naming both.
+  assert.throws(() => store.createAssignment({
+    projectId: "borealis", personId: "ben", start: day(1), end: day(5), share: 50,
+    name: "Shared work", tags: [], note: "", link: thinLink(92, false)
+  }), (err) => {
+    assert.ok(err instanceof ValidationError);
+    assert.match(err.message, /work item #92 sit on two Projects/);
+    assert.match(err.message, /Atlas/);
+    return true;
+  });
+  // A second link on the same Project is allowed.
+  const second = store.createAssignment({
+    projectId: "atlas", personId: "ben", start: day(1), end: day(5), share: 50,
+    name: "Shared work", tags: [], note: "", link: thinLink(92, false)
+  });
+  const before = store.get();
+  const history = store.historyDepth().undo;
+  // Moving one of them to another Project is refused the same way.
+  assert.throws(() => store.updateAssignment(second.id, { projectId: "borealis" }),
+    /share one Project/);
+  assert.deepEqual(store.get(), before);
+  assert.equal(store.historyDepth().undo, history);
+  assert.equal(store.get().assignments.filter((a) => a.link && a.link.workItemId === 92).length, 2);
+});
+
+test("a live Project link and live Assignment links on one item are refused by the store", () => {
+  const store = createStore(tempFile());
+  const projectId = store.get().projects[0].id;
+  store.updateProject(projectId, {
+    link: { workItemId: 93, workItemType: "Epic", datesAssumed: false },
+    baseline: { rev: 1, workItemType: "Epic", values: { title: store.get().projects[0].name } }
+  });
+  assert.throws(() => store.createAssignment({
+    projectId: projectId, personId: "anna", start: day(1), end: day(5), share: 50,
+    name: "Under a linked Project item", tags: [], note: "", link: thinLink(93, false)
+  }), (err) => {
+    assert.ok(err instanceof ValidationError);
+    assert.match(err.message, /linked by both the Project/);
+    return true;
+  });
+});
+
+test("a legacy plan with a mismatched live group still loads", () => {
+  const file = tempFile();
+  const plan = seedPlan();
+  // Two live linked Assignments on one item, on two Projects: the state the old
+  // archive/import bug could produce.
+  plan.assignments[0].link = legacyLink(94, 2, "Shared work");
+  plan.assignments[1].link = legacyLink(94, 2, "Shared work");
+  plan.assignments[0].projectId = plan.projects[0].id;
+  plan.assignments[1].projectId = plan.projects[1].id;
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2) + "\n");
+  const loaded = createStore(file).get();
+  assert.deepEqual(loaded.adoBaselines["94"], baselineOf(94, 2, "Shared work"));
+  assert.equal(loaded.assignments.filter((a) => a.link && a.link.workItemId === 94).length, 2);
+});

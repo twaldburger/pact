@@ -7731,7 +7731,7 @@ function openAdoSettingsPanel(trigger) {
  */
 function openAdoOperationsPanel(trigger) {
   var node = panelShell("Azure DevOps operations",
-    "Import one work item by its id or the link to it, or sync every linked item with its fields. " +
+    "Import one work item by its id or the link to it, or sync every linked item's title. " +
     "The connection these use is set up in the Azure DevOps settings, under Options.");
   node.classList.add("panel--ado");
   // The wider of the two ADO panels: a row of the record list carries a name and
@@ -8216,7 +8216,7 @@ function openAdoOperationsPanel(trigger) {
   }
 
   function syncAnswerKey(conflict) {
-    return conflict.recordId + "." + conflict.field;
+    return conflict.workItemId + "." + conflict.field;
   }
 
   function syncAnswered(payload) {
@@ -8240,7 +8240,7 @@ function openAdoOperationsPanel(trigger) {
   function syncValueLine(field) {
     var value = field.outcome === "ado" ? field.ado : field.pact;
     return syncFieldLabel(field.field) + ": " + (field.outcome === "ado" ? "from ADO" : "to ADO") +
-      " \u2014 " + syncValueText(field.field, value);
+      " \u2014 " + syncValueText(value);
   }
 
   function runSync(options) {
@@ -8346,10 +8346,12 @@ function openAdoOperationsPanel(trigger) {
   // compared everything, so every answer is spent; a row's run compared the
   // records linked to the items it named, and only their answers go.
   function spendAnswers(workItemIds) {
+    var covered = {};
     rowsCoveredBy(workItemIds).forEach(function (row) {
-      Object.keys(syncAnswers).forEach(function (key) {
-        if (key.indexOf(row.recordId + ".") === 0) delete syncAnswers[key];
-      });
+      covered[String(Number(row.link.workItemId))] = true;
+    });
+    Object.keys(syncAnswers).forEach(function (key) {
+      if (covered[key.split(".")[0]]) delete syncAnswers[key];
     });
   }
 
@@ -8492,17 +8494,19 @@ var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES +
 // The `Sync all` row's explanation, on hover: what is compared, against what,
 // that a list of every field that did not change is not what a diff is, and that
 // the preview writes nothing - what the panel used to spell out below the press.
-var ADO_SYNC_TIP = "Reads every linked work item and compares its title, dates and iteration path with " +
-  "the baseline an import recorded. A field only one side moved is taken from that side; a field both " +
-  "sides moved is a conflict, and you choose. Nothing is written until Apply.";
+var ADO_SYNC_TIP = "Reads every linked work item and compares its title with the shared baseline an " +
+  "import recorded - dates and iteration are never compared or written. A title only one side moved is " +
+  "taken from that side; a title both sides moved is a conflict, and you choose. Nothing is written " +
+  "until Apply.";
 
 // A row's own press, on hover: the same comparison and the same writes as `Sync
 // all`, restricted to that one work item, applied in the press - which is the
 // per-item write back this press replaced, two-way - and the one thing it
 // deliberately does not touch.
-var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the comparison Sync all runs: a " +
-  "field only one side moved is taken from that side, and a field both sides moved is asked in this " +
-  "row. Nothing else on the plan moves, and Last full sync stays where it is.";
+var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the comparison Sync all runs, " +
+  "comparing its title only: a title only one side moved is taken from that side, and a title both " +
+  "sides moved is asked in this row. Nothing else on the plan moves, and Last full sync stays where " +
+  "it is.";
 
 /* --- the help panel ------------------------------------------------------ */
 

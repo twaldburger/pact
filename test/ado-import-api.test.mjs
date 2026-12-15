@@ -274,24 +274,23 @@ test("an item with dates lands as an Assignment carrying them, its Person, its P
   assert.equal(created.share, 100);
   assert.deepEqual(created.link, {
     workItemId: 1001,
+    workItemType: "Feature",
+    datesAssumed: false
+  });
+  // The shared baseline holds the revision and the one agreed title, once per
+  // work item; the owner is the Assignment's Person, not a field on the link.
+  assert.deepEqual(plan.adoBaselines["1001"], {
     rev: 7,
     workItemType: "Feature",
-    datesAssumed: false,
-    values: {
-      title: "PDF export",
-      personEmail: "anna@example.com",
-      project: "Invoices",
-      start: day(5),
-      end: day(20),
-      iterationPath: "PACT\\Sprint 01"
-    }
+    values: { title: "PDF export" }
   });
 
   // The baseline reached the file, not only the memory: the plan is what
-  // travels, so the link and its values are what a colleague would read.
+  // travels, so the link and its baseline are what a colleague would read.
   const file = stored(app);
   const onDisk = file.assignments[file.assignments.length - 1];
   assert.deepEqual(onDisk.link, created.link);
+  assert.deepEqual(file.adoBaselines["1001"], plan.adoBaselines["1001"]);
 
   // No Person was created: the email matched one that was already on the plan.
   assert.equal(plan.people.length, before.people.length);
@@ -345,11 +344,11 @@ test("an item with no dates is one month long from today, marked assumed", async
   assert.equal(created.start, todayISO());
   assert.equal(created.end, monthAfter(todayISO()));
   assert.equal(created.link.datesAssumed, true);
-  // ADO holds no dates, so its side of the baseline is null on both - a sync
-  // reads that as "PACT has moved" rather than as an agreed value.
-  assert.equal(created.link.values.start, null);
-  assert.equal(created.link.values.end, null);
-  assert.equal(created.link.values.iterationPath, null);
+  // The baseline holds only the agreed title: dates and iteration are not
+  // synced and so are not stored in it.
+  assert.deepEqual(app.store.get().adoBaselines["1001"], {
+    rev: 7, workItemType: "Feature", values: { title: "PDF export" }
+  });
 
   const line = importLine(res.json.facts);
   assert.match(line, /The dates are assumed: the work item has none, so the block is one month long/);
@@ -367,9 +366,6 @@ test("one date alone is not a span: the block takes the assumed month", async ()
   const created = app.store.get().assignments.slice(-1)[0];
   assert.equal(created.link.datesAssumed, true);
   assert.equal(created.start, todayISO());
-  // The end ADO does hold is still recorded, so a later sync sees it.
-  assert.equal(created.link.values.end, day(20));
-  assert.equal(created.link.values.start, null);
 });
 
 /* --- the sprint by date -------------------------------------------------- */
@@ -403,9 +399,6 @@ test("an iteration whose start falls in a PACT sprint puts the block on that spr
   assert.equal(created.start, sprint.start);
   assert.equal(created.end, sprint.end);
   assert.equal(created.link.datesAssumed, true);
-  // ADO has no dates, so its side of the baseline stays empty even though the
-  // block's dates came from the plan's own sprint chain.
-  assert.equal(created.link.values.start, null);
   assert.match(importLine(res.json.facts), /the block sits at PACT\\Sprint 02 \(/);
 });
 
@@ -483,7 +476,11 @@ test("an email matching nobody offers to create the Person, and creates nothing 
   assert.equal(dana.availability, 100);
   const created = plan.assignments.slice(-1)[0];
   assert.equal(created.personId, dana.id);
-  assert.equal(created.link.values.personEmail, "dana@example.com");
+  // The owner lives in PACT as the Assignment's Person; the link keeps no
+  // owner provenance at all.
+  assert.equal("personEmail" in created.link, false);
+  assert.equal(JSON.stringify(created.link).includes("dana@example.com"), false);
+  assert.equal(JSON.stringify(plan.adoBaselines["1001"]).includes("dana@example.com"), false);
   assert.match(importLine(accepted.json.facts), /Dana Voss was added as a Person with dana@example\.com/);
 
   // One step back takes away the Assignment and the Person the import created.
@@ -556,19 +553,8 @@ function projectItem(overrides) {
   };
 }
 
-const PROJECT_LINK = {
-  workItemId: 2000,
-  rev: 4,
-  workItemType: "Epic",
-  datesAssumed: false,
-  values: {
-    title: "Super Epic Project",
-    project: "Super Epic Project",
-    start: null,
-    end: null,
-    iterationPath: null
-  }
-};
+const PROJECT_LINK = { workItemId: 2000, workItemType: "Epic", datesAssumed: false };
+const PROJECT_BASELINE = { rev: 4, workItemType: "Epic", values: { title: "Super Epic Project" } };
 
 test("a project-level item with no owner becomes one Project carrying its link, and no Assignment", async () => {
   const app = await start({ items: { 2000: projectItem() } });
@@ -585,14 +571,15 @@ test("a project-level item with no owner becomes one Project carrying its link, 
   assert.equal(created.colour, leastUsedSlot(before.projects));
   assert.equal(created.notes, "");
   assert.deepEqual(created.tags, []);
-  // The link and the baseline sit on the Project, and carry no owner's email:
-  // an import at this level never reads AssignedTo.
+  // The thin link sits on the Project; its shared baseline holds the revision
+  // and title once per work item.
   assert.deepEqual(created.link, PROJECT_LINK);
-  assert.equal("personEmail" in created.link.values, false);
+  assert.deepEqual(plan.adoBaselines["2000"], PROJECT_BASELINE);
 
   // It reached the file, not only the memory.
   const file = stored(app);
   assert.deepEqual(file.projects[file.projects.length - 1].link, PROJECT_LINK);
+  assert.deepEqual(file.adoBaselines["2000"], PROJECT_BASELINE);
   // One write, one undo step.
   assert.equal(app.store.historyDepth().undo, 1);
 
@@ -669,7 +656,7 @@ test("Import as a copy names the new Project X (copy), numbered by the app's own
   assert.equal(second.status, 200, second.text);
   assert.equal(second.json.facts.projectName, "Super Epic Project (copy 2)");
   const copyProject = app.store.get().projects.filter((project) => project.name === "Super Epic Project (copy)")[0];
-  assert.equal(copyProject.link.values.title, "Super Epic Project");
+  assert.equal(app.store.get().adoBaselines["2000"].values.title, "Super Epic Project");
   assert.equal(copyProject.link.workItemId, 2000);
 });
 
@@ -854,30 +841,24 @@ test("a project level the plan is behind on is walked over, and the line names i
 /* --- nesting: a warning with a press behind it -------------------------- */
 
 const projectLink = (workItemId) => ({
-  workItemId: workItemId,
-  rev: 1,
-  workItemType: "Epic",
-  datesAssumed: false,
-  values: { title: "Invoices", project: "Invoices", start: null, end: null, iterationPath: null }
+  workItemId: workItemId, workItemType: "Epic", datesAssumed: false
 });
 
-const assignmentLink = (workItemId, workItemType, title) => ({
-  workItemId: workItemId,
-  rev: 1,
-  workItemType: workItemType || "User Story",
-  datesAssumed: true,
-  values: {
-    title: title || "Export one invoice",
-    personEmail: "anna@example.com",
-    project: "Invoices",
-    start: null,
-    end: null,
-    iterationPath: null
-  }
+const assignmentLink = (workItemId, workItemType) => ({
+  workItemId: workItemId, workItemType: workItemType || "User Story", datesAssumed: true
 });
+
+const shareBaseline = (plan, workItemId, title, workItemType) => {
+  plan.adoBaselines = plan.adoBaselines || {};
+  const key = String(workItemId);
+  if (!plan.adoBaselines[key]) {
+    plan.adoBaselines[key] = { rev: 1, workItemType: workItemType || "Epic", values: { title: title || "Shared work" } };
+  }
+};
 
 const linkProjectFixture = (plan, workItemId) => {
   plan.projects.filter((project) => project.id === "invoices")[0].link = projectLink(workItemId);
+  shareBaseline(plan, workItemId, "Invoices", "Epic");
 };
 
 const linkAssignmentFixture = (plan, workItemId, workItemType, title) => {
@@ -891,8 +872,9 @@ const linkAssignmentFixture = (plan, workItemId, workItemType, title) => {
     name: title || "Export one invoice",
     tags: [],
     note: "",
-    link: assignmentLink(workItemId, workItemType, title)
+    link: assignmentLink(workItemId, workItemType)
   });
+  shareBaseline(plan, workItemId, title || "Export one invoice", workItemType || "User Story");
 };
 
 test("a linked Assignment above the item warns that the work would be planned twice, and imports when the warning is taken", async () => {
@@ -1343,9 +1325,8 @@ test("the API refuses a link carrying a credential-shaped key", async () => {
     share: 10,
     link: {
       workItemId: 1234,
-      rev: 1,
+      workItemType: "Feature",
       datesAssumed: false,
-      values: { title: "PDF export", personEmail: "anna@example.com", project: "Invoices", start: null, end: null, iterationPath: null },
       token: "a-secret"
     }
   });
