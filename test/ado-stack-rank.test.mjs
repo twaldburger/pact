@@ -26,18 +26,24 @@ const MAPPING = {
   assignmentLevels: ["Feature", "User Story"]
 };
 
+const STACK_RANK = "Microsoft.VSTS.Common.StackRank";
+const BACKLOG_PRIORITY = "Microsoft.VSTS.Common.BacklogPriority";
+const FIELDS = STACK_RANK + "," + BACKLOG_PRIORITY;
+
 // A stubbed ADO that answers every requested id with a rank of ten times the
-// id, and records what was asked. `omit` leaves those ids out as a gone item.
+// id, and records what was asked. `omit` leaves those ids out as a gone item;
+// `answerFor` replaces the default fields for an id.
 function stub(options) {
   const settings = options || {};
   const calls = [];
   const omit = settings.omit || [];
+  const answerFor = settings.answerFor || ((id) => ({ [STACK_RANK]: id * 10 }));
   const fetchImpl = async (url, init) => {
     calls.push({ url: url, init: init || {} });
     const ids = (new URL(url).searchParams.get("ids") || "").split(",").filter(Boolean).map(Number);
     const value = ids.filter((id) => !omit.includes(id)).map((id) => ({
       id: id,
-      fields: { "Microsoft.VSTS.Common.StackRank": settings.ranks ? settings.ranks[id] : id * 10 }
+      fields: answerFor(id)
     }));
     return {
       status: 200,
@@ -96,7 +102,7 @@ async function call(base, method, urlPath) {
 
 /* --- the reader ----------------------------------------------------------- */
 
-test("the reader asks for the stack rank field only, with errorPolicy=omit and one batch call", async () => {
+test("the reader asks for both backlog order fields, with errorPolicy=omit and one batch call", async () => {
   const stubbed = stub({ omit: [7] });
   const logged = [];
   const ranks = await readStackRanks({
@@ -113,7 +119,7 @@ test("the reader asks for the stack rank field only, with errorPolicy=omit and o
   const url = new URL(stubbed.calls[0].url);
   assert.equal(url.pathname, "/example/PACT/_apis/wit/workitems");
   assert.equal(url.searchParams.get("ids"), "5,6,7");
-  assert.equal(url.searchParams.get("fields"), "Microsoft.VSTS.Common.StackRank");
+  assert.equal(url.searchParams.get("fields"), FIELDS);
   assert.equal(url.searchParams.get("errorPolicy"), "omit");
   assert.equal(url.searchParams.get("api-version"), "7.1");
   // The token travels in the Basic header, never in the URL.
@@ -126,7 +132,7 @@ test("the reader asks for the stack rank field only, with errorPolicy=omit and o
   // The call went through the same logger every ADO call does.
   assert.equal(logged.length, 1);
   assert.equal(logged[0].id, "req-1");
-  assert.match(logged[0].path, /fields=Microsoft\.VSTS\.Common\.StackRank/);
+  assert.match(logged[0].path, /fields=Microsoft\.VSTS\.Common\.StackRank%2CMicrosoft\.VSTS\.Common\.BacklogPriority/);
 });
 
 test("the reader chunks ids larger than the endpoint's 200-id limit", async () => {
@@ -150,7 +156,7 @@ test("the reader chunks ids larger than the endpoint's 200-id limit", async () =
 });
 
 test("a work item with no stack rank field is absent from the result", async () => {
-  const stubbed = stub({ ranks: { 5: 10 } });
+  const stubbed = stub({ answerFor: (id) => (id === 5 ? { [STACK_RANK]: 10 } : {}) });
   const ranks = await readStackRanks({
     organizationUrl: MAPPING.organizationUrl,
     project: MAPPING.project,
@@ -159,6 +165,63 @@ test("a work item with no stack rank field is absent from the result", async () 
     fetchImpl: stubbed.fetchImpl
   });
   assert.deepEqual([...ranks.entries()], [[5, 10]]);
+});
+
+test("the reader takes BacklogPriority when StackRank is absent (a Scrum-family process)", async () => {
+  const stubbed = stub({ answerFor: (id) => ({ [BACKLOG_PRIORITY]: id * 10 }) });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+  assert.deepEqual([...ranks.entries()], [[5, 50], [6, 60]]);
+});
+
+test("the numeric StackRank wins when both fields are present", async () => {
+  const stubbed = stub({
+    answerFor: (id) => ({ [STACK_RANK]: id, [BACKLOG_PRIORITY]: id * 100 })
+  });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+  assert.deepEqual([...ranks.entries()], [[5, 5], [6, 6]]);
+});
+
+test("a string or non-finite value is not a rank and falls back to the other field", async () => {
+  const stubbed = stub({
+    answerFor: (id) => {
+      if (id === 5) return { [STACK_RANK]: "12", [BACKLOG_PRIORITY]: 50 };
+      if (id === 6) return { [STACK_RANK]: Number.NaN, [BACKLOG_PRIORITY]: 60 };
+      if (id === 7) return { [BACKLOG_PRIORITY]: "70" };
+      return { [STACK_RANK]: Number.POSITIVE_INFINITY, [BACKLOG_PRIORITY]: Number.NaN };
+    }
+  });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6, 7, 8],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+  assert.deepEqual([...ranks.entries()], [[5, 50], [6, 60]]);
+});
+
+test("a work item with neither order field is absent from the result", async () => {
+  const stubbed = stub({ answerFor: () => ({}) });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+  assert.deepEqual([...ranks.entries()], []);
 });
 
 /* --- the route-level read and its refusals -------------------------------- */
@@ -205,7 +268,10 @@ test("the route returns the ranks keyed by Project id, reading only live linked 
   plan.projects[2].link = projectLink(7);
   plan.projects[3].link = projectLink(8);
   plan.projects[3].archived = true;
-  const stubbed = stub({ omit: [6], ranks: { 5: 42, 7: 7, 8: 99 } });
+  const stubbed = stub({
+    omit: [6],
+    answerFor: (id) => (id === 5 ? { [STACK_RANK]: 42 } : id === 7 ? { [STACK_RANK]: 7 } : { [STACK_RANK]: 99 })
+  });
   const started = await serverFor(plan, stubbed, TOKEN);
 
   const result = await call(started.base, "GET", "/api/ado/stack-ranks");
@@ -216,7 +282,7 @@ test("the route returns the ranks keyed by Project id, reading only live linked 
   assert.equal(stubbed.calls.length, 1);
   const url = new URL(stubbed.calls[0].url);
   assert.equal(url.searchParams.get("ids"), "5,6,7");
-  assert.equal(url.searchParams.get("fields"), "Microsoft.VSTS.Common.StackRank");
+  assert.equal(url.searchParams.get("fields"), FIELDS);
 });
 
 test("the route is a GET and refuses another verb", async () => {

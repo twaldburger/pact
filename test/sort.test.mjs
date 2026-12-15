@@ -303,6 +303,25 @@ test("Projects sort by ADO stack rank, missing ranks last and ties by name", () 
   ["pr3", "pr1", "pr2", "pr4", "pr5"]);
 });
 
+test("Projects sort by ADO stack rank with unlinked Projects after the linked ones, alphabetical in both directions", () => {
+  const p = {
+    projects: [
+      { id: "linked1", name: "Zephyr", link: { workItemId: 1 } },
+      { id: "unlinked1", name: "Cirrus" },
+      { id: "linked2", name: "Atlas", link: { workItemId: 2 } },
+      { id: "unlinked2", name: "Delta" },
+      { id: "unlinked3", name: "Borealis" }
+    ]
+  };
+  const ranks = { linked1: 200, linked2: 100 };
+  // Ranked linked Projects come first by rank in the chosen direction;
+  // unlinked Projects stay after them, alphabetical ascending in both.
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: ASCENDING }, p, ranks)),
+    ["linked2", "linked1", "unlinked3", "unlinked1", "unlinked2"]);
+  assert.deepEqual(ids(sortProjects(p.projects, { key: "adoStackRank", direction: DESCENDING }, p, ranks)),
+    ["linked1", "linked2", "unlinked3", "unlinked1", "unlinked2"]);
+});
+
 test("People sort by name in both directions", () => {
   const p = plan();
   assert.deepEqual(ids(sortPeople(p.people, { key: "name", direction: ASCENDING }, p, "2026-06-15")),

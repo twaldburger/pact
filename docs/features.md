@@ -514,15 +514,21 @@ and with no key chosen each list keeps the plan's own order. Ties break by name
 in every case, and a missing value - a Person with no Location, a Project with no
 Assignment - sorts last in both directions rather than displacing real work.
 
-`ADO stack rank` reads each linked Project's work item stack rank from Azure
-DevOps in one batch call, made when the key is picked in the menu; picking it
-again while it is in force is the refresh. The ranks are kept in the view beside
-the sort, so a reload with that key still orders the rail from them without a
-call, and flipping the direction reuses the held ranks. A lower rank comes
-first, which is the key's own direction. A Project with no ADO link, or whose
-work item holds no stack rank, sorts last in both directions like any other
-missing value. A stack rank is only comparable within one backlog level; the key
-sorts across levels anyway.
+`ADO stack rank` reads each linked Project's work item backlog order from
+Azure DevOps in one batch call, made when the key is picked in the menu;
+picking it again while it is in force is the refresh. Azure DevOps stores
+backlog order in one of two fields depending on the process:
+`Microsoft.VSTS.Common.StackRank` in Agile, CMMI and Basic, and
+`Microsoft.VSTS.Common.BacklogPriority` in Scrum and processes inherited from
+it. The read asks for both fields in the same call and takes the numeric
+`StackRank` when present, otherwise the numeric `BacklogPriority`; a string or
+non-finite value is not a rank. The ranks are kept in the view beside the sort,
+so a reload with that key still orders the rail from them without a call, and
+flipping the direction reuses the held ranks. A lower rank comes first, which is
+the key's own direction. Projects not linked to ADO, or whose work item holds
+no rank, come after every ranked Project and are ordered alphabetically
+ascending in both directions. A stack rank is only comparable within one
+backlog level; the key sorts across levels anyway.
 
 `Load at the Marker` and `Free at the Marker` read the Marker's date, so they
 are recomputed when the order is applied and when the Marker is released, but
