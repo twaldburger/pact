@@ -1703,7 +1703,24 @@ runs at the default without naming a level:
 | `PACT_LOG=info node server.mjs` | `info`: the same as the default, said explicitly, which is what a script writes when it will not rely on a default |
 | `PACT_LOG=debug node server.mjs` | `debug`: the same lines, with each address as it was called, and each Azure DevOps call's request and response bodies beneath it |
 
-**The variable goes before the command.** Written after it -
+**On Windows, in PowerShell.** PowerShell has no `VAR=value` prefix:
+`PACT_LOG=debug node server.mjs` is read there as an assignment whose
+right-hand side is a program named `debug`, and the shell answers
+`The term 'debug' is not recognized`. Setting the variable first is the only
+form, the statements on one line separated by `;`:
+
+`$env:PACT_LOG = "debug"; node server.mjs`
+
+That sets the level for the rest of the session. For one run only, end it with
+`Remove-Item Env:PACT_LOG` - the same line with
+`; Remove-Item Env:PACT_LOG` appended - or go through `cmd`, which does have
+the prefix: `cmd /c "set PACT_LOG=debug&& node server.mjs"`. The levels are the
+same three - `off`, `info` and `debug` - and `PORT` and `PACT_DATA` take the
+same shape.
+
+**The variable goes before the command, in bash.** PowerShell has no such
+prefix - setting the variable first, above, is the only form there. Written
+after it -
 `node server.mjs PACT_LOG=debug` - node hands the assignment to the server as an
 argument and PACT never sees it: the run starts at the default, and that looks
 exactly like debug mode not working. A level is read once, when the server
