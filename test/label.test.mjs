@@ -147,6 +147,63 @@ test("the hover text does not change what the block draws", () => {
     blockLabel(room));
 });
 
+/* --- a linked block's mark in the label's room rule ----------------------- */
+
+test("a marked block fits its label beside the glyph, and cuts as before", () => {
+  const mark = widthOf(2); // the glyph and its gap
+  // Exactly room for the whole label plus the glyph.
+  assert.equal(blockLabel({ ...room, width: widthOf(FULL.length) + mark, markWidth: mark }), FULL);
+  // One pixel less drops to the whole title, still beside the glyph.
+  assert.equal(blockLabel({ ...room, width: widthOf(FULL.length) + mark - 1, markWidth: mark }), TITLE);
+  // The title exactly with the glyph, then the same cut as without one.
+  assert.equal(blockLabel({ ...room, width: widthOf(TITLE.length) + mark, markWidth: mark }), TITLE);
+  assert.equal(blockLabel({ ...room, width: widthOf(TITLE.length) + mark - 1, markWidth: mark }),
+    "Desi" + ELLIPSIS);
+  // Never overflows: every answer fits in the room including the glyph.
+  [0, 1, 2, 3, 4, 10, 20, 40, 60, 90].forEach((extra) => {
+    const width = widthOf(4) + extra;
+    const text = blockLabel({ ...room, width: width, markWidth: mark });
+    if (text) assert.ok(measure(text) + mark <= width, text + " overflows " + width);
+  });
+});
+
+test("a marked block that only just fitted its title without the mark drops to a cut or nothing", () => {
+  const mark = widthOf(2);
+  // It fitted the bare title at this width before the mark; with the mark it
+  // can no longer show the whole title.
+  const titleOnly = widthOf(TITLE.length);
+  assert.equal(blockLabel({ ...room, width: titleOnly }), TITLE);
+  const marked = blockLabel({ ...room, width: titleOnly, markWidth: mark });
+  assert.notEqual(marked, TITLE);
+  assert.ok(marked === "" || measure(marked) + mark <= titleOnly);
+  // Below the shortest cut beside the glyph, nothing is drawn at all.
+  const shortest = widthOf(LABEL_MIN_CHARS + 1) + mark;
+  assert.equal(blockLabel({ ...room, width: shortest, markWidth: mark }),
+    TITLE.slice(0, LABEL_MIN_CHARS) + ELLIPSIS);
+  assert.equal(blockLabel({ ...room, width: shortest - 1, markWidth: mark }), "");
+});
+
+test("a marked block without the height for a line draws nothing, glyph and all", () => {
+  const mark = widthOf(2);
+  assert.equal(blockLabel({ ...room, width: widthOf(FULL.length) + mark, markWidth: mark, height: 10.9 }), "");
+});
+
+test("a paper label accounts for the mark beside its whole label and bare title", () => {
+  const mark = widthOf(2);
+  assert.equal(blockLabel({ ...paper, width: widthOf(FULL.length) + mark, markWidth: mark }), FULL);
+  assert.equal(blockLabel({ ...paper, width: widthOf(FULL.length) + mark - 1, markWidth: mark }), TITLE);
+  assert.equal(blockLabel({ ...paper, width: widthOf(TITLE.length) + mark, markWidth: mark }), TITLE);
+  assert.equal(blockLabel({ ...paper, width: widthOf(TITLE.length) + mark - 1, markWidth: mark }), "");
+});
+
+test("a marked block's hover names the work item after the label and before any note", () => {
+  assert.equal(hoverText(TITLE, SHARE, "Ships with Lumen", "User Story 1234"),
+    FULL + "\nUser Story 1234\nShips with Lumen");
+  assert.equal(hoverText(TITLE, SHARE, "", "User Story 1234"), FULL + "\nUser Story 1234");
+  assert.equal(hoverText(TITLE, SHARE, undefined, "User Story 1234"), FULL + "\nUser Story 1234");
+  assert.equal(hoverText(TITLE, SHARE, "Ships with Lumen", ""), FULL + "\nShips with Lumen");
+});
+
 test("the range label names both years when they differ", () => {
   assert.equal(rangeLabel("2026-09-01", "2027-10-31"), "Sep 2026 - Oct 2027");
 });

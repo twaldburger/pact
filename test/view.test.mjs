@@ -32,6 +32,7 @@ test("the defaults are exactly what the app shipped with", () => {
     dividers: true,
     minimap: false,
     marker: true,
+    adoMarks: true,
     palette: "paired",
     blockLabel: "project",
     stackCollapsed: false,
@@ -64,6 +65,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       dividers: true,
       minimap: false,
       marker: true,
+      adoMarks: true,
       palette: "paired",
       blockLabel: "project",
       stackCollapsed: false,
@@ -101,6 +103,7 @@ test("every key survives a normalise at a non-default value", () => {
     dividers: false,
     minimap: true,
     marker: false,
+    adoMarks: false,
     palette: "set3",
     blockLabel: "both",
     stackCollapsed: true,
@@ -152,6 +155,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     dividers: 1,
     minimap: "on",
     marker: "yes",
+    adoMarks: "yes",
     palette: "neon",
     blockLabel: "title",
     stackCollapsed: "true",
@@ -171,6 +175,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     dividers: true,
     minimap: false,
     marker: true,
+    adoMarks: true,
     palette: "paired",
     blockLabel: "project",
     stackCollapsed: false,
@@ -288,6 +293,21 @@ test("the Marker starts drawn, is restored on load, and Reset view returns it to
   // Only a boolean is a stored value; anything else is the default.
   [1, 0, "yes", null, [], {}].forEach((raw) => {
     assert.equal(normalizeView({ marker: raw }).marker, true);
+  });
+});
+
+test("the ADO marks start drawn, are restored on load, and Reset view returns them to drawn", () => {
+  // On by default, so a plan with no links looks exactly as it did.
+  assert.equal(VIEW_DEFAULTS.adoMarks, true);
+  assert.equal(normalizeView({}).adoMarks, true);
+  // Switched off, the stored view brings them back hidden.
+  assert.equal(normalizeView({ adoMarks: false }).adoMarks, false);
+  // Reset view writes the defaults whole, so the setting comes back on.
+  assert.equal(normalizeView(VIEW_DEFAULTS).adoMarks, true);
+  assert.equal(VIEW_KEYS.includes("adoMarks"), true);
+  // Only a boolean is a stored value; anything else is the default.
+  [1, 0, "yes", null, [], {}].forEach((raw) => {
+    assert.equal(normalizeView({ adoMarks: raw }).adoMarks, true);
   });
 });
 

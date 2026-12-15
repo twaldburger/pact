@@ -27,7 +27,7 @@ import { tagKeys, tagColourSlots } from "./tags.mjs";
  * they are drawn, it is session-only and Reset view leaves it alone, so
  * optionGroups below gives it a group of its own.
  */
-export function optionsItems(showArchived, highlightWeekends, gridDividers, minimap, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible) {
+export function optionsItems(showArchived, highlightWeekends, gridDividers, minimap, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible, adoMarks) {
   return [
     { key: "archived", label: "Show archived", checked: !!showArchived },
     { key: "weekends", label: "Weekends", checked: !!highlightWeekends },
@@ -42,7 +42,8 @@ export function optionsItems(showArchived, highlightWeekends, gridDividers, mini
     { key: "assignments", label: "Assignments", checked: !!assignmentsVisible },
     { key: "dividers", label: "Grid dividers", checked: !!gridDividers },
     { key: "minimap", label: "Minimap", checked: !!minimap },
-    { key: "marker", label: "Marker", checked: !!markerVisible }
+    { key: "marker", label: "Marker", checked: !!markerVisible },
+    { key: "adoMarks", label: "ADO marks", checked: !!adoMarks }
   ];
 }
 
@@ -102,7 +103,7 @@ export function optionDividerKeys(items) {
  * the report cannot disagree about which rows act.
  */
 export function reportDisabledOptionKeys() {
-  return ["weekends", "holidays", "availabilityLines", "assignments", "dividers", "minimap", "marker", "blockLabel", "reset-view"];
+  return ["weekends", "holidays", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "blockLabel", "reset-view"];
 }
 
 /*

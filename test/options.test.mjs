@@ -5,9 +5,9 @@ import { VIEW_KEYS } from "../public/lib/view.mjs";
 import { ZOOM_DEFAULT, ZOOM_LEVELS } from "../public/lib/timeline.mjs";
 import { sprintsFor } from "../public/lib/sprints.mjs";
 
-test("the options menu holds Show archived, Weekends, Holidays, Milestones, Availability lines, Assignments, Grid dividers, Minimap and Marker", () => {
+test("the options menu holds Show archived, Weekends, Holidays, Milestones, Availability lines, Assignments, Grid dividers, Minimap, Marker and ADO marks", () => {
   const items = optionsItems(false, true, false);
-  assert.deepEqual(items.map((item) => item.key), ["archived", "weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker"]);
+  assert.deepEqual(items.map((item) => item.key), ["archived", "weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks"]);
   assert.deepEqual(items.map((item) => item.label), [
     "Show archived",
     "Weekends",
@@ -17,7 +17,8 @@ test("the options menu holds Show archived, Weekends, Holidays, Milestones, Avai
     "Assignments",
     "Grid dividers",
     "Minimap",
-    "Marker"
+    "Marker",
+    "ADO marks"
   ]);
 });
 
@@ -29,12 +30,12 @@ test("Show archived is checked exactly while archived things are shown", () => {
   assert.equal(optionsItems(undefined)[0].checked, false);
 });
 
-test("a fresh session opens with the weekend band, holiday band and milestone rules off, the availability lines, the blocks and dividers on, Minimap off and the Marker drawn", () => {
+test("a fresh session opens with the weekend band, holiday band and milestone rules off, the availability lines, the blocks, dividers and ADO marks on, Minimap off and the Marker drawn", () => {
   // The session's own defaults, handed to the menu as app.js hands them: the
   // two highlight bands and the milestone rules are off, the availability
-  // lines, the assignment blocks and the dividers are on, the Minimap is off
-  // and the Marker is drawn.
-  const items = optionsItems(false, false, true, false, false, false, true, true, true);
+  // lines, the assignment blocks, the dividers and the ADO marks are on, the
+  // Minimap is off and the Marker is drawn.
+  const items = optionsItems(false, false, true, false, false, false, true, true, true, true);
   assert.equal(items[1].checked, false);
   assert.equal(items[2].checked, false);
   assert.equal(items[3].checked, false);
@@ -43,6 +44,7 @@ test("a fresh session opens with the weekend band, holiday band and milestone ru
   assert.equal(items[6].checked, true);
   assert.equal(items[7].checked, false);
   assert.equal(items[8].checked, true);
+  assert.equal(items[9].checked, true);
 });
 
 test("Milestones is checked exactly while the milestone rules are drawn", () => {
@@ -85,6 +87,14 @@ test("Marker is checked exactly while the line is drawn", () => {
   assert.equal(marker(undefined), false);
 });
 
+test("ADO marks is checked exactly while the linked-record mark is on", () => {
+  const marks = (on) => optionsItems(false, true, false, false, false, false, false, false, false, on)[9].checked;
+  assert.equal(marks(true), true);
+  assert.equal(marks(false), false);
+  assert.equal(marks(1), true);
+  assert.equal(marks(undefined), false);
+});
+
 test("Holidays is checked exactly while its band is drawn", () => {
   const holidays = (on) => optionsItems(false, false, false, false, on)[2].checked;
   assert.equal(holidays(true), true);
@@ -111,9 +121,9 @@ test("Grid dividers is checked exactly while the rules are drawn", () => {
 
 test("the items are independent of one another", () => {
   const items = optionsItems(true, false, true, false, true);
-  assert.deepEqual(items.map((item) => item.checked), [true, false, true, false, false, false, true, false, false]);
-  const all = optionsItems(true, true, true, true, true, true, true, true, true);
-  assert.deepEqual(all.map((item) => item.checked), [true, true, true, true, true, true, true, true, true]);
+  assert.deepEqual(items.map((item) => item.checked), [true, false, true, false, false, false, true, false, false, false]);
+  const all = optionsItems(true, true, true, true, true, true, true, true, true, true);
+  assert.deepEqual(all.map((item) => item.checked), [true, true, true, true, true, true, true, true, true, true]);
 });
 
 test("the grid divider follows the zoom, falling back to the coarsest", () => {
@@ -315,7 +325,7 @@ test("the menu reads as five groups in order: the help, what is drawn, what is i
   const items = optionsItems(false, false, true, false, false);
   assert.deepEqual(optionGroups(items), [
     ["help"],
-    ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "palette", "blockLabel", "reset-view"],
+    ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "palette", "blockLabel", "reset-view"],
     ["archived"],
     ["range", "step", "sprints", "holidays", "tags", "milestones"],
     ["plan-file", "ado"]
@@ -327,7 +337,7 @@ test("the menu reads as five groups in order: the help, what is drawn, what is i
   // Show archived is the one row there that is not a view toggle.
   const added = items.concat([{ key: "noise", label: "X" }]);
   assert.deepEqual(optionGroups(added)[0], ["help"]);
-  assert.deepEqual(optionGroups(added)[1], ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "noise", "palette", "blockLabel", "reset-view"]);
+  assert.deepEqual(optionGroups(added)[1], ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "noise", "palette", "blockLabel", "reset-view"]);
   assert.deepEqual(optionGroups(added)[2], ["archived"]);
 });
 

@@ -1229,6 +1229,7 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
     "dividers",
     "minimap",
     "marker",
+    "adoMarks",
     "blockLabel",
     "reset-view"
   ]);
