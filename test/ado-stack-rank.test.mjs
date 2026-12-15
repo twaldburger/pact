@@ -1,7 +1,8 @@
 /*
- * The Projects sort's ADO stack rank read: one batch call for the linked
- * Projects' work items, chunked at the endpoint's limit, with the field list
- * and `errorPolicy=omit` the endpoint needs. The server route and the two
+ * The Projects sort's ADO stack rank read: the position of each linked
+ * Project's work item in the Azure Boards backlog order - backlog levels
+ * combined in rank-descending order - with the numeric order fields as the
+ * fallback for an item outside every backlog. The server route and the two
  * refusals - no mapping, no token - are covered too.
  *
  * Every case stubs fetch: the suite never calls the owner's instance.
@@ -26,32 +27,65 @@ const MAPPING = {
   assignmentLevels: ["Feature", "User Story"]
 };
 
+const PROJECT_ID = "11111111-2222-3333-4444-555555555555";
+const TEAM = "PACT Team";
+const PROJECT_PATH = "/example/_apis/projects/PACT";
+const TEAMS_PATH = "/example/_apis/projects/" + PROJECT_ID + "/teams";
+const BACKLOGS_PATH = "/example/PACT/" + encodeURIComponent(TEAM) + "/_apis/work/backlogs";
+const WORK_ITEMS_PATH = "/example/PACT/_apis/wit/workitems";
+
 const STACK_RANK = "Microsoft.VSTS.Common.StackRank";
 const BACKLOG_PRIORITY = "Microsoft.VSTS.Common.BacklogPriority";
 const FIELDS = STACK_RANK + "," + BACKLOG_PRIORITY;
 
-// A stubbed ADO that answers every requested id with a rank of ten times the
-// id, and records what was asked. `omit` leaves those ids out as a gone item;
-// `answerFor` replaces the default fields for an id.
+// A stubbed ADO answering the project, its teams, the backlog levels, each
+// level's work items in the order given, and the field batch. `backlogs` are
+// the levels the backlogs route lists, `backlogItems` maps a level id to its
+// work-item ids in board order; no backlogs means every wanted item takes the
+// field fallback, whose default rank is ten times the id. `omit` leaves those
+// ids out of the field batch as a gone item; `answerFor` replaces the default
+// fields for an id.
 function stub(options) {
   const settings = options || {};
   const calls = [];
   const omit = settings.omit || [];
+  const backlogs = settings.backlogs || [];
+  const backlogItems = settings.backlogItems || {};
   const answerFor = settings.answerFor || ((id) => ({ [STACK_RANK]: id * 10 }));
   const fetchImpl = async (url, init) => {
     calls.push({ url: url, init: init || {} });
-    const ids = (new URL(url).searchParams.get("ids") || "").split(",").filter(Boolean).map(Number);
-    const value = ids.filter((id) => !omit.includes(id)).map((id) => ({
-      id: id,
-      fields: answerFor(id)
-    }));
-    return {
-      status: 200,
-      headers: { get: () => "application/json" },
-      text: async () => JSON.stringify({ count: value.length, value: value })
+    const parsed = new URL(url);
+    const pathname = parsed.pathname;
+    const answer = function (body) {
+      return {
+        status: 200,
+        headers: { get: () => "application/json" },
+        text: async () => JSON.stringify(body)
+      };
     };
+    if (pathname === PROJECT_PATH) return answer({ id: PROJECT_ID, name: "PACT" });
+    if (pathname === TEAMS_PATH) return answer({ value: [{ name: TEAM }] });
+    if (pathname === BACKLOGS_PATH) return answer({ value: backlogs });
+    const levelMatch = pathname.match(/^\/example\/PACT\/[^/]+\/_apis\/work\/backlogs\/([^/]+)\/workItems$/);
+    if (levelMatch) {
+      const ids = backlogItems[decodeURIComponent(levelMatch[1])] || [];
+      return answer({ workItems: ids.map((id) => ({ target: { id: id } })) });
+    }
+    if (pathname === WORK_ITEMS_PATH) {
+      const ids = (parsed.searchParams.get("ids") || "").split(",").filter(Boolean).map(Number);
+      const value = ids.filter((id) => !omit.includes(id)).map((id) => ({
+        id: id,
+        fields: answerFor(id)
+      }));
+      return answer({ count: value.length, value: value });
+    }
+    throw new Error("unexpected ADO call: " + url);
   };
   return { fetchImpl: fetchImpl, calls: calls };
+}
+
+function callsTo(stubbed, pathname) {
+  return stubbed.calls.filter((call) => new URL(call.url).pathname === pathname);
 }
 
 function projectLink(workItemId) {
@@ -102,57 +136,136 @@ async function call(base, method, urlPath) {
 
 /* --- the reader ----------------------------------------------------------- */
 
-test("the reader asks for both backlog order fields, with errorPolicy=omit and one batch call", async () => {
-  const stubbed = stub({ omit: [7] });
+test("a work item's rank is its place in the Boards backlog order even with both order fields null", async () => {
+  const stubbed = stub({
+    backlogs: [
+      { id: "Epics", name: "Epics", rank: 4, workItemTypes: [{ name: "Epic" }] },
+      { id: "Features", name: "Features", rank: 3, workItemTypes: [{ name: "Feature" }] },
+      { id: "Stories", name: "User Stories", rank: 2, workItemTypes: [{ name: "User Story" }] },
+      { id: "Tasks", name: "Tasks", rank: 1, workItemTypes: [{ name: "Task" }] }
+    ],
+    backlogItems: { Epics: [9, 26, 40], Features: [5, 6], Stories: [7] },
+    answerFor: () => ({})
+  });
   const logged = [];
   const ranks = await readStackRanks({
     organizationUrl: MAPPING.organizationUrl,
     project: MAPPING.project,
-    workItemIds: [5, 6, 7, 5],
+    workItemIds: [5, 6, 7, 9, 26, 40],
     token: TOKEN,
     fetchImpl: stubbed.fetchImpl,
     log: { ado: (entry) => logged.push(entry) },
     requestId: "req-1"
   });
 
-  assert.equal(stubbed.calls.length, 1);
-  const url = new URL(stubbed.calls[0].url);
-  assert.equal(url.pathname, "/example/PACT/_apis/wit/workitems");
+  // Epics first, then Features, then Stories, with every item counted - the
+  // seed items 9 and 26 along with the linked ones - from 1 upwards.
+  assert.deepEqual([...ranks.entries()], [[5, 4], [6, 5], [7, 6], [9, 1], [26, 2], [40, 3]]);
+  // An item in a backlog needs no field read at all.
+  assert.equal(callsTo(stubbed, WORK_ITEMS_PATH).length, 0);
+  // Every call went through the same logger every ADO call does.
+  assert.equal(logged.length, stubbed.calls.length);
+  logged.forEach((entry) => assert.equal(entry.id, "req-1"));
+  // The token travels in the Basic header, never in the URL.
+  stubbed.calls.forEach((made) => {
+    assert.equal(made.init.headers.authorization,
+      "Basic " + Buffer.from(":" + TOKEN, "utf8").toString("base64"));
+    assert.equal(made.url.includes(TOKEN), false);
+  });
+});
+
+test("backlog levels are combined in rank-descending order whatever order the API lists them", async () => {
+  const stubbed = stub({
+    backlogs: [
+      { id: "Stories", name: "User Stories", rank: 1 },
+      { id: "Epics", name: "Epics", rank: 3 },
+      { id: "Features", name: "Features", rank: 2 }
+    ],
+    backlogItems: { Epics: [1, 2], Features: [3], Stories: [4, 5] },
+    answerFor: () => ({})
+  });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [4, 2, 5, 1],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+
+  assert.deepEqual([...ranks.entries()], [[4, 4], [2, 2], [5, 5], [1, 1]]);
+  const levelCalls = stubbed.calls
+    .map((made) => new URL(made.url).pathname)
+    .filter((pathname) => pathname.startsWith(BACKLOGS_PATH + "/"))
+    .map((pathname) => pathname.slice((BACKLOGS_PATH + "/").length).split("/")[0]);
+  assert.deepEqual(levelCalls, ["Epics", "Features", "Stories"]);
+});
+
+test("an item absent from every backlog falls back to its numeric field", async () => {
+  const stubbed = stub({
+    backlogs: [{ id: "Epics", name: "Epics", rank: 3 }],
+    backlogItems: { Epics: [9, 5, 26] },
+    answerFor: (id) => {
+      if (id === 6) return { [BACKLOG_PRIORITY]: 60 };
+      if (id === 7) return { [STACK_RANK]: "70", [BACKLOG_PRIORITY]: Number.NaN };
+      if (id === 8) return { [STACK_RANK]: Number.POSITIVE_INFINITY };
+      return {};
+    }
+  });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6, 7, 8],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+
+  // 5 is second in the Epics backlog behind the unlinked seed item 9; 6 takes
+  // its BacklogPriority; 7's string and 8's non-finite value are not ranks.
+  assert.deepEqual([...ranks.entries()], [[5, 2], [6, 60]]);
+  const fieldCalls = callsTo(stubbed, WORK_ITEMS_PATH);
+  assert.equal(fieldCalls.length, 1);
+  // Only the items the backlog order did not hold are asked for.
+  assert.equal(new URL(fieldCalls[0].url).searchParams.get("ids"), "6,7,8");
+});
+
+test("the field fallback asks for both order fields, with errorPolicy=omit, and chunks at 200 ids", async () => {
+  const stubbed = stub({ omit: [7] });
+  const ranks = await readStackRanks({
+    organizationUrl: MAPPING.organizationUrl,
+    project: MAPPING.project,
+    workItemIds: [5, 6, 7, 5],
+    token: TOKEN,
+    fetchImpl: stubbed.fetchImpl
+  });
+
+  const fieldCalls = callsTo(stubbed, WORK_ITEMS_PATH);
+  assert.equal(fieldCalls.length, 1);
+  const url = new URL(fieldCalls[0].url);
   assert.equal(url.searchParams.get("ids"), "5,6,7");
   assert.equal(url.searchParams.get("fields"), FIELDS);
   assert.equal(url.searchParams.get("errorPolicy"), "omit");
   assert.equal(url.searchParams.get("api-version"), "7.1");
-  // The token travels in the Basic header, never in the URL.
-  assert.equal(stubbed.calls[0].init.headers.authorization,
-    "Basic " + Buffer.from(":" + TOKEN, "utf8").toString("base64"));
-  assert.equal(stubbed.calls[0].url.includes(TOKEN), false);
-
   // 7 was omitted by ADO (a gone item): simply absent, not a refusal.
   assert.deepEqual([...ranks.entries()], [[5, 50], [6, 60]]);
-  // The call went through the same logger every ADO call does.
-  assert.equal(logged.length, 1);
-  assert.equal(logged[0].id, "req-1");
-  assert.match(logged[0].path, /fields=Microsoft\.VSTS\.Common\.StackRank%2CMicrosoft\.VSTS\.Common\.BacklogPriority/);
-});
 
-test("the reader chunks ids larger than the endpoint's 200-id limit", async () => {
-  const stubbed = stub();
+  const many = stub();
   const ids = Array.from({ length: 201 }, (_, i) => i + 1);
-  const ranks = await readStackRanks({
+  const all = await readStackRanks({
     organizationUrl: MAPPING.organizationUrl,
     project: MAPPING.project,
     workItemIds: ids,
     token: TOKEN,
-    fetchImpl: stubbed.fetchImpl
+    fetchImpl: many.fetchImpl
   });
-  assert.equal(stubbed.calls.length, 2);
-  const first = new URL(stubbed.calls[0].url).searchParams.get("ids").split(",");
-  const second = new URL(stubbed.calls[1].url).searchParams.get("ids").split(",");
+  const chunked = callsTo(many, WORK_ITEMS_PATH);
+  assert.equal(chunked.length, 2);
+  const first = new URL(chunked[0].url).searchParams.get("ids").split(",");
+  const second = new URL(chunked[1].url).searchParams.get("ids").split(",");
   assert.equal(first.length, 200);
   assert.equal(second.length, 1);
   assert.equal(second[0], "201");
-  assert.equal(ranks.size, 201);
-  assert.equal(ranks.get(201), 2010);
+  assert.equal(all.size, 201);
+  assert.equal(all.get(201), 2010);
 });
 
 test("a work item with no stack rank field is absent from the result", async () => {
@@ -167,7 +280,7 @@ test("a work item with no stack rank field is absent from the result", async () 
   assert.deepEqual([...ranks.entries()], [[5, 10]]);
 });
 
-test("the reader takes BacklogPriority when StackRank is absent (a Scrum-family process)", async () => {
+test("the fallback takes BacklogPriority when StackRank is absent (a Scrum-family process)", async () => {
   const stubbed = stub({ answerFor: (id) => ({ [BACKLOG_PRIORITY]: id * 10 }) });
   const ranks = await readStackRanks({
     organizationUrl: MAPPING.organizationUrl,
@@ -270,19 +383,26 @@ test("the route returns the ranks keyed by Project id, reading only live linked 
   plan.projects[3].archived = true;
   const stubbed = stub({
     omit: [6],
-    answerFor: (id) => (id === 5 ? { [STACK_RANK]: 42 } : id === 7 ? { [STACK_RANK]: 7 } : { [STACK_RANK]: 99 })
+    backlogs: [
+      { id: "Epics", name: "Epics", rank: 3 },
+      { id: "Features", name: "Features", rank: 2 }
+    ],
+    backlogItems: { Epics: [9, 5, 26], Features: [7] },
+    answerFor: (id) => (id === 6 ? { [STACK_RANK]: 42 } : { [STACK_RANK]: 99 })
   });
   const started = await serverFor(plan, stubbed, TOKEN);
 
   const result = await call(started.base, "GET", "/api/ado/stack-ranks");
   assert.equal(result.status, 200, result.text);
-  // Borealis's item 6 was omitted (gone) and the archived Warehouse move was
-  // never asked for; only the live linked Projects with a rank come back.
-  assert.deepEqual(result.json, { ranks: { atlas: 42, "cara-onboarding": 7 } });
-  assert.equal(stubbed.calls.length, 1);
-  const url = new URL(stubbed.calls[0].url);
-  assert.equal(url.searchParams.get("ids"), "5,6,7");
-  assert.equal(url.searchParams.get("fields"), FIELDS);
+  // Atlas's item 5 is second in the Epics backlog behind the unlinked seed
+  // item 9 and Cara onboarding's item 7 is fourth in the combined order;
+  // Borealis's item 6 was omitted (gone) from the fallback batch and the
+  // archived Warehouse move was never asked for.
+  assert.deepEqual(result.json, { ranks: { atlas: 2, "cara-onboarding": 4 } });
+  const fieldCalls = callsTo(stubbed, WORK_ITEMS_PATH);
+  assert.equal(fieldCalls.length, 1);
+  assert.equal(new URL(fieldCalls[0].url).searchParams.get("ids"), "6");
+  assert.equal(new URL(fieldCalls[0].url).searchParams.get("fields"), FIELDS);
 });
 
 test("the route is a GET and refuses another verb", async () => {

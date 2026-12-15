@@ -521,21 +521,22 @@ and with no key chosen each list keeps the plan's own order. Ties break by name
 in every case, and a missing value - a Person with no Location, a Project with no
 Assignment - sorts last in both directions rather than displacing real work.
 
-`ADO stack rank` reads each linked Project's work item backlog order from
-Azure DevOps in one batch call, made when the key is picked in the menu;
-picking it again while it is in force is the refresh. Azure DevOps stores
-backlog order in one of two fields depending on the process:
-`Microsoft.VSTS.Common.StackRank` in Agile, CMMI and Basic, and
-`Microsoft.VSTS.Common.BacklogPriority` in Scrum and processes inherited from
-it. The read asks for both fields in the same call and takes the numeric
-`StackRank` when present, otherwise the numeric `BacklogPriority`; a string or
-non-finite value is not a rank. The ranks are kept in the view beside the sort,
-so a reload with that key still orders the rail from them without a call, and
-flipping the direction reuses the held ranks. A lower rank comes first, which is
-the key's own direction. Projects not linked to ADO, or whose work item holds
-no rank, come after every ranked Project and are ordered alphabetically
-ascending in both directions. A stack rank is only comparable within one
-backlog level; the key sorts across levels anyway.
+`ADO stack rank` reads each linked Project's work item order from Azure DevOps
+when the key is picked in the menu; picking it again while it is in force is the
+refresh. Azure DevOps leaves the order fields `Microsoft.VSTS.Common.StackRank`
+and `Microsoft.VSTS.Common.BacklogPriority` empty on a work item until it is
+moved on a backlog, so the order comes from the Azure Boards backlogs instead:
+the project's backlog levels are combined in portfolio hierarchy order - Epics,
+then Features, then Stories, then Tasks - and within a level in the order the
+board shows the items, giving each work item its position from 1 upwards. A
+work item that sits in no backlog level falls back to its numeric `StackRank`,
+otherwise its numeric `BacklogPriority`; a string or non-finite value is not a
+rank. The ranks are kept in the view beside the sort, so a reload with that key
+still orders the rail from them without a call, and flipping the direction
+reuses the held ranks. A lower rank comes first, which is the key's own
+direction. Projects not linked to ADO, or whose work item holds no rank, come
+after every ranked Project and are ordered alphabetically ascending in both
+directions.
 
 `Load at the Marker` and `Free at the Marker` read the Marker's date, so they
 are recomputed when the order is applied and when the Marker is released, but
