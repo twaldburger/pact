@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, importWorkItem, linkExistingAssignment, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, unlinkWorkItems, importWorkItem, linkExistingAssignment, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
 import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -476,11 +476,19 @@ export function createServer(store, options) {
           // The unlink: the link and its baseline off one record, and nothing
           // else touched. It is the one write here that reaches nothing - the
           // store writes the plan and no call is made - so it works with no
-          // token set, with the item deleted, and with ADO unreachable.
+          // token set, with the item deleted, and with ADO unreachable. An
+          // explicit `records` array is the batch form: every named Project and
+          // Assignment record is unlinked in one plan commit and one Undo step,
+          // and the single `{ place, id }` form is unchanged.
           if (pathname === "/api/ado/unlink") {
             if (req.method !== "POST") return sendError(res, 405, "method not allowed");
             return readBody(req).then((body) => {
               const input = body || {};
+              if (Array.isArray(input.records)) {
+                return sendJSON(res, 200, unlinkWorkItems(Object.assign({}, ado, {
+                  records: input.records
+                })));
+              }
               return sendJSON(res, 200, unlinkWorkItem(Object.assign({}, ado, {
                 place: input.place,
                 id: input.id

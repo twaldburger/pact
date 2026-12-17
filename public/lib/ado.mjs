@@ -2027,6 +2027,25 @@ export function unlinkLine(facts) {
 }
 
 /*
+ * What a batch unlink reads as: one sentence for the whole group, naming how
+ * many records came off and how many of each kind, and saying what stayed so
+ * the toast carries the same promise a single unlink makes. One Undo brings the
+ * whole group back, because the batch is one plan write.
+ */
+export function unlinkBatchLine(facts) {
+  const f = facts || {};
+  const count = Number(f.count) || 0;
+  const projects = Number(f.projects) || 0;
+  const assignments = Number(f.assignments) || 0;
+  const parts = [];
+  if (projects > 0) parts.push(projects + (projects === 1 ? " Project" : " Projects"));
+  if (assignments > 0) parts.push(assignments + (assignments === 1 ? " Assignment" : " Assignments"));
+  const kinds = parts.length > 1 ? parts.join(" and ") : (parts[0] || "records");
+  return "Unlinked " + count + " record" + (count === 1 ? "" : "s") + " from Azure DevOps (" + kinds +
+    "): every other field stays as it is, and one Undo brings " + (count === 1 ? "it" : "them") + " back.";
+}
+
+/*
  * --- writing one Assignment back -------------------------------------------
  *
  * The first write PACT makes to Azure DevOps, and the whole of it: an

@@ -7906,8 +7906,8 @@ function openAdoOperationsPanel(trigger) {
   node.classList.add("panel--ado");
   // The operations panel is the one centred surface (panelPlacement reads
   // panel--ado-ops before the base panel--ado it shares with the settings), and
-  // its 46rem width is what leaves the grouped table's record name room beside
-  // the five columns.
+  // its 46rem width is what leaves the linked tree's names room beside its
+  // aligned work-item, count and actions columns.
   node.classList.add("panel--ado-ops");
 
   var form = el("form", "form");
@@ -7994,7 +7994,7 @@ function openAdoOperationsPanel(trigger) {
   // The linked-items disclosure, below Import and Sync all: collapsed on every
   // fresh open, with a summary that counts the work items and names the
   // Assignment count and the state badges without being opened. Its body holds
-  // one bounded scroll with the grouped table, so a plan with fifty links never
+  // one bounded scroll with the linked tree, so a plan with fifty links never
   // pushes Import or `Sync all` off the panel.
   var linksBlock = el("div", "ado__links");
   var linksExpanded = false;
@@ -8205,6 +8205,8 @@ function openAdoOperationsPanel(trigger) {
   // is written to the plan: a conflict is a run's answer, not a stored fact.
   var linkState = { at: "", groups: [] };
   var rowState = {};
+  var projectOpen = {};
+  var itemOpen = {};
 
   // One conflict, asked in the row of the record it is on: the title with PACT's
   // value and ADO's value, and the two presses that are the only answers. There
@@ -8316,8 +8318,148 @@ function openAdoOperationsPanel(trigger) {
       stateOf(conflict.workItemId).conflicts.push(conflict);
     });
     (payload.gone || []).forEach(function (entry) {
-      stateOf(entry.workItemId).gone = entry;
+      var state = stateOf(entry.workItemId);
+      state.gone = entry;
+      if (entry.message) state.lines.push({ text: entry.message, tone: "is-failed" });
     });
+  }
+
+  // One conflict, asked in the row of the record it is on: the title with PACT's
+  // value and ADO's value, and the two presses that are the only answers. There
+  // is deliberately no default, so a title both sides moved is never decided for
+  // anybody; the row has already named the record, so the box does not name it
+  // again.
+  function conflictBlock(conflict) {
+    var key = syncAnswerKey(conflict);
+    var chosen = syncAnswers[key] || "";
+    var box = el("div", "ado__conflict");
+    var question = el("p", "ado__conflict-question");
+    question.textContent = syncConflictQuestion(conflict);
+    box.appendChild(question);
+    var presses = el("div", "ado__conflict-presses");
+    [["pact", "Take PACT's"], ["ado", "Take ADO's"]].forEach(function (pair) {
+      var press = button("btn-ghost ado__conflict-press", pair[1], function () {
+        answerConflict(conflict, pair[0]);
+      });
+      press.setAttribute("aria-pressed", chosen === pair[0] ? "true" : "false");
+      if (chosen === pair[0]) press.classList.add("is-chosen");
+      presses.appendChild(press);
+    });
+    box.appendChild(presses);
+    if (chosen !== "") {
+      var answer = el("p", "ado__conflict-answer");
+      answer.textContent = chosen === "pact"
+        ? "PACT's value will be written to Azure DevOps."
+        : "The value from Azure DevOps will be taken.";
+      box.appendChild(answer);
+    }
+    return box;
+  }
+
+  // One answer, and the rows are redrawn so the press that was made reads as
+  // made, and so the panel's Apply appears when what is answered is now something
+  // it would apply. Pressing the same answer again takes it back: an answer is
+  // the person's, and nothing here settles one on their behalf.
+  function answerConflict(conflict, choice) {
+    var key = syncAnswerKey(conflict);
+    if (syncAnswers[key] === choice) delete syncAnswers[key];
+    else syncAnswers[key] = choice;
+    drawLinks();
+  }
+
+  /* The tree of linked work items, read from /api/ado/links. The route reads
+     the plan and calls nothing, so a refused connection still gets its tree and
+     only the presses are withheld. A Project starts collapsed and so does a
+     work item with several Assignments; a run's findings open the section and
+     the ancestors of the row they landed on. Each work item's conflict marks and
+     result sentence stay until the panel closes. */
+
+  function projectKey(group) {
+    return String(group.projectId || group.project || "");
+  }
+
+  function rowKey(group, row) {
+    return projectKey(group) + ":" + itemKey(row.workItemId);
+  }
+
+  function projectIsOpen(group) {
+    return !!projectOpen[projectKey(group)];
+  }
+
+  function itemIsOpen(group, row) {
+    return !!itemOpen[rowKey(group, row)];
+  }
+
+  function rowHasProjectRecord(row) {
+    return (row.records || []).some(function (record) { return record.kind === "project"; });
+  }
+
+  function projectRootOf(group) {
+    var rows = group.rows || [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rowHasProjectRecord(rows[i])) return rows[i];
+    }
+    return null;
+  }
+
+  function childRowsOf(group) {
+    var root = projectRootOf(group);
+    return (group.rows || []).filter(function (row) { return row !== root; });
+  }
+
+  function projectRecordOf(row) {
+    var records = (row && row.records) || [];
+    for (var i = 0; i < records.length; i++) {
+      if (records[i].kind === "project") return records[i];
+    }
+    return null;
+  }
+
+  function dedupeIds(ids) {
+    var seen = {};
+    var out = [];
+    (ids || []).forEach(function (value) {
+      var id = Number(value);
+      if (!Number.isFinite(id) || id <= 0 || seen[id]) return;
+      seen[id] = true;
+      out.push(id);
+    });
+    return out;
+  }
+
+  function uniqueWorkItemIds(rows) {
+    var ids = [];
+    (rows || []).forEach(function (row) {
+      (row.records || []).forEach(function (record) {
+        ids.push(Number(record.link && record.link.workItemId));
+      });
+    });
+    return dedupeIds(ids);
+  }
+
+  function recordTarget(record) {
+    return { place: record.kind === "project" ? "project" : "assignment", id: record.recordId };
+  }
+
+  function recordTargets(rows) {
+    var out = [];
+    var seen = {};
+    (rows || []).forEach(function (row) {
+      (row.records || []).forEach(function (record) {
+        var target = recordTarget(record);
+        var key = target.place + ":" + target.id;
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push(target);
+      });
+    });
+    return out;
+  }
+
+  function assignmentCount(rows) {
+    return (rows || []).reduce(function (sum, row) {
+      return sum + (row.records || []).filter(function (record) { return record.kind === "assignment"; }).length;
+    }, 0);
   }
 
   // The list, read from the plan: no ADO call, so it is drawn for a plan whose
@@ -8345,14 +8487,26 @@ function openAdoOperationsPanel(trigger) {
   }
 
   // A run that finds a conflict or a work item gone from Azure DevOps opens the
-  // linked-items section: the finding needs a person, and a quiet run leaves
-  // the disclosure where the person left it.
+  // linked-items section and every ancestor of the finding, so the row the
+  // answer belongs to is on screen. A quiet run leaves the disclosure and every
+  // row's expansion where the person left them.
   function expandForRunFindings(workItemIds) {
-    var found = rowsCoveredBy(workItemIds).some(function (row) {
+    var foundRows = rowsCoveredBy(workItemIds).filter(function (row) {
       var state = rowState[itemKey(row.workItemId)];
-      return !!(state && (state.conflicts.length > 0 || state.gone));
+      return !!(state && ((state.conflicts && state.conflicts.length > 0) || state.gone));
     });
-    if (found) setLinksExpanded(true);
+    if (foundRows.length === 0) return;
+    setLinksExpanded(true);
+    (linkState.groups || []).forEach(function (group) {
+      var rows = group.rows || [];
+      var inGroup = rows.some(function (row) { return foundRows.indexOf(row) >= 0; });
+      if (!inGroup) return;
+      projectOpen[projectKey(group)] = true;
+      rows.forEach(function (row) {
+        if (foundRows.indexOf(row) < 0) return;
+        if ((row.records || []).length > 1) itemOpen[rowKey(group, row)] = true;
+      });
+    });
   }
 
   function drawLinks() {
@@ -8365,11 +8519,11 @@ function openAdoOperationsPanel(trigger) {
     var archived = rows.reduce(function (sum, row) {
       return sum + (row.records || []).filter(function (record) { return record.archived; }).length;
     }, 0);
-    var assignmentCount = rows.reduce(function (sum, row) {
+    var assignmentCountAll = rows.reduce(function (sum, row) {
       return sum + (row.records || []).filter(function (record) { return record.kind === "assignment"; }).length;
     }, 0);
     linksSummary.textContent = linkedHeadline(rows.length);
-    linksQuiet.textContent = linkedAssignmentNote(rows.length, assignmentCount);
+    linksQuiet.textContent = linkedAssignmentNote(rows.length, assignmentCountAll);
     linksQuiet.hidden = linksQuiet.textContent === "";
     linksBadges.textContent = "";
     linkedBadges(conflicted, gone, archived).forEach(function (badge) {
@@ -8383,7 +8537,7 @@ function openAdoOperationsPanel(trigger) {
       empty.textContent = "No record carries a link yet: an import is what records one.";
       linksList.appendChild(empty);
     } else {
-      linksList.appendChild(linksTable());
+      linksList.appendChild(linksTree());
     }
     drawLinksDisclosure();
     syncApplyButton.hidden = !syncPending(syncPayload);
@@ -8409,86 +8563,30 @@ function openAdoOperationsPanel(trigger) {
     return node;
   }
 
-  // The grouped table: one sticky header row for the five columns, a Project
-  // heading per group, then the work items in the plan's own order.
-  function linksTable() {
-    var table = el("div", "ado__links-table");
-    var cols = el("div", "ado__links-cols");
-    cols.setAttribute("aria-hidden", "true");
-    ["Work item", "Record / Assignment", "Person", "Flags", "Actions"].forEach(function (label, index) {
-      var cell = el("span");
-      if (index === 4) cell.classList.add("ado__links-actions-head");
-      cell.textContent = label;
-      cols.appendChild(cell);
-    });
-    table.appendChild(cols);
-    (linkState.groups || []).forEach(function (group) {
-      var heading = el("p", "ado__links-project");
-      heading.textContent = group.project || "No Project";
-      table.appendChild(heading);
-      (group.rows || []).forEach(function (row) { appendWorkItem(table, row); });
-    });
-    return table;
-  }
-
   function rowStateOf(row) {
-    return rowState[itemKey(row.workItemId)];
+    return row ? rowState[itemKey(row.workItemId)] : null;
   }
 
-  function appendWorkItem(table, row) {
-    var state = rowStateOf(row);
-    var records = row.records || [];
-    var single = records.length <= 1;
-    if (single) {
-      var record = records[0] || row;
-      table.appendChild(linkItemRow(row, record, state));
-    } else {
-      table.appendChild(linkGroupHead(row, records, state));
-      records.forEach(function (record) {
-        table.appendChild(linkRecordRow(row, record, state));
-      });
-    }
-    appendLinkFindings(table, row, state);
+  function rowDisclosure(expanded, title, onToggle) {
+    var press = el("button", "ado__links-disclosure");
+    press.type = "button";
+    press.setAttribute("aria-expanded", expanded ? "true" : "false");
+    press.setAttribute("aria-label", title);
+    press.title = title;
+    var triangle = el("span", "ado__links-chevron");
+    triangle.setAttribute("aria-hidden", "true");
+    press.appendChild(triangle);
+    press.addEventListener("click", function (event) {
+      if (event) event.stopPropagation();
+      onToggle();
+    });
+    return press;
   }
 
-  function linkItemCell(row) {
-    var cell = el("span", "ado__links-item");
-    cell.appendChild(adoItemNode(row.link));
-    return cell;
-  }
-
-  function linkContinuationCell() {
-    var cell = el("span", "ado__links-item");
-    var mark = el("span", "ado__links-cont");
-    mark.setAttribute("aria-hidden", "true");
-    mark.textContent = "\u21b3";
-    cell.appendChild(mark);
-    return cell;
-  }
-
-  function linkRecordCell(record) {
-    var cell = el("span", "ado__links-recordcell");
-    if (record.kind === "project") {
-      var kind = el("span", "ado__links-kind");
-      kind.textContent = "Project";
-      cell.appendChild(kind);
-      cell.appendChild(document.createTextNode(" "));
-    }
-    var name = el("span", "ado__links-name");
-    var text = record.name || "an unnamed Assignment";
-    name.textContent = text;
-    name.title = text;
-    if (!record.name) name.classList.add("is-unnamed");
-    cell.appendChild(name);
-    return cell;
-  }
-
-  function linkGroupCountCell(records) {
-    var cell = el("span", "ado__links-recordcell");
-    var count = el("span", "ado__links-muted");
-    count.textContent = records.length + " Assignments";
-    cell.appendChild(count);
-    return cell;
+  function rowDisclosureSpacer() {
+    var spacer = el("span", "ado__links-disclosure ado__links-disclosure--spacer");
+    spacer.setAttribute("aria-hidden", "true");
+    return spacer;
   }
 
   function linkPersonCell(person) {
@@ -8500,7 +8598,7 @@ function openAdoOperationsPanel(trigger) {
     return cell;
   }
 
-  function linkFlagsCell(flags) {
+  function linkFlagGroup(flags) {
     var cell = el("span", "ado__links-flags");
     flags.forEach(function (text) { cell.appendChild(linkFlag(text)); });
     return cell;
@@ -8508,99 +8606,160 @@ function openAdoOperationsPanel(trigger) {
 
   function headFlags(row, state) {
     var flags = [];
-    var records = row.records || [];
-    var archived = records.length === 1
-      ? records[0].archived
-      : records.every(function (record) { return record.archived; });
-    if (archived) flags.push("Archived");
+    if (state && state.conflicts && state.conflicts.length > 0) flags.push("Conflict");
     if (state && state.gone) flags.push("Gone");
+    var records = row.records || [];
+    var archived = records.length > 0 && (records.length === 1
+      ? records[0].archived
+      : records.every(function (record) { return record.archived; }));
+    if (archived) flags.push("Archived");
     return flags;
   }
 
   function recordFlags(record, state) {
     var flags = [];
-    if (record.archived) flags.push("Archived");
     if (state && state.gone) flags.push("Gone");
+    if (record.archived) flags.push("Archived");
     return flags;
   }
 
-  // Which actions a row's menu can offer: Sync while the work item is active
-  // and not gone; Unlink on a record row that holds a link. A multi-Assignment
-  // head row carries Sync alone - each Unlink sits on its own Assignment's row.
-  function menuActionsFor(row, record, kind) {
-    var state = rowStateOf(row);
-    var gone = !!(state && state.gone);
-    var active = (row.records || []).some(function (item) { return !item.archived; });
-    var sync;
-    if (kind === "head") sync = active && !gone;
-    else sync = !!(record && !record.archived && !gone);
-    var unlink = !!(kind !== "head" && record && hasLink(record.link));
-    return { sync: sync, unlink: unlink };
-  }
-
-  function linkActionsCell(row, record, kind) {
-    var cell = el("span", "ado__links-actions");
-    var actions = menuActionsFor(row, record, kind);
-    if (!actions.sync && !actions.unlink) return cell;
+  function rowMenuButton(kind, group, row, record, label) {
     var press = el("button", "ado__links-menu-button");
     press.type = "button";
     press.setAttribute("aria-haspopup", "menu");
     press.setAttribute("aria-expanded", "false");
     press.setAttribute("aria-controls", "ado-row-menu");
-    press.setAttribute("aria-label", "Actions for " + workItemName(row.link));
-    press.title = "Actions for " + workItemName(row.link);
+    press.setAttribute("aria-label", "Actions for " + label);
+    press.title = "Actions for " + label;
     press.textContent = "\u22ef";
-    press.addEventListener("click", function () { openRowMenu(press, row, record, kind); });
+    var context = { kind: kind, group: group, row: row, record: record };
+    press.addEventListener("click", function () { openRowMenu(press, context); });
     press.addEventListener("keydown", function (event) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        openRowMenu(press, row, record, kind);
+        openRowMenu(press, context);
       } else if (event.key === "Escape" && rowMenu && !rowMenu.hidden && rowMenuTrigger === press) {
         event.preventDefault();
         event.stopPropagation();
         closeRowMenu(true);
       }
     });
-    cell.appendChild(press);
-    return cell;
+    return press;
   }
 
-  function linkItemRow(row, record, state) {
-    var line = el("div", "ado__links-row");
-    if (record.archived) line.classList.add("is-archived");
-    line.appendChild(linkItemCell(row));
-    line.appendChild(linkRecordCell(record));
-    line.appendChild(linkPersonCell(record.person));
-    line.appendChild(linkFlagsCell(headFlags(row, state)));
-    line.appendChild(linkActionsCell(row, record, "single"));
-    return line;
+  function nameNode(text, title) {
+    var name = el("span", "ado__links-name");
+    name.textContent = text;
+    name.title = title || text;
+    if (text === "an unnamed Assignment") name.classList.add("is-unnamed");
+    return name;
   }
 
-  function linkGroupHead(row, records, state) {
-    var line = el("div", "ado__links-row ado__links-row--head");
-    line.appendChild(linkItemCell(row));
-    line.appendChild(linkGroupCountCell(records));
-    line.appendChild(linkPersonCell(""));
-    line.appendChild(linkFlagsCell(headFlags(row, state)));
-    line.appendChild(linkActionsCell(row, null, "head"));
-    return line;
+  function assignmentNameText(record) {
+    return record && record.name ? record.name : "an unnamed Assignment";
   }
 
-  function linkRecordRow(row, record, state) {
-    var line = el("div", "ado__links-row ado__links-row--record");
-    if (record.archived) line.classList.add("is-archived");
-    line.appendChild(linkContinuationCell());
-    line.appendChild(linkRecordCell(record));
-    line.appendChild(linkPersonCell(record.person));
-    line.appendChild(linkFlagsCell(recordFlags(record, state)));
-    line.appendChild(linkActionsCell(row, record, "record"));
-    return line;
+  function assignmentNameTitle(record) {
+    return record && record.name
+      ? record.name
+      : "This Assignment has no name; its Person and Project identify it.";
+  }
+
+  function projectNode(group) {
+    var root = projectRootOf(group);
+    var childRows = childRowsOf(group);
+    var open = projectIsOpen(group);
+    var state = root ? rowStateOf(root) : null;
+    var flags = root ? headFlags(root, state) : [];
+    var main = el("span", "ado__links-main");
+    var title = (open ? "Collapse " : "Expand ") + (group.project || "No Project") + "'s linked work items";
+    main.appendChild(rowDisclosure(open, title, function () {
+      projectOpen[projectKey(group)] = !projectIsOpen(group);
+      closeRowMenu(false);
+      drawLinks();
+    }));
+    var linkCell = el("span", "ado__links-workitem");
+    linkCell.appendChild(root ? adoItemNode(root.link, (root.records || []).length - 1) : adoItemNode(null));
+    main.appendChild(linkCell);
+    var label = el("span", "ado__links-label");
+    label.appendChild(nameNode(group.project || "No Project", group.project || "No Project"));
+    if (flags.length) label.appendChild(linkFlagGroup(flags));
+    main.appendChild(label);
+    var node = el("div", "ado__links-node ado__links-node--project");
+    node.appendChild(main);
+    var count = el("span", "ado__links-person ado__links-count");
+    count.textContent = childRows.length + (childRows.length === 1 ? " work item" : " work items");
+    node.appendChild(count);
+    var actions = el("span", "ado__links-actions");
+    actions.appendChild(rowMenuButton("project", group, root, null, group.project || "No Project"));
+    node.appendChild(actions);
+    return node;
+  }
+
+  function itemNode(group, row) {
+    var records = row.records || [];
+    var multiple = records.length > 1;
+    var open = itemIsOpen(group, row);
+    var state = rowStateOf(row);
+    var flags = headFlags(row, state);
+    var main = el("span", "ado__links-main ado__links-main--child");
+    if (multiple) {
+      var title = (open ? "Hide " : "Show ") + "the " + records.length + " Assignments on " + workItemName(row.link);
+      main.appendChild(rowDisclosure(open, title, function () {
+        itemOpen[rowKey(group, row)] = !itemIsOpen(group, row);
+        closeRowMenu(false);
+        drawLinks();
+      }));
+    } else {
+      main.appendChild(rowDisclosureSpacer());
+    }
+    var linkCell = el("span", "ado__links-workitem");
+    linkCell.appendChild(adoItemNode(row.link, records.length - 1));
+    main.appendChild(linkCell);
+    var label = el("span", "ado__links-label");
+    if (!multiple && records[0]) {
+      label.appendChild(nameNode(assignmentNameText(records[0]), assignmentNameTitle(records[0])));
+    }
+    if (flags.length) label.appendChild(linkFlagGroup(flags));
+    main.appendChild(label);
+    var archivedSingle = !multiple && records[0] && records[0].archived;
+    var node = el("div", "ado__links-node ado__links-node--item" + (archivedSingle ? " is-archived" : ""));
+    node.appendChild(main);
+    if (multiple) {
+      var count = el("span", "ado__links-person ado__links-count");
+      count.textContent = records.length + " Assignments";
+      node.appendChild(count);
+    } else {
+      node.appendChild(linkPersonCell(records[0] ? records[0].person : ""));
+    }
+    var actions = el("span", "ado__links-actions");
+    actions.appendChild(rowMenuButton("item", group, row, null, workItemName(row.link)));
+    node.appendChild(actions);
+    return node;
+  }
+
+  function assignmentNode(group, row, record) {
+    var state = rowStateOf(row);
+    var flags = recordFlags(record, state);
+    var main = el("span", "ado__links-main ado__links-main--assignment");
+    main.appendChild(el("span", "ado__links-empty"));
+    main.appendChild(el("span", "ado__links-empty"));
+    var label = el("span", "ado__links-label");
+    label.appendChild(nameNode(assignmentNameText(record), assignmentNameTitle(record)));
+    if (flags.length) label.appendChild(linkFlagGroup(flags));
+    main.appendChild(label);
+    var node = el("div", "ado__links-node ado__links-node--assignment" + (record.archived ? " is-archived" : ""));
+    node.appendChild(main);
+    node.appendChild(linkPersonCell(record.person));
+    var actions = el("span", "ado__links-actions");
+    actions.appendChild(rowMenuButton("record", group, row, record, workItemName(row.link)));
+    node.appendChild(actions);
+    return node;
   }
 
   // What a run found, or a row's own run answered with, sits beneath the work
-  // item's rows and spans the table's width: lines, then conflict boxes, then
-  // the row's result note.
-  function appendLinkFindings(table, row, state) {
+  // item's row: lines, then conflict boxes, then the row's result note.
+  function appendFindings(parent, row, state) {
     var parts = [];
     ((state && state.lines) || []).forEach(function (line) {
       var drawn = el("p", "ado__sync-field" + (line.tone ? " " + line.tone : ""));
@@ -8616,17 +8775,38 @@ function openAdoOperationsPanel(trigger) {
       parts.push(note);
     }
     if (!parts.length) return;
-    var extra = el("div", "ado__links-row ado__links-row--extra");
+    var extra = el("div", "ado__links-node ado__links-node--extra");
     var wrap = el("div", "ado__links-extra");
     parts.forEach(function (part) { wrap.appendChild(part); });
     extra.appendChild(wrap);
-    table.appendChild(extra);
+    parent.appendChild(extra);
+  }
+
+  function linksTree() {
+    var tree = el("div", "ado__links-tree");
+    (linkState.groups || []).forEach(function (group) {
+      var root = projectRootOf(group);
+      tree.appendChild(projectNode(group));
+      if (root) appendFindings(tree, root, rowStateOf(root));
+      if (!projectIsOpen(group)) return;
+      childRowsOf(group).forEach(function (row) {
+        tree.appendChild(itemNode(group, row));
+        appendFindings(tree, row, rowStateOf(row));
+        if ((row.records || []).length > 1 && itemIsOpen(group, row)) {
+          (row.records || []).forEach(function (record) {
+            tree.appendChild(assignmentNode(group, row, record));
+          });
+        }
+      });
+    });
+    return tree;
   }
 
   /* The row actions menu: one fixed popover on the modal layer, built once per
      panel open and placed against the button that opened it, so the bounded
-     list's own scroll cannot clip it. It closes on Esc, an outside press and
-     the choice of an item; keys walk its items. */
+     tree's own scroll cannot clip it. It closes on Esc, an outside press and
+     the choice of an item; keys walk its items. Every item's title names the
+     exact scope it touches - the row alone or the row and its children. */
   var rowMenu = null;
   var rowMenuTrigger = null;
 
@@ -8662,33 +8842,283 @@ function openAdoOperationsPanel(trigger) {
     return rowMenu;
   }
 
-  function rowMenuSpec(row, record, kind) {
-    var actions = menuActionsFor(row, record, kind);
+  function goneSyncTitle() {
+    return "This work item is gone from Azure DevOps; Sync is withheld.";
+  }
+
+  function refuseSync(message, workItemIds) {
+    if (workItemIds && workItemIds.length) {
+      rowsCoveredBy(workItemIds).forEach(function (row) {
+        stateOf(row.workItemId).note = message;
+      });
+      drawLinks();
+    }
+    showToast(message);
+  }
+
+  function projectMenuSpec(group) {
     var connection = currentAdoOperationState();
+    var connectTitle = connection.title;
+    var root = projectRootOf(group);
+    var childRows = childRowsOf(group);
+    var childCount = childRows.length;
+    var childIds = uniqueWorkItemIds(childRows);
+    var childAssignments = assignmentCount(childRows);
+    var childTargets = recordTargets(childRows);
     var items = [];
-    if (actions.sync) {
-      var title = ADO_ROW_SYNC_TIP;
-      if (!connection.enabled) title = connection.title;
-      else if (kind === "record") {
-        title += " This is an Assignment's row: sync is per work item and compares the title only, so it syncs " +
-          workItemName(row.link) + " as a whole.";
+
+    if (root) {
+      var rootId = Number(root.workItemId);
+      var rootRecord = projectRecordOf(root);
+      var rootState = rowStateOf(root);
+      var rootGone = !!(rootState && rootState.gone);
+      var rootArchived = !!(rootRecord && rootRecord.archived);
+      var projectOnlyIds = [rootId];
+      var projectAllIds = dedupeIds([rootId].concat(childIds));
+      if (!rootArchived) {
+        var onlyTitle = !connection.enabled
+          ? connectTitle
+          : (rootGone
+            ? goneSyncTitle()
+            : ADO_ROW_SYNC_TIP + " Syncs only this Project's work item #" + rootId + "; its " +
+              childCount + " child work item" + (childCount === 1 ? "" : "s") + " and their " +
+              childAssignments + " Assignment" + (childAssignments === 1 ? "" : "s") +
+              " stay linked and are not read or written.");
+        items.push({
+          label: "Sync work item #" + rootId,
+          title: onlyTitle,
+          disabled: !connection.enabled || rootGone,
+          run: function () {
+            if (!connection.enabled) { runSync({ apply: true, workItemIds: projectOnlyIds }); return; }
+            if (rootGone) { refuseSync(goneSyncTitle(), projectOnlyIds); return; }
+            runSync({ apply: true, workItemIds: projectOnlyIds });
+          }
+        });
+        var childrenTitle;
+        if (!connection.enabled) childrenTitle = connectTitle;
+        else if (rootGone) childrenTitle = goneSyncTitle();
+        else if (childCount === 0) {
+          childrenTitle = "This Project has no linked child work items underneath it, so there is nothing to sync with work item #" + rootId + ".";
+        } else {
+          childrenTitle = "Syncs this Project's work item #" + rootId + " and all " + childCount +
+            " linked child work item" + (childCount === 1 ? "" : "s") + " underneath it (" + childAssignments +
+            " Assignment" + (childAssignments === 1 ? "" : "s") +
+            " among them). Every link stays as it is and nothing else on the plan moves; a conflict is asked in its row before anything is written.";
+        }
+        items.push({
+          label: "Sync work item #" + rootId + " and all its children",
+          title: childrenTitle,
+          disabled: !connection.enabled || rootGone || childCount === 0,
+          run: function () {
+            if (!connection.enabled) { runSync({ apply: true, workItemIds: projectAllIds }); return; }
+            if (rootGone) { refuseSync(goneSyncTitle(), projectAllIds); return; }
+            if (childCount === 0) { refuseSync(childrenTitle); return; }
+            runSync({ apply: true, workItemIds: projectAllIds });
+          }
+        });
       }
+      if (items.length) items.push({ separator: true });
+      if (rootRecord) {
+        items.push({
+          label: "Unlink this Project",
+          title: "Unlinks only the Project record from work item #" + rootId + ": its " + childCount +
+            " child work item" + (childCount === 1 ? "" : "s") + " and their " + childAssignments +
+            " Assignment" + (childAssignments === 1 ? "" : "s") +
+            " stay linked. The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back.",
+          disabled: false,
+          run: function () { unlinkRecord("project", rootRecord.recordId); }
+        });
+      }
+      var allDisabled = childCount === 0 || childTargets.length === 0;
+      var allTitle = allDisabled
+        ? "This Project has no linked child work items or Assignments underneath it, so there is nothing more to unlink with work item #" + rootId + "."
+        : "Unlinks the Project record from work item #" + rootId + " and all " + childCount +
+          " linked child work item" + (childCount === 1 ? "" : "s") + " with their " + childAssignments +
+          " Assignment" + (childAssignments === 1 ? "" : "s") +
+          " in one plan write and one Undo step. Everything else on the plan stays, and each record's dates, share, tags, note and name are unchanged.";
+      var projectAndChildrenTargets = (rootRecord ? [recordTarget(rootRecord)] : []).concat(childTargets);
+      items.push({
+        label: "Unlink this Project and all its children",
+        title: allTitle,
+        disabled: allDisabled,
+        run: function () {
+          if (allDisabled) { showToast(allTitle); return; }
+          unlinkBatch(projectAndChildrenTargets);
+        }
+      });
+      return items;
+    }
+
+    var childWorkItemCount = childIds.length;
+    var noProjectSyncTitle = "This Project has no linked work item to sync. Link or import one for the Project first; its " +
+      childWorkItemCount + " linked child work item" + (childWorkItemCount === 1 ? "" : "s") + " stay as they are.";
+    items.push({
+      label: "Sync work item",
+      title: noProjectSyncTitle,
+      disabled: true,
+      run: function () { refuseSync(noProjectSyncTitle); }
+    });
+    var childrenSyncTitle = !connection.enabled
+      ? connectTitle
+      : "Syncs all " + childWorkItemCount + " linked child work item" + (childWorkItemCount === 1 ? "" : "s") +
+        " under this Project (" + childAssignments + " Assignment" + (childAssignments === 1 ? "" : "s") +
+        " among them). The Project has no linked work item of its own and stays as it is; every link stays as it is and nothing else on the plan moves; a conflict is asked in its row before anything is written.";
+    items.push({
+      label: "Sync its linked children (" + childWorkItemCount + " work item" + (childWorkItemCount === 1 ? "" : "s") + ")",
+      title: childrenSyncTitle,
+      disabled: !connection.enabled,
+      run: function () { runSync({ apply: true, workItemIds: childIds }); }
+    });
+    items.push({ separator: true });
+    var noProjectUnlinkTitle = "This Project has no linked work item to unlink. Its linked children stay as they are.";
+    items.push({
+      label: "Unlink this Project",
+      title: noProjectUnlinkTitle,
+      disabled: true,
+      run: function () { showToast(noProjectUnlinkTitle); }
+    });
+    var childrenUnlinkTitle = "Unlinks all " + childAssignments + " Assignment" + (childAssignments === 1 ? "" : "s") +
+      " linked under this Project, covering " + childWorkItemCount + " work item" + (childWorkItemCount === 1 ? "" : "s") +
+      ", in one plan write and one Undo step. The Project record itself has no link and stays as it is; each record's dates, share, tags, note and name are unchanged.";
+    items.push({
+      label: "Unlink all its children (" + childWorkItemCount + " work item" + (childWorkItemCount === 1 ? "" : "s") + ")",
+      title: childrenUnlinkTitle,
+      disabled: childTargets.length === 0,
+      run: function () {
+        if (childTargets.length === 0) { showToast(childrenUnlinkTitle); return; }
+        unlinkBatch(childTargets);
+      }
+    });
+    return items;
+  }
+
+  function itemMenuSpec(group, row) {
+    var connection = currentAdoOperationState();
+    var connectTitle = connection.title;
+    var records = row.records || [];
+    var multiple = records.length > 1;
+    var state = rowStateOf(row);
+    var gone = !!(state && state.gone);
+    var active = records.some(function (record) { return !record.archived; });
+    var ids = uniqueWorkItemIds([row]);
+    if (ids.length === 0) ids = [Number(row.workItemId)];
+    var items = [];
+
+    if (active) {
+      var perWorkItem = multiple
+        ? " This is a multi-Assignment row: PACT syncs per work item and compares the title only, so it syncs " +
+          workItemName(row.link) + " and every Assignment on it as a whole."
+        : "";
+      var syncTitle = !connection.enabled
+        ? connectTitle
+        : (gone ? goneSyncTitle() : ADO_ROW_SYNC_TIP + perWorkItem);
       items.push({
         label: "Sync work item #" + row.workItemId,
-        title: title,
-        disabled: !connection.enabled,
-        run: function () { runSync({ apply: true, workItemIds: [Number(row.workItemId)] }); }
+        title: syncTitle,
+        disabled: !connection.enabled || gone,
+        run: function () {
+          if (!connection.enabled) { runSync({ apply: true, workItemIds: ids }); return; }
+          if (gone) { refuseSync(goneSyncTitle(), ids); return; }
+          runSync({ apply: true, workItemIds: ids });
+        }
       });
+      if (multiple) {
+        var widerTitle = !connection.enabled
+          ? connectTitle
+          : (gone
+            ? goneSyncTitle()
+            : "Syncs this work item and every Assignment under it (" + records.length +
+              " Assignments). PACT syncs per work item and compares the title only, so it sends the same unique work item id set as the press above, covering " +
+              workItemName(row.link) + " as a whole. Nothing else on the plan moves and every link stays as it is.");
+        items.push({
+          label: "Sync work item #" + row.workItemId + " and all its assignments",
+          title: widerTitle,
+          disabled: !connection.enabled || gone,
+          run: function () {
+            if (!connection.enabled) { runSync({ apply: true, workItemIds: ids }); return; }
+            if (gone) { refuseSync(goneSyncTitle(), ids); return; }
+            runSync({ apply: true, workItemIds: ids });
+          }
+        });
+      }
     }
-    if (actions.unlink && record) {
+
+    if (multiple) {
+      var targets = recordTargets([row]);
+      if (items.length) items.push({ separator: true });
+      items.push({
+        label: "Unlink all " + records.length + " Assignments",
+        title: "Unlinks every Assignment linked to work item #" + row.workItemId + " (" + records.length +
+          " record" + (records.length === 1 ? "" : "s") +
+          ") at once in one plan write and one Undo step. Each record's dates, share, tags, note and name are unchanged; the work item's baseline goes only when no other record references it.",
+        disabled: targets.length === 0,
+        run: function () {
+          if (targets.length === 0) return;
+          unlinkBatch(targets);
+        }
+      });
+    } else if (records[0]) {
+      var record = records[0];
+      var target = recordTarget(record);
+      var unlinkTitle = record.archived
+        ? UNLINK_TIP + " The record is archived; Unlink is the only action offered on it."
+        : UNLINK_TIP;
+      if (items.length) items.push({ separator: true });
       items.push({
         label: "Unlink this " + (record.kind === "project" ? "Project" : "Assignment"),
-        title: UNLINK_TIP,
+        title: unlinkTitle,
         disabled: false,
-        run: function () { unlinkRow(record); }
+        run: function () { unlinkRecord(target.place, target.id); }
       });
     }
     return items;
+  }
+
+  function recordMenuSpec(group, row, record) {
+    var connection = currentAdoOperationState();
+    var connectTitle = connection.title;
+    var state = rowStateOf(row);
+    var gone = !!(state && state.gone);
+    var archived = !!record.archived;
+    var ids = uniqueWorkItemIds([row]);
+    if (ids.length === 0) ids = [Number(row.workItemId)];
+    var items = [];
+    if (!archived) {
+      var syncTitle = !connection.enabled
+        ? connectTitle
+        : (gone
+          ? goneSyncTitle()
+          : ADO_ROW_SYNC_TIP + " This is an Assignment's row: sync is per work item and compares the title only, so it syncs " +
+            workItemName(row.link) + " as a whole.");
+      items.push({
+        label: "Sync work item #" + row.workItemId,
+        title: syncTitle,
+        disabled: !connection.enabled || gone,
+        run: function () {
+          if (!connection.enabled) { runSync({ apply: true, workItemIds: ids }); return; }
+          if (gone) { refuseSync(goneSyncTitle(), ids); return; }
+          runSync({ apply: true, workItemIds: ids });
+        }
+      });
+    }
+    var target = recordTarget(record);
+    var unlinkTitle = archived
+      ? UNLINK_TIP + " The record is archived; Unlink is the only action offered on it."
+      : UNLINK_TIP;
+    if (items.length) items.push({ separator: true });
+    items.push({
+      label: "Unlink this " + (record.kind === "project" ? "Project" : "Assignment"),
+      title: unlinkTitle,
+      disabled: false,
+      run: function () { unlinkRecord(target.place, target.id); }
+    });
+    return items;
+  }
+
+  function rowMenuSpec(context) {
+    if (context.kind === "project") return projectMenuSpec(context.group);
+    if (context.kind === "record") return recordMenuSpec(context.group, context.row, context.record);
+    return itemMenuSpec(context.group, context.row);
   }
 
   function menuItemButton(item) {
@@ -8708,17 +9138,25 @@ function openAdoOperationsPanel(trigger) {
     return press;
   }
 
-  function openRowMenu(trigger, row, record, kind) {
+  function openRowMenu(trigger, context) {
     if (rowMenu && !rowMenu.hidden && rowMenuTrigger === trigger) {
       closeRowMenu(false);
       return;
     }
     closeRowMenu(false);
     var menu = ensureRowMenu();
-    var spec = rowMenuSpec(row, record, kind);
+    var spec = rowMenuSpec(context);
     menu.textContent = "";
     if (!spec.length) return;
-    spec.forEach(function (item) { menu.appendChild(menuItemButton(item)); });
+    spec.forEach(function (item) {
+      if (item.separator) {
+        var separator = el("div", "ado__links-menu__sep");
+        separator.setAttribute("role", "separator");
+        menu.appendChild(separator);
+        return;
+      }
+      menu.appendChild(menuItemButton(item));
+    });
     rowMenuTrigger = trigger;
     trigger.setAttribute("aria-expanded", "true");
     menu.hidden = false;
@@ -8737,16 +9175,29 @@ function openAdoOperationsPanel(trigger) {
   }
 
   // One unlink from the list, then the plan as the store now holds it and the
-  // list read again: the record is no longer linked, so its row comes off the
+  // tree read again: the record is no longer linked, so its row comes off the
   // server's next answer rather than off a redraw the panel did itself.
-  function unlinkRow(row) {
-    return api("POST", "/api/ado/unlink", { place: row.kind, id: row.recordId })
+  function unlinkRecord(place, id) {
+    return api("POST", "/api/ado/unlink", { place: place, id: id })
       .then(function (result) {
         showToast(result.line);
         return refresh({ keepPanel: true }).then(loadLinks);
       })
       .catch(function (err) {
         showToast(err && err.message ? err.message : "Could not unlink that record.");
+      });
+  }
+
+  // A whole row's links or a Project and its children: one batch request, one
+  // plan commit and one Undo step back, then the plan and tree read again.
+  function unlinkBatch(records) {
+    return api("POST", "/api/ado/unlink", { records: records })
+      .then(function (result) {
+        showToast(result.line);
+        return refresh({ keepPanel: true }).then(loadLinks);
+      })
+      .catch(function (err) {
+        showToast(err && err.message ? err.message : "Could not unlink those records.");
       });
   }
 

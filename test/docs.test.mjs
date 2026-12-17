@@ -573,34 +573,43 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "the reference still says the help is never docked");
 });
 
-test("the reference describes the centred operations panel and its linked-items disclosure", () => {
+test("the reference describes the centred operations panel and its linked-items tree", () => {
   const prose = oneLine(FEATURE_TEXT);
   // The operations panel is centred below the bar rather than in the drawer,
-  // and the linked list is a disclosure with a grouped table and row menus.
+  // and the linked list is a disclosure holding the expandable tree of
+  // Projects, work items and Assignments with row menus.
   for (const phrase of [
     "centred horizontally over the grid",
     "46rem",
     "collapsed on every fresh panel open",
     "Linked items (N)",
-    "sticky column header row",
-    "Work item",
-    "Record / Assignment",
-    "One `actions` button on each row",
+    "16rem-bounded",
+    "linked-items tree",
+    "no column-header row",
+    "one expandable root row per Project",
     "Sync work item #N",
+    "Sync work item #N and all its children",
+    "Unlink this Project",
+    "Unlink this Project and all its children",
+    "Sync its linked children (N work items)",
+    "Unlink all its children (N work items)",
+    "Unlink all N Assignments",
     "Unlink this Assignment",
-    "Unlink this Project"
+    "one batch of explicit `records`"
   ]) {
     assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
   }
   // The stale claims are gone: the operations panel no longer opens in the
-  // drawer, and the list is no longer a permanently visible count line with
-  // inline buttons on every row.
+  // drawer, the list is no longer a grouped table with a sticky header or
+  // inline buttons on every row, and it no longer uses a continuation arrow.
   assert.doesNotMatch(prose, /Azure DevOps operations panel opens in the settings drawer/);
   assert.doesNotMatch(prose, /A count\s+line above the list/);
   assert.doesNotMatch(prose, /each row's\s+own `Sync` and `Unlink`/);
+  assert.doesNotMatch(prose, /grouped table|sticky column header|Record \/ Assignment|five columns/);
   const glossary = oneLine(fs.readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8"));
   assert.match(glossary, /The operations panel opens centred over the grid below the top bar rather than in the settings drawer/);
   assert.doesNotMatch(glossary, /Settings drawer.*Azure DevOps operations, Plan file/);
+  assert.doesNotMatch(glossary, /grouped table by Project|per-record lines/);
 });
 
 test("every field a panel holds is named in that panel's section of the reference", () => {

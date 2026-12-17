@@ -20,7 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore, seedPlan, ValidationError } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
-import { unlinkLine, hasLink } from "../public/lib/ado.mjs";
+import { unlinkLine, unlinkBatchLine, hasLink } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 
 const tempDir = scratch("ado-unlink");
@@ -367,6 +367,143 @@ test("the route is a POST and nothing else", async () => {
   const app = await start();
   const got = await call(app, "GET", "/api/ado/unlink");
   assert.equal(got.status, 405);
+});
+
+/* --- batch unlink: a Project and its children, or every Assignment -------- */
+
+// A Project with two linked Assignments, sharing one work item between two of
+// them, so pruning once after the whole batch has something to prove.
+function batchPlan() {
+  const plan = linkedPlan();
+  const now = plan.assignments[0];
+  plan.assignments.push(
+    {
+      id: "a-second", projectId: now.projectId, personId: plan.people[1].id,
+      start: now.start, end: now.end, share: 20, name: "A sibling", tags: [], note: "",
+      link: structuredClone(ASSIGNMENT_LINK)
+    },
+    {
+      id: "a-third", projectId: now.projectId, personId: plan.people[2].id,
+      start: now.start, end: now.end, share: 10, name: "Another item", tags: [], note: "",
+      link: { workItemId: 18, workItemType: "User Story", datesAssumed: false }
+    },
+    {
+      id: "a-cut", projectId: now.projectId, personId: plan.people[2].id,
+      start: now.start, end: now.end, share: 10, name: "Never linked", tags: [], note: ""
+    }
+  );
+  plan.adoBaselines["18"] = { rev: 2, workItemType: "User Story", values: { title: "Another item" } };
+  return plan;
+}
+
+test("the store unlinks a batch in one commit, prunes once and one Undo restores all", () => {
+  const dir = tempDir();
+  const store = createStore(writePlan(dir, batchPlan()));
+  const before = structuredClone(store.get());
+  const results = store.unlinkLinks([
+    { place: "project", id: before.projects[0].id },
+    { place: "assignment", id: "a-second" },
+    { place: "assignment", id: "a-third" }
+  ]);
+  assert.equal(results.length, 3);
+  assert.equal(store.get().projects[0].link, undefined);
+  const byId = (id) => store.get().assignments.filter((a) => a.id === id)[0];
+  // The original Assignment still references work item 17, so its baseline
+  // stays; the sibling on the same item lost its link. 18 was only on a-third
+  // and 12 only on the Project, so those baselines are gone together.
+  assert.deepEqual(byId("a-atlas-anna").link, ASSIGNMENT_LINK);
+  assert.equal(byId("a-second").link, undefined);
+  assert.equal(byId("a-third").link, undefined);
+  assert.deepEqual(store.get().adoBaselines["17"], ASSIGNMENT_BASELINE);
+  assert.equal(store.get().adoBaselines["12"], undefined);
+  assert.equal(store.get().adoBaselines["18"], undefined);
+  const secondBefore = before.assignments.filter((a) => a.id === "a-second")[0];
+  assert.deepEqual(withoutLink(secondBefore), withoutLink(byId("a-second")));
+  assert.equal(byId("a-second").start, secondBefore.start);
+  assert.equal(byId("a-second").share, 20);
+  store.undo();
+  assert.deepEqual(store.get(), before, "one Undo brings the whole batch back");
+});
+
+test("a batch store unlink refuses every record when any is missing or unlinked, writing nothing", () => {
+  const dir = tempDir();
+  const store = createStore(writePlan(dir, batchPlan()));
+  const before = structuredClone(store.get());
+  const written = fs.readFileSync(store.planFilePath(), "utf8");
+  assert.throws(() => store.unlinkLinks([
+    { place: "assignment", id: "a-second" },
+    { place: "assignment", id: "no-such-assignment" }
+  ]), /The plan has no Assignment 'no-such-assignment'/);
+  assert.deepEqual(store.get(), before);
+  assert.equal(fs.readFileSync(store.planFilePath(), "utf8"), written);
+  assert.equal(store.canUndo(), false);
+
+  store.unlinkProjectLink(before.projects[0].id);
+  const afterOne = structuredClone(store.get());
+  assert.throws(() => store.unlinkLinks([
+    { place: "assignment", id: "a-second" },
+    { place: "project", id: before.projects[0].id }
+  ]), /Project 'atlas' has no Azure DevOps work item behind it/);
+  assert.deepEqual(store.get(), afterOne, "a refused batch leaves the first record linked");
+});
+
+test("the batch route unlinks a Project and its Assignments in one Undo step with no call", async () => {
+  const app = await start(batchPlan());
+  const before = structuredClone(app.store.get());
+  const res = await call(app, "POST", "/api/ado/unlink", {
+    records: [
+      { place: "project", id: before.projects[0].id },
+      { place: "assignment", id: "a-atlas-anna" },
+      { place: "assignment", id: "a-second" },
+      { place: "assignment", id: "a-third" }
+    ]
+  });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.unlinked, true);
+  assert.equal(res.json.count, 4);
+  assert.equal(res.json.projects, 1);
+  assert.equal(res.json.assignments, 3);
+  assert.match(res.json.line, /^Unlinked 4 records from Azure DevOps \(1 Project and 3 Assignments\)/);
+  assert.match(res.json.line, /one Undo brings them back/);
+  const after = stored(app);
+  assert.equal(after.projects[0].link, undefined);
+  assert.equal(after.assignments.filter((a) => a.projectId === before.projects[0].id && a.link).length, 0);
+  // Every field but the link is exactly as it was.
+  assert.deepEqual(withoutLink(before.assignments[0]), withoutLink(after.assignments[0]));
+  assert.equal(after.assignments[0].note, before.assignments[0].note);
+  assert.deepEqual(app.stub.calls, [], "a batch unlink called Azure DevOps");
+  // One Undo puts all four links and their baselines back.
+  const undone = await call(app, "POST", "/api/undo");
+  assert.equal(undone.status, 200);
+  assert.deepEqual(stored(app), before);
+});
+
+test("the batch route refuses an empty list, a missing record and a record with no link", async () => {
+  const app = await start(batchPlan());
+  const before = fs.readFileSync(app.planFile, "utf8");
+  const empty = await call(app, "POST", "/api/ado/unlink", { records: [] });
+  assert.equal(empty.status, 400);
+  assert.match(empty.json.error, /A batch unlink names at least one record/);
+  const wrongKind = await call(app, "POST", "/api/ado/unlink", { records: [{ place: "person", id: "anna" }] });
+  assert.equal(wrongKind.status, 400);
+  assert.match(wrongKind.json.error, /an Assignment or a Project/);
+  const missing = await call(app, "POST", "/api/ado/unlink", {
+    records: [{ place: "assignment", id: "a-second" }, { place: "project", id: "no-such-project" }]
+  });
+  assert.equal(missing.status, 404);
+  assert.match(missing.json.error, /The plan has no Project 'no-such-project'\./);
+  assert.equal(fs.readFileSync(app.planFile, "utf8"), before, "a refused batch wrote the plan");
+  const none = await call(app, "POST", "/api/ado/unlink", { records: [{ place: "assignment", id: "a-cut" }] });
+  assert.equal(none.status, 400);
+  assert.match(none.json.error, /has no Azure DevOps work item behind it, so there is nothing to unlink/);
+  assert.equal(fs.readFileSync(app.planFile, "utf8"), before);
+  assert.deepEqual(app.stub.calls, []);
+});
+
+test("the batch notice says how many records of each kind went, and what stayed", () => {
+  const line = unlinkBatchLine({ count: 3, projects: 1, assignments: 2 });
+  assert.match(line, /^Unlinked 3 records from Azure DevOps \(1 Project and 2 Assignments\): every other field stays as it is, and one Undo brings them back\.$/);
+  assert.match(unlinkBatchLine({ count: 1, projects: 0, assignments: 1 }), /one Undo brings it back/);
 });
 
 /* --- copied Assignments keep the link; Project and Person copies take none - */

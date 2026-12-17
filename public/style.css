@@ -3095,9 +3095,9 @@ down to the last row and no further. */
 .panel--ado { width: 24rem; }
 
 /* The operations panel alone is wider: it holds Import, `Sync all` and the
-   grouped table of linked items, so it opens centred over the grid at 46rem -
-   the width where the five columns leave the record name room beside the
-   long-name and Person cases. */
+   linked-items tree, so it opens centred over the grid at 46rem - the width
+   where the aligned work-item, count and actions columns leave the long-name,
+   Person and Assignment names room. */
 .panel--ado-ops { width: 46rem; }
 
 .ado__token {
@@ -3285,7 +3285,7 @@ down to the last row and no further. */
 /* The linked-items section, a disclosure below Import and `Sync all`. It opens
    collapsed on every fresh panel open; its summary states the work item count,
    the Assignment count when several Assignments share or follow them, and the
-   terse state badges. The body holds one bounded scroll with the grouped table,
+   terse state badges. The body holds one bounded scroll with the linked tree,
    so a plan with fifty links never pushes the two sections above it off the
    panel. */
 .ado__links {
@@ -3369,124 +3369,121 @@ down to the last row and no further. */
 .ado__links-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
   max-height: 16rem;
   overflow-y: auto;
 }
 
-/* The grouped table: one set of column widths shared by the sticky header and
-   every row, so the work item, record, Person, flags and actions line up down
-   the list at any panel width. The record name and Person are what give way -
+/* The linked-items tree: one aligned row per Project, work item and Assignment.
+   The outer grid keeps the assignee/count and actions columns fixed across every
+   level, and each row's main grid aligns the disclosure, work-item link and name
+   columns per hierarchy level. The name and Person cells are what give way -
    each truncates with an ellipsis and carries the full text on hover. */
-.ado__links-table {
-  --ado-links-cols: 6.75rem minmax(0, 1fr) 6.5rem 4.25rem 4rem;
+.ado__links-tree {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.ado__links-cols,
-.ado__links-row {
+.ado__links-node {
   display: grid;
-  grid-template-columns: var(--ado-links-cols);
+  grid-template-columns: minmax(0, 1fr) 8rem 2.25rem;
   column-gap: var(--sp-3);
   align-items: baseline;
   min-width: 0;
-}
-
-.ado__links-cols {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: var(--sp-1) 0;
-  background: var(--panel-surface);
-  border-bottom: 1px solid var(--rule-strong);
-  font-size: var(--fs-axis);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  font-weight: var(--fw-ui);
-}
-
-.ado__links-actions-head { text-align: right; }
-
-.ado__links-project {
-  margin: var(--sp-3) 0 0;
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--panel);
-  border-radius: var(--radius-chip);
-  font-size: var(--fs-axis);
-  font-weight: var(--fw-title);
-  font-stretch: var(--wd-title);
-  letter-spacing: 0.02em;
-  color: var(--ink);
-}
-
-.ado__links-cols + .ado__links-project { margin-top: var(--sp-2); }
-
-.ado__links-row {
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--rule);
 }
 
-.ado__links-row--extra {
+.ado__links-node--project { border-bottom: 1px solid var(--rule-strong); }
+.ado__links-node--item { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+
+.ado__links-node--assignment {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+}
+
+.ado__links-node--extra {
   display: block;
   padding: var(--sp-1) 0 var(--sp-2);
+  border-bottom: 1px solid var(--rule);
 }
+
+.ado__links-main {
+  display: grid;
+  grid-template-columns: 1.4rem 7.25rem minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ado__links-main--child { padding-left: 0.9rem; }
+.ado__links-main--assignment { padding-left: 1.8rem; }
+
+.ado__links-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ado__links-empty { min-width: 0; }
+
+.ado__links-workitem {
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ado__links-workitem .ado__link { white-space: nowrap; }
+
+.ado__links-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.ado__links-name.is-unnamed { color: var(--ink-soft); }
+.ado__links-node.is-archived .ado__links-name { color: var(--ink-soft); }
+
+.ado__links-disclosure {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0;
+  cursor: pointer;
+}
+
+.ado__links-disclosure:hover { background: transparent; }
+.ado__links-disclosure:hover .ado__links-chevron { border-left-color: var(--ink); }
+.ado__links-disclosure[aria-expanded="true"] .ado__links-chevron { transform: rotate(90deg); }
+.ado__links-disclosure:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.ado__links-disclosure--spacer { visibility: hidden; pointer-events: none; }
 
 .ado__links-extra {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding-left: var(--sp-2);
+  padding-left: 1.8rem;
   min-width: 0;
 }
 
 .ado__links-extra .ado__sync-field { padding-left: 0; }
-
-.ado__links-item {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ado__links-item .ado__link { white-space: nowrap; }
-
-.ado__links-cont {
-  color: var(--ink-soft);
-  padding-left: var(--sp-4);
-  user-select: none;
-}
-
-.ado__links-recordcell { min-width: 0; }
-
-.ado__links-kind {
-  color: var(--ink-soft);
-  font-size: var(--fs-axis);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.ado__links-muted {
-  color: var(--ink-soft);
-  font-size: var(--fs-data);
-}
-
-/* The record's name gives way first: the ellipsis says there is more of it, and
-   the native title carries the whole name. An unnamed Assignment stays quiet,
-   and an archived record's name keeps the quiet ink. */
-.ado__links-name {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--fw-ui);
-}
-
-.ado__links-name.is-unnamed { color: var(--ink-soft); font-weight: 400; }
-.ado__links-row.is-archived .ado__links-name { color: var(--ink-soft); }
+.ado__links-extra .ado__conflict { margin-top: 2px; }
 
 .ado__links-person {
   min-width: 0;
@@ -3498,10 +3495,10 @@ down to the last row and no further. */
 }
 
 .ado__links-flags {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex: none;
   align-items: baseline;
-  gap: var(--sp-1) var(--sp-2);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
@@ -3518,6 +3515,19 @@ down to the last row and no further. */
   justify-content: flex-end;
   align-items: center;
   min-width: 0;
+}
+
+/* Work item links and Project/Assignment names share one typographic voice:
+   Archivo at 14px, 84% width, regular weight. Only the work-item underline
+   distinguishes the link. */
+.ado__links-workitem,
+.ado__links-workitem .ado__link,
+.ado__links-workitem .ado__link__item,
+.ado__links-name {
+  font-family: var(--font);
+  font-weight: 400;
+  font-stretch: var(--wd-data);
+  font-size: var(--fs-body);
 }
 
 .ado__links-menu-button {
@@ -3549,17 +3559,24 @@ down to the last row and no further. */
 .ado__links-menu {
   position: fixed;
   z-index: 60;
-  min-width: 12rem;
+  min-width: 18rem;
+  max-width: 24rem;
   padding: var(--sp-2) 0;
   background: var(--canvas);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius);
 }
 
+.ado__links-menu__sep {
+  height: 1px;
+  margin: var(--sp-1) 0;
+  background: var(--rule);
+}
+
 .ado__links-menu__item {
   appearance: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   width: 100%;
   padding: var(--sp-2) var(--sp-4);
   border: 0;
@@ -3568,8 +3585,9 @@ down to the last row and no further. */
   font: inherit;
   font-size: var(--fs-data);
   font-weight: var(--fw-ui);
+  line-height: 1.35;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
   cursor: pointer;
 }
 
