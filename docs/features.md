@@ -68,40 +68,51 @@ wordmark. It is read-only.
 
 ## Panels and the settings drawer
 
-A panel is either a record editor anchored beside the control that opened it or a
-settings surface in the right-hand inset drawer. Assignment, Project, Person and
-New assignment panels are anchored editors: each opens beside its trigger with
-an 8px gap, flips to the other side when there is no room, and keeps its content
-height capped to the viewport.
+A panel is a record editor anchored beside the control that opened it, a settings
+surface in the right-hand inset drawer, or - for the Azure DevOps operations
+panel alone - a sheet centred over the grid below the top bar. Assignment,
+Project, Person and New assignment panels are anchored editors: each opens beside
+its trigger with an 8px gap, flips to the other side when there is no room, and
+keeps its content height capped to the viewport.
 
 Sprints, Holidays, Tags, Milestones (its list and its Add/Edit form), Azure
-DevOps settings, Azure DevOps operations, Plan file and Help open in the settings
-drawer: an inset right-hand sheet below the top bar, with a 12px inset
-(`--drawer-inset`, `--sp-4`) below the bar and from the right edge, and the same
-12px reserved above the bottom edge as its cap. Each panel keeps its own width -
-Holidays 24rem, Sprints 30rem, Tags 26rem, Milestones list and Add/Edit form
-26rem, ADO settings 24rem, ADO operations 34rem, Plan file 24rem, Help 34rem.
-Its height follows its content, capped at the space from below the bar to the
-bottom inset, so a short drawer such as Plan file stays short and a long one
-scrolls internally. Help keeps its title, document switch and search fixed and
-scrolls only its prose. Opening a Milestone from the Milestones list replaces
-the list with the Add/Edit form in the same sheet.
+DevOps settings, Plan file and Help open in the settings drawer: an inset
+right-hand sheet below the top bar, with a 12px inset (`--drawer-inset`,
+`--sp-4`) below the bar and from the right edge, and the same 12px reserved above
+the bottom edge as its cap. Each panel keeps its own width - Holidays 24rem,
+Sprints 30rem, Tags 26rem, Milestones list and Add/Edit form 26rem, ADO settings
+24rem, Plan file 24rem, Help 34rem. Its height follows its content, capped at
+the space from below the bar to the bottom inset, so a short drawer such as Plan
+file stays short and a long one scrolls internally. Help keeps its title,
+document switch and search fixed and scrolls only its prose. Opening a Milestone
+from the Milestones list replaces the list with the Add/Edit form in the same
+sheet.
+
+The Azure DevOps operations panel is not in the drawer: it is opened from the
+`ADO` button in the top bar, so it is centred horizontally over the grid, at
+the same 12px inset below the top bar (`--drawer-inset`) and the same 12px
+reserved above the bottom edge as its cap. It is 46rem wide with `max-width:
+calc(100vw - 2 * var(--drawer-inset))`; its height follows its content up to
+the cap and a long body scrolls internally. It centres with auto margins rather
+than a translated left, so the entrance animation's transform never fights the
+centring.
 
 Every panel is a raised surface - `--panel-surface` (`#FFFFFF`), a 1px border in
 `--rule-strong`, and a two-layer ink shadow - with a full-viewport
 `.panel-layer` carrying the 30% `--ink` veil over the page behind it. The sticky
 footer paints the panel's own surface. Small menus and popovers - Options, Filter
-suggestions, sort menus, colour pickers, the Milestone Related projects list and
-the other fixed dropdowns - are not panels and keep their canvas surface, 1px
-`--rule-strong` border, and no shadow or veil.
+suggestions, sort menus, the operations panel's row actions menu, colour
+pickers, the Milestone Related projects list and the other fixed dropdowns - are
+not panels and keep their canvas surface, 1px `--rule-strong` border, and no
+shadow or veil.
 
-The [settings drawer](../GLOSSARY.md#settings-drawer) and every
-[anchored panel](../GLOSSARY.md#anchored-panel) share the same modal layer:
-clicking outside the panel or pressing `Esc` closes it, the grid cannot be
-clicked while it is open, and focus returns to the trigger that opened it (where
-the Options menu closed first, focus lands on the page as before). Opening a
-panel moves focus into it - the close control, or Help's search field - and the
-settings drawer slides and fades in from the right under the stylesheet's
+The [settings drawer](../GLOSSARY.md#settings-drawer), the centred operations
+panel and every [anchored panel](../GLOSSARY.md#anchored-panel) share the same
+modal layer: clicking outside the panel or pressing `Esc` closes it, the grid
+cannot be clicked while it is open, and focus returns to the trigger that opened
+it (where the Options menu closed first, focus lands on the page as before).
+Opening a panel moves focus into it - the close control, or Help's search field -
+and the settings drawer slides and fades in from the right under the stylesheet's
 reduced-motion rule.
 
 ## People
@@ -1505,21 +1516,39 @@ and a press while it is withdrawn writes nothing and says the same words in the
 app's toast, so a mouse and a keyboard both learn the reason. On a plan that is
 not configured at all, the reason is the rule's own
 `Connect PACT to Azure DevOps first: Options then Azure DevOps…`, which points
-at the settings. The Azure DevOps operations panel opens in the settings drawer
-and holds the import's field and its `Import` press, the offers an import can
-raise (`Import another Assignment`, `Import
-anyway`, `Use "<name>"` and `Import as a copy`), the assignee dropdown of live
-People with its press when the ADO owner cannot be used, and its own line
-reporting what the import did or refused - a Project created, a Project linked,
-or a refusal's own sentence. Below the import it holds `Sync all` with the
-`Last full sync` line on its own row and the `Apply` press that commits what its
-preview showed, and below that the list of linked work items, grouped by Project
-and then by work item, with a count line above it (`N linked items (M
-Assignments)` when several Assignments share or follow the items) and each row's
-own `Sync` and `Unlink`. The two explanations that used to sit under those
-presses are gone: what an import does one item at a time, and that a sync
-compares the title only and writes nothing until Apply, are on the presses' own
-titles. Nothing about the URL, the token or the mapping's levels is in it: the
+at the settings. The Azure DevOps operations panel opens centred over the grid
+below the top bar at 46rem, not in the settings drawer, and holds the import's
+field and its `Import` press, the offers an import can raise (`Import another
+Assignment`, `Import anyway`, `Use "<name>"` and `Import as a copy`), the
+assignee dropdown of live People with its press when the ADO owner cannot be
+used, and its own line reporting what the import did or refused - a Project
+created, a Project linked, or a refusal's own sentence. Below the import it
+holds `Sync all` with the `Last full sync` line on its own row and the `Apply`
+press that commits what its preview showed, and below that the linked-items
+disclosure. The disclosure is collapsed on every fresh panel open: its summary
+button shows `Linked items (N)`, the quiet Assignment count when several
+Assignments share or follow the items, and terse right-aligned badges for a
+conflict a run found, gone work items and archived records (`1 conflict`,
+`1 gone`, `1 archived`). Opened, it is a grouped table inside a 16rem-bounded
+scroll: a sticky column header row (`Work item`, `Record / Assignment`,
+`Person`, `Flags`, `Actions`), then each Project as a section heading and its
+work items beneath it. A single linked record is one row; a work item with
+several Assignments is a work-item row (`N Assignments` in the Record column,
+work-item flags) with its Assignment rows beneath it, each carrying a
+continuation mark in the Work item cell, its record name, Person and flags. Long
+and unnamed names and Person names truncate with an ellipsis and carry the full
+text as a title. One `actions` button on each row opens a positioned menu with
+`Sync work item #N` on the work-item row and on Assignment rows (sync is per
+work item and title-only; on an Assignment row the title says so) and
+`Unlink this Assignment` or `Unlink this Project` on record rows. A
+single-record row's menu carries both; a multi-Assignment work-item row carries
+Sync alone; archived and gone records drop Sync and keep Unlink; a missing
+connection leaves Sync withheld with the existing reason while Unlink stays
+live. A run that finds a conflict or a gone item expands the section; a quiet
+open never moves it, and collapsing again keeps the badges visible. The two
+explanations that used to sit under those presses are gone: what an import does
+one item at a time, and that a sync compares the title only and writes nothing
+until Apply, are on the presses' own titles. Nothing about the URL, the token or the mapping's levels is in it: the
 settings are the other door. The row a record shows is in that record's own
 panel rather than in either of these: an Assignment's `ADO` row, or a Project's,
 with the id as the link to the work item, or `not linked`. A live unlinked
@@ -1648,7 +1677,7 @@ agrees applied. The comparison is against the shared baseline, never against a
 timestamp: the baseline is what both sides last agreed, so it says which side
 moved without PACT keeping a field-level log of its own. A run is a
 [Sync](../GLOSSARY.md#sync), and it is manual: it happens when a person presses
-`Sync all`, or a row's own `Sync`, and at no other time.
+`Sync all`, or a row's own `Sync work item #N`, and at no other time.
 
 **Only the title is compared and written.** Start and end dates, the iteration
 path, the owner, the Share, tags, state and story points are never compared,
@@ -1785,33 +1814,46 @@ its conflict is still there. Nothing else on the plan moves, and `Last full sync
 stays where it is.
 
 **The list is drawn from the plan, grouped by work item.** The operations panel
-lists every work item that carries a link, grouped under the Project it sits on
-in the plan's own order. A work item with one linked record renders exactly as
-one row - the work item's type and id, the id a link opening the item in a new
-tab, an arrow and the PACT record's name, its flags and its own `Sync` and
-`Unlink`. A work item with several linked Assignments renders **one work-item
-row**: the shared diff and conflict boxes drawn once, one `Sync` press sending
-that work item's id, and indented per-record lines showing each Assignment's
-name and Person, its flags (`Archived`, `Gone`) and its own `Unlink`. A count
-line above the list counts work items and names the Assignment count when
-several share or follow them, as in `4 linked items (6 Assignments), 1 with a
-conflict`; singular and plural read as they should. Drawing it costs nothing: it
-is the plan, not a query, so there is no Azure DevOps call when the panel opens
-and no read of fifty work items, and a refused or absent connection still draws
-the whole list - it withholds the presses.
+lists every work item that carries a link, in a disclosure that starts
+collapsed with a summary of `Linked items (N)`, the quiet Assignment count when
+several share or follow them, and terse badges for conflicts a run found, gone
+work items and archived records. Opened, it is a grouped table inside a
+16rem-bounded scroll, grouped under the Project each work item sits on in the
+plan's own order. The sticky header row names the five columns: `Work item`,
+`Record / Assignment`, `Person`, `Flags`, `Actions`. A work item with one linked
+record renders as one row - the work item's type and id (the id a link opening
+the item in a new tab), the PACT record's name, its Person, its flags and its
+actions menu. A work item with several linked Assignments renders **one
+work-item row**: the shared diff and conflict boxes drawn once beneath its
+rows, `N Assignments` in the Record column, the work-item flags, and its
+Assignment rows beneath it - each with a continuation mark in the Work item
+cell, the record's name, Person, flags (`Archived`, `Gone`) and its own
+actions menu. Long and unnamed names and Person names truncate with an ellipsis
+and carry the full text as a native title; an unnamed Assignment stays quiet.
+The actions menu on the work-item row offers `Sync work item #N`; an Assignment
+row's menu offers `Sync work item #N` too (with a title saying sync is per work
+item and title-only) and `Unlink this Assignment`. A single-record row's menu
+has both; a multi-Assignment work-item row's menu has Sync alone, with each
+record's Unlink on its own row. Drawing it costs nothing: it is the plan, not a
+query, so there is no Azure DevOps call when the panel opens and no read of
+fifty work items, and a refused or absent connection still draws the whole list
+- it withholds the Sync items while Unlink stays live.
 
 **A conflict mark lasts for the panel's session.** A conflict is not stored in
 the plan and is not re-found by drawing the list, so the marks are what a run in
 this session reported: they appear when a run finds them, and they stay on their
-rows until the panel closes. Reopening it starts from a quiet list, which is the
-honest state - nothing has been compared since.
+rows until the panel closes. The summary badge counts them without opening the
+section, and a run that finds a conflict or a gone item expands the section
+rather than leaving the finding behind a collapsed row. Reopening the panel
+starts from a quiet, collapsed list, which is the honest state - nothing has
+been compared since.
 
 **Two rows that are linked but must not be synced.** A work item that answered
 **404** stays in the list as one row per work item, flagged `Gone`, with each
-linked record - or each indented record line - carrying the `Unlink` press that
-ends its link and leaves the record's dates, share, tags and note exactly as
-they were. An **archived** record is listed too, marked `Archived`, with `Unlink`
-alone and no `Sync`: its work is history and is not rewritten or synced, but a
+record row's actions menu carrying `Unlink` and no `Sync`, which ends that
+record's link and leaves its dates, share, tags and note exactly as they were.
+An **archived** record is listed too, marked `Archived`, with `Unlink` alone and
+no `Sync` in its menu: its work is history and is not rewritten or synced, but a
 stale link on it still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
@@ -1824,19 +1866,20 @@ others; every refusal leaves the records it names and their baseline exactly as
 PACT found them.
 
 **Where the controls are.** The operations panel, behind the `ADO` button in the
-top bar, holds three things and no prose. The import is a field, its `Import`
-press, the offers and the assignee dropdown. Under it `Sync all` reads every
-linked item and draws the preview line, with each item's moving fields laid on
-that item's row, then holds the `Apply` press that commits them, and carries
-`Last full sync: …` beside it. Under that is the list: the count line, the rows
-grouped by Project and then by work item, each single record's row or each
-work-item row carrying its `Sync`, and each record its own `Unlink` (on the
-single row's head or on its indented per-record line). A conflict is a box in the
-row of the work item it is on, drawn once, with `Take PACT's` and `Take ADO's`.
-The whole sync block follows the same rule as the button that opened the panel:
-its presses are withheld while the connection is half missing, with the reason on
-the press and in the panel's line, and a run's findings land on the row of the
-item they are about.
+top bar and centred over the grid below it at 46rem, holds three things and no
+prose. The import is a field, its `Import` press, the offers and the assignee
+dropdown. Under it `Sync all` reads every linked item and draws the preview
+line, with each item's moving fields laid on that item's row, then holds the
+`Apply` press that commits them, and carries `Last full sync: …` beside it.
+Under that is the linked-items disclosure: the summary button with the count,
+the quiet Assignment count and the terse badges, opening the grouped table of
+Projects and work items. Each row has one `⋯` actions button opening a
+positioned menu: `Sync work item #N` and `Unlink this Assignment` / `Unlink this
+Project` where they apply. A conflict is a box beneath the work item's rows,
+drawn once, with `Take PACT's` and `Take ADO's`. The whole sync block follows
+the same rule as the button that opened the panel: its Sync items are withheld
+while the connection is half missing, with the reason on the item and in the
+panel's line, and a run's findings land on the row of the item they are about.
 
 ## Logging
 

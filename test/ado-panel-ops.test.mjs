@@ -1,23 +1,14 @@
 /*
- * The operations panel's list, and the two presses that act on it.
+ * The operations panel's linked-items section: a disclosure below Import and
+ * `Sync all` that opens collapsed on every fresh panel open, a grouped table
+ * inside its bounded scroll, and one overflow actions menu per row.
  *
- * The panel used to explain itself in two paragraphs and offer one blunt press.
- * It now holds three things: the import, `Sync all` with the instant the whole
- * plan last synced, and a list of every linked record grouped under its Project,
- * each row carrying its own two-way `Sync`. What is checked here is that shape,
- * read out of the rules the browser is handed and out of the script: the
- * grouping and its order, the row's id as the very link the dialogs build, the
- * count line's singular, plural and conflict figure, the age line, that a row's
- * conflict is asked in that row with both values and no default, that an
- * archived record's row offers the unlink alone and a gone item's row the same,
- * that opening the panel reaches Azure DevOps not at all, that the two
- * paragraphs are gone and their content lives on the presses' titles, and that
- * the presses cannot wrap away from what they press.
- *
- * What this cannot do is draw it or measure it. That the presses really share
- * one line at a viewport is a layout fact, checked in the running app - a
- * source rule here only holds the stylesheet to the mechanism (no wrapping, an
- * ellipsis instead of a push) that makes it possible.
+ * What is checked here is the shape the browser is handed: the summary's
+ * wording and terse badges, the five table columns and the nested work-item /
+ * Assignment rows, the menu's items and withheld states, the auto-expand rule,
+ * and that the list is still read from the plan without an Azure DevOps call.
+ * Layout and interaction are measured in the running app by
+ * ado-links-measured.test.mjs and panel-drawer-measured.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +16,9 @@ import { readFileSync } from "node:fs";
 import {
   UNLINK_TIP,
   linkGroups,
-  linkedCountLine,
+  linkedAssignmentNote,
+  linkedBadges,
+  linkedHeadline,
   syncAgeLine
 } from "../public/lib/ado.mjs";
 
@@ -42,7 +35,13 @@ function sourceFrom(startMarker, endMarker) {
 }
 
 const OPERATIONS = sourceFrom("function openAdoOperationsPanel(", "\n/* --- the bar's ADO button");
-const ROW = sourceFrom("  function linkBlock(row) {", "  function rowSyncPress(row) {");
+const DISCLOSURE = sourceFrom("  function setLinksExpanded(open) {", "  function linkFlag(text) {");
+const DRAW = sourceFrom("  function drawLinks() {", "  function linkFlag(text) {");
+const BADGE = sourceFrom("  function linkFlag(text) {", "  function linksTable() {");
+const TABLE = sourceFrom("  function linksTable() {", "  function rowStateOf(row) {");
+const ROWS = sourceFrom("  function rowStateOf(row) {", "  /* The row actions menu:");
+const MENU = sourceFrom("  /* The row actions menu:", "  // One unlink from the list");
+const UNLINK = sourceFrom("  // One unlink from the list", "  function drawSyncButton() {");
 const CONFLICT = sourceFrom("  function conflictBlock(conflict) {", "  function answerConflict(");
 const LINK_NODE = sourceFrom("function adoLinkAnchor(", "function adoUnlinkButton(");
 
@@ -162,19 +161,30 @@ test("a row carries the item's identity and never its baseline", () => {
   assert.equal(rows[1].link.datesAssumed, true);
 });
 
-test("the count line reads singular, plural, and only mentions a conflict a run found", () => {
-  assert.equal(linkedCountLine(7, 0), "7 linked items");
-  assert.equal(linkedCountLine(1, 0), "1 linked item");
-  assert.equal(linkedCountLine(0, 0), "0 linked items");
-  assert.equal(linkedCountLine(7, 1), "7 linked items, 1 with a conflict");
-  assert.equal(linkedCountLine(3, 2), "3 linked items, 2 with a conflict");
-  assert.equal(linkedCountLine(1, 1), "1 linked item, 1 with a conflict");
-  // When several Assignments share or follow the work items, the Assignment
-  // count is named too - and omitted when one Assignment per item already is it.
-  assert.equal(linkedCountLine(4, 0, 4), "4 linked items");
-  assert.equal(linkedCountLine(4, 1, 6), "4 linked items (6 Assignments), 1 with a conflict");
-  assert.equal(linkedCountLine(1, 0, 2), "1 linked item (2 Assignments)");
-  assert.equal(linkedCountLine(1, 1, 2), "1 linked item (2 Assignments), 1 with a conflict");
+test("the summary reads the work item count, the Assignment note and the terse badges", () => {
+  assert.equal(linkedHeadline(7), "Linked items (7)");
+  assert.equal(linkedHeadline(1), "Linked items (1)");
+  assert.equal(linkedHeadline(0), "Linked items (0)");
+  // The Assignment count is named only when several share or follow the items.
+  assert.equal(linkedAssignmentNote(7, 8), "8 Assignments");
+  assert.equal(linkedAssignmentNote(1, 2), "2 Assignments");
+  assert.equal(linkedAssignmentNote(4, 4), "");
+  assert.equal(linkedAssignmentNote(4, 3), "");
+  assert.equal(linkedAssignmentNote(0, 0), "");
+  // Terse badges, absent when there is nothing of that kind; a conflict reads
+  // singular or plural and the others stay invariant.
+  assert.deepEqual(linkedBadges(0, 0, 0), []);
+  assert.deepEqual(linkedBadges(1, 0, 0), [{ key: "conflict", text: "1 conflict" }]);
+  assert.deepEqual(linkedBadges(2, 0, 0), [{ key: "conflict", text: "2 conflicts" }]);
+  assert.deepEqual(linkedBadges(1, 1, 1), [
+    { key: "conflict", text: "1 conflict" },
+    { key: "gone", text: "1 gone" },
+    { key: "archived", text: "1 archived" }
+  ]);
+  assert.deepEqual(linkedBadges(0, 2, 3), [
+    { key: "gone", text: "2 gone" },
+    { key: "archived", text: "3 archived" }
+  ]);
 });
 
 test("the age line is the instant read as an age, and says so when there is none", () => {
@@ -199,21 +209,11 @@ test("`Sync all` is the press, with the instant it moves beside it", () => {
   assert.match(OPERATIONS, /formRow\("Sync all", syncRow, ADO_SYNC_TIP\)/);
   // The instant is the plan's, read as an age by the rule, and only a whole-plan
   // run writes it: a row's sync never touches this line.
-  assert.match(OPERATIONS, /lastSyncLine\.textContent = syncAgeLine\(linkState\.at, Date\.now\(\)\);/);
+  assert.match(DRAW, /lastSyncLine\.textContent = syncAgeLine\(linkState\.at, Date\.now\(\)\);/);
   assert.doesNotMatch(OPERATIONS, /lastSyncLine[^\n]*result\.(at|line)/);
   // It sits on the press's own line, so it can never be read as a claim about the
   // rows below it.
   assert.match(OPERATIONS, /syncRow\.appendChild\(lastSyncLine\);/);
-});
-
-test("every row carries the same two-way sync, restricted to its own item", () => {
-  // One implementation with a filter: the row's press posts the route's own
-  // apply with the one work item named, never a second diff.
-  assert.match(OPERATIONS,
-    /runSync\(\{ apply: true, workItemIds: \[Number\(row\.workItemId\)\] \}\);/);
-  assert.match(OPERATIONS, /if \(ids\) body\.workItemIds = ids;/);
-  // Nothing that is not the whole plan may move the plan's instant.
-  assert.match(OPERATIONS, /if \(!apply && !ids\) \{/);
 });
 
 test("the list is drawn from the plan, so opening the panel reaches ADO not at all", () => {
@@ -225,95 +225,318 @@ test("the list is drawn from the plan, so opening the panel reaches ADO not at a
   assert.equal((OPERATIONS.match(/api\("POST", "\/api\/ado\/import"/g) || []).length, 1);
   // Opening reads the list and nothing else.
   assert.match(OPERATIONS, /loadLinks\(\);\n\n  \/\/ Enter is the Import press/);
-  // A refused or absent connection does not stop the list being drawn: it is the
-  // presses that carry the reason.
-  assert.match(OPERATIONS, /press\.setAttribute\("aria-disabled", state\.enabled \? "false" : "true"\);/);
-  assert.match(OPERATIONS, /press\.title = state\.enabled \? ADO_ROW_SYNC_TIP : state\.title;/);
+  // A refused or absent connection does not stop the list being drawn: it is
+  // the menu's Sync item that carries the reason.
+  assert.match(MENU, /if \(!connection\.enabled\) title = connection\.title;/);
+  assert.match(MENU, /disabled: !connection\.enabled,/);
+  assert.match(OPERATIONS, /syncButton\.setAttribute\("aria-disabled", state\.enabled \? "false" : "true"\);/);
 });
 
-test("the count line above the list is the rule's sentence, drawn from the rows", () => {
-  assert.match(OPERATIONS, /linksCountLine\.textContent = linkedCountLine\(rows\.length, conflicted, assignmentCount\);/);
-  assert.match(OPERATIONS, /var conflicted = rows\.filter\(function \(row\) \{ return conflictsOn\(row\)\.length > 0; \}\)\.length;/);
-  assert.match(OPERATIONS, /row\.records \|\| \[\]\)\.filter\(function \(record\) \{ return record\.kind === "assignment"; \}\)\.length/);
-  // The groups are the server's answer, in the order it read them, headed by the
-  // Project's own name.
-  assert.match(OPERATIONS, /\(linkState\.groups \|\| \[\]\)\.forEach\(function \(group\) \{/);
-  assert.match(OPERATIONS, /head\.textContent = group\.project \|\| "No Project";/);
-  assert.match(OPERATIONS, /\(group\.rows \|\| \[\]\)\.forEach\(function \(row\) \{ linksList\.appendChild\(linkBlock\(row\)\); \}\);/);
+/* --- the disclosure ------------------------------------------------------- */
+
+test("the linked-items section is a disclosure, collapsed on every fresh open", () => {
+  assert.match(OPERATIONS, /var linksExpanded = false;/);
+  assert.match(OPERATIONS, /var linksToggle = el\("button", "ado__links-toggle"\);/);
+  assert.match(OPERATIONS, /linksToggle\.id = "ado-links-toggle";/);
+  assert.match(OPERATIONS, /linksToggle\.setAttribute\("aria-controls", "ado-link-list"\);/);
+  assert.match(OPERATIONS, /linksToggle\.setAttribute\("aria-expanded", "false"\);/);
+  assert.match(OPERATIONS, /var linksBody = el\("div", "ado__links-body"\);\s*linksBody\.hidden = true;/);
+  assert.match(OPERATIONS, /linksToggle\.addEventListener\("click", function \(\) \{ setLinksExpanded\(!linksExpanded\); \}\);/);
+  // The toggle updates the state and the body without redrawing the rows.
+  assert.match(DISCLOSURE, /linksExpanded = open === true;/);
+  assert.match(DISCLOSURE, /linksToggle\.setAttribute\("aria-expanded", linksExpanded \? "true" : "false"\);/);
+  assert.match(DISCLOSURE, /linksBody\.hidden = !linksExpanded;/);
+  // The chevron is decorative and turns with the state in CSS.
+  assert.match(OPERATIONS, /var linksChevron = el\("span", "ado__links-chevron"\);/);
+  assert.match(OPERATIONS, /linksChevron\.setAttribute\("aria-hidden", "true"\);/);
+  assert.match(STYLE, /\.ado__links-toggle\[aria-expanded="true"\] \.ado__links-chevron \{ transform: rotate\(90deg\); \}/);
+  // Opening the panel never expands the section by itself: only the toggle and
+  // a run finding trouble move it.
+  assert.equal((OPERATIONS.match(/setLinksExpanded\(/g) || []).length, 3,
+    "setLinksExpanded is the declaration, the toggle click and expandForRunFindings only");
+  assert.match(DISCLOSURE, /if \(found\) setLinksExpanded\(true\);/);
 });
 
-test("a row's id is the dialogs' own link, built by the one shared rule", () => {
-  // The type and the id are the rule's, and the anchor is the dialogs' builder:
-  // two places cannot disagree about a URL because there is one of it.
-  assert.match(OPERATIONS, /head\.appendChild\(adoItemNode\(row\.link\)\);/);
+test("the summary names the count, the quiet Assignment note and the terse badges", () => {
+  assert.match(OPERATIONS, /var linksSummary = el\("span", "ado__links-summary"\);\s*linksSummary\.id = "ado-link-count";/);
+  assert.match(OPERATIONS, /var linksQuiet = el\("span", "ado__links-quiet"\);\s*linksQuiet\.hidden = true;/);
+  assert.match(OPERATIONS, /var linksBadges = el\("span", "ado__links-badges"\);/);
+  assert.match(DRAW, /linksSummary\.textContent = linkedHeadline\(rows\.length\);/);
+  assert.match(DRAW, /linksQuiet\.textContent = linkedAssignmentNote\(rows\.length, assignmentCount\);/);
+  assert.match(DRAW, /linksQuiet\.hidden = linksQuiet\.textContent === "";/);
+  // The badge counts come from the rows and the session's own findings.
+  assert.match(DRAW, /var conflicted = rows\.filter\(function \(row\) \{ return conflictsOn\(row\)\.length > 0; \}\)\.length;/);
+  assert.match(DRAW, /var gone = rows\.filter\(function \(row\) \{/);
+  assert.match(DRAW, /var archived = rows\.reduce\(function \(sum, row\) \{/);
+  assert.match(DRAW, /var assignmentCount = rows\.reduce\(function \(sum, row\) \{/);
+  assert.match(DRAW, /linkedBadges\(conflicted, gone, archived\)\.forEach\(function \(badge\) \{/);
+  assert.match(DRAW, /linksBadges\.appendChild\(linkBadge\(badge\)\);/);
+  // Badges are outside the body, so collapsing again keeps them visible.
+  assert.match(OPERATIONS, /linksToggle\.appendChild\(linksBadges\);/);
+  assert.match(OPERATIONS, /linksBlock\.appendChild\(linksToggle\);\s*var linksBody = el\("div", "ado__links-body"\);/);
+  assert.match(BADGE, /var node = linkFlag\(badge\.text\);/);
+  assert.match(BADGE, /node\.classList\.add\("ado__links-badge"\);/);
+  assert.match(BADGE, /node\.classList\.add\("is-conflict"\);/);
+  // The badges are right-aligned, terse and bordered; a conflict is marked in ink.
+  const badges = /\.ado__links-badges \{([^}]*)\}/.exec(STYLE);
+  assert.ok(badges, ".ado__links-badges has no rule");
+  assert.match(badges[1], /margin-left: auto/);
+  const badgeRule = /\.ado__links-badge \{([^}]*)\}/.exec(STYLE);
+  assert.ok(badgeRule, ".ado__links-badge has no rule");
+  assert.match(badgeRule[1], /border: 1px solid var\(--rule\)/);
+  const conflictBadge = /\.ado__links-badge\.is-conflict \{([^}]*)\}/.exec(STYLE);
+  assert.ok(conflictBadge, ".ado__links-badge.is-conflict has no rule");
+  assert.match(conflictBadge[1], /color: var\(--ink\)/);
+});
+
+test("the empty state keeps its sentence inside the disclosure", () => {
+  assert.match(DRAW, /if \(rows\.length === 0\) \{/);
+  assert.match(DRAW, /var empty = el\("p", "ado__links-empty"\);/);
+  assert.match(DRAW, /empty\.textContent = "No record carries a link yet: an import is what records one\.";/);
+  assert.match(DRAW, /linksList\.appendChild\(empty\);/);
+  assert.match(DRAW, /linksList\.appendChild\(linksTable\(\)\);/);
+});
+
+test("a run that finds a conflict or a gone item expands the section; a quiet run does not move it", () => {
+  assert.match(DISCLOSURE, /function expandForRunFindings\(workItemIds\) \{/);
+  assert.match(DISCLOSURE, /rowsCoveredBy\(workItemIds\)\.some\(function \(row\) \{/);
+  assert.match(DISCLOSURE, /state\.conflicts\.length > 0 \|\| state\.gone/);
+  // Both kinds of run - `Sync all`'s reading and a row's own press - land here
+  // through the one adoptResults step.
+  assert.match(OPERATIONS, /adoptResults\(result, ids\);\s*expandForRunFindings\(ids\);/);
+  // Neither drawLinks nor loadLinks sets the open state from findings; a quiet
+  // panel open leaves it collapsed.
+  assert.doesNotMatch(DRAW, /setLinksExpanded\(/);
+  assert.doesNotMatch(OPERATIONS, /loadLinks\(\)[^;]*setLinksExpanded/);
+});
+
+/* --- the grouped table ---------------------------------------------------- */
+
+test("the list is a grouped table with a sticky five-column header and Project headings", () => {
+  assert.match(TABLE, /var cols = el\("div", "ado__links-cols"\);/);
+  assert.match(TABLE, /cols\.setAttribute\("aria-hidden", "true"\);/);
+  assert.match(TABLE, /\["Work item", "Record \/ Assignment", "Person", "Flags", "Actions"\]\.forEach/);
+  assert.match(TABLE, /if \(index === 4\) cell\.classList\.add\("ado__links-actions-head"\);/);
+  // Project stays a heading, never a column.
+  assert.match(TABLE, /var heading = el\("p", "ado__links-project"\);/);
+  assert.match(TABLE, /heading\.textContent = group\.project \|\| "No Project";/);
+  assert.match(TABLE, /table\.appendChild\(heading\);/);
+  // CSS: one shared column template for the header and every row, sticky header.
+  const table = /\.ado__links-table \{([^}]*)\}/.exec(STYLE);
+  assert.ok(table, ".ado__links-table has no rule");
+  assert.match(table[1], /--ado-links-cols: 6\.75rem minmax\(0, 1fr\) 6\.5rem 4\.25rem 4rem;/);
+  const shared = /\.ado__links-cols,\s*\.ado__links-row \{([^}]*)\}/.exec(STYLE);
+  assert.ok(shared, "the header and rows do not share a column rule");
+  assert.match(shared[1], /display: grid/);
+  assert.match(shared[1], /grid-template-columns: var\(--ado-links-cols\)/);
+  assert.match(shared[1], /min-width: 0/);
+  const cols = /\.ado__links-cols \{([^}]*)\}/.exec(STYLE);
+  assert.ok(cols, ".ado__links-cols has no rule of its own");
+  assert.match(cols[1], /position: sticky/);
+  assert.match(cols[1], /top: 0/);
+  assert.match(cols[1], /background: var\(--panel-surface\)/);
+  // Comfortable row height and a Project band.
+  const row = /\.ado__links-row \{\s*padding: var\(--sp-2\) 0;([^}]*)\}/.exec(STYLE);
+  assert.ok(row, "the row has no comfortable height rule");
+  const project = /\.ado__links-project \{([^}]*)\}/.exec(STYLE);
+  assert.ok(project, ".ado__links-project has no rule");
+  assert.match(project[1], /background: var\(--panel\)/);
+});
+
+test("a single linked record is one row; several Assignments are a head row and indented record rows", () => {
+  assert.match(ROWS, /var single = records\.length <= 1;/);
+  assert.match(ROWS, /table\.appendChild\(linkItemRow\(row, record, state\)\);/);
+  assert.match(ROWS, /table\.appendChild\(linkGroupHead\(row, records, state\)\);/);
+  assert.match(ROWS, /records\.forEach\(function \(record\) \{\s*table\.appendChild\(linkRecordRow\(row, record, state\)\);/);
+  assert.match(ROWS, /count\.textContent = records\.length \+ " Assignments";/);
+  // The work-item row carries type/id, the count and the work-item flags.
+  assert.match(ROWS, /function linkGroupHead\(row, records, state\) \{[\s\S]*line\.appendChild\(linkItemCell\(row\)\);\s*line\.appendChild\(linkGroupCountCell\(records\)\);/);
+  // A record row carries the continuation mark in the Work item cell, then its
+  // name, Person, flags and actions.
+  assert.match(ROWS, /mark\.textContent = "\\u21b3";/);
+  assert.match(ROWS, /function linkRecordRow\(row, record, state\) \{[\s\S]*line\.appendChild\(linkContinuationCell\(\)\);\s*line\.appendChild\(linkRecordCell\(record\)\);\s*line\.appendChild\(linkPersonCell\(record\.person\)\);/);
+  assert.match(STYLE, /\.ado__links-cont \{[^}]*color: var\(--ink-soft\)/);
+});
+
+test("the work-item cell is the dialogs' shared link, built by the one rule", () => {
+  assert.match(ROWS, /function linkItemCell\(row\) \{[\s\S]*cell\.appendChild\(adoItemNode\(row\.link\)\);/);
   assert.doesNotMatch(OPERATIONS, /\.href =/);
   assert.doesNotMatch(OPERATIONS, /_workitems/);
   assert.match(LINK_NODE, /var row = linkRow\(link, adoState && adoState\.mapping, sharedCount\);/);
   assert.match(LINK_NODE, /function adoItemNode\(link, sharedCount\) \{/);
   assert.match(LINK_NODE, /node\.appendChild\(adoLinkAnchor\(link, sharedCount\)\);/);
-  // The record's name is on the right of the arrow, and an unnamed Assignment
-  // says so rather than reading as a blank.
-  assert.match(OPERATIONS, /arrow\.textContent = "\\u2192";/);
-  assert.match(OPERATIONS, /name\.textContent = row\.name \|\| "an unnamed Assignment";/);
 });
 
-/* --- the presses' behaviour ---------------------------------------------- */
+test("long and unnamed names and Person names truncate with ellipsis and full titles", () => {
+  assert.match(ROWS, /var name = el\("span", "ado__links-name"\);/);
+  assert.match(ROWS, /var text = record\.name \|\| "an unnamed Assignment";/);
+  assert.match(ROWS, /name\.textContent = text;/);
+  assert.match(ROWS, /name\.title = text;/);
+  assert.match(ROWS, /if \(!record\.name\) name\.classList\.add\("is-unnamed"\);/);
+  assert.match(ROWS, /cell\.textContent = person;\s*cell\.title = person;/);
+  // The name and Person cells are the ones that give way; the unnamed text is
+  // quiet, and an archived record's name keeps the quiet ink.
+  const name = /\.ado__links-name \{([^}]*)\}/.exec(STYLE);
+  assert.ok(name, ".ado__links-name has no rule");
+  assert.match(name[1], /min-width: 0/);
+  assert.match(name[1], /text-overflow: ellipsis/);
+  assert.match(name[1], /white-space: nowrap/);
+  const unnamed = /\.ado__links-name\.is-unnamed \{([^}]*)\}/.exec(STYLE);
+  assert.ok(unnamed, ".ado__links-name.is-unnamed has no rule");
+  assert.match(unnamed[1], /color: var\(--ink-soft\)/);
+  assert.match(STYLE, /\.ado__links-row\.is-archived \.ado__links-name \{ color: var\(--ink-soft\); \}/);
+  const person = /\.ado__links-person \{([^}]*)\}/.exec(STYLE);
+  assert.ok(person, ".ado__links-person has no rule");
+  assert.match(person[1], /text-overflow: ellipsis/);
+  assert.match(person[1], /white-space: nowrap/);
+  // A Project link's record names its kind quietly before the Project's name.
+  assert.match(ROWS, /if \(record\.kind === "project"\) \{\s*var kind = el\("span", "ado__links-kind"\);\s*kind\.textContent = "Project";/);
+});
 
-test("a conflict is asked in its own row, with both values and no default", () => {
-  // The box is drawn where the record is, not collected into a shared list.
-  assert.match(OPERATIONS,
-    /\(\(state && state\.conflicts\) \|\| \[\]\)\.forEach\(function \(conflict\) \{\s*block\.appendChild\(conflictBlock\(conflict\)\);/);
+test("a conflict is asked in its work item's row, with both values and no default", () => {
+  // Findings are drawn once beneath the work item's rows and span the table.
+  assert.match(ROWS, /function appendLinkFindings\(table, row, state\) \{[\s\S]*\(\(state && state\.conflicts\) \|\| \[\]\)\.forEach\(function \(conflict\) \{\s*parts\.push\(conflictBlock\(conflict\)\);/);
+  assert.match(ROWS, /var extra = el\("div", "ado__links-row ado__links-row--extra"\);[\s\S]*table\.appendChild\(extra\);/);
+  assert.match(ROWS, /function appendWorkItem\(table, row\) \{[\s\S]*appendLinkFindings\(table, row, state\);/);
   assert.match(CONFLICT, /question\.textContent = syncConflictQuestion\(conflict\);/);
-  // Both answers are presses, and neither is chosen until a person chooses:
-  // there is no default and nothing is answered for anybody.
   assert.match(CONFLICT, /\[\["pact", "Take PACT's"\], \["ado", "Take ADO's"\]\]\.forEach/);
   assert.match(CONFLICT, /var chosen = syncAnswers\[key\] \|\| "";/);
   assert.doesNotMatch(CONFLICT, /syncAnswers\[key\] = "pact"|syncAnswers\[key\] = "ado"/);
-  // A row run asks afresh: the answers travel with it, and only where the
-  // conflict is still there do they apply.
   assert.match(OPERATIONS, /var body = apply \? \{ apply: true, resolutions: syncAnswers \} : \{\};/);
+  // Row result lines and notes still sit on the work item's own row.
+  assert.match(ROWS, /\(\(state && state\.lines\) \|\| \[\]\)\.forEach/);
+  assert.match(ROWS, /if \(state && state\.note\) \{/);
+  assert.match(ROWS, /var note = el\("p", "ado__links-note"\);/);
 });
 
-test("an archived record offers `Unlink` alone, and a gone item is flagged with it", () => {
-  assert.match(ROW, /if \(row\.archived\) head\.appendChild\(linkFlag\("Archived"\)\);/);
-  assert.match(ROW, /if \(state && state\.gone\) head\.appendChild\(linkFlag\("Gone"\)\);/);
-  // Neither carries the row's sync: an archived record's work is history, and a
-  // gone item could only answer 404 again.
-  assert.match(ROW,
-    /if \(!record\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
-  assert.match(ROW,
-    /var active = \(row\.records \|\| \[\]\)\.some\(function \(record\) \{ return !record\.archived; \}\);/);
-  assert.match(ROW,
-    /if \(active && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
-  // The word and the title are the dialogs' own, so one action has one name.
-  assert.match(OPERATIONS, /var press = button\("btn-ghost ado__unlink", "Unlink", function \(\) \{ unlinkRow\(record\); \}\);/);
-  assert.match(OPERATIONS, /press\.setAttribute\("title", UNLINK_TIP\);/);
-  assert.match(UNLINK_TIP, /^Unlink this record from its Azure DevOps work item/);
-  // The unlink is a plan write that calls nothing, and the row comes off the
-  // server's next answer rather than a redraw.
-  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);
-  assert.match(OPERATIONS, /return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
+test("gone and archived flags keep their place and meaning", () => {
+  assert.match(ROWS, /function headFlags\(row, state\) \{/);
+  assert.match(ROWS, /if \(archived\) flags\.push\("Archived"\);/);
+  assert.match(ROWS, /if \(state && state\.gone\) flags\.push\("Gone"\);/);
+  assert.match(ROWS, /function recordFlags\(record, state\) \{/);
+  assert.match(ROWS, /if \(record\.archived\) flags\.push\("Archived"\);/);
+  assert.match(ROWS, /function linkFlagsCell\(flags\) \{[\s\S]*cell\.appendChild\(linkFlag\(text\)\);/);
+  // A record whose work is history keeps its quiet name.
+  assert.match(ROWS, /if \(record\.archived\) line\.classList\.add\("is-archived"\);/);
 });
 
-test("a work item with several linked Assignments draws one row with shared findings and per-record Unlink", () => {
-  // One work-item row, one shared set of lines/conflicts, one Sync, and an
-  // indented record line per Assignment carrying its own flags and Unlink.
-  assert.match(OPERATIONS, /var records = row\.records \|\| \[\];/);
-  assert.match(OPERATIONS, /var single = records\.length <= 1;/);
-  assert.match(OPERATIONS, /head\.appendChild\(adoItemNode\(row\.link\)\);/);
-  assert.match(OPERATIONS, /count\.textContent = records\.length \+ " Assignments";/);
-  assert.match(OPERATIONS, /lines\.appendChild\(recordLine\(record, state\)\);/);
-  assert.match(OPERATIONS, /function recordLine\(record, state\) \{/);
-  assert.match(OPERATIONS, /record\.person/);
-  assert.match(OPERATIONS, /line\.appendChild\(rowUnlinkPress\(record\)\);/);
-  // Shared findings are keyed by work item, so one diff/conflict box is drawn
-  // once for the whole item rather than once per record.
-  assert.match(OPERATIONS, /function stateOf\(workItemId\) \{/);
-  assert.match(OPERATIONS, /var state = stateOf\(item\.workItemId\);/);
-  assert.match(OPERATIONS, /var state = rowState\[itemKey\(row\.workItemId\)\];/);
-  assert.match(OPERATIONS, /stateOf\(conflict\.workItemId\)\.conflicts\.push\(conflict\);/);
-  // A conflict answer is keyed by the work item and field, as before.
-  assert.match(OPERATIONS, /return conflict\.workItemId \+ "\." \+ conflict\.field;/);
+/* --- the overflow menu ---------------------------------------------------- */
+
+test("every row's actions are one accessible overflow button opening a positioned menu", () => {
+  assert.match(ROWS, /var press = el\("button", "ado__links-menu-button"\);/);
+  assert.match(ROWS, /press\.setAttribute\("aria-haspopup", "menu"\);/);
+  assert.match(ROWS, /press\.setAttribute\("aria-expanded", "false"\);/);
+  assert.match(ROWS, /press\.setAttribute\("aria-controls", "ado-row-menu"\);/);
+  assert.match(ROWS, /press\.setAttribute\("aria-label", "Actions for " \+ workItemName\(row\.link\)\);/);
+  assert.match(ROWS, /press\.textContent = "\\u22ef";/);
+  // A row with no action at all has no button rather than an empty menu.
+  assert.match(ROWS, /if \(!actions\.sync && !actions\.unlink\) return cell;/);
+  // The menu is one fixed popover on the modal layer, placed against its
+  // trigger, so the bounded list's scroll cannot clip it.
+  assert.match(MENU, /rowMenu = el\("div", "ado__links-menu"\);/);
+  assert.match(MENU, /rowMenu\.id = "ado-row-menu";/);
+  assert.match(MENU, /rowMenu\.setAttribute\("role", "menu"\);/);
+  assert.match(MENU, /panelLayer\.appendChild\(rowMenu\);/);
+  assert.match(MENU, /menu\.hidden = false;\s*placePopover\(menu, trigger, "right"\);/);
+  const menu = /\.ado__links-menu \{([^}]*)\}/.exec(STYLE);
+  assert.ok(menu, ".ado__links-menu has no rule");
+  assert.match(menu[1], /position: fixed/);
+  assert.match(menu[1], /background: var\(--canvas\)/);
+  assert.match(menu[1], /border: 1px solid var\(--rule-strong\)/);
+  assert.doesNotMatch(menu[1], /box-shadow/, "the row menu gained a panel shadow");
+  // The button matches the app's other quiet icon controls.
+  const button = /\.ado__links-menu-button \{([^}]*)\}/.exec(STYLE);
+  assert.ok(button, ".ado__links-menu-button has no rule");
+  assert.match(button[1], /width: var\(--add-size\)/);
+  assert.match(button[1], /height: var\(--add-size\)/);
+  assert.match(button[1], /flex: none/);
+});
+
+test("the menu names Sync per work item and Unlink per record", () => {
+  // A row run is the same apply restricted to that one work item.
+  assert.match(MENU, /runSync\(\{ apply: true, workItemIds: \[Number\(row\.workItemId\)\] \}\);/);
+  assert.match(MENU, /label: "Sync work item #" \+ row\.workItemId,/);
+  assert.match(MENU, /label: "Unlink this " \+ \(record\.kind === "project" \? "Project" : "Assignment"\),/);
+  assert.match(MENU, /press\.setAttribute\("role", "menuitem"\);/);
+  assert.match(MENU, /press\.textContent = item\.label;/);
+  assert.match(MENU, /press\.setAttribute\("title", item\.title\);/);
+  assert.match(MENU, /title: UNLINK_TIP,/);
+  // On an Assignment's row the title says sync is per work item and title-only.
+  assert.match(MENU, /kind === "record"[\s\S]*This is an Assignment's row: sync is per work item and compares the title only/);
+  assert.match(APP, /var ADO_ROW_SYNC_TIP = /);
+});
+
+test("a single-record row's menu has Sync and Unlink, a multi-assignment head has Sync only", () => {
+  assert.match(ROWS, /function menuActionsFor\(row, record, kind\) \{/);
+  assert.match(ROWS, /if \(kind === "head"\) sync = active && !gone;\s*else sync = !!\(record && !record\.archived && !gone\);/);
+  assert.match(ROWS, /var unlink = !!\(kind !== "head" && record && hasLink\(record\.link\)\);/);
+  // The head row asks the menu for kind "head", which never offers Unlink; each
+  // record row asks for kind "record".
+  assert.match(ROWS, /line\.appendChild\(linkActionsCell\(row, record, "single"\)\);/);
+  assert.match(ROWS, /line\.appendChild\(linkActionsCell\(row, null, "head"\)\);/);
+  assert.match(ROWS, /function linkRecordRow\(row, record, state\) \{[\s\S]*line\.appendChild\(linkActionsCell\(row, record, "record"\)\);/);
+});
+
+test("archived and gone records drop Sync and keep Unlink", () => {
+  // An archived record's Sync is off (record.archived); a gone work item's Sync is
+  // off everywhere; the head row still offers Sync while an active record
+  // remains and the item is not gone.
+  assert.match(ROWS, /var gone = !!\(state && state\.gone\);/);
+  assert.match(ROWS, /var active = \(row\.records \|\| \[\]\)\.some\(function \(item\) \{ return !item\.archived; \}\);/);
+  assert.match(ROWS, /if \(kind === "head"\) sync = active && !gone;/);
+  assert.match(ROWS, /else sync = !!\(record && !record\.archived && !gone\);/);
+  // Unlink is never conditioned on the connection or on archived/gone.
+  assert.match(ROWS, /var unlink = !!\(kind !== "head" && record && hasLink\(record\.link\)\);/);
+  assert.match(MENU, /disabled: false,/);
+  // The plan write is the same unlink, then the plan and the list read again.
+  assert.match(UNLINK, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);
+  assert.match(UNLINK, /return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
+  assert.doesNotMatch(OPERATIONS, /confirm\(/);
+});
+
+test("a missing connection withholds Sync in the menu with the existing reason and leaves Unlink live", () => {
+  assert.match(MENU, /var connection = currentAdoOperationState\(\);/);
+  assert.match(MENU, /var title = ADO_ROW_SYNC_TIP;/);
+  assert.match(MENU, /if \(!connection\.enabled\) title = connection\.title;/);
+  assert.match(MENU, /disabled: !connection\.enabled,/);
+  // A withheld item stays focusable and keeps its press, so a press reaches
+  // runSync's refusal line and toast; it wears aria-disabled and the dimmed look.
+  assert.match(MENU, /if \(item\.disabled\) \{\s*press\.setAttribute\("aria-disabled", "true"\);\s*press\.classList\.add\("is-disabled"\);/);
+  const disabled = /\.ado__links-menu__item\[aria-disabled="true"\],\s*\.ado__links-menu__item\.is-disabled \{([^}]*)\}/.exec(STYLE);
+  assert.ok(disabled, "the withheld menu press has no dimmed rule");
+  assert.match(disabled[1], /color: var\(--ink\)/);
+  assert.match(disabled[1], /opacity: var\(--op-disabled\)/);
+  assert.match(disabled[1], /cursor: default/);
+  assert.match(STYLE, /\.ado__links-menu__item:hover:not\(\[aria-disabled="true"\]\):not\(\.is-disabled\)/);
+});
+
+test("the menu closes on Esc, an outside press, a choice and a scroll, and is keyboard reachable", () => {
+  // Opening focuses the first item; the trigger's ArrowDown opens it too.
+  assert.match(MENU, /var first = menu\.querySelector\("\.ado__links-menu__item"\);\s*if \(first\) first\.focus\(\);/);
+  assert.match(ROWS, /if \(event\.key === "ArrowDown"\) \{\s*event\.preventDefault\(\);\s*openRowMenu\(press, row, record, kind\);/);
+  // The menu walks its items and closes on Esc, returning focus to the trigger.
+  assert.match(MENU, /event\.key === "ArrowDown"\) \{\s*items\[\(index \+ 1\) % items\.length\]\.focus\(\);/);
+  assert.match(MENU, /event\.key === "ArrowUp"\) \{\s*items\[\(index - 1 \+ items\.length\) % items\.length\]\.focus\(\);/);
+  assert.match(MENU, /event\.key === "Home"\) \{\s*items\[0\]\.focus\(\);/);
+  assert.match(MENU, /event\.key === "End"\) \{\s*items\[items\.length - 1\]\.focus\(\);/);
+  assert.match(MENU, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*closeRowMenu\(true\);/);
+  // A trigger's own Esc closes the open menu without closing the panel.
+  assert.match(ROWS, /event\.key === "Escape" && rowMenu && !rowMenu\.hidden && rowMenuTrigger === press/);
+  // Choosing an item closes the menu before it runs.
+  assert.match(MENU, /press\.addEventListener\("click", function \(\) \{\s*closeRowMenu\(false\);\s*item\.run\(\);/);
+  // Outside pointerdown and scrolling close it through the one shared closer.
+  assert.match(OPERATIONS, /adoRowMenuCloser = function \(event\) \{[\s\S]*closeRowMenu\(false\);\s*\};/);
+  assert.match(OPERATIONS, /if \(rowMenu\.contains\(event\.target\)\) return;/);
+  assert.match(OPERATIONS, /if \(rowMenuTrigger && rowMenuTrigger\.contains\(event\.target\)\) return;/);
+  assert.match(APP, /document\.addEventListener\("pointerdown", function \(e\) \{\s*if \(adoRowMenuCloser\) adoRowMenuCloser\(e\);\s*\}\);/);
+  assert.match(OPERATIONS, /linksList\.addEventListener\("scroll", function \(\) \{ closeRowMenu\(false\); \}\);/);
+  assert.match(OPERATIONS, /node\.addEventListener\("scroll", function \(\) \{ closeRowMenu\(false\); \}\);/);
+  // A redraw closes any open menu before the rows it was attached to go.
+  assert.match(DRAW, /closeRowMenu\(false\);\s*linksList\.textContent = "";/);
+  // The trigger states its expansion and the closed panel releases the closer.
+  assert.match(MENU, /trigger\.setAttribute\("aria-expanded", "true"\);/);
+  assert.match(MENU, /closeRowMenu\([^)]*\)[\s\S]*?trigger\.setAttribute\("aria-expanded", "false"\);/);
+  assert.match(APP, /adoRowMenuCloser = null;\s*panel = null;/);
 });
 
 /* --- the prose that left -------------------------------------------------- */
@@ -348,35 +571,40 @@ test("the panel's own subtitle stays: it says what the panel is and where the co
 /*
  * The owner's rule: no press may wrap away from what it presses, at a normal
  * viewport. The numbers are measured in the running app; what can be held here
- * is the mechanism - nothing wraps, the name truncates, the presses never shrink
- * - and the panel's own width, which is as far as one line needs and no further.
+ * is the mechanism - the table columns stay on one line, the name and Person
+ * truncate, the actions button never shrinks - and the panel's own width.
  */
 test("nothing in the panel wraps a press away from what it presses", () => {
   const panel = /\.panel--ado-ops \{([^}]*)\}/.exec(STYLE);
   assert.ok(panel, "the operations panel has no width of its own");
-  assert.match(panel[1], /width: 34rem/);
+  assert.match(panel[1], /width: 46rem/);
 
   const row = /\.ado__import-row \{([^}]*)\}/.exec(STYLE);
   assert.ok(row, "the import row has no rule");
   assert.match(row[1], /flex-wrap: nowrap/);
 
-  const head = /\.ado__links-head \{([^}]*)\}/.exec(STYLE);
-  assert.ok(head, "a row's first line has no rule");
-  assert.match(head[1], /flex-wrap: nowrap/);
-  assert.match(head[1], /min-width: 0/);
+  // The five columns are one grid template on the header and every row; the
+  // record name and Person are what truncate, and the actions button keeps its
+  // square hit area.
+  const shared = /\.ado__links-cols,\s*\.ado__links-row \{([^}]*)\}/.exec(STYLE);
+  assert.ok(shared, "the table's header and rows have no shared rule");
+  assert.match(shared[1], /min-width: 0/);
+  assert.match(shared[1], /align-items: baseline/);
 
-  // The name is the one part that gives way, and it says so with an ellipsis.
   const name = /\.ado__links-name \{([^}]*)\}/.exec(STYLE);
   assert.ok(name, "the record's name has no rule");
   assert.match(name[1], /min-width: 0/);
   assert.match(name[1], /text-overflow: ellipsis/);
   assert.match(name[1], /white-space: nowrap/);
 
-  // The presses are one group: they neither wrap among themselves nor shrink.
-  const presses = /\.ado__links-presses \{([^}]*)\}/.exec(STYLE);
-  assert.ok(presses, "a row's presses have no rule");
-  assert.match(presses[1], /white-space: nowrap/);
-  assert.match(presses[1], /flex: none/);
+  const person = /\.ado__links-person \{([^}]*)\}/.exec(STYLE);
+  assert.ok(person, "the Person cell has no rule");
+  assert.match(person[1], /text-overflow: ellipsis/);
+  assert.match(person[1], /white-space: nowrap/);
+
+  const actions = /\.ado__links-actions \{([^}]*)\}/.exec(STYLE);
+  assert.ok(actions, "the actions cell has no rule");
+  assert.match(actions[1], /justify-content: flex-end/);
 
   // And the last-sync line stays on its press's line rather than dropping below.
   const when = /\.ado__when \{([^}]*)\}/.exec(STYLE);
@@ -384,9 +612,27 @@ test("nothing in the panel wraps a press away from what it presses", () => {
   assert.match(when[1], /white-space: nowrap/);
 });
 
-test("the list scrolls inside its own section rather than growing the panel", () => {
+test("the list scrolls inside its own section at its bounded height with a sticky header", () => {
   const list = /\.ado__links-list \{([^}]*)\}/.exec(STYLE);
   assert.ok(list, "the list has no rule");
-  assert.match(list[1], /max-height:/);
+  assert.match(list[1], /max-height: 16rem/);
   assert.match(list[1], /overflow-y: auto/);
+  const cols = /\.ado__links-cols \{([^}]*)\}/.exec(STYLE);
+  assert.ok(cols, "the sticky column header has no rule");
+  assert.match(cols[1], /position: sticky/);
+  assert.match(cols[1], /top: 0/);
+});
+
+/* --- the old inline rows left -------------------------------------------- */
+
+test("the old inline row buttons and their styles are gone, not dormant", () => {
+  assert.doesNotMatch(OPERATIONS, /rowSyncPress|rowUnlinkPress|linkPresses|groupPresses/);
+  assert.doesNotMatch(OPERATIONS, /function recordLine\(|function linkBlock\(/);
+  assert.doesNotMatch(OPERATIONS, /ado__links-presses/);
+  for (const stale of [".ado__links-presses", ".ado__links-records", ".ado__links-arrow",
+    ".ado__links-count", ".ado__links-head", ".ado__sync-subhead"]) {
+    assert.equal(STYLE.includes(stale + " "), false, "stale CSS " + stale + " is still in the stylesheet");
+  }
+  assert.doesNotMatch(STYLE, /\.ado__links-record \{/);
+  assert.doesNotMatch(STYLE, /\.ado__links-record\.is-archived/);
 });

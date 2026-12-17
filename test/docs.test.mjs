@@ -560,6 +560,7 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "30rem",
     "26rem",
     "34rem",
+    "46rem",
     "height follows its content",
     "clicking outside the panel or pressing `Esc` closes",
     "the grid cannot be clicked"
@@ -570,6 +571,36 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "the reference does not say the small menus keep their own surface");
   assert.doesNotMatch(prose, /never docked/i,
     "the reference still says the help is never docked");
+});
+
+test("the reference describes the centred operations panel and its linked-items disclosure", () => {
+  const prose = oneLine(FEATURE_TEXT);
+  // The operations panel is centred below the bar rather than in the drawer,
+  // and the linked list is a disclosure with a grouped table and row menus.
+  for (const phrase of [
+    "centred horizontally over the grid",
+    "46rem",
+    "collapsed on every fresh panel open",
+    "Linked items (N)",
+    "sticky column header row",
+    "Work item",
+    "Record / Assignment",
+    "One `actions` button on each row",
+    "Sync work item #N",
+    "Unlink this Assignment",
+    "Unlink this Project"
+  ]) {
+    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+  }
+  // The stale claims are gone: the operations panel no longer opens in the
+  // drawer, and the list is no longer a permanently visible count line with
+  // inline buttons on every row.
+  assert.doesNotMatch(prose, /Azure DevOps operations panel opens in the settings drawer/);
+  assert.doesNotMatch(prose, /A count\s+line above the list/);
+  assert.doesNotMatch(prose, /each row's\s+own `Sync` and `Unlink`/);
+  const glossary = oneLine(fs.readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8"));
+  assert.match(glossary, /The operations panel opens centred over the grid below the top bar rather than in the settings drawer/);
+  assert.doesNotMatch(glossary, /Settings drawer.*Azure DevOps operations, Plan file/);
 });
 
 test("every field a panel holds is named in that panel's section of the reference", () => {
