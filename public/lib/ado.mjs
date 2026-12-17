@@ -1949,22 +1949,38 @@ function linkedRecordOf(kind, record, baselines, people) {
 }
 
 /*
- * The line above that list: how many work items carry a link, the Assignment
- * count when several Assignments share or follow them, and - only when a run has
- * found one - how many work items still have a conflict. The conflict figure is
- * passed in rather than read from the plan, because a conflict is not stored:
- * it is what a run in this session found, and it lasts until the panel closes.
+ * The linked-items disclosure's summary: the work item count as the headline,
+ * and the Assignment count only when several Assignments share or follow the
+ * work items, so a one-to-one plan does not say the same number twice.
  */
-export function linkedCountLine(count, conflicts, assignments) {
+export function linkedHeadline(count) {
   const items = Number(count) || 0;
-  const marked = Number(conflicts) || 0;
+  return "Linked items (" + items + ")";
+}
+
+export function linkedAssignmentNote(count, assignments) {
+  const items = Number(count) || 0;
   const linked = Number(assignments) || 0;
-  let text = items === 1 ? "1 linked item" : items + " linked items";
-  if (linked > items) {
-    text += " (" + linked + (linked === 1 ? " Assignment" : " Assignments") + ")";
-  }
-  if (marked === 0) return text;
-  return text + (marked === 1 ? ", 1 with a conflict" : ", " + marked + " with a conflict");
+  if (linked <= items) return "";
+  return linked + (linked === 1 ? " Assignment" : " Assignments");
+}
+
+/*
+ * The terse badges on the summary: a title conflict a run found in this session,
+ * work items gone from Azure DevOps, and archived records still listed so a
+ * stale link has a way off it. Each badge is its own count and noun, as in
+ * "1 conflict", "2 conflicts", "1 gone" and "1 archived", and is absent when
+ * nothing of that kind is on the list.
+ */
+export function linkedBadges(conflicts, gone, archived) {
+  const marked = Number(conflicts) || 0;
+  const missing = Number(gone) || 0;
+  const old = Number(archived) || 0;
+  const badges = [];
+  if (marked > 0) badges.push({ key: "conflict", text: marked + (marked === 1 ? " conflict" : " conflicts") });
+  if (missing > 0) badges.push({ key: "gone", text: missing + " gone" });
+  if (old > 0) badges.push({ key: "archived", text: old + " archived" });
+  return badges;
 }
 
 // The record as a line names it - the unlink's notice, and the two sentences a

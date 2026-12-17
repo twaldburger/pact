@@ -1,10 +1,11 @@
 /*
  * The panel treatment measured in a browser: the settings drawer's inset, its
  * content height and cap, each panel's own width, the Help body's internal
- * scroll, the raised surface and 30% veil, and anchored editors still opening
- * outside the drawer. It also measures the Options menu beside an open app to
- * prove the small popovers kept their canvas surface and gained no panel
- * shadow.
+ * scroll, the raised surface and 30% veil, anchored editors still opening
+ * outside the drawer, and the Azure DevOps operations panel opening centred
+ * over the grid at 46rem with its linked-items disclosure collapsed. It also
+ * measures the Options menu beside an open app to prove the small popovers kept
+ * their canvas surface and gained no panel shadow.
  *
  * Like test/ado-links-measured.test.mjs, this launches the Chrome or Chromium
  * already on PATH against a scratch profile it removes afterwards, and skips
@@ -91,6 +92,7 @@ const MEASURE = `(function () {
   return {
     title: (p.querySelector('.panel__title') || {}).textContent || '',
     drawer: p.classList.contains('panel--drawer'),
+    centred: p.classList.contains('panel--centred'),
     inlineLeft: p.style.left,
     inlineTop: p.style.top,
     width: pr.width,
@@ -100,6 +102,8 @@ const MEASURE = `(function () {
     right: pr.right,
     bottom: pr.bottom,
     barBottom: br.bottom,
+    leftGap: pr.left,
+    rightViewportGap: document.body.getBoundingClientRect().right - pr.right,
     rightGap: document.body.getBoundingClientRect().right - pr.right,
     bottomGap: window.innerHeight - pr.bottom,
     maxHeight: cs.maxHeight,
@@ -265,17 +269,55 @@ test("settings panels open in the inset content-height drawer at their own width
     assert.equal(add.width, 416);
     await closePanel(browser);
 
-    // ADO operations opens from the bar's own button in the drawer at 34rem.
+    // ADO operations opens from the bar's own button centred over the grid at
+    // 46rem, below the bar with the drawer's inset and cap, and not in the drawer.
     await browser.evaluate("document.getElementById('ado-operations').click()");
-    await until(browser, "!!document.querySelector('.panel--ado-ops.panel--drawer')",
-      "the ADO operations drawer never opened");
+    await until(browser, "!!document.querySelector('.panel--ado-ops.panel--centred')",
+      "the centred ADO operations panel never opened");
     const ops = await measure(browser);
     assert.equal(ops.title, "Azure DevOps operations");
-    assert.equal(ops.drawer, true);
-    assert.equal(ops.width, 544, "ADO operations is not its 34rem width");
-    assert.ok(Math.abs(ops.top - (ops.barBottom + INSET)) <= 1);
-    assert.ok(Math.abs(ops.rightGap - INSET) <= 1);
-    assert.ok(ops.bottomGap >= INSET - 1);
+    assert.equal(ops.drawer, false, "ADO operations opened in the settings drawer");
+    assert.equal(ops.centred, true, "ADO operations is not a centred panel");
+    assert.equal(ops.width, 736, "ADO operations is not its 46rem width");
+    assert.equal(ops.inlineLeft, "", "the script positioned the centred panel inline");
+    assert.equal(ops.inlineTop, "", "the script positioned the centred panel inline");
+    assert.ok(Math.abs(ops.top - (ops.barBottom + INSET)) <= 1,
+      "the centred panel is not 12px below the top bar: top " + ops.top);
+    assert.ok(Math.abs(ops.leftGap - ops.rightViewportGap) <= 1,
+      "the centred panel is not horizontally centred: left " + ops.leftGap + ", right " + ops.rightViewportGap);
+    assert.ok(ops.leftGap >= INSET - 1, "the centred panel runs past the left inset");
+    assert.ok(ops.rightViewportGap >= INSET - 1, "the centred panel runs past the right inset");
+    assert.equal(ops.maxHeight, CAP + "px");
+    assert.ok(ops.height < Number(ops.maxHeight.replace("px", "")) - 40,
+      "the short operations panel stretched to its cap: " + ops.height + "px");
+    assert.ok(ops.bottomGap > INSET + 40,
+      "the short operations panel left only " + ops.bottomGap + "px below it");
+    assert.ok(ops.scrollHeight <= ops.clientHeight + 1,
+      "the short operations panel scrolls internally");
+    assert.equal(ops.background, "rgb(255, 255, 255)");
+    assert.equal(ops.borderColor, "rgb(185, 196, 192)");
+    assert.notEqual(ops.boxShadow, "none");
+    assert.match(ops.layerBackground, /0\.3\)/, "the veil is not 30% ink: " + ops.layerBackground);
+    // The linked-items disclosure starts collapsed on every fresh open.
+    const disclosure = await browser.evaluate(`(function () {
+      var toggle = document.getElementById('ado-links-toggle');
+      var body = document.querySelector('.ado__links-body');
+      return {
+        expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
+        bodyHidden: body ? body.hidden : null,
+        summary: (document.getElementById('ado-link-count') || {}).textContent || '',
+        quiet: (document.querySelector('.ado__links-quiet') || {}).textContent || '',
+        badges: [].slice.call(document.querySelectorAll('.ado__links-badge')).map(function (b) { return b.textContent; })
+      };
+    })()`);
+    assert.equal(disclosure.expanded, "false", "the linked-items section opened expanded");
+    assert.equal(disclosure.bodyHidden, true, "the linked-items body is visible while collapsed");
+    assert.equal(disclosure.summary, "Linked items (0)");
+    assert.equal(disclosure.quiet, "");
+    assert.deepEqual(disclosure.badges, []);
+    await browser.evaluate("document.getElementById('ado-links-toggle').click()");
+    await until(browser, "document.getElementById('ado-links-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('.ado__links-body').hidden === false",
+      "the linked-items disclosure never expanded");
     await closePanel(browser);
 
     /* --- Anchored editors stay anchored and outside the drawer ------------- */

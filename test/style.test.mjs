@@ -442,7 +442,7 @@ test("panels are a raised surface over a 30% ink veil, and small menus keep thei
     "0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent)");
   // Small menus are not panels: the same canvas surface, rule-strong border and
   // no panel shadow or veil.
-  for (const selector of [".options__menu", ".sort__menu", ".filter__scopes", ".filter__suggest", ".milestone-picker__popup"]) {
+  for (const selector of [".options__menu", ".sort__menu", ".ado__links-menu", ".filter__scopes", ".filter__suggest", ".milestone-picker__popup"]) {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const rule = STYLE.match(new RegExp(escaped + "\\s*\\{([^}]*)\\}"));
     assert.ok(rule, selector + " is missing");
@@ -471,14 +471,14 @@ test("the settings drawer is an inset content-height sheet capped below the bar"
   assert.match(STYLE, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration:\s*0\.001ms\s*!important/);
 });
 
-test("each settings panel keeps its own width in the drawer", () => {
+test("each panel keeps its own width", () => {
   const widths = {
     ".panel--holidays": "24rem",
     ".panel--sprints": "30rem",
     ".panel--tags": "26rem",
     ".panel--milestones": "26rem",
     ".panel--ado": "24rem",
-    ".panel--ado-ops": "34rem",
+    ".panel--ado-ops": "46rem",
     ".panel--planfile": "24rem",
     ".panel--help": "34rem"
   };

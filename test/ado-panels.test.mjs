@@ -120,8 +120,10 @@ test("the operations hold the import, the whole-plan sync and the record list", 
     "ado-sync-apply",
     "ado-last-sync",
     "ado-sync-line",
+    "ado-links-toggle",
     "ado-link-count",
-    "ado-link-list"
+    "ado-link-list",
+    "ado-row-menu"
   ]);
   // The press, the one work item per press, and the flags the offers and the
   // Person choice send - never a create-Person request.
@@ -302,10 +304,11 @@ test("a run's findings land on the work-item row they are about", () => {
 
 test("a gone item's row stays, flagged, with the press that ends the link", () => {
   // A work item that answered 404 is not touched and is not dropped from the
-  // list: its row is marked, carries the run's own sentence, and offers the one
-  // press that ends a link without touching the record.
-  assert.match(OPERATIONS, /if \(state && state\.gone\) head\.appendChild\(linkFlag\("Gone"\)\);/);
-  assert.match(OPERATIONS, /if \(!record\.archived && !\(state && state\.gone\)\) presses\.appendChild\(rowSyncPress\(row\)\);/);
+  // list: its row is marked, carries the run's own sentence, and its menu offers
+  // only the Unlink that ends a link without touching the record.
+  assert.match(OPERATIONS, /if \(state && state\.gone\) flags\.push\("Gone"\);/);
+  assert.match(OPERATIONS, /if \(kind === "head"\) sync = active && !gone;\s*else sync = !!\(record && !record\.archived && !gone\);/);
+  assert.match(OPERATIONS, /label: "Unlink this " \+ \(record\.kind === "project" \? "Project" : "Assignment"\)/);
   // It posts the plan write that unlinks, and nothing else: no confirmation
   // dialog, and no call to Azure DevOps.
   assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);

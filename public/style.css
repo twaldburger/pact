@@ -2642,6 +2642,24 @@ down to the last row and no further. */
   animation: drawer-in var(--dur) var(--ease);
 }
 
+/* The operations panel - opened from the bar's ADO button rather than Options -
+   is centred over the grid below the bar: the drawer's top inset and bottom cap
+   at its own width. It centres with auto margins rather than a translated left
+   so the entrance animation's transform never fights the centring, and it
+   keeps the raised surface, border, shadow and veil every panel shares. */
+.panel--centred {
+  position: fixed;
+  height: auto;
+  top: calc(var(--bar-h) + var(--drawer-inset));
+  bottom: auto;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: calc(100vw - 2 * var(--drawer-inset));
+  max-height: calc(100vh - var(--bar-h) - 2 * var(--drawer-inset));
+}
+
 .panel__title {
   font-size: var(--fs-title);
   font-weight: var(--fw-title);
@@ -3076,12 +3094,11 @@ down to the last row and no further. */
    unreadable column. */
 .panel--ado { width: 24rem; }
 
-/* The operations panel alone is wider. A row of its record list carries the work
-   item's type and id, an arrow, the PACT record's name and two presses, and the
-   owner's rule is that no press wraps away from the thing it presses: the name
-   truncates instead. This is as wide as one line of that needs at the narrowest
-   window the app is used at, and no further. */
-.panel--ado-ops { width: 34rem; }
+/* The operations panel alone is wider: it holds Import, `Sync all` and the
+   grouped table of linked items, so it opens centred over the grid at 46rem -
+   the width where the five columns leave the record name room beside the
+   long-name and Person cases. */
+.panel--ado-ops { width: 46rem; }
 
 .ado__token {
   display: flex;
@@ -3265,9 +3282,12 @@ down to the last row and no further. */
   white-space: nowrap;
 }
 
-/* The list of every linked record. It scrolls inside its own section: the panel
-   holds three things, and a plan with fifty links must not push the two presses
-   above it off the screen. */
+/* The linked-items section, a disclosure below Import and `Sync all`. It opens
+   collapsed on every fresh panel open; its summary states the work item count,
+   the Assignment count when several Assignments share or follow them, and the
+   terse state badges. The body holds one bounded scroll with the grouped table,
+   so a plan with fifty links never pushes the two sections above it off the
+   panel. */
 .ado__links {
   display: flex;
   flex-direction: column;
@@ -3277,11 +3297,74 @@ down to the last row and no further. */
   border-top: 1px solid var(--rule);
 }
 
-.ado__links-count {
-  margin: 0;
-  color: var(--ink-soft);
+.ado__links-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-1) 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
   font-size: var(--fs-data);
+  font-weight: var(--fw-ui);
+  text-align: left;
+  cursor: pointer;
 }
+
+.ado__links-chevron {
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  border-left: 4px solid var(--ink-soft);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform 120ms ease;
+}
+
+.ado__links-toggle:hover .ado__links-chevron { border-left-color: var(--ink); }
+.ado__links-toggle[aria-expanded="true"] .ado__links-chevron { transform: rotate(90deg); }
+
+.ado__links-summary {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.ado__links-quiet {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.ado__links-badges {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.ado__links-badge {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-chip);
+  padding: 0 var(--sp-2);
+}
+
+.ado__links-badge.is-conflict {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
+}
+
+.ado__links-body { min-width: 0; }
+.ado__links-body[hidden] { display: none; }
 
 .ado__links-list {
   display: flex;
@@ -3291,61 +3374,135 @@ down to the last row and no further. */
   overflow-y: auto;
 }
 
-/* One row: the work item and the record it became on the first line, whatever a
-   run found beneath it. The first line never wraps: the presses keep their place
-   at its end and a long record name truncates with an ellipsis, because a press
-   that has slipped onto the next line is no longer the press for the row it
-   sits under. */
+/* The grouped table: one set of column widths shared by the sticky header and
+   every row, so the work item, record, Person, flags and actions line up down
+   the list at any panel width. The record name and Person are what give way -
+   each truncates with an ellipsis and carries the full text on hover. */
+.ado__links-table {
+  --ado-links-cols: 6.75rem minmax(0, 1fr) 6.5rem 4.25rem 4rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ado__links-cols,
 .ado__links-row {
+  display: grid;
+  grid-template-columns: var(--ado-links-cols);
+  column-gap: var(--sp-3);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.ado__links-cols {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--sp-1) 0;
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--rule-strong);
+  font-size: var(--fs-axis);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: var(--fw-ui);
+}
+
+.ado__links-actions-head { text-align: right; }
+
+.ado__links-project {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--panel);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-title);
+  font-stretch: var(--wd-title);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.ado__links-cols + .ado__links-project { margin-top: var(--sp-2); }
+
+.ado__links-row {
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ado__links-row--extra {
+  display: block;
+  padding: var(--sp-1) 0 var(--sp-2);
+}
+
+.ado__links-extra {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  min-width: 0;
   padding-left: var(--sp-2);
-  border-left: 2px solid var(--rule);
-}
-
-/* A record whose work is history, and one whose item is gone from Azure DevOps: a
-   row that is still listed, and whose edge says why it is flagged before the
-   words beside it are read. Neither is an error in the plan - both are facts that
-   need a way off the link - so neither takes the signal colour. */
-.ado__links-row.is-archived,
-.ado__links-row.is-gone {
-  border-left-color: var(--ink-soft);
-}
-
-.ado__links-head {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-  gap: var(--sp-2);
   min-width: 0;
 }
 
-/* The work-item cell of a row: its type and its id are one unbroken thing, so it
-   never wraps inside itself and never gives way - the name beside it is the part
-   that truncates. Without this the whole line keeps its width and the item's own
-   box is the one that shrinks, which puts `User Story` above its id. */
-.ado__links-head .ado__link {
-  flex: none;
+.ado__links-extra .ado__sync-field { padding-left: 0; }
+
+.ado__links-item {
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.ado__links-arrow {
+.ado__links-item .ado__link { white-space: nowrap; }
+
+.ado__links-cont {
   color: var(--ink-soft);
-  flex: none;
+  padding-left: var(--sp-4);
+  user-select: none;
 }
 
-/* The record's name is the one part of the row that gives way: `min-width: 0` is
-   what lets a flex item shrink below its text, and the ellipsis says there is
-   more of it, rather than the two presses being pushed off the row. */
+.ado__links-recordcell { min-width: 0; }
+
+.ado__links-kind {
+  color: var(--ink-soft);
+  font-size: var(--fs-axis);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ado__links-muted {
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+}
+
+/* The record's name gives way first: the ellipsis says there is more of it, and
+   the native title carries the whole name. An unnamed Assignment stays quiet,
+   and an archived record's name keeps the quiet ink. */
 .ado__links-name {
-  flex: 1 1 auto;
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: var(--fw-ui);
+}
+
+.ado__links-name.is-unnamed { color: var(--ink-soft); font-weight: 400; }
+.ado__links-row.is-archived .ado__links-name { color: var(--ink-soft); }
+
+.ado__links-person {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+}
+
+.ado__links-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
 }
 
 .ado__links-flag {
@@ -3356,14 +3513,77 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
-/* The row's presses, together and never wrapped: they are one group wherever the
-   name beside them ends. */
-.ado__links-presses {
+.ado__links-actions {
   display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+.ado__links-menu-button {
+  appearance: none;
+  display: inline-flex;
   flex: none;
-  gap: var(--sp-1);
-  margin-left: auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--add-size);
+  height: var(--add-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-title);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ado__links-menu-button:hover {
+  background: color-mix(in srgb, var(--ink) var(--mix-hover), transparent);
+  color: var(--ink);
+}
+
+/* The row's actions menu: the same fixed canvas-surface popover as the Options
+   and sort menus, on the modal layer so the list's scroll cannot clip it. */
+.ado__links-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 12rem;
+  padding: var(--sp-2) 0;
+  background: var(--canvas);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+}
+
+.ado__links-menu__item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-data);
+  font-weight: var(--fw-ui);
+  text-align: left;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.ado__links-menu__item:hover:not([aria-disabled="true"]):not(.is-disabled) {
+  background: color-mix(in srgb, var(--ink) var(--mix-hover), transparent);
+}
+
+/* A withheld menu press keeps its place and its focus, dimmed the way the bar's
+   withdrawn controls are, so a press still reaches the refusal sentence. */
+.ado__links-menu__item[aria-disabled="true"],
+.ado__links-menu__item.is-disabled {
+  color: var(--ink);
+  opacity: var(--op-disabled);
+  cursor: default;
 }
 
 /* What a row's own run answered with, in the quiet ink: the sentence belongs to
@@ -3373,56 +3593,6 @@ down to the last row and no further. */
   color: var(--ink-soft);
   font-size: var(--fs-data);
   overflow-wrap: anywhere;
-}
-
-/* A work item with several linked records: its record lines are indented under
-   the work-item row, each with its own name, Person, flags and Unlink. */
-.ado__links-records {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin-left: var(--sp-2);
-  padding-left: var(--sp-3);
-  border-left: 1px dashed var(--rule);
-  min-width: 0;
-}
-
-.ado__links-record {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.ado__links-record.is-archived .ado__links-name {
-  color: var(--ink-soft);
-}
-
-.ado__links-record .ado__links-name {
-  flex: 0 1 auto;
-}
-
-.ado__links-person {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-soft);
-  font-size: var(--fs-data);
-}
-
-.ado__links-record .ado__unlink {
-  margin-left: auto;
-}
-
-.ado__links-head .ado__links-count {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* A plan with nothing linked yet: one sentence, because an empty section under a
@@ -3446,14 +3616,6 @@ down to the last row and no further. */
 
 .ado__sync-field.is-failed { color: var(--signal); }
 
-.ado__sync-subhead {
-  margin: var(--sp-2) 0 0;
-  font-size: var(--fs-axis);
-  font-weight: var(--fw-ui);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
 
 /* A conflict: the one sentence naming both values and the two presses that are
    the only answers, asked in the row of the record it is on rather than in a list

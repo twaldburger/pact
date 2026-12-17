@@ -65,7 +65,9 @@ import {
   extraCertificatesLine,
   hasLink,
   importLine,
-  linkedCountLine,
+  linkedAssignmentNote,
+  linkedBadges,
+  linkedHeadline,
   linkRow,
   listWords,
   projectImportLine,
@@ -2461,6 +2463,7 @@ function closePanel(restoreFocus) {
   if (!panel) return;
   panelLayer.hidden = true;
   panelLayer.innerHTML = "";
+  adoRowMenuCloser = null;
   panel = null;
   select(null);
   if (restoreFocus && panelTrigger && document.contains(panelTrigger)) {
@@ -2470,42 +2473,51 @@ function closePanel(restoreFocus) {
 }
 
 /*
- * Where a panel opens: settings surfaces live in the right-hand inset drawer,
- * while record editors stay anchored beside the trigger that opened them. The
- * builders state which surface they are through their own class; openPanel
- * asks this one function instead of deciding per call, and the Milestones
- * editor shares its list's class so it replaces the list in the same sheet.
+ * Where a panel opens. Record editors stay anchored beside the trigger that
+ * opened them; the settings surfaces open in the right-hand inset drawer; and
+ * the Azure DevOps operations panel - opened from the bar's ADO button, not
+ * from Options - is centred over the grid below the bar. The builders state
+ * their surface through a class, and this one table decides the placement;
+ * operations comes before its base `panel--ado`, because the operations panel
+ * carries both and must not be classified as the settings drawer. The
+ * Milestones editor shares its list's class, so it replaces the list in the
+ * same sheet.
  */
-var DRAWER_PANEL_CLASSES = [
-  "panel--sprints",
-  "panel--holidays",
-  "panel--tags",
-  "panel--milestones",
-  "panel--ado",
-  "panel--planfile",
-  "panel--help"
+var PANEL_PLACEMENTS = [
+  { cls: "panel--ado-ops", place: "centre" },
+  { cls: "panel--sprints", place: "drawer" },
+  { cls: "panel--holidays", place: "drawer" },
+  { cls: "panel--tags", place: "drawer" },
+  { cls: "panel--milestones", place: "drawer" },
+  { cls: "panel--ado", place: "drawer" },
+  { cls: "panel--planfile", place: "drawer" },
+  { cls: "panel--help", place: "drawer" }
 ];
 
-function panelIsDrawer(node) {
-  return DRAWER_PANEL_CLASSES.some(function (cls) { return node.classList.contains(cls); });
+function panelPlacement(node) {
+  for (var i = 0; i < PANEL_PLACEMENTS.length; i++) {
+    if (node.classList.contains(PANEL_PLACEMENTS[i].cls)) return PANEL_PLACEMENTS[i].place;
+  }
+  return "anchored";
 }
 
 // `rect` anchors an anchored editor where a gesture happened (a released rubber
 // band, say) while `trigger` is what focus returns to when the panel closes.
-// Settings panels ignore both for placement and open in the drawer; focus
-// still returns to `trigger`.
+// Drawer and centred panels ignore both for placement, their classes place
+// them, and focus still returns to `trigger`.
 function openPanel(node, trigger, rect) {
   closePanel(false);
   panelTrigger = trigger || null;
   panelLayer.hidden = false;
   panelLayer.appendChild(node);
   panel = node;
-  var drawer = panelIsDrawer(node);
-  node.classList.toggle("panel--drawer", drawer);
+  var placement = panelPlacement(node);
+  node.classList.toggle("panel--drawer", placement === "drawer");
+  node.classList.toggle("panel--centred", placement === "centre");
   var close = node.querySelector(".panel__close");
   if (close) close.focus();
 
-  if (!drawer) {
+  if (placement === "anchored") {
     var r = rect || (trigger ? trigger.getBoundingClientRect() : { right: 8, top: 8 });
     var pw = node.offsetWidth, ph = node.offsetHeight;
     var left = r.right + 8;
@@ -6299,6 +6311,11 @@ function bindChrome() {
   panelLayer.addEventListener("pointerdown", function (e) {
     if (e.target === panelLayer) closePanel(true);
   });
+  // A press outside an open operations-panel row menu closes it; the panel that
+  // built the menu owns the closer.
+  document.addEventListener("pointerdown", function (e) {
+    if (adoRowMenuCloser) adoRowMenuCloser(e);
+  });
   // Escape clears the Session clipboard for all three kinds, so a copy picked up
   // by mistake is abandoned the same way whatever it holds - and with it the
   // row's tint and the paste's ghost. It stands down when something nearer
@@ -7887,9 +7904,10 @@ function openAdoOperationsPanel(trigger) {
     "Import one work item by its id or the link to it, or sync every linked item's title. " +
     "The connection these use is set up in the Azure DevOps settings, under Options.");
   node.classList.add("panel--ado");
-  // The wider of the two ADO panels: a row of the record list carries a name and
-  // two presses, and the owner's rule is that no press ever wraps away from what
-  // it presses - so the panel is as wide as one line needs and no further.
+  // The operations panel is the one centred surface (panelPlacement reads
+  // panel--ado-ops before the base panel--ado it shares with the settings), and
+  // its 46rem width is what leaves the grouped table's record name room beside
+  // the five columns.
   node.classList.add("panel--ado-ops");
 
   var form = el("form", "form");
@@ -7973,21 +7991,40 @@ function openAdoOperationsPanel(trigger) {
   syncBlock.appendChild(syncStateLine);
   form.appendChild(syncBlock);
 
-  // The list of every linked work item, grouped under the Project it sits on
-  // and then by work item: a single record is one row and several linked
-  // Assignments are one work-item row with their per-record lines beneath. A
-  // count line above says how many work items and Assignments are linked and
-  // how many carry a conflict a run in this session found. The list scrolls inside this section rather than
-  // stretching the panel, because the panel holds three things now and none of
-  // them may grow the other two.
+  // The linked-items disclosure, below Import and Sync all: collapsed on every
+  // fresh open, with a summary that counts the work items and names the
+  // Assignment count and the state badges without being opened. Its body holds
+  // one bounded scroll with the grouped table, so a plan with fifty links never
+  // pushes Import or `Sync all` off the panel.
   var linksBlock = el("div", "ado__links");
-  var linksCountLine = el("p", "ado__links-count");
-  linksCountLine.id = "ado-link-count";
-  linksBlock.appendChild(linksCountLine);
+  var linksExpanded = false;
+  var linksToggle = el("button", "ado__links-toggle");
+  linksToggle.type = "button";
+  linksToggle.id = "ado-links-toggle";
+  linksToggle.setAttribute("aria-controls", "ado-link-list");
+  linksToggle.setAttribute("aria-expanded", "false");
+  linksToggle.title = "Show the linked items";
+  var linksChevron = el("span", "ado__links-chevron");
+  linksChevron.setAttribute("aria-hidden", "true");
+  linksToggle.appendChild(linksChevron);
+  var linksSummary = el("span", "ado__links-summary");
+  linksSummary.id = "ado-link-count";
+  linksToggle.appendChild(linksSummary);
+  var linksQuiet = el("span", "ado__links-quiet");
+  linksQuiet.hidden = true;
+  linksToggle.appendChild(linksQuiet);
+  var linksBadges = el("span", "ado__links-badges");
+  linksToggle.appendChild(linksBadges);
+  linksBlock.appendChild(linksToggle);
+  var linksBody = el("div", "ado__links-body");
+  linksBody.hidden = true;
   var linksList = el("div", "ado__links-list");
   linksList.id = "ado-link-list";
-  linksBlock.appendChild(linksList);
+  linksBody.appendChild(linksList);
+  linksBlock.appendChild(linksBody);
   form.appendChild(linksBlock);
+  linksToggle.addEventListener("click", function () { setLinksExpanded(!linksExpanded); });
+  linksList.addEventListener("scroll", function () { closeRowMenu(false); });
   node.appendChild(form);
 
   var error = errorLine(node);
@@ -8296,27 +8333,59 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
+  function setLinksExpanded(open) {
+    linksExpanded = open === true;
+    drawLinksDisclosure();
+  }
+
+  function drawLinksDisclosure() {
+    linksToggle.setAttribute("aria-expanded", linksExpanded ? "true" : "false");
+    linksToggle.title = linksExpanded ? "Hide the linked items" : "Show the linked items";
+    linksBody.hidden = !linksExpanded;
+  }
+
+  // A run that finds a conflict or a work item gone from Azure DevOps opens the
+  // linked-items section: the finding needs a person, and a quiet run leaves
+  // the disclosure where the person left it.
+  function expandForRunFindings(workItemIds) {
+    var found = rowsCoveredBy(workItemIds).some(function (row) {
+      var state = rowState[itemKey(row.workItemId)];
+      return !!(state && (state.conflicts.length > 0 || state.gone));
+    });
+    if (found) setLinksExpanded(true);
+  }
+
   function drawLinks() {
     var rows = linkedRows();
     var conflicted = rows.filter(function (row) { return conflictsOn(row).length > 0; }).length;
+    var gone = rows.filter(function (row) {
+      var state = rowState[itemKey(row.workItemId)];
+      return !!(state && state.gone);
+    }).length;
+    var archived = rows.reduce(function (sum, row) {
+      return sum + (row.records || []).filter(function (record) { return record.archived; }).length;
+    }, 0);
     var assignmentCount = rows.reduce(function (sum, row) {
       return sum + (row.records || []).filter(function (record) { return record.kind === "assignment"; }).length;
     }, 0);
-    linksCountLine.textContent = linkedCountLine(rows.length, conflicted, assignmentCount);
+    linksSummary.textContent = linkedHeadline(rows.length);
+    linksQuiet.textContent = linkedAssignmentNote(rows.length, assignmentCount);
+    linksQuiet.hidden = linksQuiet.textContent === "";
+    linksBadges.textContent = "";
+    linkedBadges(conflicted, gone, archived).forEach(function (badge) {
+      linksBadges.appendChild(linkBadge(badge));
+    });
     lastSyncLine.textContent = syncAgeLine(linkState.at, Date.now());
+    closeRowMenu(false);
     linksList.textContent = "";
     if (rows.length === 0) {
       var empty = el("p", "ado__links-empty");
       empty.textContent = "No record carries a link yet: an import is what records one.";
       linksList.appendChild(empty);
     } else {
-      (linkState.groups || []).forEach(function (group) {
-        var head = el("p", "ado__sync-subhead");
-        head.textContent = group.project || "No Project";
-        linksList.appendChild(head);
-        (group.rows || []).forEach(function (row) { linksList.appendChild(linkBlock(row)); });
-      });
+      linksList.appendChild(linksTable());
     }
+    drawLinksDisclosure();
     syncApplyButton.hidden = !syncPending(syncPayload);
   }
 
@@ -8326,128 +8395,345 @@ function openAdoOperationsPanel(trigger) {
     return flag;
   }
 
-  // One row: a single linked record renders as one line - the work item, the
-  // arrow, the record's name, flags and presses - with whatever a run found
-  // beneath. A work item with several records renders one work-item row with
-  // the shared diff/conflict boxes once, one `Sync` press, and an indented line
-  // per record with its own flags and `Unlink`.
-  function linkBlock(row) {
-    var state = rowState[itemKey(row.workItemId)];
+  function linkBadge(badge) {
+    var node = linkFlag(badge.text);
+    node.classList.add("ado__links-badge");
+    if (badge.key === "conflict") {
+      node.classList.add("is-conflict");
+      node.title = "A run in this session found a title both sides moved. Open the list and answer in the row.";
+    } else if (badge.key === "gone") {
+      node.title = "A run in this session found work items Azure DevOps answered 404 for. Open the list to unlink their records.";
+    } else {
+      node.title = "Archived records are listed so a stale link can still be unlinked.";
+    }
+    return node;
+  }
+
+  // The grouped table: one sticky header row for the five columns, a Project
+  // heading per group, then the work items in the plan's own order.
+  function linksTable() {
+    var table = el("div", "ado__links-table");
+    var cols = el("div", "ado__links-cols");
+    cols.setAttribute("aria-hidden", "true");
+    ["Work item", "Record / Assignment", "Person", "Flags", "Actions"].forEach(function (label, index) {
+      var cell = el("span");
+      if (index === 4) cell.classList.add("ado__links-actions-head");
+      cell.textContent = label;
+      cols.appendChild(cell);
+    });
+    table.appendChild(cols);
+    (linkState.groups || []).forEach(function (group) {
+      var heading = el("p", "ado__links-project");
+      heading.textContent = group.project || "No Project";
+      table.appendChild(heading);
+      (group.rows || []).forEach(function (row) { appendWorkItem(table, row); });
+    });
+    return table;
+  }
+
+  function rowStateOf(row) {
+    return rowState[itemKey(row.workItemId)];
+  }
+
+  function appendWorkItem(table, row) {
+    var state = rowStateOf(row);
     var records = row.records || [];
     var single = records.length <= 1;
-    var block = el("div", "ado__links-row");
-    if (single && row.archived) block.classList.add("is-archived");
-    if (state && state.gone) block.classList.add("is-gone");
-    if (!single) block.classList.add("ado__links-group");
-
-    var head = el("div", "ado__links-head");
-    head.appendChild(adoItemNode(row.link));
     if (single) {
-      var arrow = el("span", "ado__links-arrow");
-      arrow.textContent = "\u2192";
-      head.appendChild(arrow);
-      var name = el("span", "ado__links-name");
-      name.textContent = row.name || "an unnamed Assignment";
-      head.appendChild(name);
-      if (row.archived) head.appendChild(linkFlag("Archived"));
-      if (state && state.gone) head.appendChild(linkFlag("Gone"));
-      head.appendChild(linkPresses(row, state));
+      var record = records[0] || row;
+      table.appendChild(linkItemRow(row, record, state));
     } else {
-      var count = el("span", "ado__links-count");
-      count.textContent = records.length + " Assignments";
-      head.appendChild(count);
-      if (records.every(function (record) { return record.archived; })) head.appendChild(linkFlag("Archived"));
-      if (state && state.gone) head.appendChild(linkFlag("Gone"));
-      head.appendChild(groupPresses(row, state));
-    }
-    block.appendChild(head);
-
-    if (!single) {
-      var lines = el("div", "ado__links-records");
+      table.appendChild(linkGroupHead(row, records, state));
       records.forEach(function (record) {
-        lines.appendChild(recordLine(record, state));
+        table.appendChild(linkRecordRow(row, record, state));
       });
-      block.appendChild(lines);
     }
+    appendLinkFindings(table, row, state);
+  }
 
+  function linkItemCell(row) {
+    var cell = el("span", "ado__links-item");
+    cell.appendChild(adoItemNode(row.link));
+    return cell;
+  }
+
+  function linkContinuationCell() {
+    var cell = el("span", "ado__links-item");
+    var mark = el("span", "ado__links-cont");
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = "\u21b3";
+    cell.appendChild(mark);
+    return cell;
+  }
+
+  function linkRecordCell(record) {
+    var cell = el("span", "ado__links-recordcell");
+    if (record.kind === "project") {
+      var kind = el("span", "ado__links-kind");
+      kind.textContent = "Project";
+      cell.appendChild(kind);
+      cell.appendChild(document.createTextNode(" "));
+    }
+    var name = el("span", "ado__links-name");
+    var text = record.name || "an unnamed Assignment";
+    name.textContent = text;
+    name.title = text;
+    if (!record.name) name.classList.add("is-unnamed");
+    cell.appendChild(name);
+    return cell;
+  }
+
+  function linkGroupCountCell(records) {
+    var cell = el("span", "ado__links-recordcell");
+    var count = el("span", "ado__links-muted");
+    count.textContent = records.length + " Assignments";
+    cell.appendChild(count);
+    return cell;
+  }
+
+  function linkPersonCell(person) {
+    var cell = el("span", "ado__links-person");
+    if (person) {
+      cell.textContent = person;
+      cell.title = person;
+    }
+    return cell;
+  }
+
+  function linkFlagsCell(flags) {
+    var cell = el("span", "ado__links-flags");
+    flags.forEach(function (text) { cell.appendChild(linkFlag(text)); });
+    return cell;
+  }
+
+  function headFlags(row, state) {
+    var flags = [];
+    var records = row.records || [];
+    var archived = records.length === 1
+      ? records[0].archived
+      : records.every(function (record) { return record.archived; });
+    if (archived) flags.push("Archived");
+    if (state && state.gone) flags.push("Gone");
+    return flags;
+  }
+
+  function recordFlags(record, state) {
+    var flags = [];
+    if (record.archived) flags.push("Archived");
+    if (state && state.gone) flags.push("Gone");
+    return flags;
+  }
+
+  // Which actions a row's menu can offer: Sync while the work item is active
+  // and not gone; Unlink on a record row that holds a link. A multi-Assignment
+  // head row carries Sync alone - each Unlink sits on its own Assignment's row.
+  function menuActionsFor(row, record, kind) {
+    var state = rowStateOf(row);
+    var gone = !!(state && state.gone);
+    var active = (row.records || []).some(function (item) { return !item.archived; });
+    var sync;
+    if (kind === "head") sync = active && !gone;
+    else sync = !!(record && !record.archived && !gone);
+    var unlink = !!(kind !== "head" && record && hasLink(record.link));
+    return { sync: sync, unlink: unlink };
+  }
+
+  function linkActionsCell(row, record, kind) {
+    var cell = el("span", "ado__links-actions");
+    var actions = menuActionsFor(row, record, kind);
+    if (!actions.sync && !actions.unlink) return cell;
+    var press = el("button", "ado__links-menu-button");
+    press.type = "button";
+    press.setAttribute("aria-haspopup", "menu");
+    press.setAttribute("aria-expanded", "false");
+    press.setAttribute("aria-controls", "ado-row-menu");
+    press.setAttribute("aria-label", "Actions for " + workItemName(row.link));
+    press.title = "Actions for " + workItemName(row.link);
+    press.textContent = "\u22ef";
+    press.addEventListener("click", function () { openRowMenu(press, row, record, kind); });
+    press.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        openRowMenu(press, row, record, kind);
+      } else if (event.key === "Escape" && rowMenu && !rowMenu.hidden && rowMenuTrigger === press) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRowMenu(true);
+      }
+    });
+    cell.appendChild(press);
+    return cell;
+  }
+
+  function linkItemRow(row, record, state) {
+    var line = el("div", "ado__links-row");
+    if (record.archived) line.classList.add("is-archived");
+    line.appendChild(linkItemCell(row));
+    line.appendChild(linkRecordCell(record));
+    line.appendChild(linkPersonCell(record.person));
+    line.appendChild(linkFlagsCell(headFlags(row, state)));
+    line.appendChild(linkActionsCell(row, record, "single"));
+    return line;
+  }
+
+  function linkGroupHead(row, records, state) {
+    var line = el("div", "ado__links-row ado__links-row--head");
+    line.appendChild(linkItemCell(row));
+    line.appendChild(linkGroupCountCell(records));
+    line.appendChild(linkPersonCell(""));
+    line.appendChild(linkFlagsCell(headFlags(row, state)));
+    line.appendChild(linkActionsCell(row, null, "head"));
+    return line;
+  }
+
+  function linkRecordRow(row, record, state) {
+    var line = el("div", "ado__links-row ado__links-row--record");
+    if (record.archived) line.classList.add("is-archived");
+    line.appendChild(linkContinuationCell());
+    line.appendChild(linkRecordCell(record));
+    line.appendChild(linkPersonCell(record.person));
+    line.appendChild(linkFlagsCell(recordFlags(record, state)));
+    line.appendChild(linkActionsCell(row, record, "record"));
+    return line;
+  }
+
+  // What a run found, or a row's own run answered with, sits beneath the work
+  // item's rows and spans the table's width: lines, then conflict boxes, then
+  // the row's result note.
+  function appendLinkFindings(table, row, state) {
+    var parts = [];
     ((state && state.lines) || []).forEach(function (line) {
       var drawn = el("p", "ado__sync-field" + (line.tone ? " " + line.tone : ""));
       drawn.textContent = line.text;
-      block.appendChild(drawn);
+      parts.push(drawn);
     });
     ((state && state.conflicts) || []).forEach(function (conflict) {
-      block.appendChild(conflictBlock(conflict));
+      parts.push(conflictBlock(conflict));
     });
     if (state && state.note) {
       var note = el("p", "ado__links-note");
       note.textContent = state.note;
-      block.appendChild(note);
+      parts.push(note);
     }
-    return block;
+    if (!parts.length) return;
+    var extra = el("div", "ado__links-row ado__links-row--extra");
+    var wrap = el("div", "ado__links-extra");
+    parts.forEach(function (part) { wrap.appendChild(part); });
+    extra.appendChild(wrap);
+    table.appendChild(extra);
   }
 
-  // One record under a work-item row: the record's name, the Person it sits on,
-  // its flags and its own `Unlink`.
-  function recordLine(record, state) {
-    var line = el("div", "ado__links-record");
-    if (record.archived) line.classList.add("is-archived");
-    var arrow = el("span", "ado__links-arrow");
-    arrow.textContent = "\u2192";
-    line.appendChild(arrow);
-    var name = el("span", "ado__links-name");
-    name.textContent = record.name || "an unnamed Assignment";
-    line.appendChild(name);
-    if (record.person) {
-      var person = el("span", "ado__links-person");
-      person.textContent = record.person;
-      line.appendChild(person);
-    }
-    if (record.archived) line.appendChild(linkFlag("Archived"));
-    if (state && state.gone) line.appendChild(linkFlag("Gone"));
-    if (hasLink(record.link)) line.appendChild(rowUnlinkPress(record));
-    return line;
-  }
+  /* The row actions menu: one fixed popover on the modal layer, built once per
+     panel open and placed against the button that opened it, so the bounded
+     list's own scroll cannot clip it. It closes on Esc, an outside press and
+     the choice of an item; keys walk its items. */
+  var rowMenu = null;
+  var rowMenuTrigger = null;
 
-  // A single record's presses: its own `Sync` unless archived or gone, and
-  // `Unlink` whenever it holds a link.
-  function linkPresses(row, state) {
-    var presses = el("div", "ado__links-presses");
-    var record = (row.records || [])[0] || row;
-    if (!record.archived && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
-    if (hasLink(record.link)) presses.appendChild(rowUnlinkPress(record));
-    return presses;
-  }
-
-  // A work-item row's presses for several records: one `Sync` for the whole
-  // item, offered only while an active record remains and the item is not gone;
-  // each record's own `Unlink` sits on its line below.
-  function groupPresses(row, state) {
-    var presses = el("div", "ado__links-presses");
-    var active = (row.records || []).some(function (record) { return !record.archived; });
-    if (active && !(state && state.gone)) presses.appendChild(rowSyncPress(row));
-    return presses;
-  }
-
-  function rowSyncPress(row) {
-    var state = currentAdoOperationState();
-    var press = button("btn-ghost", "Sync", function () {
-      runSync({ apply: true, workItemIds: [Number(row.workItemId)] });
+  function ensureRowMenu() {
+    if (rowMenu) return rowMenu;
+    rowMenu = el("div", "ado__links-menu");
+    rowMenu.id = "ado-row-menu";
+    rowMenu.setAttribute("role", "menu");
+    rowMenu.hidden = true;
+    rowMenu.addEventListener("keydown", function (event) {
+      var items = [].slice.call(rowMenu.querySelectorAll(".ado__links-menu__item"));
+      if (!items.length) return;
+      var index = items.indexOf(document.activeElement);
+      if (event.key === "ArrowDown") {
+        items[(index + 1) % items.length].focus();
+        event.preventDefault();
+      } else if (event.key === "ArrowUp") {
+        items[(index - 1 + items.length) % items.length].focus();
+        event.preventDefault();
+      } else if (event.key === "Home") {
+        items[0].focus();
+        event.preventDefault();
+      } else if (event.key === "End") {
+        items[items.length - 1].focus();
+        event.preventDefault();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRowMenu(true);
+      }
     });
-    press.id = "ado-row-sync-" + ((row.records || []).length === 1
-      ? row.records[0].recordId : row.workItemId);
-    press.setAttribute("aria-label", "Sync work item " + row.workItemId);
-    press.setAttribute("aria-disabled", state.enabled ? "false" : "true");
-    press.classList.toggle("is-disabled", !state.enabled);
-    press.title = state.enabled ? ADO_ROW_SYNC_TIP : state.title;
+    panelLayer.appendChild(rowMenu);
+    return rowMenu;
+  }
+
+  function rowMenuSpec(row, record, kind) {
+    var actions = menuActionsFor(row, record, kind);
+    var connection = currentAdoOperationState();
+    var items = [];
+    if (actions.sync) {
+      var title = ADO_ROW_SYNC_TIP;
+      if (!connection.enabled) title = connection.title;
+      else if (kind === "record") {
+        title += " This is an Assignment's row: sync is per work item and compares the title only, so it syncs " +
+          workItemName(row.link) + " as a whole.";
+      }
+      items.push({
+        label: "Sync work item #" + row.workItemId,
+        title: title,
+        disabled: !connection.enabled,
+        run: function () { runSync({ apply: true, workItemIds: [Number(row.workItemId)] }); }
+      });
+    }
+    if (actions.unlink && record) {
+      items.push({
+        label: "Unlink this " + (record.kind === "project" ? "Project" : "Assignment"),
+        title: UNLINK_TIP,
+        disabled: false,
+        run: function () { unlinkRow(record); }
+      });
+    }
+    return items;
+  }
+
+  function menuItemButton(item) {
+    var press = el("button", "ado__links-menu__item");
+    press.type = "button";
+    press.setAttribute("role", "menuitem");
+    press.textContent = item.label;
+    press.setAttribute("title", item.title);
+    if (item.disabled) {
+      press.setAttribute("aria-disabled", "true");
+      press.classList.add("is-disabled");
+    }
+    press.addEventListener("click", function () {
+      closeRowMenu(false);
+      item.run();
+    });
     return press;
   }
 
-  function rowUnlinkPress(record) {
-    var press = button("btn-ghost ado__unlink", "Unlink", function () { unlinkRow(record); });
-    press.id = "ado-row-unlink-" + record.recordId;
-    press.setAttribute("aria-label", "Unlink " + record.kind);
-    press.setAttribute("title", UNLINK_TIP);
-    return press;
+  function openRowMenu(trigger, row, record, kind) {
+    if (rowMenu && !rowMenu.hidden && rowMenuTrigger === trigger) {
+      closeRowMenu(false);
+      return;
+    }
+    closeRowMenu(false);
+    var menu = ensureRowMenu();
+    var spec = rowMenuSpec(row, record, kind);
+    menu.textContent = "";
+    if (!spec.length) return;
+    spec.forEach(function (item) { menu.appendChild(menuItemButton(item)); });
+    rowMenuTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    menu.hidden = false;
+    placePopover(menu, trigger, "right");
+    var first = menu.querySelector(".ado__links-menu__item");
+    if (first) first.focus();
+  }
+
+  function closeRowMenu(focusTrigger) {
+    var trigger = rowMenuTrigger;
+    rowMenuTrigger = null;
+    if (rowMenu && !rowMenu.hidden) rowMenu.hidden = true;
+    if (!trigger) return;
+    trigger.setAttribute("aria-expanded", "false");
+    if (focusTrigger && document.contains(trigger)) trigger.focus();
   }
 
   // One unlink from the list, then the plan as the store now holds it and the
@@ -8570,6 +8856,7 @@ function openAdoOperationsPanel(trigger) {
     api("POST", "/api/ado/sync", body)
       .then(function (result) {
         adoptResults(result, ids);
+        expandForRunFindings(ids);
         // The answers were given to a comparison that has now been applied, so
         // the ones it covered are spent: what is still a conflict is drawn
         // unanswered.
@@ -8654,6 +8941,13 @@ function openAdoOperationsPanel(trigger) {
   });
 
   openPanel(node, trigger);
+  node.addEventListener("scroll", function () { closeRowMenu(false); });
+  adoRowMenuCloser = function (event) {
+    if (!rowMenu || rowMenu.hidden) return;
+    if (rowMenu.contains(event.target)) return;
+    if (rowMenuTrigger && rowMenuTrigger.contains(event.target)) return;
+    closeRowMenu(false);
+  };
   importInput.focus();
 }
 
@@ -8674,6 +8968,12 @@ function openAdoOperationsPanel(trigger) {
  * pass through the one update below.
  */
 var adoOperationsButton = null;
+
+// The operations panel's row-actions menu lives on the modal layer while the
+// panel is open; the panel installs this closer, and the shared pointerdown
+// listener in bindChrome calls it so one outside press closes the menu without
+// adding a listener per panel open.
+var adoRowMenuCloser = null;
 
 function initAdoOperationsButton() {
   adoOperationsButton = document.getElementById("ado-operations");
