@@ -100,6 +100,14 @@ _Avoid_: backlog, pool
 The horizontal axis of the plan - a date range drawn at a chosen Zoom, with one row per Person.
 _Avoid_: gantt, grid, chart, schedule
 
+**Anchored panel**:
+A record editor that opens beside the control that opened it - an Assignment, Project, Person or New assignment panel - rather than in the settings drawer. It keeps an 8px gap beside its trigger, flips to the other side when there is no room, and keeps its content height capped to the viewport.
+_Avoid_: popover, popup, dialog
+
+**Settings drawer**:
+The inset right-hand sheet below the top bar that holds the plan's settings and the help: Sprints, Holidays, Tags, the Milestones list and its Add/Edit form, Azure DevOps settings, Azure DevOps operations, Plan file and Help. It keeps a 12px inset below the bar and from the right edge, with the same 12px reserved above the bottom edge as its cap; each panel keeps its own width, its height follows its content up to that cap, and a long panel scrolls internally. Every panel is a raised surface over a 30% veil that dims the page behind; the layer stays modal - a press outside or `Esc` closes it and the grid is blocked while it is open.
+_Avoid_: side panel, modal, dialog, popup
+
 **Plan period**:
 The plan's extent: an explicit start date and end date the owner sets, both inclusive, which the Timeline draws and every Assignment must fall inside.
 It is the extent itself, not a view setting, and the app never derives or grows it.

@@ -363,7 +363,7 @@ test("a clipboard paste carries the source's thin link at new dates, marked deci
 
 test("the feature reference describes Copy assignment", () => {
   const prose = DOCS.replace(/\s+/g, " ");
-  assert.match(prose, /Clicking a block opens it: Name, Share, tags and a note, plus Copy, Archive and Delete\./);
+  assert.match(prose, /Clicking a block opens its anchored panel beside it: Name, Share,\s+tags and a note, plus Copy, Archive and Delete\./);
   assert.match(prose, /Copy duplicates the Assignment where it already is/);
   assert.match(prose, /the copy lands on the same Person over the same start and end dates/);
   // The copy carries the Assignment's own name as well as its tags and note.

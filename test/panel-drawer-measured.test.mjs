@@ -1,0 +1,314 @@
+/*
+ * The panel treatment measured in a browser: the settings drawer's inset, its
+ * content height and cap, each panel's own width, the Help body's internal
+ * scroll, the raised surface and 30% veil, and anchored editors still opening
+ * outside the drawer. It also measures the Options menu beside an open app to
+ * prove the small popovers kept their canvas surface and gained no panel
+ * shadow.
+ *
+ * Like test/ado-links-measured.test.mjs, this launches the Chrome or Chromium
+ * already on PATH against a scratch profile it removes afterwards, and skips
+ * with the reason when no browser or WebSocket client is available.
+ */
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
+import { createServer } from "../server.mjs";
+import { scratch } from "../test-support/scratch.mjs";
+import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
+
+const tempDir = scratch("panel-drawer-browser");
+const TOKEN = "pact-test-token-0123456789abcdefghijKL";
+
+function fixturePlan() {
+  const plan = seedPlan();
+  plan.ado = {
+    organizationUrl: "https://dev.azure.com/example",
+    project: "PACT",
+    projectLevels: ["Epic"],
+    assignmentLevels: ["Feature", "User Story"]
+  };
+  plan.milestones = [
+    {
+      id: "milestone-launch",
+      name: "Launch",
+      date: todayISO(),
+      colour: 1,
+      tags: [],
+      notes: "",
+      projectIds: []
+    }
+  ];
+  return plan;
+}
+
+const servers = [];
+after(() => Promise.all(servers.map((server) => new Promise((done) => server.close(done)))));
+
+async function startApp() {
+  const dir = tempDir();
+  const planFile = path.join(dir, "plan.json");
+  fs.writeFileSync(planFile, JSON.stringify(fixturePlan(), null, 2) + "\n");
+  const store = createStore(planFile);
+  // ADO settings loads the instance's types on open; a stub keeps that press
+  // local and instantly refused, so the drawer still opens and measures.
+  const fetchImpl = async () => ({
+    status: 404,
+    headers: { get: () => null },
+    text: async () => "{}"
+  });
+  const server = createServer(store, {
+    configPath: path.join(dir, "config.json"),
+    home: dir,
+    platform: "linux",
+    env: {},
+    fetchImpl: fetchImpl
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
+  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
+  fs.writeFileSync(tokenFile, TOKEN + "\n");
+  return { base: "http://127.0.0.1:" + server.address().port, store: store, planFile: planFile };
+}
+
+const browsers = [];
+after(() => Promise.all(browsers.map((kill) => kill())));
+
+const MEASURE = `(function () {
+  var p = document.querySelector('.panel');
+  if (!p) return null;
+  var layer = document.getElementById('panel-layer');
+  var bar = document.querySelector('.topbar');
+  var pr = p.getBoundingClientRect();
+  var br = bar.getBoundingClientRect();
+  var cs = getComputedStyle(p);
+  var foot = p.querySelector('.panel__foot');
+  var fr = foot ? foot.getBoundingClientRect() : null;
+  var helpBody = p.querySelector('.help__body');
+  return {
+    title: (p.querySelector('.panel__title') || {}).textContent || '',
+    drawer: p.classList.contains('panel--drawer'),
+    inlineLeft: p.style.left,
+    inlineTop: p.style.top,
+    width: pr.width,
+    height: pr.height,
+    top: pr.top,
+    left: pr.left,
+    right: pr.right,
+    bottom: pr.bottom,
+    barBottom: br.bottom,
+    rightGap: document.body.getBoundingClientRect().right - pr.right,
+    bottomGap: window.innerHeight - pr.bottom,
+    maxHeight: cs.maxHeight,
+    background: cs.backgroundColor,
+    borderColor: cs.borderColor,
+    boxShadow: cs.boxShadow,
+    overflowY: cs.overflowY,
+    layerBackground: getComputedStyle(layer).backgroundColor,
+    scrollHeight: p.scrollHeight,
+    clientHeight: p.clientHeight,
+    foot: fr ? { top: fr.top, bottom: fr.bottom } : null,
+    helpBody: helpBody ? {
+      scrollHeight: helpBody.scrollHeight,
+      clientHeight: helpBody.clientHeight,
+      overflowY: getComputedStyle(helpBody).overflowY
+    } : null
+  };
+})()`;
+
+async function settle(browser) {
+  await browser.evaluate("new Promise(function (resolve) { setTimeout(resolve, 260); })");
+}
+
+async function measure(browser) {
+  await settle(browser);
+  return browser.evaluate(MEASURE);
+}
+
+async function closePanel(browser) {
+  await browser.evaluate("(function () { var c = document.querySelector('.panel__close'); if (c) c.click(); return true; })()");
+  await until(browser, "!document.querySelector('.panel')", "the panel never closed");
+}
+
+async function openFromMenu(browser, id) {
+  await browser.evaluate("document.getElementById('options-btn').click()");
+  await browser.evaluate("document.getElementById('" + id + "').click()");
+}
+
+test("settings panels open in the inset content-height drawer at their own widths", { skip: SKIP }, async () => {
+  const app = await startApp();
+  const browser = await launch(path.join(tempDir(), "profile-A"));
+  browsers.push(browser.kill);
+  const W = 1280, H = 800;
+  const BAR = 48;
+  const INSET = 12;
+  const CAP = H - BAR - 2 * INSET;
+  try {
+    await openApp(browser, app.base, W, H, ".blk");
+    await until(browser,
+      "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false' && !!document.getElementById('option-plan-file')",
+      "the app chrome never became ready");
+
+    /* --- Plan file: the short drawer sizes to its content ------------------ */
+    await openFromMenu(browser, "option-plan-file");
+    await until(browser, "!!document.querySelector('.panel--planfile.panel--drawer')",
+      "the Plan file drawer never opened");
+    const plan = await measure(browser);
+    assert.equal(plan.title, "Plan file");
+    assert.equal(plan.drawer, true);
+    assert.equal(plan.width, 384, "Plan file is not its 24rem width");
+    assert.equal(plan.inlineLeft, "", "the script positioned the drawer inline");
+    assert.equal(plan.inlineTop, "", "the script positioned the drawer inline");
+    assert.ok(Math.abs(plan.top - (plan.barBottom + INSET)) <= 1,
+      "the drawer is not 12px below the top bar: top " + plan.top + ", bar bottom " + plan.barBottom);
+    assert.ok(Math.abs(plan.rightGap - INSET) <= 1,
+      "the drawer is not 12px from the right edge: gap " + plan.rightGap);
+    assert.equal(plan.maxHeight, CAP + "px");
+    assert.ok(plan.height < Number(plan.maxHeight.replace("px", "")) - 40,
+      "the short Plan file drawer stretched to its cap: " + plan.height + "px");
+    assert.ok(plan.bottomGap > INSET + 40,
+      "the short Plan file drawer left only " + plan.bottomGap + "px below it");
+    assert.ok(plan.scrollHeight <= plan.clientHeight + 1,
+      "the short Plan file drawer scrolls internally");
+    assert.ok(plan.foot, "the Plan file drawer has no footer");
+    assert.ok(Math.abs(plan.bottom - plan.foot.bottom) <= 2,
+      "the footer is not at the bottom of the content-height drawer");
+    // The raised surface and the 30% veil measured on the real page.
+    assert.equal(plan.background, "rgb(255, 255, 255)");
+    assert.equal(plan.borderColor, "rgb(185, 196, 192)");
+    assert.notEqual(plan.boxShadow, "none");
+    assert.match(plan.boxShadow, /16px 40px -12px/);
+    assert.match(plan.boxShadow, /2px 8px/);
+    assert.match(plan.layerBackground, /0\.3\)/, "the veil is not 30% ink: " + plan.layerBackground);
+    await closePanel(browser);
+
+    /* --- Help: the long drawer caps below the bar and scrolls its prose ---- */
+    await openFromMenu(browser, "option-help");
+    await until(browser,
+      "document.querySelector('.panel--help.panel--drawer .help__body .md-h')",
+      "the Help drawer never drew its document");
+    const help = await measure(browser);
+    assert.equal(help.title, "Help");
+    assert.equal(help.drawer, true);
+    assert.equal(help.width, 544, "Help is not its 34rem width");
+    assert.ok(Math.abs(help.top - (help.barBottom + INSET)) <= 1);
+    assert.ok(Math.abs(help.rightGap - INSET) <= 1);
+    assert.equal(help.maxHeight, CAP + "px");
+    assert.ok(Math.abs(help.height - CAP) <= 1.5,
+      "the long Help drawer is not capped at the available space: " + help.height + "px");
+    assert.ok(Math.abs(help.bottomGap - INSET) <= 1.5,
+      "the capped Help drawer does not stop at the bottom inset: " + help.bottomGap + "px");
+    assert.equal(help.overflowY, "hidden", "the Help sheet itself scrolls instead of its body");
+    assert.ok(Math.abs(help.scrollHeight - help.clientHeight) <= 1,
+      "the Help sheet scrolls outside its body");
+    assert.ok(help.helpBody, "the Help body is missing");
+    assert.equal(help.helpBody.overflowY, "auto");
+    assert.ok(help.helpBody.scrollHeight > help.helpBody.clientHeight + 20,
+      "the Help prose does not scroll internally: " + help.helpBody.scrollHeight + " vs " + help.helpBody.clientHeight);
+    await closePanel(browser);
+
+    /* --- Every settings surface opens in the drawer at its own width ------- */
+    const settings = [
+      { name: "Sprints", menu: "option-sprints", wait: "!!document.querySelector('.panel--sprints.panel--drawer')", width: 480 },
+      { name: "Holidays", menu: "option-holidays-panel", wait: "!!document.querySelector('.panel--holidays.panel--drawer')", width: 384 },
+      { name: "Tags", menu: "option-tags", wait: "!!document.querySelector('.panel--tags.panel--drawer')", width: 416 },
+      { name: "Milestones", menu: "option-milestones-panel", wait: "!!document.querySelector('.panel--milestones.panel--drawer .milestone-row')", width: 416 },
+      { name: "Azure DevOps", menu: "option-ado", wait: "!!document.querySelector('.panel--ado.panel--drawer') && document.querySelector('.panel--ado .panel__title').textContent === 'Azure DevOps'", width: 384 }
+    ];
+    for (const one of settings) {
+      await openFromMenu(browser, one.menu);
+      await until(browser, one.wait, "the " + one.name + " drawer never opened");
+      const m = await measure(browser);
+      assert.equal(m.drawer, true, one.name + " did not open in the drawer");
+      assert.equal(m.width, one.width, one.name + " changed width");
+      assert.ok(Math.abs(m.top - (m.barBottom + INSET)) <= 1, one.name + " top is not 12px below the bar");
+      assert.ok(Math.abs(m.rightGap - INSET) <= 1, one.name + " is not 12px from the right");
+      assert.ok(m.bottomGap >= INSET - 1, one.name + " runs past the bottom inset");
+      assert.equal(m.maxHeight, CAP + "px");
+      await closePanel(browser);
+    }
+
+    // The Milestones Add/Edit form shares the list's class and replaces it in
+    // the same drawer, both on a row press and on Add milestone.
+    await openFromMenu(browser, "option-milestones-panel");
+    await until(browser, "!!document.querySelector('.panel--milestones.panel--drawer .milestone-row')",
+      "the Milestones drawer never opened");
+    await browser.evaluate("document.querySelector('.panel--milestones .milestone-row').click()");
+    await until(browser, "document.querySelectorAll('.panel').length === 1 && document.querySelector('.panel--milestones .panel__title').textContent === 'Milestone'",
+      "a milestone row did not replace the list with the editor");
+    const edit = await measure(browser);
+    assert.equal(edit.title, "Milestone");
+    assert.equal(edit.drawer, true, "the Milestone editor is not in the drawer");
+    assert.equal(edit.width, 416, "the Milestone editor is not its 26rem width");
+    await browser.evaluate(`(function () {
+      var b = [].slice.call(document.querySelectorAll('.panel--milestones .panel__foot button'))
+        .filter(function (x) { return x.textContent === 'Cancel'; })[0];
+      b.click();
+      return true;
+    })()`);
+    await until(browser, "document.querySelector('.panel--milestones .panel__title').textContent === 'Milestones'",
+      "Cancel did not return to the Milestones list");
+    await browser.evaluate(`(function () {
+      var b = [].slice.call(document.querySelectorAll('.panel--milestones .panel__foot button'))
+        .filter(function (x) { return x.textContent === 'Add milestone'; })[0];
+      b.click();
+      return true;
+    })()`);
+    await until(browser, "document.querySelectorAll('.panel').length === 1 && document.querySelector('.panel--milestones .panel__title').textContent === 'Add milestone'",
+      "Add milestone did not open the Add form in the same drawer");
+    const add = await measure(browser);
+    assert.equal(add.title, "Add milestone");
+    assert.equal(add.drawer, true);
+    assert.equal(add.width, 416);
+    await closePanel(browser);
+
+    // ADO operations opens from the bar's own button in the drawer at 34rem.
+    await browser.evaluate("document.getElementById('ado-operations').click()");
+    await until(browser, "!!document.querySelector('.panel--ado-ops.panel--drawer')",
+      "the ADO operations drawer never opened");
+    const ops = await measure(browser);
+    assert.equal(ops.title, "Azure DevOps operations");
+    assert.equal(ops.drawer, true);
+    assert.equal(ops.width, 544, "ADO operations is not its 34rem width");
+    assert.ok(Math.abs(ops.top - (ops.barBottom + INSET)) <= 1);
+    assert.ok(Math.abs(ops.rightGap - INSET) <= 1);
+    assert.ok(ops.bottomGap >= INSET - 1);
+    await closePanel(browser);
+
+    /* --- Anchored editors stay anchored and outside the drawer ------------- */
+    const anchored = [
+      { name: "Project", open: "document.querySelector('.stack__item[data-project]').click()", wait: "!!document.querySelector('.panel--edit')" },
+      { name: "Assignment", open: "document.querySelector('.blk[data-assignment]').click()", wait: "!!document.querySelector('.panel--edit')" },
+      { name: "Person", open: "document.querySelector('.rowhead').click()", wait: "!!document.querySelector('.panel--edit')" }
+    ];
+    for (const one of anchored) {
+      await browser.evaluate(one.open);
+      await until(browser, one.wait, "the " + one.name + " panel never opened");
+      const m = await measure(browser);
+      assert.equal(m.drawer, false, one.name + " opened in the drawer");
+      assert.notEqual(m.inlineLeft, "", one.name + " was not anchored by the script");
+      assert.notEqual(m.inlineTop, "", one.name + " was not anchored by the script");
+      assert.ok(typeof m.left === "number" && m.left >= 0 && m.left + m.width <= W + 1,
+        one.name + " is outside the viewport: left " + m.left + ", width " + m.width);
+      await closePanel(browser);
+    }
+
+    /* --- Small menus keep their canvas surface and no shadow -------------- */
+    await browser.evaluate("document.getElementById('options-btn').click()");
+    await until(browser, "!document.getElementById('options-menu').hidden", "the Options menu never opened");
+    const menu = await browser.evaluate(`(function () {
+      var m = document.getElementById('options-menu');
+      var cs = getComputedStyle(m);
+      return { background: cs.backgroundColor, border: cs.borderColor, boxShadow: cs.boxShadow, position: cs.position };
+    })()`);
+    assert.equal(menu.background, "rgb(251, 251, 250)", "the Options menu lost its canvas surface");
+    assert.equal(menu.border, "rgb(185, 196, 192)");
+    assert.equal(menu.boxShadow, "none", "the Options menu gained a panel shadow");
+    assert.equal(menu.position, "fixed", "the Options menu stopped being a fixed popover");
+  } finally {
+    await browser.kill();
+  }
+});

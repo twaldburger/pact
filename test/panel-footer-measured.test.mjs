@@ -153,6 +153,11 @@ test("every press in a dialog's footer shares one line at a normal viewport", { 
       open: "document.querySelector('.blk[data-assignment=\"" + app.assignmentId + "\"]').click()" },
     { name: "a Person's footer", labels: PERSON_FOOTER,
       open: "document.querySelector('.rowhead').click()" },
+    { name: "a Holidays drawer's footer", labels: ["Add location", "Save holidays"],
+      open: [
+        "document.getElementById('options-btn').click()",
+        "document.getElementById('option-holidays-panel').click()"
+      ] },
     { name: "an archived Assignment's footer", labels: ARCHIVED_FOOTER,
       open: [
         "document.getElementById('options-btn').click()",

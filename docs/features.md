@@ -52,8 +52,8 @@ backups of its own: the view settings live in `data/config.json` beside the
 app, not in the plan.
 
 **Where the controls are.** The Options glyph (`...`) at the right end of the
-top bar, then `Plan file...`, opens the panel holding the current path, a field
-to type another, `Open` and `New plan`.
+top bar, then `Plan file...`, opens the Plan file panel in the settings drawer,
+holding the current path, a field to type another, `Open` and `New plan`.
 
 ## Save status
 
@@ -66,6 +66,44 @@ is `Saving...`; with none in flight the most recent write's fate decides, and
 **Where the controls are.** The top bar, after the plan period, beside the
 wordmark. It is read-only.
 
+## Panels and the settings drawer
+
+A panel is either a record editor anchored beside the control that opened it or a
+settings surface in the right-hand inset drawer. Assignment, Project, Person and
+New assignment panels are anchored editors: each opens beside its trigger with
+an 8px gap, flips to the other side when there is no room, and keeps its content
+height capped to the viewport.
+
+Sprints, Holidays, Tags, Milestones (its list and its Add/Edit form), Azure
+DevOps settings, Azure DevOps operations, Plan file and Help open in the settings
+drawer: an inset right-hand sheet below the top bar, with a 12px inset
+(`--drawer-inset`, `--sp-4`) below the bar and from the right edge, and the same
+12px reserved above the bottom edge as its cap. Each panel keeps its own width -
+Holidays 24rem, Sprints 30rem, Tags 26rem, Milestones list and Add/Edit form
+26rem, ADO settings 24rem, ADO operations 34rem, Plan file 24rem, Help 34rem.
+Its height follows its content, capped at the space from below the bar to the
+bottom inset, so a short drawer such as Plan file stays short and a long one
+scrolls internally. Help keeps its title, document switch and search fixed and
+scrolls only its prose. Opening a Milestone from the Milestones list replaces
+the list with the Add/Edit form in the same sheet.
+
+Every panel is a raised surface - `--panel-surface` (`#FFFFFF`), a 1px border in
+`--rule-strong`, and a two-layer ink shadow - with a full-viewport
+`.panel-layer` carrying the 30% `--ink` veil over the page behind it. The sticky
+footer paints the panel's own surface. Small menus and popovers - Options, Filter
+suggestions, sort menus, colour pickers, the Milestone Related projects list and
+the other fixed dropdowns - are not panels and keep their canvas surface, 1px
+`--rule-strong` border, and no shadow or veil.
+
+The [settings drawer](../GLOSSARY.md#settings-drawer) and every
+[anchored panel](../GLOSSARY.md#anchored-panel) share the same modal layer:
+clicking outside the panel or pressing `Esc` closes it, the grid cannot be
+clicked while it is open, and focus returns to the trigger that opened it (where
+the Options menu closed first, focus lands on the page as before). Opening a
+panel moves focus into it - the close control, or Help's search field - and the
+settings drawer slides and fades in from the right under the stylesheet's
+reduced-motion rule.
+
 ## People
 
 A [Person](../GLOSSARY.md#person) is one row of the Timeline. The row header
@@ -74,7 +112,8 @@ carries their name, their
 [Marker](../GLOSSARY.md#marker)'s date as `assigned/availability`, and a
 colour mark when their tags are coloured by key.
 
-The panel behind a row holds everything a Person is: a name, an optional Email,
+The anchored Person panel beside a row header holds everything a Person is: a
+name, an optional Email,
 an optional [Location](../GLOSSARY.md#location), an Availability, any number of
 [Person tags](../GLOSSARY.md#person-tag), and a note. The Email is what an
 [import](../GLOSSARY.md#link) from Azure DevOps matches a Person by, compared
@@ -107,7 +146,8 @@ name is announced in the app's toast, as `Copied "Anna Meier" as "Anna Meier
 is offered on an archived Person too, since copying creates rather than restores.
 
 **Where the controls are.** The `+` in the People column header adds a Person;
-clicking a row header opens it. Copy, Archive and Delete sit at the foot of the
+clicking a row header opens its anchored panel beside it. Copy, Archive and
+Delete sit at the foot of the
 Person panel, in that order and with Copy in the ordinary style rather than the
 danger one; Archive and Delete are hidden on an archived Person and Copy is not
 - and `Ctrl+C` over a row header then `Ctrl+V` over the People column is the same
@@ -150,7 +190,8 @@ is offered on an archived Project too, since copying an old one as a new one is
 what an archived Project is most often wanted for.
 
 **Where the controls are.** The `+` in the Projects rail header adds a Project;
-clicking a rail row opens it. Copy, Archive and Delete sit at the foot of the
+clicking a rail row opens its anchored panel beside it. Copy, Archive and
+Delete sit at the foot of the
 Project panel, in that order and with Copy in the ordinary style rather than the
 danger one; Archive and Delete are hidden on an archived Project and Copy is
 not - and `Ctrl+C` over a rail row then `Ctrl+V` over the rail is the same copy
@@ -184,8 +225,8 @@ Assignment falls back to its Project's name there under every setting.
 There are two ways to make one. Dragging a Project from the rail onto a row
 creates five days at 100% from the day under the pointer, kept inside the
 period. Dragging across an empty stretch of a row opens a New assignment panel
-with those dates already set, where a Project, a Share, a name, tags and a note
-are chosen. The dates in that
+anchored beside the drawn range, with those dates already set, where a Project, a
+Share, a name, tags and a note are chosen. The dates in that
 panel are read-only: the drawn range is the range, because drawing is how a
 range is set. Only live Projects are offered there; creating a Project stays a
 rail action.
@@ -199,8 +240,9 @@ so the two can never store different numbers. The grid keeps every drag inside
 the Plan period, and a change that would leave it is refused with a message
 naming the period.
 
-Clicking a block opens it: Name, Share, tags and a note, plus Copy, Archive and
-Delete. The panel also carries one `ADO` row saying whether a work item is
+Clicking a block opens its anchored panel beside it: Name, Share, tags and a
+note, plus Copy, Archive and Delete. The panel also carries one `ADO` row
+saying whether a work item is
 behind the Assignment - the item's id as a link to it, or `not linked` with a
 `Link...` control on a live unlinked Assignment - which is
 [Importing a work item](#importing-a-work-item)'s own row. Assignment tags
@@ -495,9 +537,9 @@ Milestone has no archived state - it either exists or it is deleted - and
 deleting one is permanent apart from Undo.
 
 **Where the controls are.** `Options` then `Milestones` draws or hides the
-rules; `Options` then `Milestones...` opens the panel that lists them, and
-`Add milestone` opens the editor, whose `Related projects` row opens its own
-searchable list of Projects.
+rules; `Options` then `Milestones...` opens the Milestones panel in the settings
+drawer, and `Add milestone` replaces the list with the Add/Edit form in the same
+drawer; its `Related projects` row opens its own searchable list of Projects.
 
 ## The Projects rail
 
@@ -673,10 +715,10 @@ both.
 ## In-app help
 
 The help is opened from the first entry of the Options menu: this reference, the
-[glossary](../GLOSSARY.md) and the [command line](agent-tooling.md), in a panel
-over the board. It is opened and
-never docked - nothing in the grid moves because it exists - and `Esc`, the
-close control or a press outside it closes it. Because the menu that opened it
+[glossary](../GLOSSARY.md) and the [command line](agent-tooling.md), in the Help
+panel in the right-hand settings drawer. The grid does not move because it
+exists, and `Esc`, the close control or a press outside it closes it. Because
+the menu that opened it
 is closed first, focus lands on the page when the panel goes, exactly as it does
 for the menu's other panel entries. The entry is in the menu of both pages, so
 what a report's own vocabulary means is a search away from the report.
@@ -878,7 +920,8 @@ stretch. Without a cadence the Sprint zoom is disabled and a Sprint report falls
 back to months rather than drawing an empty table.
 
 **Where the controls are.** `Options` then `Sprints...`, whose detail counts the
-sprints (`Not defined yet` before one exists), opens the panel.
+sprints (`Not defined yet` before one exists), opens the Sprints panel in the
+settings drawer.
 
 ## The holidays panel
 
@@ -900,7 +943,7 @@ every FTE-day figure and every sprint figure is built from. They do not reduce a
 Person's Availability, and they are not absences.
 
 **Where the controls are.** `Options` then `Holidays...`, whose detail counts
-the dates configured, opens the panel.
+the dates configured, opens the Holidays panel in the settings drawer.
 
 ## Tags, typed tags and colour by key
 
@@ -995,8 +1038,9 @@ both places.
 
 **Where the controls are.** The tag field in the Person, Project, Assignment
 and Milestone panels; `Options` then `Tags...`, whose detail counts the
-keys and colours set, opens the panel: a `Projects`, `People` and `Assignments`
-select for the key, then the values grouped by key with their swatches.
+keys and colours set, opens the Tags panel in the settings drawer: a `Projects`,
+`People` and `Assignments` select for the key, then the values grouped by key
+with their swatches.
 
 ## The Azure DevOps settings
 
@@ -1155,7 +1199,8 @@ It opens with a stored mapping shown as the one URL it is. A plan carrying a
 mapping and no token keeps the panel and says where the token file goes.
 
 **Where the controls are.** `Options` then `Azure DevOps...`, whose detail says
-`Not configured` or names the mapped ADO project. The settings panel holds the
+`Not configured` or names the mapped ADO project, opens the Azure DevOps
+settings panel in the settings drawer. The panel holds the
 URL, the mapping's two lists, the token field with its `Save token`,
 `Replace token` and `Clear token` actions, the token's state line, the extra
 certificates line when `NODE_EXTRA_CA_CERTS` is set, the last connection line,
@@ -1460,8 +1505,9 @@ and a press while it is withdrawn writes nothing and says the same words in the
 app's toast, so a mouse and a keyboard both learn the reason. On a plan that is
 not configured at all, the reason is the rule's own
 `Connect PACT to Azure DevOps first: Options then Azure DevOps…`, which points
-at the settings. The operations panel holds the import's field and its `Import`
-press, the offers an import can raise (`Import another Assignment`, `Import
+at the settings. The Azure DevOps operations panel opens in the settings drawer
+and holds the import's field and its `Import` press, the offers an import can
+raise (`Import another Assignment`, `Import
 anyway`, `Use "<name>"` and `Import as a copy`), the assignee dropdown of live
 People with its press when the ADO owner cannot be used, and its own line
 reporting what the import did or refused - a Project created, a Project linked,
