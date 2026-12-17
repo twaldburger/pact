@@ -1841,16 +1841,17 @@ item they are about.
 ## Logging
 
 **What the terminal is for.** PACT writes to the terminal it was started from,
-while it runs: one line for each request that touches Azure DevOps - `/api/ado`
-and `/api/ado/*` - and one line for each call the server made to Azure DevOps
-during that request. Every other request - `/api/plan`, `/api/view`,
+while it runs: for each request that touches Azure DevOps - `/api/ado` and
+`/api/ado/*` - a start header when the request arrives, one line for each call
+the server makes to Azure DevOps during it as that call completes, and a closing
+line when the response is done. Every other request - `/api/plan`, `/api/view`,
 `/api/plan-file`, the collections, undo, help - prints nothing at all. The split
 is deliberate: the browser already shows what the page asked for, in DevTools'
 Network panel, so the terminal shows what the server did on Azure DevOps'
 behalf, and the two halves are read apart rather than confused. The
 [command line](agent-tooling.md) calls the same endpoints with no browser in
 sight, which is the other reason a press that reaches Azure DevOps keeps its
-line. Nothing else is logged: no plan reads, no grid events, no line per static
+lines. Nothing else is logged: no plan reads, no grid events, no line per static
 file. A line is an aid to reading what PACT did, not an audit trail.
 
 **One variable, three levels, and a command each.** `PACT_LOG` is read from the
@@ -1860,7 +1861,7 @@ runs at the default without naming a level:
 
 | Command | The level, and what it prints |
 | --- | --- |
-| `node server.mjs` | `info`, the default: one line per request that touches Azure DevOps, one line per call it made, each address whole and without its query |
+| `node server.mjs` | `info`, the default: a start header, one line per call, and a closing line for each request that touches Azure DevOps, compact with no blank line between groups, each address whole and without its query |
 | `PACT_LOG=off node server.mjs` | `off`: nothing at all, from either boundary |
 | `PACT_LOG=info node server.mjs` | `info`: the same as the default, said explicitly, which is what a script writes when it will not rely on a default |
 | `PACT_LOG=debug node server.mjs` | `debug`: the same lines, with each address as it was called, and each Azure DevOps call's request and response bodies beneath it |
@@ -1888,31 +1889,40 @@ argument and PACT never sees it: the run starts at the default, and that looks
 exactly like debug mode not working. A level is read once, when the server
 starts, so a new one needs the server restarted rather than the page reloaded.
 
-**Reading a line.** The time, the id, the side of the boundary, the method, the
-status, how long it took, and the address last, so a long address or a long body
-pushes nothing sideways:
+**Reading a line.** Every line starts with a three-column tree gutter, then the
+time, the id, the side of the boundary, the method, the status, how long it
+took, and the address last, so a long address or a long body pushes nothing
+sideways. The gutter and the fixed columns stay aligned across a start header,
+its children and its closing line:
 
 | Column | What it is |
 | --- | --- |
-| `17:01:30.219` | the wall clock time, to the millisecond, on this machine |
-| `0008` | the short id of the request: the app's line and every Azure DevOps call it caused carry the same one, so a run is read as a group, and a call made outside any request is given an id of its own |
+| the 3-column gutter | blank on an `api` start header and on an `ado` call made outside any request; `├─ ` on an `ado` child of a live request; `└─ ` on the closing `api` line; `│  ` on a debug body line under an `ado` child |
+| `17:01:30.219` | the wall clock time, to the millisecond, on this machine: arrival on a start header, call time on an `ado` line, response close on the closing `api` line |
+| `0008` | the short id of the request: the start header, its Azure DevOps children and its closing line carry the same one, so a run is read as a group, and a call made outside any request is given an id of its own |
 | `api` or `ado` | which side of the boundary the line is about: the app asking the server, or the server asking Azure DevOps |
 | `GET` | the method |
-| `200` | the status; a call that got no answer at all has `-` |
-| `54ms` | how long it took, measured on a monotonic clock - the whole request for an `api` line, the call and its body for an `ado` line |
+| `200` | the status; a start header prints `...` until the response closes, and a call that got no answer at all has `-` |
+| `54ms` | how long it took, measured on a monotonic clock; a start header prints `...`, the closing `api` line carries the whole request, and an `ado` line carries the call and its body |
 | the address | for `api`, the origin it went to and the path; for `ado`, the whole organisation-and-project path. At `info`, everything before the `?` and nothing from it; at `debug`, the whole address as called, with any credential-shaped parameter masked |
 | a code after the address | present only when a call got no answer: the transport's own code, such as `ECONNRESET` |
 
-A press and the calls it caused read as one group, because they carry one id:
+A press and the calls it caused read as one group, because they carry one id and
+the gutter opens and closes them. A request that makes no ADO calls still shows
+its start and closing lines. Groups are compact: no blank line is printed
+between them, no call count is added, and the log carries no ANSI colour
+escapes, so the structure is plain text:
 
-| Time | Id | Side | Method | Status | Took | Address |
-| --- | --- | --- | --- | --- | --- | --- |
-| `17:01:30.219` | `0008` | `ado` | `GET` | `200` | `54ms` | `https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60` |
-| `17:01:30.589` | `0008` | `api` | `POST` | `200` | `424ms` | `http://localhost:4173/api/ado/import` |
-| `17:09:11.870` | `0005` | `ado` | `GET` | `-` | `15021ms` | `https://dev.azure.com/example/PACT/_apis/wit/workitems/12` `ECONNRESET` |
+- `   17:01:30.219 0008 api POST   ...     ... http://localhost:4173/api/ado/import`
+- `├─ 17:01:30.223 0008 ado GET    200    54ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60`
+- `├─ 17:01:30.374 0008 ado POST   200   261ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/wiql`
+- `└─ 17:01:30.643 0008 api POST   200   424ms http://localhost:4173/api/ado/import`
+- `   17:09:11.870 000a api POST   ...     ... http://localhost:4173/api/ado/sync`
+- `├─ 17:09:11.873 000a ado GET    -    15021ms https://dev.azure.com/example/PACT/_apis/wit/workitems/12 ECONNRESET`
+- `└─ 17:09:26.897 000a api POST   502  15027ms http://localhost:4173/api/ado/sync`
 
-The last is a call that got no answer, and its code is printed rather than
-wrapped in a sentence because the three are three different problems:
+The transport code is printed after the address rather than wrapped in a
+sentence because the three common ones are three different problems:
 `ECONNRESET` is a dropped connection, `ENOTFOUND` a name that does not resolve,
 and `TimeoutError` an instance that accepted the connection and said nothing
 back.
@@ -1924,12 +1934,13 @@ port PACT happens to listen on. A request that arrived without one - a bare
 HTTP/1.0 request, which nothing in the app sends - falls back to the address the
 connection landed on. The scheme is the socket's own, so TLS in front of PACT
 reads `https`: neither a port, nor a hostname, nor a scheme is a constant, and
-the line follows whatever `PORT` the server started on.
+both the start header and the closing line follow whatever `PORT` the server
+started on.
 
 The origin joins the address the query rule already governs, so both levels keep
-their rule, and nothing else about the line changes: the columns, the ids and
-the join between a press and its calls are as they were, because the address is
-the line's last column and a longer one pushes nothing sideways.
+their rule, and nothing else about the line changes: the columns, the ids and the
+join between a press and its calls are as they were, because the address is the
+line's last column and a longer one pushes nothing sideways.
 
 **What `debug` adds.** The whole address, query string and all, because it is
 read beside a body: `api-version=7.1`, `$depth=5`, `$fields=...` and the other
@@ -1941,12 +1952,13 @@ identifiable, and the value never reaches a line. At `info` no parameter of any
 kind is printed, so the masker has nothing to do there.
 
 **The bodies follow.** Each Azure DevOps call's request body and response body
-appear on their own lines beneath it, indented to the address column so a run
-stays scannable, and a body longer than 800 characters is cut and marked, so one
-that stops mid-sentence never reads as the whole answer:
+appear on their own lines beneath it, continuing the child's `│  ` gutter and
+indented 41 columns after the gutter so they line up with the call's address,
+and a body longer than 800 characters is cut and marked, so one that stops
+mid-sentence never reads as the whole answer:
 `response: {"queryType":"tree",... (truncated: 1924 of 2724 characters not shown)`.
 Bodies are printed for Azure DevOps calls only - the one place they are ever
-printed.
+printed - and never for an `api` line.
 
 **What never appears in a line.** Any request or response header, at every
 level - that is what keeps the token out, since it travels only in the
@@ -1973,7 +1985,6 @@ rather than once per line, with
 environment the server is started in, it is read once when that server starts,
 and it is the terminal the server was started from that the lines are printed
 to.
-
 
 ## Reset view
 
