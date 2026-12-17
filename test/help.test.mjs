@@ -502,8 +502,8 @@ test("the menu's first row is built as an action that opens the panel over the b
   assert.match(APP, /btn\.setAttribute\("role", "menuitem"\)/);
   // And the row it opens is the same panel shell as any other panel's.
   assert.match(APP, /function openHelpPanel\(trigger\) \{\n\s+var node = panelShell\("Help"/);
-  // Opened, never docked: the panel goes into the shared panel layer, which is
-  // what Escape closes and what returns focus to the trigger.
+  // Opened in the settings drawer: the panel goes into the shared panel layer,
+  // which is what Escape closes and what returns focus to the trigger.
   assert.match(APP, /if \(e\.key === "Escape" && panel\) closePanel\(true\);/);
 });
 

@@ -89,6 +89,18 @@
   --sp-5: 1rem;           /* 16 */
   --sp-6: 1.5rem;         /* 24 */
 
+  /* Panels ------------------------------------------------------------------ */
+  /* A raised panel surface, its two-layer ink shadow, the veil over the page
+     behind an open panel, and the inset a settings drawer keeps below the bar
+     and from the right, with the same margin reserved above the bottom as its
+     cap. */
+  --panel-surface: #FFFFFF;
+  --panel-shadow:
+    0 16px 40px -12px color-mix(in srgb, var(--ink) 30%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent);
+  --veil: color-mix(in srgb, var(--ink) 30%, transparent);
+  --drawer-inset: var(--sp-4);
+
   /* States - one value per state, shared by every control that has it. */
   --mix-hover: 6%;        /* the quiet tint under a control being hovered */
   --mix-drop: 7%;         /* the row under a drag from the Stack */
@@ -2581,33 +2593,53 @@ down to the last row and no further. */
   outline-offset: var(--sp-1);
 }
 
-/* Panels: assignment popover, person form, project form --------------------- */
+/* Panels: record editors anchored beside their trigger, and the settings
+   drawer under the top bar -------------------------------------------------- */
 
 .panel-layer {
   position: fixed;
   inset: 0;
   z-index: 100;
+  background: var(--veil);
 }
 
 .panel {
   position: fixed;
   width: 20rem;
   max-width: calc(100vw - var(--sp-6));
-  /* Bounded to the viewport, so a panel with a long body - the Sprints
-     panel's derived chain, above all - scrolls its own content rather than
-     running past the window's bottom edge. The script anchors a panel with
-     an 8px margin at each edge; sp-5 is 16px, so the bound leaves that
-     margin while the whole panel stays readable. */
+  /* Bounded to the viewport, so an anchored editor with a long body scrolls its
+     own content rather than running past the window's bottom edge. The script
+     anchors a record editor with an 8px margin at each edge; sp-5 is 16px, so
+     the bound leaves that margin while the whole panel stays readable. */
   max-height: calc(100dvh - var(--sp-5));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* No bottom padding: the footer's own padding supplies it, so the scrolling
      body has no band below the footer to show through. */
   padding: var(--sp-5) var(--sp-5) 0;
-  background: var(--canvas);
-  border: 1px solid var(--rule);
+  background: var(--panel-surface);
+  border: 1px solid var(--rule-strong);
   border-radius: var(--radius-panel);
+  box-shadow: var(--panel-shadow);
   animation: panel-in var(--dur-fast) var(--ease);
+}
+
+/* The settings drawer: an inset sheet under the top bar, with one margin below
+   the bar and from the right, and each panel keeping its own width. Its height
+   follows its content, capped at the space from below the bar to the same
+   margin above the bottom, so a short panel like Plan file stays short and a
+   long one scrolls internally; Help keeps its own hidden sheet with the prose
+   body scrolling. */
+.panel--drawer {
+  position: fixed;
+  height: auto;
+  top: calc(var(--bar-h) + var(--drawer-inset));
+  right: var(--drawer-inset);
+  bottom: auto;
+  left: auto;
+  max-width: calc(100vw - 2 * var(--drawer-inset));
+  max-height: calc(100vh - var(--bar-h) - 2 * var(--drawer-inset));
+  animation: drawer-in var(--dur) var(--ease);
 }
 
 .panel__title {
@@ -2956,7 +2988,7 @@ down to the last row and no further. */
   gap: var(--sp-3);
   margin-top: var(--sp-4);
   padding-bottom: var(--sp-5);
-  background: var(--canvas);
+  background: var(--panel-surface);
 }
 
 .panel__actions {
@@ -4171,6 +4203,11 @@ down to the last row and no further. */
 
 @keyframes panel-in {
   from { opacity: 0; transform: translateY(calc(-1 * var(--sp-1))); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes drawer-in {
+  from { opacity: 0; transform: translateX(var(--sp-4)); }
   to { opacity: 1; transform: none; }
 }
 

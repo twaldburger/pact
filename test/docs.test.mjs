@@ -545,6 +545,33 @@ const PANELS = [
   { builders: ["openMilestonePanel"], section: "Milestones" }
 ];
 
+test("the reference describes anchored editors and the settings drawer, surface and veil", () => {
+  const prose = oneLine(FEATURE_TEXT);
+  for (const phrase of [
+    "anchored editors",
+    "settings drawer",
+    "--panel-surface",
+    "#FFFFFF",
+    "--rule-strong",
+    "two-layer ink shadow",
+    "30%",
+    "--drawer-inset",
+    "24rem",
+    "30rem",
+    "26rem",
+    "34rem",
+    "height follows its content",
+    "clicking outside the panel or pressing `Esc` closes",
+    "the grid cannot be clicked"
+  ]) {
+    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+  }
+  assert.match(prose, /Small menus and popovers/i,
+    "the reference does not say the small menus keep their own surface");
+  assert.doesNotMatch(prose, /never docked/i,
+    "the reference still says the help is never docked");
+});
+
 test("every field a panel holds is named in that panel's section of the reference", () => {
   const missing = [];
   for (const panel of PANELS) {

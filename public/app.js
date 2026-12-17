@@ -2469,25 +2469,52 @@ function closePanel(restoreFocus) {
   panelTrigger = null;
 }
 
-// `rect` anchors the panel where a gesture happened (a released rubber band,
-// say) while `trigger` is what focus returns to when the panel closes.
+/*
+ * Where a panel opens: settings surfaces live in the right-hand inset drawer,
+ * while record editors stay anchored beside the trigger that opened them. The
+ * builders state which surface they are through their own class; openPanel
+ * asks this one function instead of deciding per call, and the Milestones
+ * editor shares its list's class so it replaces the list in the same sheet.
+ */
+var DRAWER_PANEL_CLASSES = [
+  "panel--sprints",
+  "panel--holidays",
+  "panel--tags",
+  "panel--milestones",
+  "panel--ado",
+  "panel--planfile",
+  "panel--help"
+];
+
+function panelIsDrawer(node) {
+  return DRAWER_PANEL_CLASSES.some(function (cls) { return node.classList.contains(cls); });
+}
+
+// `rect` anchors an anchored editor where a gesture happened (a released rubber
+// band, say) while `trigger` is what focus returns to when the panel closes.
+// Settings panels ignore both for placement and open in the drawer; focus
+// still returns to `trigger`.
 function openPanel(node, trigger, rect) {
   closePanel(false);
   panelTrigger = trigger || null;
   panelLayer.hidden = false;
   panelLayer.appendChild(node);
   panel = node;
+  var drawer = panelIsDrawer(node);
+  node.classList.toggle("panel--drawer", drawer);
   var close = node.querySelector(".panel__close");
   if (close) close.focus();
 
-  var r = rect || (trigger ? trigger.getBoundingClientRect() : { right: 8, top: 8 });
-  var pw = node.offsetWidth, ph = node.offsetHeight;
-  var left = r.right + 8;
-  var top = r.top;
-  if (left + pw > window.innerWidth - 8) left = Math.max(8, r.left - pw - 8);
-  if (top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph - 8);
-  node.style.left = left + "px";
-  node.style.top = top + "px";
+  if (!drawer) {
+    var r = rect || (trigger ? trigger.getBoundingClientRect() : { right: 8, top: 8 });
+    var pw = node.offsetWidth, ph = node.offsetHeight;
+    var left = r.right + 8;
+    var top = r.top;
+    if (left + pw > window.innerWidth - 8) left = Math.max(8, r.left - pw - 8);
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph - 8);
+    node.style.left = left + "px";
+    node.style.top = top + "px";
+  }
 }
 
 function panelShell(title, sub) {
@@ -3899,7 +3926,7 @@ function openNewAssignmentPanel(person, range, rect, trigger) {
 
 /* --- Sprints panel ------------------------------------------------------- */
 
-// The cadence and its adjustment list, beside the Person and Project panels.
+// The cadence and its adjustment list, in the right-hand settings drawer.
 // Every write goes through PATCH /api/plan, like the period and the step: no
 // new route and no new collection. The list is derived from what the server
 // returns, so editing an end date re-flows every later sprint at once without
@@ -4076,10 +4103,11 @@ function openSprintsPanel(trigger) {
 
 /* --- Holidays panel ------------------------------------------------------ */
 
-// The Locations and their dates off, beside the Sprints panel. Every write is
-// one PATCH /api/plan with the whole list, so the store sets it in one atomic
-// commit and one undo step, and the holidays travel with the plan. The panel
-// stays open across the save so a run of dates can be entered in one sitting.
+// The Locations and their dates off, in the settings drawer beside the Sprints
+// panel. Every write is one PATCH /api/plan with the whole list, so the store
+// sets it in one atomic commit and one undo step, and the holidays travel with
+// the plan. The panel stays open across the save so a run of dates can be
+// entered in one sitting.
 function openHolidaysPanel(trigger) {
   var node = panelShell("Holidays",
     "Each holiday is one date and a full or half day off, per Location. They travel with the plan.");
@@ -4238,11 +4266,11 @@ function openHolidaysPanel(trigger) {
 
 /* --- Tags panel ---------------------------------------------------------- */
 
-// The colour-by-key choices and the value colours, beside the Sprints and
-// Holidays panels. Every write is one PATCH /api/plan with the whole mapping,
-// so the store sets it in one atomic commit and one undo step, and it travels
-// with the plan. The panel stays open across the save so a run of values can be
-// coloured in one sitting.
+// The colour-by-key choices and the value colours, in the settings drawer beside
+// the Sprints and Holidays panels. Every write is one PATCH /api/plan with the
+// whole mapping, so the store sets it in one atomic commit and one undo step,
+// and it travels with the plan. The panel stays open across the save so a run
+// of values can be coloured in one sitting.
 function openTagsPanel(trigger) {
   var node = panelShell("Tags",
     "Pick a key per level to colour by, and a palette slot for each typed value. The mapping travels with the plan.");
@@ -4401,11 +4429,11 @@ function openTagsPanel(trigger) {
 
 /* --- Milestones panel ---------------------------------------------------- */
 
-// The Milestones panel: the plan's dated points, listed beside the Sprints,
-// Holidays and Tags panels. A row opens the editor; Add opens an empty one.
-// Every write goes through /api/milestones, the route the other collections
-// already have, so creating, editing and deleting one is each an atomic save
-// and its own undo step.
+// The Milestones panel: the plan's dated points, listed in the settings drawer
+// beside the Sprints, Holidays and Tags panels. A row opens the editor; Add
+// opens an empty one. Every write goes through /api/milestones, the route the
+// other collections already have, so creating, editing and deleting one is each
+// an atomic save and its own undo step.
 function openMilestonesPanel(trigger) {
   var node = panelShell("Milestones",
     "A milestone is one dated point in the plan - a delivery, a deployment, a deadline. They travel with the plan.");
@@ -8765,10 +8793,10 @@ var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the compariso
 
 /*
  * The help: the feature reference, the glossary and the command line guide,
- * searched, opened from the first entry of the Options menu. It is opened and
- * never docked - the app's own panel shell over the board, so the grid does not
- * move and nothing about the plan is touched. Escape closes it and focus goes
- * back to the row that opened it, as every other panel's does.
+ * searched, opened from the first entry of the Options menu. It opens in the
+ * right-hand settings drawer over the board, so the grid does not move and
+ * nothing about the plan is touched. Escape closes it and focus goes back to
+ * the row that opened it, as every other panel's does.
  *
  * The documents are read from the server's allowlisted route every time the
  * panel opens, so it can never show a copy that has moved on, and nothing of

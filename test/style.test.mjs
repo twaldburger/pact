@@ -411,6 +411,85 @@ test("a panel's footer sticks to its bottom so its actions stay reachable", () =
   assert.equal(declaration(PANEL_FOOT[1], "flex-wrap"), "wrap");
 });
 
+/* --- the raised panel surface, veil and settings drawer ------------------ */
+
+// Every panel - an anchored record editor and a settings drawer alike - is a
+// white raised surface over a dark veil, while the small popovers stay on the
+// canvas they always had. The drawer's rules carry the approved geometry: one
+// 12px inset from below the bar and from the right, content height capped at
+// the space above the bottom inset, and the widths each panel already had.
+const PANEL_LAYER = STYLE.match(/\.panel-layer\s*\{([^}]*)\}/);
+const DRAWER = STYLE.match(/\.panel--drawer\s*\{([^}]*)\}/);
+
+test("panels are a raised surface over a 30% ink veil, and small menus keep their canvas", () => {
+  assert.ok(PANEL, "the .panel rule is missing");
+  assert.ok(PANEL_LAYER, "the .panel-layer rule is missing");
+  assert.ok(PANEL_FOOT, "the .panel__foot rule is missing");
+  assert.match(STYLE, /--panel-surface:\s*#FFFFFF;/, "--panel-surface is not #FFFFFF");
+  assert.equal(declaration(PANEL[1], "background"), "var(--panel-surface)");
+  assert.equal(declaration(PANEL[1], "border"), "1px solid var(--rule-strong)");
+  assert.equal(declaration(PANEL[1], "box-shadow"), "var(--panel-shadow)");
+  assert.equal(declaration(PANEL_FOOT[1], "background"), "var(--panel-surface)");
+  assert.equal(declaration(PANEL_LAYER[1], "background"), "var(--veil)");
+  const veil = STYLE.match(/--veil:\s*([^;]+);/);
+  assert.ok(veil, "--veil is not defined");
+  assert.equal(veil[1].replace(/\s+/g, " ").trim(),
+    "color-mix(in srgb, var(--ink) 30%, transparent)");
+  const shadow = STYLE.match(/--panel-shadow:\s*([^;]+);/);
+  assert.ok(shadow, "--panel-shadow is not defined");
+  assert.equal(shadow[1].replace(/\s+/g, " ").trim(),
+    "0 16px 40px -12px color-mix(in srgb, var(--ink) 30%, transparent), " +
+    "0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent)");
+  // Small menus are not panels: the same canvas surface, rule-strong border and
+  // no panel shadow or veil.
+  for (const selector of [".options__menu", ".sort__menu", ".filter__scopes", ".filter__suggest", ".milestone-picker__popup"]) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rule = STYLE.match(new RegExp(escaped + "\\s*\\{([^}]*)\\}"));
+    assert.ok(rule, selector + " is missing");
+    assert.equal(declaration(rule[1], "background"), "var(--canvas)", selector + " lost its canvas surface");
+    assert.equal(declaration(rule[1], "border"), "1px solid var(--rule-strong)", selector + " changed its border");
+    assert.doesNotMatch(rule[1], /box-shadow/, selector + " gained a panel shadow");
+  }
+});
+
+test("the settings drawer is an inset content-height sheet capped below the bar", () => {
+  assert.ok(DRAWER, "the .panel--drawer rule is missing");
+  assert.equal(declaration(DRAWER[1], "position"), "fixed");
+  assert.equal(declaration(DRAWER[1], "height"), "auto");
+  assert.equal(declaration(DRAWER[1], "top"), "calc(var(--bar-h) + var(--drawer-inset))");
+  assert.equal(declaration(DRAWER[1], "right"), "var(--drawer-inset)");
+  assert.equal(declaration(DRAWER[1], "bottom"), "auto");
+  assert.equal(declaration(DRAWER[1], "left"), "auto");
+  assert.equal(declaration(DRAWER[1], "max-width"), "calc(100vw - 2 * var(--drawer-inset))");
+  assert.equal(declaration(DRAWER[1], "max-height"),
+    "calc(100vh - var(--bar-h) - 2 * var(--drawer-inset))");
+  assert.equal(declaration(DRAWER[1], "animation"), "drawer-in var(--dur) var(--ease)");
+  assert.match(STYLE, /--drawer-inset:\s*var\(--sp-4\);/, "the drawer inset is not one token of --sp-4");
+  assert.match(STYLE, /@keyframes drawer-in\s*\{[\s\S]*?translateX\(var\(--sp-4\)\)/);
+  // Reduced motion is the stylesheet's existing rule for panel-in: durations go
+  // to zero, which covers the drawer's entrance animation too.
+  assert.match(STYLE, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration:\s*0\.001ms\s*!important/);
+});
+
+test("each settings panel keeps its own width in the drawer", () => {
+  const widths = {
+    ".panel--holidays": "24rem",
+    ".panel--sprints": "30rem",
+    ".panel--tags": "26rem",
+    ".panel--milestones": "26rem",
+    ".panel--ado": "24rem",
+    ".panel--ado-ops": "34rem",
+    ".panel--planfile": "24rem",
+    ".panel--help": "34rem"
+  };
+  for (const [selector, width] of Object.entries(widths)) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rule = STYLE.match(new RegExp(escaped + "\\s*\\{([^}]*)\\}"));
+    assert.ok(rule, selector + " is missing");
+    assert.equal(declaration(rule[1], "width"), width, selector + " changed its width");
+  }
+});
+
 /* --- the absence bar's hatch ---------------------------------------------- */
 
 // An absence is drawn hatched all over, distinctly from the over-allocation
