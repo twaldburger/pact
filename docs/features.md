@@ -1897,7 +1897,7 @@ its children and its closing line:
 
 | Column | What it is |
 | --- | --- |
-| the 3-column gutter | blank on an `api` start header and on an `ado` call made outside any request; `├─ ` on an `ado` child of a live request; `└─ ` on the closing `api` line; `│  ` on a debug body line under an `ado` child |
+| the 3-column gutter | `┌─ ` on an `api` start header; blank on an `ado` call made outside any request; `├─ ` on an `ado` child of a live request; `└─ ` on the closing `api` line; `│  ` on a debug body line under an `ado` child |
 | `17:01:30.219` | the wall clock time, to the millisecond, on this machine: arrival on a start header, call time on an `ado` line, response close on the closing `api` line |
 | `0008` | the short id of the request: the start header, its Azure DevOps children and its closing line carry the same one, so a run is read as a group, and a call made outside any request is given an id of its own |
 | `api` or `ado` | which side of the boundary the line is about: the app asking the server, or the server asking Azure DevOps |
@@ -1913,11 +1913,11 @@ its start and closing lines. Groups are compact: no blank line is printed
 between them, no call count is added, and the log carries no ANSI colour
 escapes, so the structure is plain text:
 
-- `   17:01:30.219 0008 api POST   ...     ... http://localhost:4173/api/ado/import`
+- `┌─ 17:01:30.219 0008 api POST   ...     ... http://localhost:4173/api/ado/import`
 - `├─ 17:01:30.223 0008 ado GET    200    54ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60`
 - `├─ 17:01:30.374 0008 ado POST   200   261ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/wiql`
 - `└─ 17:01:30.643 0008 api POST   200   424ms http://localhost:4173/api/ado/import`
-- `   17:09:11.870 000a api POST   ...     ... http://localhost:4173/api/ado/sync`
+- `┌─ 17:09:11.870 000a api POST   ...     ... http://localhost:4173/api/ado/sync`
 - `├─ 17:09:11.873 000a ado GET    -    15021ms https://dev.azure.com/example/PACT/_apis/wit/workitems/12 ECONNRESET`
 - `└─ 17:09:26.897 000a api POST   502  15027ms http://localhost:4173/api/ado/sync`
 

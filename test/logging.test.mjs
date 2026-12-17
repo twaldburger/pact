@@ -251,7 +251,7 @@ test("an unknown level says so once, and still logs at info", () => {
   assert.equal(log.level, "info");
   assert.equal(lines.length, 4, "a typo must not leave somebody without logs");
   assert.equal(lines[0].includes("?"), false);
-  assert.equal(lines[0].slice(0, 3), "   ", "a start header has a blank gutter");
+  assert.equal(lines[0].slice(0, 3), "┌─ ", "a start header opens the group with an opening gutter");
   assert.equal(lines[1].slice(0, 3), "└─ ", "a closing line has the closing gutter");
 });
 
@@ -300,7 +300,7 @@ test("a request start header carries pending status and duration placeholders", 
   });
 
   const line = formatEvent(event);
-  assert.equal(line, "   03:04:05.006 0001 api PATCH  ...     ... /api/ado/test");
+  assert.equal(line, "┌─ 03:04:05.006 0001 api PATCH  ...     ... /api/ado/test");
   assert.equal(columns(line).status, "...");
   assert.equal(columns(line).ms, "...");
 });
@@ -363,7 +363,7 @@ test("the tree gutter marks start, child, closing and body lines, and columns st
   const close = formatEvent(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/import", status: 200, ms: 10 }));
   const solo = formatEvent(adoEvent({ at: at, id: "0002", method: "GET", path: ORGANIZATION + "/solo", status: 200, ms: 2 }));
 
-  assert.equal(start.slice(0, 3), "   ", "a start header has a blank gutter");
+  assert.equal(start.slice(0, 3), "┌─ ", "a start header opens the group with an opening gutter");
   assert.equal(child.slice(0, 3), "├─ ", "a child has the branch gutter");
   assert.equal(close.slice(0, 3), "└─ ", "a closing line has the closing gutter");
   assert.equal(solo.slice(0, 3), "   ", "an ADO call outside any request keeps a blank gutter");
@@ -394,7 +394,7 @@ test("a debug body under a request's ADO child continues the gutter and aligns t
   log.requestClose({ id: "0008", method: "POST", path: "/api/ado/import", status: 200, ms: 10 });
 
   assert.equal(lines.length, 3, lines.join("\n"));
-  assert.equal(lines[0].slice(0, 3), "   ");
+  assert.equal(lines[0].slice(0, 3), "┌─ ");
   const parts = lines[1].split("\n");
   assert.equal(parts.length, 3, lines[1]);
   assert.equal(parts[0].slice(0, 3), "├─ ");
@@ -431,7 +431,7 @@ test("an api line names the origin the server is listening on, whatever PORT it 
 
   const inbound = boundaryLines(app, "api");
   assert.equal(inbound.length, 2, app.lines.join("\n"));
-  assert.equal(columns(inbound[0]).gutter, "   ");
+  assert.equal(columns(inbound[0]).gutter, "┌─ ");
   assert.equal(columns(inbound[0]).status, "...");
   assert.equal(columns(inbound[1]).gutter, "└─ ");
   assert.equal(columns(inbound[1]).status, "200");
@@ -614,7 +614,7 @@ test("one request that calls Azure DevOps writes both lines under one id", async
     const at = app.lines.indexOf(line);
     assert.ok(at > 0 && at < app.lines.length - 1, "an ADO line printed outside its request group");
   });
-  assert.equal(columns(inbound[0]).gutter, "   ");
+  assert.equal(columns(inbound[0]).gutter, "┌─ ");
   assert.equal(columns(inbound[0]).method, "POST");
   assert.equal(columns(inbound[0]).status, "...");
   assert.equal(columns(inbound[0]).ms, "...");
@@ -645,7 +645,7 @@ test("a request that makes no ADO calls still shows its start and closing lines"
   const outbound = boundaryLines(app, "ado");
   assert.equal(inbound.length, 2, app.lines.join("\n"));
   assert.equal(outbound.length, 0, "a zero-child request made an ADO call");
-  assert.equal(columns(inbound[0]).gutter, "   ");
+  assert.equal(columns(inbound[0]).gutter, "┌─ ");
   assert.equal(columns(inbound[0]).status, "...");
   assert.equal(columns(inbound[0]).ms, "...");
   assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/links");
@@ -776,7 +776,7 @@ test("at debug an inbound request's own body is not printed", async () => {
   assert.equal(inbound.length, 2, app.lines.join("\n"));
   inbound.forEach((line) => {
     assert.equal(line.includes("not-a-number"), false, line);
-    assert.equal(columns(line).gutter === "   " || columns(line).gutter === "└─ ", true);
+    assert.equal(columns(line).gutter === "┌─ " || columns(line).gutter === "└─ ", true);
   });
 });
 
@@ -792,7 +792,7 @@ test("the log is compact and carries no ANSI escapes", async () => {
       assert.notEqual(line.trim(), "", "a whitespace-only line separates groups");
       line.split("\n").forEach((part) => assert.notEqual(part, "", "a blank line inside a group"));
       line.split("\n").forEach((part) => {
-        assert.match(part.slice(0, 3), /^(   |├─ |└─ |│  )$/, part);
+        assert.match(part.slice(0, 3), /^(   |┌─ |├─ |└─ |│  )$/, part);
       });
     });
   }
