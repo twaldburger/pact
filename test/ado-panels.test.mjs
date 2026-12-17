@@ -315,7 +315,7 @@ test("a gone item's row stays, flagged, with Sync withheld and Unlink kept", () 
   // It posts the plan write that unlinks, and nothing else: no confirmation
   // dialog, and no call to Azure DevOps. Single unlinks keep the one-record
   // route and group unlinks send the batch `records` array.
-  assert.match(OPERATIONS, /function unlinkRecord\(place, id\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: id \}\)/);
+  assert.match(OPERATIONS, /function unlinkOne\(place, id\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: id \}\)/);
   assert.match(OPERATIONS, /function unlinkBatch\(records\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ records: records \}\)/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
   // Then the plan as the store holds it and the list read again, because the

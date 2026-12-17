@@ -657,7 +657,7 @@ test("the menu closes on Esc, an outside press, a choice and a scroll, and is ke
 });
 
 test("single unlinks keep the one-record route and group unlinks use the batch route in one step", () => {
-  assert.match(UNLINK, /function unlinkRecord\(place, id\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: id \}\)/);
+  assert.match(UNLINK, /function unlinkOne\(place, id\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: id \}\)/);
   assert.match(UNLINK, /function unlinkBatch\(records\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ records: records \}\)/);
   assert.match(UNLINK, /showToast\(result\.line\);\s*return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
@@ -667,8 +667,8 @@ test("single unlinks keep the one-record route and group unlinks use the batch r
   assert.match(MENU, /unlinkBatch\(childTargets\);/);
   assert.match(MENU, /unlinkBatch\(targets\);/);
   // Single Project and single Assignment use the unchanged single route.
-  assert.match(MENU, /run: function \(\) \{ unlinkRecord\("project", rootRecord\.recordId\); \}/);
-  assert.match(MENU, /run: function \(\) \{ unlinkRecord\(target\.place, target\.id\); \}/);
+  assert.match(MENU, /run: function \(\) \{ unlinkOne\("project", rootRecord\.recordId\); \}/);
+  assert.match(MENU, /run: function \(\) \{ unlinkOne\(target\.place, target\.id\); \}/);
   // Every menu item carries its precise native title.
   assert.match(MENU, /press\.setAttribute\("title", item\.title\);/);
   assert.match(MENU, /press\.setAttribute\("role", "menuitem"\);/);

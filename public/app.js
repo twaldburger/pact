@@ -8324,49 +8324,6 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
-  // One conflict, asked in the row of the record it is on: the title with PACT's
-  // value and ADO's value, and the two presses that are the only answers. There
-  // is deliberately no default, so a title both sides moved is never decided for
-  // anybody; the row has already named the record, so the box does not name it
-  // again.
-  function conflictBlock(conflict) {
-    var key = syncAnswerKey(conflict);
-    var chosen = syncAnswers[key] || "";
-    var box = el("div", "ado__conflict");
-    var question = el("p", "ado__conflict-question");
-    question.textContent = syncConflictQuestion(conflict);
-    box.appendChild(question);
-    var presses = el("div", "ado__conflict-presses");
-    [["pact", "Take PACT's"], ["ado", "Take ADO's"]].forEach(function (pair) {
-      var press = button("btn-ghost ado__conflict-press", pair[1], function () {
-        answerConflict(conflict, pair[0]);
-      });
-      press.setAttribute("aria-pressed", chosen === pair[0] ? "true" : "false");
-      if (chosen === pair[0]) press.classList.add("is-chosen");
-      presses.appendChild(press);
-    });
-    box.appendChild(presses);
-    if (chosen !== "") {
-      var answer = el("p", "ado__conflict-answer");
-      answer.textContent = chosen === "pact"
-        ? "PACT's value will be written to Azure DevOps."
-        : "The value from Azure DevOps will be taken.";
-      box.appendChild(answer);
-    }
-    return box;
-  }
-
-  // One answer, and the rows are redrawn so the press that was made reads as
-  // made, and so the panel's Apply appears when what is answered is now something
-  // it would apply. Pressing the same answer again takes it back: an answer is
-  // the person's, and nothing here settles one on their behalf.
-  function answerConflict(conflict, choice) {
-    var key = syncAnswerKey(conflict);
-    if (syncAnswers[key] === choice) delete syncAnswers[key];
-    else syncAnswers[key] = choice;
-    drawLinks();
-  }
-
   /* The tree of linked work items, read from /api/ado/links. The route reads
      the plan and calls nothing, so a refused connection still gets its tree and
      only the presses are withheld. A Project starts collapsed and so does a
@@ -8926,7 +8883,7 @@ function openAdoOperationsPanel(trigger) {
             " Assignment" + (childAssignments === 1 ? "" : "s") +
             " stay linked. The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back.",
           disabled: false,
-          run: function () { unlinkRecord("project", rootRecord.recordId); }
+          run: function () { unlinkOne("project", rootRecord.recordId); }
         });
       }
       var allDisabled = childCount === 0 || childTargets.length === 0;
@@ -9068,7 +9025,7 @@ function openAdoOperationsPanel(trigger) {
         label: "Unlink this " + (record.kind === "project" ? "Project" : "Assignment"),
         title: unlinkTitle,
         disabled: false,
-        run: function () { unlinkRecord(target.place, target.id); }
+        run: function () { unlinkOne(target.place, target.id); }
       });
     }
     return items;
@@ -9110,7 +9067,7 @@ function openAdoOperationsPanel(trigger) {
       label: "Unlink this " + (record.kind === "project" ? "Project" : "Assignment"),
       title: unlinkTitle,
       disabled: false,
-      run: function () { unlinkRecord(target.place, target.id); }
+      run: function () { unlinkOne(target.place, target.id); }
     });
     return items;
   }
@@ -9177,7 +9134,7 @@ function openAdoOperationsPanel(trigger) {
   // One unlink from the list, then the plan as the store now holds it and the
   // tree read again: the record is no longer linked, so its row comes off the
   // server's next answer rather than off a redraw the panel did itself.
-  function unlinkRecord(place, id) {
+  function unlinkOne(place, id) {
     return api("POST", "/api/ado/unlink", { place: place, id: id })
       .then(function (result) {
         showToast(result.line);

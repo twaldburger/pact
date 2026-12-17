@@ -304,6 +304,15 @@ async function click(browser, selector) {
   return browser.evaluate("(function () { var el = document.querySelector(" + JSON.stringify(selector) + "); if (!el) return false; el.click(); return true; })()");
 }
 
+
+// Boot sets the initial scroller position on the next animation frame; the
+// panel's own scroll listener closes the panel when the grid scrolls, so wait
+// for that frame before opening the operations panel or a slow run can close
+// it out from under the test.
+async function settleInitialScroll(browser) {
+  await browser.evaluate("new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { resolve(true); }, 50); }); }); })");
+}
+
 async function openOperations(browser) {
   await browser.evaluate("document.getElementById('ado-operations').click()");
   await until(browser,
@@ -349,6 +358,7 @@ test("the linked tree, its aligned typography and row menus are measured in the 
   browsers.push(browser.kill);
   try {
     await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
     await until(browser, "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false'",
       "the ADO operations button never became enabled");
     await openOperations(browser);
@@ -638,6 +648,7 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
   browsers.push(browser.kill);
   try {
     await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
     await until(browser, "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false'",
       "the ADO operations button never became enabled");
     await openOperations(browser);
@@ -796,6 +807,7 @@ test("group menus unlink their scope in one batch commit and one Undo step", { s
   browsers.push(browser.kill);
   try {
     await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
     await until(browser, "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false'",
       "the ADO operations button never became enabled");
     await openOperations(browser);
@@ -898,6 +910,7 @@ test("a large plan stays short when Projects are collapsed and expands within bo
   browsers.push(browser.kill);
   try {
     await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
     await until(browser, "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false'",
       "the ADO operations button never became enabled");
     await openOperations(browser);
