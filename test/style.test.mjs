@@ -1290,3 +1290,35 @@ test("the one optical correction in the bar is one token, on the all-caps label"
   assert.equal((html.match(/ghost__caps/g) ?? []).length, 1,
     "more than one control in the bar wears the caps correction");
 });
+
+/* --- the linked-items tree's one typographic voice and chevron ------------ */
+
+test("the linked-items tree shares one 14px regular voice and the section's chevron", () => {
+  const voice = cssRules(STYLE).find((rule) =>
+    selectorsOf(rule).includes(".ado__links-name") &&
+    selectorsOf(rule).includes(".ado__links-workitem .ado__link__item"));
+  assert.ok(voice, "the linked tree has no shared typographic rule");
+  assert.equal(declared(voice.body, "font-family"), "var(--font)");
+  assert.equal(declared(voice.body, "font-size"), "var(--fs-body)");
+  assert.equal(declared(voice.body, "font-stretch"), "var(--wd-data)");
+  assert.equal(declared(voice.body, "font-weight"), "400");
+  // People and counts stay quiet in their own aligned column.
+  const person = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-person"));
+  assert.ok(person, ".ado__links-person has no rule");
+  assert.equal(declared(person.body, "color"), "var(--ink-soft)");
+  assert.equal(declared(person.body, "font-size"), "var(--fs-data)");
+  // The row disclosure turns the same triangle as the section disclosure, with
+  // no hover box behind it.
+  const chevron = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-chevron"));
+  assert.ok(chevron, ".ado__links-chevron has no rule");
+  assert.equal(declared(chevron.body, "border-left"), "4px solid var(--ink-soft)");
+  assert.equal(declared(chevron.body, "border-top"), "4px solid transparent");
+  assert.equal(declared(chevron.body, "border-bottom"), "4px solid transparent");
+  const openToggle = cssRules(STYLE).find((rule) => selectorsOf(rule).includes('.ado__links-toggle[aria-expanded="true"] .ado__links-chevron'));
+  const openRow = cssRules(STYLE).find((rule) => selectorsOf(rule).includes('.ado__links-disclosure[aria-expanded="true"] .ado__links-chevron'));
+  assert.ok(openToggle && openRow, "a disclosure chevron does not turn when opened");
+  assert.equal(declared(openToggle.body, "transform"), "rotate(90deg)");
+  assert.equal(declared(openRow.body, "transform"), declared(openToggle.body, "transform"));
+  const rowButton = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-disclosure"));
+  assert.equal(declared(rowButton.body, "background"), "transparent");
+});

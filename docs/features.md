@@ -1484,7 +1484,13 @@ there is nothing left to unlink, while the app's
 toast names what was unlinked: `Unlinked User Story #17 from "Invite a colleague by
 email" (Anna Meier on Atlas): its dates, share, tags and note are unchanged.`
 When other records still link the work item, the toast adds how many stay
-linked. Any link can be taken off, not only a broken one.
+linked. Any link can be taken off, not only a broken one. A row menu's
+group-scope unlink - `Unlink this Project and all its children`,
+`Unlink all its children (N work items)` and `Unlink all N Assignments` - sends
+one batch of explicit `records` to the unlink route: every record is validated
+before anything is removed, all named Project and Assignment links go in one
+plan write, the shared baselines are pruned once, and the whole batch is one
+Undo step back with one summary toast.
 
 **Each import is one write and one Undo step.** An Assignment with its link and
 baseline lands in a single write through the plan's store, and so do a Project
@@ -1529,26 +1535,39 @@ disclosure. The disclosure is collapsed on every fresh panel open: its summary
 button shows `Linked items (N)`, the quiet Assignment count when several
 Assignments share or follow the items, and terse right-aligned badges for a
 conflict a run found, gone work items and archived records (`1 conflict`,
-`1 gone`, `1 archived`). Opened, it is a grouped table inside a 16rem-bounded
-scroll: a sticky column header row (`Work item`, `Record / Assignment`,
-`Person`, `Flags`, `Actions`), then each Project as a section heading and its
-work items beneath it. A single linked record is one row; a work item with
-several Assignments is a work-item row (`N Assignments` in the Record column,
-work-item flags) with its Assignment rows beneath it, each carrying a
-continuation mark in the Work item cell, its record name, Person and flags. Long
-and unnamed names and Person names truncate with an ellipsis and carry the full
-text as a title. One `actions` button on each row opens a positioned menu with
-`Sync work item #N` on the work-item row and on Assignment rows (sync is per
-work item and title-only; on an Assignment row the title says so) and
-`Unlink this Assignment` or `Unlink this Project` on record rows. A
-single-record row's menu carries both; a multi-Assignment work-item row carries
-Sync alone; archived and gone records drop Sync and keep Unlink; a missing
-connection leaves Sync withheld with the existing reason while Unlink stays
-live. A run that finds a conflict or a gone item expands the section; a quiet
-open never moves it, and collapsing again keeps the badges visible. The two
-explanations that used to sit under those presses are gone: what an import does
-one item at a time, and that a sync compares the title only and writes nothing
-until Apply, are on the presses' own titles. Nothing about the URL, the token or the mapping's levels is in it: the
+`1 gone`, `1 archived`). Opened, it is a linked-items tree inside a
+16rem-bounded scroll, with no column-header row: one expandable root row per
+Project showing the Project's linked work item (`Epic #980` style, or
+`not linked` when it has none), the Project name, a quiet child-work-item count
+in the assignee/count column and the row `⋯` actions menu. Expanding the Project
+shows each linked work item as its own aligned row underneath: a single
+Assignment stays inline with its Person, while a work item with several
+Assignments shows a disclosure and `N Assignments` in that same column and
+expands to each Assignment row one indent deeper with its name, Person and menu.
+All rows share one typographic voice (Archivo, 14px, 84% width, regular weight)
+and one chevron, with quiet Person and count columns and flags (`Conflict`,
+`Gone`, `Archived`) inline only when present. Long and unnamed names and Person
+names truncate with an ellipsis and carry the full text as a title. One `⋯`
+actions button on each row opens a positioned menu with separators between sync
+and unlink scopes: a Project row with a link offers `Sync work item #N`,
+`Sync work item #N and all its children`, `Unlink this Project` and
+`Unlink this Project and all its children`; a Project with no linked Project
+work item withholds those two Project actions and offers
+`Sync its linked children (N work items)` and
+`Unlink all its children (N work items)`; a single-Assignment row offers
+`Sync work item #N` and `Unlink this Assignment`; a multi-Assignment row offers
+`Sync work item #N`, `Sync work item #N and all its assignments` and
+`Unlink all N Assignments` (both sync entries send the same unique work item
+ids, because sync is per work item); and an opened Assignment row offers
+`Sync work item #N` and `Unlink this Assignment`. Archived records lose Sync
+and keep Unlink; a missing connection or a gone item leaves Sync withheld with
+the existing reason while Unlink stays live; multi-Assignment rows allow Sync
+while at least one record is active. A run that finds a conflict or a gone item
+expands the section and every Project and multi-Assignment ancestor of its row;
+a quiet open never moves it, and collapsing again keeps the badges visible. The
+two explanations that used to sit under those presses are gone: what an import
+does one item at a time, and that a sync compares the title only and writes
+nothing until Apply, are on the presses' own titles. Nothing about the URL, the token or the mapping's levels is in it: the
 settings are the other door. The row a record shows is in that record's own
 panel rather than in either of these: an Assignment's `ADO` row, or a Project's,
 with the id as the link to the work item, or `not linked`. A live unlinked
@@ -1813,48 +1832,71 @@ row's `Sync`, because the server compares afresh and applies an answer only wher
 its conflict is still there. Nothing else on the plan moves, and `Last full sync`
 stays where it is.
 
-**The list is drawn from the plan, grouped by work item.** The operations panel
-lists every work item that carries a link, in a disclosure that starts
-collapsed with a summary of `Linked items (N)`, the quiet Assignment count when
-several share or follow them, and terse badges for conflicts a run found, gone
-work items and archived records. Opened, it is a grouped table inside a
-16rem-bounded scroll, grouped under the Project each work item sits on in the
-plan's own order. The sticky header row names the five columns: `Work item`,
-`Record / Assignment`, `Person`, `Flags`, `Actions`. A work item with one linked
-record renders as one row - the work item's type and id (the id a link opening
-the item in a new tab), the PACT record's name, its Person, its flags and its
-actions menu. A work item with several linked Assignments renders **one
-work-item row**: the shared diff and conflict boxes drawn once beneath its
-rows, `N Assignments` in the Record column, the work-item flags, and its
-Assignment rows beneath it - each with a continuation mark in the Work item
-cell, the record's name, Person, flags (`Archived`, `Gone`) and its own
-actions menu. Long and unnamed names and Person names truncate with an ellipsis
-and carry the full text as a native title; an unnamed Assignment stays quiet.
-The actions menu on the work-item row offers `Sync work item #N`; an Assignment
-row's menu offers `Sync work item #N` too (with a title saying sync is per work
-item and title-only) and `Unlink this Assignment`. A single-record row's menu
-has both; a multi-Assignment work-item row's menu has Sync alone, with each
-record's Unlink on its own row. Drawing it costs nothing: it is the plan, not a
-query, so there is no Azure DevOps call when the panel opens and no read of
-fifty work items, and a refused or absent connection still draws the whole list
-- it withholds the Sync items while Unlink stays live.
+**The list is drawn from the plan as a tree.** The operations panel lists every
+linked work item, in a disclosure that starts collapsed with a summary of
+`Linked items (N)`, the quiet Assignment count when several share or follow
+them, and terse badges for conflicts a run found, gone work items and archived
+records. Opened, it is a linked-items tree inside a 16rem-bounded scroll, in the
+plan's own order. Each Project with any linked record gets one expandable root
+row - its linked Project work item (or the quiet `not linked` when it has none),
+the Project name, the quiet child-work-item count in the assignee/count column,
+inline flags and its `⋯` actions menu - and no separate Project heading or
+`PROJECT` label exists. Expanding the root shows each linked work item as its
+own aligned row beneath it, with its type and id (the id a link opening the item
+in a new tab) in the fixed work-item column; a single Assignment stays inline
+with its Person, and a work item with several linked Assignments shows a
+disclosure and `N Assignments`, expanding to its Assignment rows one indent
+deeper - each with the Assignment's name (or the quiet `an unnamed Assignment`),
+its Person, inline flags (`Archived`, `Gone`) and its own actions menu. The
+shared diff, conflict boxes and result notes are drawn once beneath the work
+item's own row. Rows align in one grid per hierarchy level, with the work-item
+column, the assignee/count column and the actions column fixed across the tree;
+the Project and work-item names and the work-item links share one typographic
+voice (Archivo, 14px, 84% width, regular weight, only the underline
+distinguishing the link), while People and counts stay quiet in `--fs-data` and
+`--ink-soft`. Long and unnamed names and Person names truncate with an ellipsis
+and carry the full text as a native title. Each row's `⋯` menu acts on that row
+alone or on the row and everything underneath it, with a separator between sync
+and unlink scopes and a title on every item naming exactly what stays and what
+goes: a Project with a linked work item offers `Sync work item #N`,
+`Sync work item #N and all its children` (withheld with a title when nothing sits
+underneath), `Unlink this Project` and `Unlink this Project and all its
+children`; a Project without one withholds its Project actions and offers
+`Sync its linked children (N work items)` and `Unlink all its children (N work
+items)`; a single-Assignment row offers `Sync work item #N` and
+`Unlink this Assignment`; a multi-Assignment row offers `Sync work item #N`,
+`Sync work item #N and all its assignments` and `Unlink all N Assignments`,
+both sync entries sending the same unique work item id set because PACT syncs
+per work item; and an opened Assignment row offers `Sync work item #N` and
+`Unlink this Assignment`. A Project-scoped sync collects the deduped ids of the
+Project work item and its children (or the children alone) and its result lands
+on every row it covered. Group unlinks send one explicit `records` batch to the
+unlink route, which validates every record, unlinks all the Project and
+Assignment links in one plan write, prunes the shared baselines once and is one
+Undo step back; a single `Unlink this Project` or `Unlink this Assignment` keeps
+the single-record route unchanged. Drawing the tree costs nothing: it is the
+plan, not a query, so there is no Azure DevOps call when the panel opens or when
+a Project or row expands, and a large plan with many Projects opens short
+because collapsed Projects draw only their root rows. A refused or absent
+connection still draws the whole tree - it withholds the Sync items while Unlink
+stays live.
 
 **A conflict mark lasts for the panel's session.** A conflict is not stored in
 the plan and is not re-found by drawing the list, so the marks are what a run in
 this session reported: they appear when a run finds them, and they stay on their
 rows until the panel closes. The summary badge counts them without opening the
-section, and a run that finds a conflict or a gone item expands the section
-rather than leaving the finding behind a collapsed row. Reopening the panel
-starts from a quiet, collapsed list, which is the honest state - nothing has
-been compared since.
+section, and a run that finds a conflict or a gone item expands the section and
+the Project and multi-Assignment ancestors of the finding's row rather than
+leaving it behind a collapsed row. Reopening the panel starts from a quiet,
+collapsed tree, which is the honest state - nothing has been compared since.
 
 **Two rows that are linked but must not be synced.** A work item that answered
-**404** stays in the list as one row per work item, flagged `Gone`, with each
-record row's actions menu carrying `Unlink` and no `Sync`, which ends that
-record's link and leaves its dates, share, tags and note exactly as they were.
-An **archived** record is listed too, marked `Archived`, with `Unlink` alone and
-no `Sync` in its menu: its work is history and is not rewritten or synced, but a
-stale link on it still needs a way off.
+**404** stays in the tree as one work-item row, flagged `Gone`, with its Sync
+menu items withheld with the gone refusal title and its Unlink items live -
+which ends a record's link and leaves its dates, share, tags and note exactly as
+they were. An **archived** record is listed too, marked `Archived`, with no Sync
+item and its Unlink item kept: its work is history and is not rewritten or
+synced, but a stale link on it still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
 on the plan to compare, a token that may not write (403, naming **Work Items
@@ -1872,14 +1914,19 @@ dropdown. Under it `Sync all` reads every linked item and draws the preview
 line, with each item's moving fields laid on that item's row, then holds the
 `Apply` press that commits them, and carries `Last full sync: …` beside it.
 Under that is the linked-items disclosure: the summary button with the count,
-the quiet Assignment count and the terse badges, opening the grouped table of
-Projects and work items. Each row has one `⋯` actions button opening a
-positioned menu: `Sync work item #N` and `Unlink this Assignment` / `Unlink this
-Project` where they apply. A conflict is a box beneath the work item's rows,
+the quiet Assignment count and the terse badges, opening the expandable tree of
+Projects, linked work items and Assignment rows. Each row has one `⋯` actions
+button opening a positioned menu: the Project row offers its Project-only and
+Project-and-children sync and unlink scopes (or the child scopes when it has no
+linked Project work item), a work-item row offers `Sync work item #N` (and the
+wider sync entry on a multi-Assignment row) plus its one or all-Assignments
+unlink, and an opened Assignment row offers `Sync work item #N` and
+`Unlink this Assignment`. A conflict is a box beneath the work item's row,
 drawn once, with `Take PACT's` and `Take ADO's`. The whole sync block follows
 the same rule as the button that opened the panel: its Sync items are withheld
 while the connection is half missing, with the reason on the item and in the
-panel's line, and a run's findings land on the row of the item they are about.
+panel's line, and a run's findings land on the row of the item they are about
+and open every ancestor above them.
 
 ## Logging
 

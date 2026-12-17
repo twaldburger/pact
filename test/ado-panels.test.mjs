@@ -293,7 +293,7 @@ test("a run's findings land on the work-item row they are about", () => {
   assert.match(OPERATIONS, /var state = stateOf\(move\.workItemId\);/);
   assert.match(OPERATIONS, /state\.lines\.push\(\{ text: move\.move, tone: "" \}\);/);
   assert.match(OPERATIONS, /stateOf\(entry\.workItemId\)\.lines\.push\(\{ text: entry\.message, tone: "is-failed" \}\);/);
-  assert.match(OPERATIONS, /stateOf\(entry\.workItemId\)\.gone = entry;/);
+  assert.match(OPERATIONS, /state\.gone = entry;/);
   // A move's row is the rule's own words - `moved from X to Y`, its Projects both
   // named - and the sentence saying it happens only when the run is applied.
   assert.match(OPERATIONS, /state\.lines\.push\(\{ text: move\.message, tone: "" \}\);/);
@@ -302,16 +302,21 @@ test("a run's findings land on the work-item row they are about", () => {
   assert.match(OPERATIONS, /function adoptResults\(payload, workItemIds\) \{[\s\S]*\(payload\.missing \|\| \[\]\)/);
 });
 
-test("a gone item's row stays, flagged, with the press that ends the link", () => {
+test("a gone item's row stays, flagged, with Sync withheld and Unlink kept", () => {
   // A work item that answered 404 is not touched and is not dropped from the
-  // list: its row is marked, carries the run's own sentence, and its menu offers
-  // only the Unlink that ends a link without touching the record.
+  // tree: its row is marked, carries the run's own sentence, withholds Sync
+  // with the gone refusal title and keeps the Unlink that ends a link without
+  // touching the record.
   assert.match(OPERATIONS, /if \(state && state\.gone\) flags\.push\("Gone"\);/);
-  assert.match(OPERATIONS, /if \(kind === "head"\) sync = active && !gone;\s*else sync = !!\(record && !record\.archived && !gone\);/);
+  assert.match(OPERATIONS, /function goneSyncTitle\(\) \{\s*return "This work item is gone from Azure DevOps; Sync is withheld\.";/);
+  assert.match(OPERATIONS, /if \(gone\) \{ refuseSync\(goneSyncTitle\(\), ids\); return; \}/);
+  assert.match(OPERATIONS, /disabled: !connection\.enabled \|\| gone,/);
   assert.match(OPERATIONS, /label: "Unlink this " \+ \(record\.kind === "project" \? "Project" : "Assignment"\)/);
   // It posts the plan write that unlinks, and nothing else: no confirmation
-  // dialog, and no call to Azure DevOps.
-  assert.match(OPERATIONS, /return api\("POST", "\/api\/ado\/unlink", \{ place: row\.kind, id: row\.recordId \}\)/);
+  // dialog, and no call to Azure DevOps. Single unlinks keep the one-record
+  // route and group unlinks send the batch `records` array.
+  assert.match(OPERATIONS, /function unlinkOne\(place, id\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ place: place, id: id \}\)/);
+  assert.match(OPERATIONS, /function unlinkBatch\(records\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ records: records \}\)/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
   // Then the plan as the store holds it and the list read again, because the
   // record is no longer linked and its row must come from the server's answer
