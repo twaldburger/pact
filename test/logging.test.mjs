@@ -24,6 +24,7 @@ import { createServer } from "../server.mjs";
 import {
   createLog,
   levelFrom,
+  requestStartEvent,
   requestEvent,
   requestOrigin,
   adoEvent,
@@ -114,8 +115,8 @@ async function start(options) {
   return { base: "http://127.0.0.1:" + server.address().port, lines: lines, notes: notes, stub: stub };
 }
 
-// The server's line is written on the response's `close`, which lands just
-// after the client has its answer: one turn of the event loop is enough.
+// The server's closing line is written on the response's `close`, which lands
+// just after the client has its answer: one turn of the event loop is enough.
 function settle() {
   return new Promise((done) => setTimeout(done, 10));
 }
@@ -190,11 +191,14 @@ function boundaryLines(app, boundary) {
   return app.lines.filter((line) => columns(head(line)).boundary === boundary);
 }
 
-// The columns of one line, in the order formatEvent writes them. The padding is
-// spaces, so the columns are read by splitting on the runs rather than on one.
+// The columns of one line, in the order formatEvent writes them after the
+// three-column tree gutter. The padding is spaces, so the columns are read by
+// splitting on the runs rather than on one.
 function columns(line) {
-  const parts = line.trim().split(/\s+/);
+  const gutter = line.slice(0, 3);
+  const parts = line.slice(3).trim().split(/\s+/);
   return {
+    gutter: gutter,
     clock: parts[0],
     id: parts[1],
     boundary: parts[2],
@@ -239,12 +243,16 @@ test("an unknown level says so once, and still logs at info", () => {
     write: (line) => lines.push(line),
     note: (note) => notes.push(note)
   });
-  log.request({ method: "GET", path: "/api/ado", status: 200, ms: 1 });
-  log.request({ method: "GET", path: "/api/ado/links", status: 200, ms: 1 });
+  log.requestStart({ id: "0001", method: "GET", path: "/api/ado" });
+  log.requestClose({ id: "0001", method: "GET", path: "/api/ado", status: 200, ms: 1 });
+  log.requestStart({ id: "0002", method: "GET", path: "/api/ado/links" });
+  log.requestClose({ id: "0002", method: "GET", path: "/api/ado/links", status: 200, ms: 1 });
   assert.equal(notes.length, 1, "the note is written once, not per line");
   assert.equal(log.level, "info");
-  assert.equal(lines.length, 2, "a typo must not leave somebody without logs");
+  assert.equal(lines.length, 4, "a typo must not leave somebody without logs");
   assert.equal(lines[0].includes("?"), false);
+  assert.equal(lines[0].slice(0, 3), "   ", "a start header has a blank gutter");
+  assert.equal(lines[1].slice(0, 3), "└─ ", "a closing line has the closing gutter");
 });
 
 /* --- the line, built from an event --------------------------------------- */
@@ -257,6 +265,7 @@ test("a request event is the request's own fields, and its line renders them", (
     at: at,
     id: "0001",
     boundary: "api",
+    phase: "close",
     method: "PATCH",
     path: "/api/ado/test",
     status: "200",
@@ -269,14 +278,40 @@ test("a request event is the request's own fields, and its line renders them", (
   const line = formatEvent(event);
   // The whole shape of a line, in one place: a change of shape is meant to fail
   // here rather than drift quietly.
-  assert.equal(line, "03:04:05.006 0001 api PATCH  200    13ms /api/ado/test");
+  assert.equal(line, "└─ 03:04:05.006 0001 api PATCH  200    13ms /api/ado/test");
+});
+
+test("a request start header carries pending status and duration placeholders", () => {
+  const at = new Date(2024, 0, 2, 3, 4, 5, 6);
+  const event = requestStartEvent({ at: at, id: "0001", method: "patch", path: "/api/ado/test" });
+
+  assert.deepEqual(event, {
+    at: at,
+    id: "0001",
+    boundary: "api",
+    phase: "start",
+    method: "PATCH",
+    path: "/api/ado/test",
+    status: "",
+    ms: 0,
+    error: "",
+    sent: "",
+    received: ""
+  });
+
+  const line = formatEvent(event);
+  assert.equal(line, "   03:04:05.006 0001 api PATCH  ...     ... /api/ado/test");
+  assert.equal(columns(line).status, "...");
+  assert.equal(columns(line).ms, "...");
 });
 
 test("a call with no answer says so rather than claiming a status", () => {
   const event = adoEvent({ at: new Date(2024, 0, 2, 3, 4, 5, 6), id: "0002", method: "get", path: ORGANIZATION + "/x", ms: 0 });
   assert.equal(event.status, "-");
   assert.equal(event.boundary, "ado");
+  assert.equal(event.phase, "", "an ADO call outside any request has no tree phase");
   const line = columns(formatEvent(event));
+  assert.equal(line.gutter, "   ", "an ADO call outside any request keeps a blank gutter");
   assert.equal(line.status, "-");
   assert.equal(line.ms, "0ms");
 });
@@ -299,6 +334,7 @@ test("the columns line up whatever the method and the length of the address", ()
   assert.equal(columns(short).ms, "3ms");
   assert.equal(columns(head(long)).ms, "1234ms");
   assert.equal(addressStart(short), addressStart(head(long)));
+  assert.equal(addressStart(short), 44, "three gutter columns plus the 41-column address offset");
 
   // The origin is part of the address, and the address is last: naming where a
   // request went moves no column, on an answered line or on one whose status is
@@ -316,6 +352,56 @@ test("the columns line up whatever the method and the length of the address", ()
   assert.equal(addressStart(served), addressStart(short));
   assert.equal(columns(noAnswer).status, "-");
   assert.equal(addressStart(noAnswer), addressStart(short));
+});
+
+test("the tree gutter marks start, child, closing and body lines, and columns stay aligned", () => {
+  const at = new Date(2024, 0, 2, 3, 4, 5, 6);
+  const start = formatEvent(requestStartEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/import" }));
+  const child = formatEvent(adoEvent({
+    at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 4, phase: "child"
+  }));
+  const close = formatEvent(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/import", status: 200, ms: 10 }));
+  const solo = formatEvent(adoEvent({ at: at, id: "0002", method: "GET", path: ORGANIZATION + "/solo", status: 200, ms: 2 }));
+
+  assert.equal(start.slice(0, 3), "   ", "a start header has a blank gutter");
+  assert.equal(child.slice(0, 3), "├─ ", "a child has the branch gutter");
+  assert.equal(close.slice(0, 3), "└─ ", "a closing line has the closing gutter");
+  assert.equal(solo.slice(0, 3), "   ", "an ADO call outside any request keeps a blank gutter");
+  [start, child, close, solo].forEach((line) => assert.equal(addressStart(line), 44, line));
+  [start, child, close].forEach((line) => {
+    assert.equal(columns(line).clock, "03:04:05.006");
+    assert.equal(columns(line).id, "0001");
+  });
+});
+
+test("a solo ADO call keeps its current line shape with a blank gutter, bodies included", () => {
+  const lines = [];
+  const log = createLog({ level: "debug", write: (line) => lines.push(line) });
+  log.ado({ id: "0007", method: "GET", path: ORGANIZATION + "/solo", status: 200, ms: 2, received: '{"ok":true}' });
+  const parts = lines[0].split("\n");
+  assert.equal(parts[0].slice(0, 3), "   ");
+  assert.equal(parts[1], " ".repeat(44) + 'response: {"ok":true}');
+});
+
+test("a debug body under a request's ADO child continues the gutter and aligns to the address", () => {
+  const lines = [];
+  const log = createLog({ level: "debug", write: (line) => lines.push(line) });
+  log.requestStart({ id: "0008", method: "POST", path: "/api/ado/import" });
+  log.ado({
+    id: "0008", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 4,
+    sent: '{"q":1}', received: '{"ok":true}'
+  });
+  log.requestClose({ id: "0008", method: "POST", path: "/api/ado/import", status: 200, ms: 10 });
+
+  assert.equal(lines.length, 3, lines.join("\n"));
+  assert.equal(lines[0].slice(0, 3), "   ");
+  const parts = lines[1].split("\n");
+  assert.equal(parts.length, 3, lines[1]);
+  assert.equal(parts[0].slice(0, 3), "├─ ");
+  assert.equal(addressStart(parts[0]), 44);
+  assert.equal(parts[1], "│  " + " ".repeat(41) + 'request: {"q":1}');
+  assert.equal(parts[2], "│  " + " ".repeat(41) + 'response: {"ok":true}');
+  assert.equal(lines[2].slice(0, 3), "└─ ");
 });
 
 /* --- the address's origin: where an api line went ------------------------ */
@@ -344,20 +430,24 @@ test("an api line names the origin the server is listening on, whatever PORT it 
   assert.equal(res.status, 200);
 
   const inbound = boundaryLines(app, "api");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
-  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/test");
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  assert.equal(columns(inbound[0]).gutter, "   ");
+  assert.equal(columns(inbound[0]).status, "...");
+  assert.equal(columns(inbound[1]).gutter, "└─ ");
+  assert.equal(columns(inbound[1]).status, "200");
+  inbound.forEach((line) => assert.equal(columns(line).rest, app.base + "/api/ado/test"));
 });
 
 test("a request that arrived naming port 4173 logs that origin, not the port PACT listens on", async () => {
   const app = await start();
-  // Something in front of PACT forwards the caller's own address. The line has
-  // to name the one the press used, or it reports a port nobody asked for.
+  // Something in front of PACT forwards the caller's own address. Both lines
+  // have to name the one the press used, or they report a port nobody asked for.
   const res = await callNamingHost(app.base, "localhost:4173", "POST", "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
   assert.equal(res.status, 200);
 
   const inbound = boundaryLines(app, "api");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
-  assert.equal(columns(inbound[0]).rest, "http://localhost:4173/api/ado/test");
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  inbound.forEach((line) => assert.equal(columns(line).rest, "http://localhost:4173/api/ado/test"));
 });
 
 test("a request that arrived without a Host is still logged with an origin", async () => {
@@ -365,23 +455,45 @@ test("a request that arrived without a Host is still logged with an origin", asy
   await callWithoutHost(app.base, "GET", "/api/ado");
 
   const inbound = boundaryLines(app, "api");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
   // The address this connection landed on: 127.0.0.1 and the port it is on, so
   // a reader still sees where the call went rather than a bare path.
-  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado");
+  inbound.forEach((line) => assert.equal(columns(line).rest, app.base + "/api/ado"));
 });
 
 test("the query rule holds at both levels, with the origin on the address", async () => {
   const info = await start();
   await call(info.base, "GET", "/api/ado/links?archived=1");
-  const atInfo = columns(boundaryLines(info, "api")[0]).rest;
-  assert.equal(atInfo, info.base + "/api/ado/links");
-  assert.equal(atInfo.includes("?"), false, atInfo);
+  const infoLines = boundaryLines(info, "api");
+  assert.equal(infoLines.length, 2, info.lines.join("\n"));
+  infoLines.forEach((line) => {
+    const rest = columns(line).rest;
+    assert.equal(rest, info.base + "/api/ado/links");
+    assert.equal(rest.includes("?"), false, rest);
+  });
 
   const debug = await start({ level: "debug" });
   await call(debug.base, "GET", "/api/ado/links?archived=1");
-  const atDebug = columns(boundaryLines(debug, "api")[0]).rest;
-  assert.equal(atDebug, debug.base + "/api/ado/links?archived=1");
+  const debugLines = boundaryLines(debug, "api");
+  assert.equal(debugLines.length, 2, debug.lines.join("\n"));
+  debugLines.forEach((line) => {
+    assert.equal(columns(line).rest, debug.base + "/api/ado/links?archived=1");
+  });
+});
+
+test("a start header follows the same query and credential rules as every line", () => {
+  const at = new Date(2024, 0, 2, 3, 4, 5, 6);
+  const url = "http://localhost:4173/api/ado/links?archived=1&token=" + TOKEN;
+  const start = requestStartEvent({ at: at, id: "0001", method: "GET", path: url });
+
+  const info = formatEvent(start);
+  assert.equal(columns(info).rest, "http://localhost:4173/api/ado/links");
+  assert.equal(info.includes("?"), false, info);
+
+  const debug = formatEvent(start, "debug");
+  assert.equal(debug.includes("archived=1"), true, debug);
+  assert.equal(debug.includes("token=" + REDACTED), true, debug);
+  assert.equal(debug.includes(TOKEN), false, debug);
 });
 
 /* --- the query string: only at debug, and masked there ------------------- */
@@ -390,7 +502,7 @@ test("at info an address logs only its path", () => {
   const url = ORGANIZATION + "/PACT/_apis/wit/classificationnodes/iterations?$depth=5&api-version=7.1";
   const at = new Date(2024, 0, 2, 3, 4, 5, 6);
   const info = formatEvent(adoEvent({ at: at, id: "0001", method: "GET", path: url, status: 200, ms: 4 }));
-  assert.equal(info, "03:04:05.006 0001 ado GET    200     4ms " +
+  assert.equal(info, "   03:04:05.006 0001 ado GET    200     4ms " +
     ORGANIZATION + "/PACT/_apis/wit/classificationnodes/iterations");
   assert.equal(info.includes("?"), false, info);
 });
@@ -463,11 +575,15 @@ test("at info neither a request body nor a response body is printed", () => {
 
 test("a long body is cut to a readable length with an explicit marker", () => {
   const long = "x".repeat(BODY_LIMIT + 500);
-  const line = formatEvent(adoEvent({ id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 4, received: long }), "debug");
+  const line = formatEvent(adoEvent({
+    id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 4, phase: "child", received: long
+  }), "debug");
   assert.equal(line.includes("truncated"), true, line.slice(-200));
   assert.equal(line.includes(long), false, "the whole body was printed");
   // The marker sits within a readable distance of the cut, not at line end.
   assert.match(line, new RegExp("truncated: 500 of " + long.length + " characters not shown"));
+  // The child's body continues the tree gutter and stays aligned to the address.
+  assert.equal(line.split("\n")[1].startsWith("│  " + " ".repeat(41)), true, line.split("\n")[1]);
   // An empty body adds no line at all.
   const quietBody = formatEvent(adoEvent({ id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 4 }), "debug");
   assert.equal(quietBody.split("\n").length, 1, quietBody);
@@ -482,25 +598,62 @@ test("one request that calls Azure DevOps writes both lines under one id", async
 
   const inbound = app.lines.filter((line) => columns(head(line)).boundary === "api");
   const outbound = app.lines.filter((line) => columns(head(line)).boundary === "ado");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
   assert.equal(outbound.length, 4, app.lines.join("\n"));
 
   const id = columns(inbound[0]).id;
   assert.match(id, /^[0-9a-z]{4}$/);
+  assert.equal(columns(inbound[1]).id, id);
   outbound.forEach((line) => assert.equal(columns(head(line)).id, id, "this call names another request: " + line));
 
+  // The start header opens the group, children print live beneath it, and the
+  // closing line arrives last.
+  assert.equal(app.lines[0], inbound[0], "the start header is not first");
+  assert.equal(app.lines[app.lines.length - 1], inbound[1], "the closing line is not last");
+  outbound.forEach((line) => {
+    const at = app.lines.indexOf(line);
+    assert.ok(at > 0 && at < app.lines.length - 1, "an ADO line printed outside its request group");
+  });
+  assert.equal(columns(inbound[0]).gutter, "   ");
   assert.equal(columns(inbound[0]).method, "POST");
-  assert.equal(columns(inbound[0]).status, "200");
-  // The press's line says where it went; the calls it caused keep their own
+  assert.equal(columns(inbound[0]).status, "...");
+  assert.equal(columns(inbound[0]).ms, "...");
+  assert.equal(columns(inbound[1]).gutter, "└─ ");
+  assert.equal(columns(inbound[1]).method, "POST");
+  assert.equal(columns(inbound[1]).status, "200");
+  assert.match(columns(inbound[1]).ms, /^[0-9]+ms$/);
+  // The press's lines say where they went; the calls it caused keep their own
   // whole address, organisation and project included.
   assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/test");
+  assert.equal(columns(inbound[1]).rest, app.base + "/api/ado/test");
   outbound.forEach((line) => {
+    assert.equal(columns(head(line)).gutter, "├─ ");
     assert.equal(columns(head(line)).method, "GET");
     assert.equal(columns(head(line)).status, "200");
     assert.match(columns(head(line)).rest, /^https:\/\/dev\.azure\.com\/example\//);
     // The address is the path at info: no query string travels to a line.
     assert.equal(columns(head(line)).rest.includes("?"), false, line);
   });
+});
+
+test("a request that makes no ADO calls still shows its start and closing lines", async () => {
+  const app = await start();
+  const res = await call(app.base, "GET", "/api/ado/links");
+  assert.equal(res.status, 200);
+
+  const inbound = boundaryLines(app, "api");
+  const outbound = boundaryLines(app, "ado");
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  assert.equal(outbound.length, 0, "a zero-child request made an ADO call");
+  assert.equal(columns(inbound[0]).gutter, "   ");
+  assert.equal(columns(inbound[0]).status, "...");
+  assert.equal(columns(inbound[0]).ms, "...");
+  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado/links");
+  assert.equal(columns(inbound[1]).gutter, "└─ ");
+  assert.equal(columns(inbound[1]).status, "200");
+  assert.match(columns(inbound[1]).ms, /^[0-9]+ms$/);
+  assert.equal(columns(inbound[1]).rest, app.base + "/api/ado/links");
+  assert.equal(columns(inbound[1]).id, columns(inbound[0]).id);
 });
 
 test("at info a request that touches nothing Azure DevOps prints nothing at all", async () => {
@@ -528,9 +681,11 @@ test("a request that throws is still logged, with the status it sent", async () 
   }
   assert.equal(res.status, 500);
   const inbound = app.lines.filter((line) => columns(head(line)).boundary === "api");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
-  assert.equal(columns(inbound[0]).status, "500");
-  assert.equal(columns(inbound[0]).rest, app.base + "/api/ado");
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  assert.equal(columns(inbound[0]).status, "...");
+  assert.equal(columns(inbound[1]).status, "500");
+  assert.equal(columns(inbound[1]).gutter, "└─ ");
+  assert.equal(columns(inbound[1]).rest, app.base + "/api/ado");
 });
 
 test("a call with no answer logs its transport error code", async () => {
@@ -545,9 +700,13 @@ test("a call with no answer logs its transport error code", async () => {
 
   const outbound = app.lines.filter((line) => columns(head(line)).boundary === "ado");
   assert.equal(outbound.length, 1, app.lines.join("\n"));
+  assert.equal(columns(outbound[0]).gutter, "├─ ");
   assert.equal(columns(outbound[0]).status, "-");
   assert.equal(outbound[0].endsWith(" ECONNRESET"), true, outbound[0]);
   assert.equal(columns(outbound[0]).rest.includes("_apis/projects/PACT"), true, outbound[0]);
+  const inbound = boundaryLines(app, "api");
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  assert.equal(columns(inbound[1]).status, "502");
 });
 
 /* --- debug, end to end --------------------------------------------------- */
@@ -561,8 +720,18 @@ test("at debug the press and its calls carry addresses, bodies and one id", asyn
   assert.equal(outbound.length, 4, app.lines.join("\n"));
   // The query is back: api-version is on every call's address.
   outbound.forEach((line) => assert.equal(head(line).includes("api-version=7.1"), true, line));
-  // And every call's answer is printed beneath it.
-  outbound.forEach((line) => assert.equal(line.includes("\n"), true, line));
+  // And every call's answer is printed beneath it, continuing the child gutter
+  // and aligned to the address column at 44 (3 gutter + 41).
+  outbound.forEach((line) => {
+    assert.equal(line.includes("\n"), true, line);
+    const parts = line.split("\n");
+    assert.equal(parts[0].slice(0, 3), "├─ ", line);
+    assert.equal(addressStart(parts[0]), 44, line);
+    parts.slice(1).forEach((part) => {
+      assert.equal(part.slice(0, 3), "│  ", part);
+      assert.equal(part.startsWith("│  " + " ".repeat(41)), true, part);
+    });
+  });
   assert.equal(app.lines.join("\n").includes('response: {"id":"proj-1","name":"PACT"}'), true, app.lines.join("\n"));
 });
 
@@ -604,8 +773,29 @@ test("at debug an inbound request's own body is not printed", async () => {
   const res = await call(app.base, "POST", "/api/ado/import", { id: "not-a-number" });
   assert.equal(res.status, 409);
   const inbound = app.lines.filter((line) => columns(head(line)).boundary === "api");
-  assert.equal(inbound.length, 1, app.lines.join("\n"));
-  assert.equal(inbound[0].includes("not-a-number"), false, inbound[0]);
+  assert.equal(inbound.length, 2, app.lines.join("\n"));
+  inbound.forEach((line) => {
+    assert.equal(line.includes("not-a-number"), false, line);
+    assert.equal(columns(line).gutter === "   " || columns(line).gutter === "└─ ", true);
+  });
+});
+
+test("the log is compact and carries no ANSI escapes", async () => {
+  for (const level of ["info", "debug"]) {
+    const app = await start({ level: level });
+    await call(app.base, "POST", "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await call(app.base, "GET", "/api/ado/links");
+    const all = app.lines.join("\n");
+    assert.equal(all.includes("\u001b"), false, "an ANSI escape reached the " + level + " log");
+    app.lines.forEach((line) => {
+      assert.notEqual(line, "", "a blank line separates groups");
+      assert.notEqual(line.trim(), "", "a whitespace-only line separates groups");
+      line.split("\n").forEach((part) => assert.notEqual(part, "", "a blank line inside a group"));
+      line.split("\n").forEach((part) => {
+        assert.match(part.slice(0, 3), /^(   |├─ |└─ |│  )$/, part);
+      });
+    });
+  }
 });
 
 /* --- the token, which this slice is judged on --------------------------- */

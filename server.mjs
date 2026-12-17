@@ -221,31 +221,39 @@ export function createServer(store, options) {
   }
 
   return http.createServer((req, res) => {
-    // This chain is the one place a request passes, so its line is written once
-    // here rather than from each route. It is written when the response is done
-    // - `close` is reached by a request that threw or was aborted too - and
-    // measured on a monotonic clock. A request killed before any header went
-    // out has no status to report, and says so rather than claiming a 200.
+    // This chain is the one place a request passes, so its lines are written
+    // here rather than from each route: a start header on arrival and a closing
+    // line when the response is done. `close` is reached by a request that
+    // threw or was aborted too, and both are measured on a monotonic clock. A
+    // request killed before any header went out has no status to report, and
+    // says so rather than claiming a 200.
     const started = performance.now();
-    // Only a request that touches Azure DevOps keeps a line, and only it mints
-    // an id: every other call is already in the browser's Network panel, and
-    // logging it twice is noise rather than a second opinion. The page's static
-    // files would also leave gaps in the sequence for a reader to wonder about.
+    // Only a request that touches Azure DevOps keeps its lines, and only it
+    // mints an id: every other call is already in the browser's Network panel,
+    // and logging it twice is noise rather than a second opinion. The page's
+    // static files would also leave gaps in the sequence for a reader to wonder
+    // about.
     const called = String(req.url || "");
     const target = called.split("?")[0];
     const api = target === "/api/ado" || target.startsWith("/api/ado/");
     const requestId = api ? log.nextId() : "";
     if (api) {
       // The address, before the response is gone: the origin is this request's
-      // own - the address the caller used, or the one it arrived on - so the
-      // line says where the call went without a lookup, and follows the port
+      // own - the address the caller used, or the one it arrived on - so both
+      // lines say where the call went without a lookup, and follow the port
       // rather than asserting one.
       const origin = requestOrigin(req);
+      const address = origin + called;
+      log.requestStart({
+        id: requestId,
+        method: req.method,
+        path: address
+      });
       res.on("close", () => {
-        log.request({
+        log.requestClose({
           id: requestId,
           method: req.method,
-          path: origin + called,
+          path: address,
           status: res.headersSent ? res.statusCode : "-",
           ms: performance.now() - started
         });

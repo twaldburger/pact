@@ -211,7 +211,8 @@ async function start(settings) {
     fetchImpl: stub.fetchImpl,
     log: {
       nextId: () => "0001",
-      request: (entry) => requests.push(entry),
+      requestStart: () => {},
+      requestClose: (entry) => requests.push(entry),
       ado: (entry) => stub.calls.push(entry)
     }
   });
