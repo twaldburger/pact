@@ -759,8 +759,11 @@ because nothing about it is written to disk. Both buttons grey out when there is
 nothing to step to.
 
 **Where the controls are.** The two curved-arrow buttons in the top bar, after
-the grid-spacing pair. There is no keyboard shortcut, and a report disables
-both.
+the grid-spacing pair. `Ctrl+Z` steps back and `Ctrl+Y` steps forward through
+the same path as the buttons. Both keys stand down while the caret is in a text
+field, in a report, while a panel or the Options menu is open, while a drag is
+in flight, and when there is nothing to step to. A report disables both
+buttons.
 
 ## In-app help
 
