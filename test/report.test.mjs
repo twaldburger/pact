@@ -1631,8 +1631,12 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(functionSource(APP, "reportTagTableCards"), /reportTable\(headers, rows, null, cols\)/);
   assert.match(functionSource(APP, "reportTagTableCards"), /reportTable\(headers, \[\{ cells: totalCells, cls: "report-row--total" \}\], "tagtotal", cols\)/);
   assert.match(STYLE, /\.report-table--cols \{[^}]*table-layout:\s*fixed;/);
-  assert.match(STYLE, /\.report-col--name \{[^}]*width:/);
-  assert.match(STYLE, /\.report-col--num \{[^}]*width:/);
+  // The stack is the size container that plan measures its shrinking column
+  // widths and cell padding against, so the columns give way before scrolling.
+  assert.match(STYLE, /\.report-tagcards \{[^}]*container-type:\s*inline-size;/);
+  assert.match(STYLE, /\.report-table--cols th,\s*\.report-table--cols td \{[^}]*padding:[^;]*clamp\(/);
+  assert.match(STYLE, /\.report-col--name \{[^}]*width:\s*clamp\(/);
+  assert.match(STYLE, /\.report-col--num \{[^}]*width:\s*clamp\(/);
   // The chart stacks the bands bottom-up against the friendly ceiling, paints
   // each in its palette slot, and carries the report chart's focusable ruler.
   const chart = functionSource(APP, "buildAreaChart");

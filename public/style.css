@@ -1534,14 +1534,17 @@ h1, h2, h3, p { margin: 0; }
    The tag stack is one horizontal scrollport, so cards with many bucket
    columns scroll together and stay lined up column for column; each card is
    at least the stack's width and grows to its table's shared column plan.
-   The table inside a card drops its own frame so the card is the only border,
-   and keeps its sticky name column. */
+   It is also the size container the shared column plan measures its widths
+   against, so the columns shrink with the report before the scrollport has to
+   take over. The table inside a card drops its own frame so the card is the
+   only border, and keeps its sticky name column. */
 .report-tagcards {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .report-tagcards > .report-card {
@@ -1583,7 +1586,11 @@ h1, h2, h3, p { margin: 0; }
 
 /* One shared column plan for every tag table card: fixed layout and one width
    per column class, so bucket, Total and Of plan edges line up across cards
-   however wide one card's own figures or tag names are. */
+   however wide one card's own figures or tag names are. The widths and the
+   cell padding follow the tag stack's own inline size, shrinking as the report
+   narrows down to floors that still hold the longest heading (`Of plan`) and a
+   whole figure without a cut; the name column may still ellipsize a long tag.
+   Past those floors the stack's shared scrollport takes over. */
 .report-table--cols {
   table-layout: fixed;
   width: auto;
@@ -1592,12 +1599,13 @@ h1, h2, h3, p { margin: 0; }
 
 .report-table--cols th,
 .report-table--cols td {
+  padding: var(--sp-2) clamp(0.25rem, 0.4cqi, 0.5rem);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.report-col--name { width: 11rem; }
-.report-col--num { width: 4.5rem; }
+.report-col--name { width: clamp(5.5rem, 10cqi, 11rem); }
+.report-col--num { width: clamp(3.375rem, 4.5cqi, 4.5rem); }
 
 /* The plan's Total closing row stays a quiet table card under the key cards,
    without a card head of its own. */
