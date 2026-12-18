@@ -1,18 +1,18 @@
 /*
  * The operations panel's linked-items section: a disclosure below Import and
  * `Sync all` that opens collapsed on every fresh panel open, and inside its
- * bounded scroll a tree of aligned rows - one expandable Project root row, its
- * linked work items beneath it, and a multi-Assignment work item's Assignment
- * rows one step deeper. Every row carries one overflow actions menu whose items
- * act on that row alone or on the row and everything underneath it.
+ * bounded scroll a flat list of aligned rows - one expandable Project root row
+ * and one flat Assignment row per linked Assignment record beneath it. Every
+ * row carries one overflow actions menu whose items act on that row alone or on
+ * the Project and all its children.
  *
  * What is checked here is the shape the browser is handed: the summary's
- * wording and terse badges, the tree's rows, default collapse, findings
- * expanding ancestors, the menu's exact labels, scopes, titles and withheld
- * states, the sync id sets, the batch unlink, and that the list is still read
- * from the plan without an Azure DevOps call. Layout, alignment and interaction
- * are measured in the running app by ado-links-measured.test.mjs and
- * panel-drawer-measured.test.mjs.
+ * wording and terse badges, the flat rows with their n/m ordinal, default
+ * collapse, findings expanding ancestors, the menu's exact labels, scopes,
+ * titles and withheld states, the sync id sets, the batch unlink, and that the
+ * list is still read from the plan without an Azure DevOps call. Layout,
+ * alignment and interaction are measured in the running app by
+ * ado-links-measured.test.mjs and panel-drawer-measured.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -305,11 +305,11 @@ test("a run that finds a conflict or a gone item expands the section and the fin
   assert.match(STATE, /function expandForRunFindings\(workItemIds\) \{/);
   assert.match(STATE, /var foundRows = rowsCoveredBy\(workItemIds\)\.filter\(function \(row\) \{/);
   assert.match(STATE, /\(\(state\.conflicts && state\.conflicts\.length > 0\) \|\| state\.gone\)/);
-  // The section opens, every finding's Project opens, and a multi-Assignment
-  // work item opens so the finding's Assignment rows are visible too.
+  // The section opens and every finding's Project opens, so the flat
+  // Assignment rows it belongs to are visible too.
   assert.match(STATE, /setLinksExpanded\(true\);\s*\(linkState\.groups \|\| \[\]\)\.forEach\(function \(group\) \{/);
   assert.match(STATE, /projectOpen\[projectKey\(group\)\] = true;/);
-  assert.match(STATE, /if \(\(row\.records \|\| \[\]\)\.length > 1\) itemOpen\[rowKey\(group, row\)\] = true;/);
+  assert.doesNotMatch(STATE, /itemOpen|itemIsOpen|rowKey/);
   // Both kinds of run - `Sync all`'s reading and a row's press - land here
   // through the one adoptResults step.
   assert.match(OPERATIONS, /adoptResults\(result, ids\);\s*expandForRunFindings\(ids\);/);
@@ -319,7 +319,7 @@ test("a run that finds a conflict or a gone item expands the section and the fin
   assert.doesNotMatch(OPERATIONS, /loadLinks\(\)[^;]*setLinksExpanded/);
 });
 
-/* --- the tree ------------------------------------------------------------- */
+/* --- the flat list -------------------------------------------------------- */
 
 test("the old grouped table, its header, Project headings and arrows are gone", () => {
   for (const stale of ["ado__links-table", "ado__links-cols", "ado__links-project",
@@ -328,80 +328,79 @@ test("the old grouped table, its header, Project headings and arrows are gone", 
     assert.equal(APP.includes(stale), false, "stale tree code " + stale + " is still in the script");
     assert.equal(STYLE.includes("." + stale), false, "stale tree CSS ." + stale + " is still in the stylesheet");
   }
+  // The work-item rows, the nested Assignment row and the #379 kind label are
+  // gone too, not dormant.
+  for (const stale of ["ado__links-node--item", "ado__links-assignment-kind", "ado__links-main--assignment", "itemNode", "assignmentNode", "itemMenuSpec", "itemOpen", "itemIsOpen", "rowKey"]) {
+    assert.equal(APP.includes(stale), false, "stale nested-tree code " + stale + " is still in the script");
+    assert.equal(STYLE.includes("." + stale), false, "stale nested-tree CSS ." + stale + " is still in the stylesheet");
+  }
   assert.doesNotMatch(TREE, /\\u21b3|↳/);
   assert.doesNotMatch(TREE, /"Project"/);
   assert.doesNotMatch(TREE, /Work item.*Record \/ Assignment.*Person.*Flags.*Actions/);
 });
 
-test("the tree is one expandable Project root row per group, with no PROJECT label", () => {
+test("the list has one expandable Project root row per group with a two-level count", () => {
   assert.match(STATE, /function projectKey\(group\) \{/);
   assert.match(STATE, /function projectRootOf\(group\) \{/);
   assert.match(STATE, /function childRowsOf\(group\) \{/);
-  assert.match(TREE, /function projectNode\(group\) \{[\s\S]*var root = projectRootOf\(group\);[\s\S]*var childRows = childRowsOf\(group\);[\s\S]*var open = projectIsOpen\(group\);/);
+  assert.match(TREE, /function projectCountText\(childRows, group\) \{[\s\S]*var workItems = childRows\.length;\s*var assignments = assignmentCount\(group\.rows \|\| \[\]\);/);
+  assert.match(TREE, /return workItems \+ \(workItems === 1 \? " work item" : " work items"\) \+\s*" \\u00b7 " \+ assignments \+ \(assignments === 1 \? " Assignment" : " Assignments"\);/);
+  assert.match(TREE, /function projectNode\(group\) \{[\s\S]*var root = projectRootOf\(group\);\s*var childRows = childRowsOf\(group\);\s*var open = projectIsOpen\(group\);/);
   // Disclosure button with aria-expanded and the shared triangle, and the
   // Project's linked work item or the quiet `not linked` root.
-  assert.match(TREE, /function rowDisclosure\(expanded, title, onToggle\) \{[\s\S]*press\.setAttribute\("aria-expanded", expanded \? "true" : "false"\);[\s\S]*var triangle = el\("span", "ado__links-chevron"\);/);
+  assert.match(TREE, /function rowDisclosure\(expanded, title, onToggle\) \{[\s\S]*press\.setAttribute\("aria-expanded", expanded \? "true" : "false"\);\s*[\s\S]*var triangle = el\("span", "ado__links-chevron"\);/);
   assert.match(TREE, /linkCell\.appendChild\(root \? adoItemNode\(root\.link, \(root\.records \|\| \[\]\)\.length - 1\) : adoItemNode\(null\)\);/);
-  // The Project name, quiet child count and row menu.
+  // The Project name, quiet two-level count and row menu.
   assert.match(TREE, /label\.appendChild\(nameNode\(group\.project \|\| "No Project", group\.project \|\| "No Project"\)\);/);
-  assert.match(TREE, /count\.textContent = childRows\.length \+ \(childRows\.length === 1 \? " work item" : " work items"\);/);
+  assert.match(TREE, /var countText = projectCountText\(childRows, group\);/);
+  assert.match(TREE, /count\.textContent = countText;\s*count\.title = countText;/);
   assert.match(TREE, /actions\.appendChild\(rowMenuButton\("project", group, root, null, group\.project \|\| "No Project"\)\);/);
   // The Project row's own menu and its flags stay on the row.
   assert.match(TREE, /var flags = root \? headFlags\(root, state\) : \[\];/);
   assert.match(TREE, /if \(flags\.length\) label\.appendChild\(linkFlagGroup\(flags\)\);/);
 });
 
-test("expanding a Project shows each work item beneath it; one Assignment stays inline and several collapse", () => {
-  assert.match(TREE, /function itemNode\(group, row\) \{[\s\S]*var records = row\.records \|\| \[\];\s*var multiple = records\.length > 1;[\s\S]*var open = itemIsOpen\(group, row\);/);
-  // Multi-Assignment rows get a disclosure and `N Assignments` in the count column;
-  // single-Assignment rows get a spacer and keep the Assignment name inline with
-  // the Person in the person column.
-  assert.match(TREE, /if \(multiple\) \{\s*var title = \(open \? "Hide " : "Show "\) \+ "the " \+ records\.length \+ " Assignments on " \+ workItemName\(row\.link\);[\s\S]*main\.appendChild\(rowDisclosure\(open, title/);
-  assert.match(TREE, /} else \{\s*main\.appendChild\(rowDisclosureSpacer\(\)\);\s*\}/);
-  assert.match(TREE, /if \(!multiple && records\[0\]\) \{\s*label\.appendChild\(nameNode\(assignmentNameText\(records\[0\]\), assignmentNameTitle\(records\[0\]\)\)\);/);
-  assert.match(TREE, /if \(multiple\) \{\s*var count = el\("span", "ado__links-person ado__links-count"\);\s*count\.textContent = records\.length \+ " Assignments";\s*node\.appendChild\(count\);\s*\} else \{\s*node\.appendChild\(linkPersonCell\(records\[0\] \? records\[0\]\.person : ""\)\);/);
-  // The work-item link lives in its own aligned column and is the shared link
-  // rule, never a second copy of the URL.
-  assert.match(TREE, /var linkCell = el\("span", "ado__links-workitem"\);\s*linkCell\.appendChild\(adoItemNode\(row\.link, records\.length - 1\)\);/);
+test("expanding a Project shows one flat Assignment row per linked record, repeating the work item and n/m", () => {
+  assert.match(TREE, /function assignmentRow\(group, row, record, index, total\) \{/);
+  assert.doesNotMatch(TREE, /function itemNode|function assignmentNode/);
+  // Every Assignment row repeats the work item link, has an empty spacer in
+  // the tree slot and the child indent, then the Assignment name and flags.
+  assert.match(TREE, /var main = el\("span", "ado__links-main ado__links-main--child"\);\s*main\.appendChild\(rowDisclosureSpacer\(\)\);/);
+  assert.match(TREE, /linkCell\.appendChild\(adoItemNode\(row\.link, \(row\.records \|\| \[\]\)\.length - 1\)\);/);
+  assert.match(TREE, /label\.appendChild\(nameNode\(assignmentNameText\(record\), assignmentNameTitle\(record\)\)\);/);
+  // The n/m ordinal sits right after the name, always populated and titled.
+  assert.match(TREE, /var order = el\("span", "ado__links-order"\);\s*order\.textContent = \(index \+ 1\) \+ "\/" \+ total;\s*order\.title = "Assignment " \+ \(index \+ 1\) \+ " of " \+ total \+ " on " \+ workItemName\(row\.link\);/);
+  assert.match(TREE, /node\.appendChild\(order\);\s*node\.appendChild\(linkPersonCell\(record\.person\)\);/);
+  assert.match(TREE, /var node = el\("div", "ado__links-node ado__links-node--assignment" \+ \(record\.archived \? " is-archived" : ""\)\);/);
+  assert.match(TREE, /actions\.appendChild\(rowMenuButton\("record", group, row, record, workItemName\(row\.link\)\)\);/);
+  // No work-item rows or per-record collapse state remain.
+  assert.doesNotMatch(TREE, /itemIsOpen|itemOpen|multiple|rowMenuButton\("item"/);
   assert.match(LINK_NODE, /function adoItemNode\(link, sharedCount\) \{/);
   assert.doesNotMatch(OPERATIONS, /\.href =|_workitems/);
-  // Default: a multi-Assignment row starts collapsed.
-  assert.match(STATE, /function itemIsOpen\(group, row\) \{\s*return !!itemOpen\[rowKey\(group, row\)\];\s*\}/);
-  assert.match(OPERATIONS, /var itemOpen = \{\};/);
 });
 
-test("an expanded multi-Assignment work item shows each Assignment one indent deeper with its Person and menu", () => {
-  assert.match(TREE, /function assignmentNode\(group, row, record\) \{[\s\S]*var main = el\("span", "ado__links-main ado__links-main--assignment"\);[\s\S]*main\.appendChild\(el\("span", "ado__links-empty"\)\);\s*var kind = el\("span", "ado__links-assignment-kind"\);\s*kind\.textContent = "Assignment";\s*main\.appendChild\(kind\);/);
-  // Only the expanded Assignment rows carry the quiet Assignment label; the
-  // Project and work-item rows keep the work-item column for their link.
-  assert.equal(TREE.match(/ado__links-assignment-kind/g).length, 1, "the Assignment label is drawn on another row");
-  assert.match(TREE, /function projectNode\(group\) \{[\s\S]*var linkCell = el\("span", "ado__links-workitem"\);[\s\S]*linkCell\.appendChild\(root \? adoItemNode/);
-  assert.match(TREE, /function itemNode\(group, row\) \{[\s\S]*var linkCell = el\("span", "ado__links-workitem"\);[\s\S]*linkCell\.appendChild\(adoItemNode\(row\.link, records\.length - 1\)\);/);
-  assert.match(TREE, /label\.appendChild\(nameNode\(assignmentNameText\(record\), assignmentNameTitle\(record\)\)\);/);
-  assert.match(TREE, /node\.appendChild\(linkPersonCell\(record\.person\)\);/);
-  assert.match(TREE, /actions\.appendChild\(rowMenuButton\("record", group, row, record, workItemName\(row\.link\)\)\);/);
-  // Opened Assignment rows are children of the multi-Assignment row only.
-  assert.match(TREE, /if \(\(row\.records \|\| \[\]\)\.length > 1 && itemIsOpen\(group, row\)\) \{\s*\(row\.records \|\| \[\]\)\.forEach\(function \(record\) \{\s*tree\.appendChild\(assignmentNode\(group, row, record\)\);/);
+test("an unnamed Assignment stays quiet with an explanatory title", () => {
   // Unnamed Assignments stay quiet with an explanatory title.
   assert.match(TREE, /function assignmentNameText\(record\) \{\s*return record && record\.name \? record\.name : "an unnamed Assignment";\s*\}/);
   assert.match(TREE, /if \(text === "an unnamed Assignment"\) name\.classList\.add\("is-unnamed"\);/);
 });
 
-test("default expansion is collapsed for Projects and multi-Assignment rows; findings open the ancestors", () => {
-  assert.match(OPERATIONS, /var projectOpen = \{\};\s*var itemOpen = \{\};/);
+test("default expansion is collapsed for Projects; findings open the Project ancestor", () => {
+  assert.match(OPERATIONS, /var projectOpen = \{\};/);
+  assert.doesNotMatch(OPERATIONS, /var itemOpen/);
   assert.match(STATE, /function projectIsOpen\(group\) \{\s*return !!projectOpen\[projectKey\(group\)\];\s*\}/);
-  assert.match(STATE, /function itemIsOpen\(group, row\) \{\s*return !!itemOpen\[rowKey\(group, row\)\];\s*\}/);
   assert.match(TREE, /function linksTree\(\) \{[\s\S]*tree\.appendChild\(projectNode\(group\)\);[\s\S]*if \(!projectIsOpen\(group\)\) return;[\s\S]*childRowsOf\(group\)\.forEach\(function \(row\) \{/);
-  // Findings are drawn beneath the row they belong to, including the Project
-  // root, before any children rows below.
+  // Every linked Assignment record is one flat row in order; findings are drawn
+  // once after the work item's last Assignment row, and the Project root's
+  // findings before any children below.
   assert.match(TREE, /if \(root\) appendFindings\(tree, root, rowStateOf\(root\)\);/);
-  assert.match(TREE, /tree\.appendChild\(itemNode\(group, row\)\);\s*appendFindings\(tree, row, rowStateOf\(row\)\);/);
-  // Opening a row closes any open menu and redraws from local state.
+  assert.match(TREE, /var records = row\.records \|\| \[\];\s*records\.forEach\(function \(record, index\) \{\s*tree\.appendChild\(assignmentRow\(group, row, record, index, records\.length\)\);\s*\}\);\s*appendFindings\(tree, row, rowStateOf\(row\)\);/);
+  // Opening a Project closes any open menu and redraws from local state.
   assert.match(TREE, /projectOpen\[projectKey\(group\)\] = !projectIsOpen\(group\);\s*closeRowMenu\(false\);\s*drawLinks\(\);/);
-  assert.match(TREE, /itemOpen\[rowKey\(group, row\)\] = !itemIsOpen\(group, row\);\s*closeRowMenu\(false\);\s*drawLinks\(\);/);
+  assert.doesNotMatch(TREE, /itemOpen\[|itemIsOpen\[/);
 });
 
-test("flags stay inline beside the item or name, with no Flags column", () => {
+test("flags stay inline beside the name, with no Flags column", () => {
   assert.match(TREE, /function headFlags\(row, state\) \{[\s\S]*if \(state && state\.conflicts && state\.conflicts\.length > 0\) flags\.push\("Conflict"\);\s*if \(state && state\.gone\) flags\.push\("Gone"\);[\s\S]*if \(archived\) flags\.push\("Archived"\);/);
   assert.match(TREE, /function recordFlags\(record, state\) \{[\s\S]*if \(state && state\.gone\) flags\.push\("Gone"\);\s*if \(record\.archived\) flags\.push\("Archived"\);/);
   assert.match(TREE, /function linkFlagGroup\(flags\) \{[\s\S]*cell\.appendChild\(linkFlag\(text\)\);/);
@@ -425,31 +424,37 @@ test("a conflict is asked beneath its work item row, with both values and no def
 
 /* --- layout, alignment and typography ------------------------------------- */
 
-test("rows align in one grid per level, with fixed link, count and actions columns", () => {
+test("Project rows use three columns and Assignment rows four, with fixed link, n/m, Person and actions columns", () => {
   const node = /\.ado__links-node \{([^}]*)\}/.exec(STYLE);
   assert.ok(node, ".ado__links-node has no rule");
   assert.match(node[1], /display: grid/);
-  assert.match(node[1], /grid-template-columns: minmax\(0, 1fr\) 8rem 2\.25rem/);
+  assert.doesNotMatch(node[1], /grid-template-columns/, "both levels still share one outer column template");
   assert.match(node[1], /min-width: 0/);
+  const project = /\.ado__links-node--project \{([^}]*)\}/.exec(STYLE);
+  assert.ok(project, ".ado__links-node--project has no rule");
+  assert.match(project[1], /grid-template-columns: minmax\(0, 1fr\) 11\.5rem 2\.25rem/);
+  const assignment = /\.ado__links-node--assignment \{([^}]*)\}/.exec(STYLE);
+  assert.ok(assignment, ".ado__links-node--assignment has no rule");
+  assert.match(assignment[1], /grid-template-columns: minmax\(0, 1fr\) 2\.75rem 7\.5rem 2\.25rem/);
   const main = /\.ado__links-main \{([^}]*)\}/.exec(STYLE);
   assert.ok(main, ".ado__links-main has no rule");
   assert.match(main[1], /display: grid/);
   assert.match(main[1], /grid-template-columns: 1\.4rem 7\.25rem minmax\(0, 1fr\)/);
   assert.match(main[1], /min-width: 0/);
   assert.match(main[1], /overflow: hidden/);
-  // One indent step per level, applied to the main grid so each level's columns
-  // line up across every row of that level.
+  // The child indent applies to the main grid so each level's columns line up
+  // across every row of that level; the nested assignment indent is gone.
   assert.match(STYLE, /\.ado__links-main--child \{ padding-left: 0\.9rem; \}/);
-  assert.match(STYLE, /\.ado__links-main--assignment \{ padding-left: 1\.8rem; \}/);
+  assert.doesNotMatch(STYLE, /\.ado__links-main--assignment/);
   // The panel stays 46rem centred and the list its 16rem bounded scroll.
   assert.match(/\.panel--ado-ops \{([^}]*)\}/.exec(STYLE)[1], /width: 46rem/);
   assert.match(/\.ado__links-list \{([^}]*)\}/.exec(STYLE)[1], /max-height: 16rem/);
   assert.match(/\.ado__links-list \{([^}]*)\}/.exec(STYLE)[1], /overflow-y: auto/);
 });
 
-test("work-item links and Project/Assignment names share one 14px regular voice, with quiet people and counts", () => {
+test("work-item links and Project/Assignment names share one 14px regular voice, with quiet n/m, people and counts", () => {
   const voice = /\.ado__links-workitem,\s*\.ado__links-workitem \.ado__link,\s*\.ado__links-workitem \.ado__link__item,\s*\.ado__links-name \{([^}]*)\}/.exec(STYLE);
-  assert.ok(voice, "the tree's typographic voice has no rule");
+  assert.ok(voice, "the list's typographic voice has no rule");
   assert.match(voice[1], /font-family: var\(--font\)/);
   assert.match(voice[1], /font-weight: 400/);
   assert.match(voice[1], /font-stretch: var\(--wd-data\)/);
@@ -468,25 +473,24 @@ test("work-item links and Project/Assignment names share one 14px regular voice,
   assert.match(workitem[1], /overflow: hidden/);
   assert.match(workitem[1], /text-overflow: ellipsis/);
   assert.match(workitem[1], /white-space: nowrap/);
-  // The expanded Assignment rows' quiet `Assignment` label uses the Person
-  // column's voice: data size, soft ink, regular weight and no underline.
-  const kind = /\.ado__links-assignment-kind \{([^}]*)\}/.exec(STYLE);
-  assert.ok(kind, ".ado__links-assignment-kind has no rule");
-  assert.match(kind[1], /color: var\(--ink-soft\)/);
-  assert.match(kind[1], /font-size: var\(--fs-data\)/);
-  assert.match(kind[1], /font-weight: 400/);
-  assert.doesNotMatch(kind[1], /text-decoration/);
-  // Person and counts stay quiet: smaller data size, soft ink.
-  const person = /\.ado__links-person \{([^}]*)\}/.exec(STYLE);
-  assert.ok(person, ".ado__links-person has no rule");
-  assert.match(person[1], /overflow: hidden/);
-  assert.match(person[1], /text-overflow: ellipsis/);
-  assert.match(person[1], /white-space: nowrap/);
-  assert.match(person[1], /color: var\(--ink-soft\)/);
-  assert.match(person[1], /font-size: var\(--fs-data\)/);
-  // Full names and People carry native titles.
+  // The quiet `n/m`, Person and count columns share data size and soft ink; the
+  // ordinal uses tabular numerals.
+  const quiet = /\.ado__links-person,\s*\.ado__links-order \{([^}]*)\}/.exec(STYLE);
+  assert.ok(quiet, ".ado__links-person and .ado__links-order have no shared rule");
+  assert.match(quiet[1], /overflow: hidden/);
+  assert.match(quiet[1], /text-overflow: ellipsis/);
+  assert.match(quiet[1], /white-space: nowrap/);
+  assert.match(quiet[1], /color: var\(--ink-soft\)/);
+  assert.match(quiet[1], /font-size: var\(--fs-data\)/);
+  const order = [...STYLE.matchAll(/\.ado__links-order \{([^}]*)\}/g)].map((m) => m[1]).find((body) => /font-variant-numeric/.test(body));
+  assert.ok(order, ".ado__links-order has no rule of its own");
+  assert.match(order, /font-variant-numeric: tabular-nums/);
+  assert.doesNotMatch(STYLE, /\.ado__links-assignment-kind/);
+  // Full names, n/m ordinals, People and counts carry native titles.
   assert.match(TREE, /name\.textContent = text;\s*name\.title = title \|\| text;/);
   assert.match(TREE, /cell\.textContent = person;\s*cell\.title = person;/);
+  assert.match(TREE, /order\.title = "Assignment " \+ \(index \+ 1\) \+ " of " \+ total \+ " on " \+ workItemName\(row\.link\);/);
+  assert.match(TREE, /count\.title = countText;/);
 });
 
 test("every row disclosure uses the section's triangle with no hover box, SVG or arrow", () => {
@@ -516,12 +520,12 @@ test("every row's actions are one accessible overflow button opening a positione
   assert.match(TREE, /press\.setAttribute\("aria-controls", "ado-row-menu"\);/);
   assert.match(TREE, /press\.setAttribute\("aria-label", "Actions for " \+ label\);/);
   assert.match(TREE, /press\.textContent = "\\u22ef";/);
-  // Every Project, work-item and Assignment row carries its menu.
+  // Every Project and Assignment row carries its menu; no work-item row exists.
   assert.match(TREE, /rowMenuButton\("project", group, root, null/);
-  assert.match(TREE, /rowMenuButton\("item", group, row, null/);
   assert.match(TREE, /rowMenuButton\("record", group, row, record/);
+  assert.doesNotMatch(TREE, /rowMenuButton\("item"/);
   // The menu is one fixed popover on the modal layer, placed against its
-  // trigger, so the bounded tree's own scroll cannot clip it.
+  // trigger, so the bounded list's own scroll cannot clip it.
   assert.match(MENU, /rowMenu = el\("div", "ado__links-menu"\);/);
   assert.match(MENU, /rowMenu\.id = "ado-row-menu";/);
   assert.match(MENU, /rowMenu\.setAttribute\("role", "menu"\);/);
@@ -576,29 +580,22 @@ test("Project menus name the Project-only and Project-and-children scopes with e
   assert.match(MENU, /The Project record itself has no link and stays as it is; each record's dates, share, tags, note and name are unchanged\./);
 });
 
-test("work-item and Assignment menus name their single, wider and all-Assignments scopes", () => {
-  // Single-Assignment row: Sync work item #N then Unlink this Assignment.
+test("Assignment menus offer only Sync work item #N and Unlink this Assignment", () => {
+  // Every flat Assignment row's menu carries Sync work item #N then Unlink this
+  // Assignment, with the per-work-item title and separator.
+  assert.match(MENU, /function recordMenuSpec\(group, row, record\) \{/);
+  assert.match(MENU, /var ids = uniqueWorkItemIds\(\[row\]\);/);
+  assert.match(MENU, /This is an Assignment's row: sync is per work item and compares the title only/);
   assert.match(MENU, /label: "Unlink this " \+ \(record\.kind === "project" \? "Project" : "Assignment"\),/);
   assert.match(MENU, /: UNLINK_TIP;/);
-  // Multi-Assignment row: Sync work item #N, the wider sync entry, then Unlink
-  // all N Assignments, with separator.
-  assert.match(MENU, /label: "Sync work item #" \+ row\.workItemId \+ " and all its assignments",/);
-  assert.match(MENU, /label: "Unlink all " \+ records\.length \+ " Assignments",/);
-  assert.match(MENU, /Unlinks every Assignment linked to work item #" \+ row\.workItemId \+ " \(" \+ records\.length \+/);
-  assert.match(MENU, /at once in one plan write and one Undo step\./);
-  // The wider action is built from the unique work item ids across the row's
-  // Assignment records, and the titles state that PACT syncs per work item.
-  assert.match(MENU, /var ids = uniqueWorkItemIds\(\[row\]\);/);
-  assert.match(MENU, /This is a multi-Assignment row: PACT syncs per work item and compares the title only, so it syncs /);
-  assert.match(MENU, /PACT syncs per work item and compares the title only, so it sends the same unique work item id set as the press above/);
-  // An Assignment row's menu carries Sync work item #N then Unlink this
-  // Assignment, with the per-work-item title.
-  assert.match(MENU, /function recordMenuSpec\(group, row, record\) \{/);
-  assert.match(MENU, /This is an Assignment's row: sync is per work item and compares the title only/);
   assert.match(APP, /var ADO_ROW_SYNC_TIP = /);
+  // The per-work-item bulk entries, their titles and the item menu kind are
+  // gone with the work-item rows.
+  assert.doesNotMatch(MENU, /and all its assignments|Unlink all " \+|records\.length \+ " Assignments"|function itemMenuSpec|context\.kind === "item"/);
+  assert.doesNotMatch(APP, /and all its assignments|Unlink all " \+ .*Assignments/);
 });
 
-test("Project, item and child sync presses send the deduped work item id sets", () => {
+test("Project and Assignment sync presses send the deduped work item id sets", () => {
   assert.match(STATE, /function dedupeIds\(ids\) \{/);
   assert.match(STATE, /function uniqueWorkItemIds\(rows\) \{/);
   assert.match(MENU, /var childIds = uniqueWorkItemIds\(childRows\);/);
@@ -607,14 +604,14 @@ test("Project, item and child sync presses send the deduped work item id sets", 
   assert.match(MENU, /runSync\(\{ apply: true, workItemIds: projectOnlyIds \}\);/);
   assert.match(MENU, /runSync\(\{ apply: true, workItemIds: projectAllIds \}\);/);
   assert.match(MENU, /runSync\(\{ apply: true, workItemIds: childIds \}\);/);
-  // Every item/record press uses the same one-item/wider entry point.
+  // Every Assignment row's single Sync press uses the same deduped entry point.
   assert.match(MENU, /runSync\(\{ apply: true, workItemIds: ids \}\);/);
   // A run's notes land on every covered row, so a Project-scope run surfaces
   // its result on the Project and every child it read.
   assert.match(APP, /rowsCoveredBy\(ids\)\.forEach\(function \(row\) \{\s*stateOf\(row\.workItemId\)\.note = result\.line;/);
 });
 
-test("withheld rules hold: missing connection and gone withhold Sync, archived loses it, multi allows one active", () => {
+test("withheld rules hold: missing connection and gone withhold Sync, archived loses it", () => {
   // Missing connection withholds Sync with the existing connection title and
   // leaves Unlink live; gone withholds Sync with the gone refusal title.
   assert.match(MENU, /var connection = currentAdoOperationState\(\);/);
@@ -625,16 +622,13 @@ test("withheld rules hold: missing connection and gone withhold Sync, archived l
   // A withheld press on gone/no-children states its refusal instead of calling ADO.
   assert.match(MENU, /function refuseSync\(message, workItemIds\) \{/);
   assert.match(MENU, /if \(rootGone\) \{ refuseSync\(goneSyncTitle\(\), projectOnlyIds\); return; \}/);
-  // Archived records lose Sync and keep Unlink on Project, single item and
-  // Assignment rows.
+  // Archived records lose Sync and keep Unlink on Project and Assignment rows;
+  // the multi-Assignment item menu state is gone.
   assert.match(MENU, /var rootArchived = !!\(rootRecord && rootRecord\.archived\);/);
   assert.match(MENU, /if \(!rootArchived\) \{/);
   assert.match(MENU, /var archived = !!record\.archived;[\s\S]*if \(!archived\) \{/);
-  assert.match(TREE, /var archivedSingle = !multiple && records\[0\] && records\[0\]\.archived;/);
-  // Multi-Assignment rows allow Sync while at least one record is active and
-  // the item is not gone; with all archived no Sync entry is offered.
-  assert.match(MENU, /var active = records\.some\(function \(record\) \{ return !record\.archived; \}\);/);
-  assert.match(MENU, /if \(active\) \{/);
+  assert.doesNotMatch(MENU, /var active = records\.some|if \(active\) \{/);
+  assert.doesNotMatch(TREE, /archivedSingle|var multiple = records/);
   // Unlink is never conditioned on the connection or on archived/gone.
   assert.match(MENU, /title: unlinkTitle,\s*disabled: false,/);
   assert.match(OPERATIONS, /if \(item\.disabled\) \{\s*press\.setAttribute\("aria-disabled", "true"\);\s*press\.classList\.add\("is-disabled"\);/);
@@ -674,11 +668,11 @@ test("single unlinks keep the one-record route and group unlinks use the batch r
   assert.match(UNLINK, /function unlinkBatch\(records\) \{\s*return api\("POST", "\/api\/ado\/unlink", \{ records: records \}\)/);
   assert.match(UNLINK, /showToast\(result\.line\);\s*return refresh\(\{ keepPanel: true \}\)\.then\(loadLinks\);/);
   assert.doesNotMatch(OPERATIONS, /confirm\(/);
-  // Project+children, Project-without-link children, and all Assignments on a
-  // work item all go through the batch helper.
+  // Project+children and Project-without-link children go through the batch
+  // helper; Assignment rows have no per-work-item batch unlink any more.
   assert.match(MENU, /unlinkBatch\(projectAndChildrenTargets\);/);
   assert.match(MENU, /unlinkBatch\(childTargets\);/);
-  assert.match(MENU, /unlinkBatch\(targets\);/);
+  assert.doesNotMatch(MENU, /unlinkBatch\(targets\);/);
   // Single Project and single Assignment use the unchanged single route.
   assert.match(MENU, /run: function \(\) \{ unlinkOne\("project", rootRecord\.recordId\); \}/);
   assert.match(MENU, /run: function \(\) \{ unlinkOne\(target\.place, target\.id\); \}/);
@@ -718,7 +712,7 @@ test("nothing in the panel wraps a press away from what it presses", () => {
   assert.ok(row, "the import row has no rule");
   assert.match(row[1], /flex-wrap: nowrap/);
   const node = /\.ado__links-node \{([^}]*)\}/.exec(STYLE);
-  assert.ok(node, "the tree node has no rule");
+  assert.ok(node, "the row node has no rule");
   assert.match(node[1], /min-width: 0/);
   assert.match(node[1], /align-items: baseline/);
   const name = /\.ado__links-name \{([^}]*)\}/.exec(STYLE);
@@ -726,7 +720,7 @@ test("nothing in the panel wraps a press away from what it presses", () => {
   assert.match(name[1], /min-width: 0/);
   assert.match(name[1], /text-overflow: ellipsis/);
   assert.match(name[1], /white-space: nowrap/);
-  const person = /\.ado__links-person \{([^}]*)\}/.exec(STYLE);
+  const person = /\.ado__links-person,\s*\.ado__links-order \{([^}]*)\}/.exec(STYLE);
   assert.ok(person, "the Person cell has no rule");
   assert.match(person[1], /text-overflow: ellipsis/);
   assert.match(person[1], /white-space: nowrap/);

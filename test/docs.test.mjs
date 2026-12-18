@@ -573,43 +573,53 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "the reference still says the help is never docked");
 });
 
-test("the reference describes the centred operations panel and its linked-items tree", () => {
+test("the reference describes the centred operations panel and its flat linked-items list", () => {
   const prose = oneLine(FEATURE_TEXT);
   // The operations panel is centred below the bar rather than in the drawer,
-  // and the linked list is a disclosure holding the expandable tree of
-  // Projects, work items and Assignments with row menus.
+  // and the linked list is a disclosure holding the expandable Project root
+  // rows and their flat Assignment rows with `n/m` and row menus.
   for (const phrase of [
     "centred horizontally over the grid",
     "46rem",
     "collapsed on every fresh panel open",
     "Linked items (N)",
     "16rem-bounded",
-    "linked-items tree",
+    "linked-items list",
     "no column-header row",
     "one expandable root row per Project",
+    "one flat Assignment row per linked Assignment record",
+    "no work-item rows and no nested Assignment rows",
+    "N work items · M Assignments",
+    "`1/1` for a single Assignment, `1/3`, `2/3`, `3/3` for several",
+    "Project rows use three columns",
+    "Assignment rows use four",
     "Sync work item #N",
     "Sync work item #N and all its children",
     "Unlink this Project",
     "Unlink this Project and all its children",
     "Sync its linked children (N work items)",
     "Unlink all its children (N work items)",
-    "Unlink all N Assignments",
     "Unlink this Assignment",
     "one batch of explicit `records`"
   ]) {
     assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
   }
   // The stale claims are gone: the operations panel no longer opens in the
-  // drawer, the list is no longer a grouped table with a sticky header or
-  // inline buttons on every row, and it no longer uses a continuation arrow.
+  // drawer, the list is no longer a grouped table with a sticky header, a
+  // nested tree or inline buttons on every row, and a work item no longer has
+  // its own row or per-work-item bulk actions.
   assert.doesNotMatch(prose, /Azure DevOps operations panel opens in the settings drawer/);
   assert.doesNotMatch(prose, /A count\s+line above the list/);
   assert.doesNotMatch(prose, /each row's\s+own `Sync` and `Unlink`/);
   assert.doesNotMatch(prose, /grouped table|sticky column header|Record \/ Assignment|five columns/);
+  assert.doesNotMatch(prose, /linked-items tree|expandable tree|multi-Assignment|Unlink all N Assignments|one indent deeper|quiet `Assignment` label/);
   const glossary = oneLine(fs.readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8"));
   assert.match(glossary, /The operations panel opens centred over the grid below the top bar rather than in the settings drawer/);
+  assert.match(glossary, /flat linked-items list/);
+  assert.match(glossary, /n\/m/);
   assert.doesNotMatch(glossary, /Settings drawer.*Azure DevOps operations, Plan file/);
   assert.doesNotMatch(glossary, /grouped table by Project|per-record lines/);
+  assert.doesNotMatch(glossary, /expandable tree|multi-Assignment|Unlink all N Assignments/);
 });
 
 test("every field a panel holds is named in that panel's section of the reference", () => {
