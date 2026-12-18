@@ -144,3 +144,47 @@ export function blockLabel(options) {
   }
   return "";
 }
+
+/* --- paper label collision geometry -------------------------------------- */
+
+// The band one paper label needs above the block it names, in the label's own
+// pixels.
+export const OUTER_LABEL_BAND = 11;
+
+/*
+ * Whether two rectangles in the same coordinate space share any area. A label
+ * that merely touches an edge is not a collision: a paper label sits directly
+ * on top of its own block and touches it, and joined neighbours touch too.
+ * All four edges must be given as numbers in one space (e.g. viewport pixels).
+ */
+export function rectsOverlap(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/*
+ * The rectangle a paper label of `textWidth` occupies on the paper above a
+ * block: anchored at the block's left edge and running right, as the
+ * stylesheet draws it. `blockRect` is the block's own rectangle in the shared
+ * space, and `band` is the height one paper label line takes.
+ */
+export function paperLabelRect(blockRect, textWidth, band = OUTER_LABEL_BAND) {
+  return {
+    left: blockRect.left,
+    right: blockRect.left + textWidth,
+    top: blockRect.top - band,
+    bottom: blockRect.top
+  };
+}
+
+/*
+ * Whether a candidate label rectangle collides with anything already on the
+ * grid: any block's box, any visible inside label, or any paper label already
+ * accepted, in any row. `occupied` is a list of rectangles in the candidate's
+ * own coordinate space.
+ */
+export function rectCollides(candidate, occupied) {
+  for (let i = 0; i < occupied.length; i++) {
+    if (rectsOverlap(candidate, occupied[i])) return true;
+  }
+  return false;
+}

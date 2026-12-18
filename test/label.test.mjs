@@ -10,7 +10,11 @@ import {
   labelText,
   rangeLabel,
   ELLIPSIS,
-  LABEL_MIN_CHARS
+  LABEL_MIN_CHARS,
+  OUTER_LABEL_BAND,
+  rectsOverlap,
+  paperLabelRect,
+  rectCollides
 } from "../public/lib/label.mjs";
 
 // A stand-in for the label's own font: every character is 7px wide, so a
@@ -266,4 +270,55 @@ test("the three settings are the whole vocabulary, and the default is the Projec
   assert.equal(BLOCK_LABEL_DEFAULT, "project");
   BLOCK_LABEL_SETTINGS.forEach((name) => assert.equal(isBlockLabel(name), true));
   [undefined, null, "", "title", "Both", 1].forEach((value) => assert.equal(isBlockLabel(value), false));
+});
+
+/* --- paper label collision geometry -------------------------------------- */
+
+test("two rectangles overlap only when they share area, not when they touch", () => {
+  const a = { left: 10, right: 30, top: 20, bottom: 40 };
+  // Sharing a strip of area is an overlap.
+  assert.equal(rectsOverlap(a, { left: 29, right: 50, top: 25, bottom: 35 }), true);
+  assert.equal(rectsOverlap(a, { left: 10, right: 30, top: 39, bottom: 60 }), true);
+  // Touching an edge or a corner is not.
+  assert.equal(rectsOverlap(a, { left: 30, right: 50, top: 20, bottom: 40 }), false);
+  assert.equal(rectsOverlap(a, { left: 10, right: 30, top: 40, bottom: 60 }), false);
+  assert.equal(rectsOverlap(a, { left: 30, right: 50, top: 40, bottom: 60 }), false);
+  assert.equal(rectsOverlap(a, { left: 0, right: 10, top: 0, bottom: 20 }), false);
+  // Disjoint is not.
+  assert.equal(rectsOverlap(a, { left: 100, right: 120, top: 0, bottom: 10 }), false);
+});
+
+test("a paper label's rectangle sits directly above its block, anchored left and running right", () => {
+  const block = { left: 100, right: 180, top: 200, bottom: 240 };
+  const rect = paperLabelRect(block, 90);
+  assert.deepEqual(rect, { left: 100, right: 190, top: 200 - OUTER_LABEL_BAND, bottom: 200 });
+  // It touches its own block but does not overlap it.
+  assert.equal(rectsOverlap(rect, block), false);
+  // A band of another height is honoured.
+  assert.deepEqual(paperLabelRect(block, 90, 7), { left: 100, right: 190, top: 193, bottom: 200 });
+});
+
+test("a candidate paper label is blocked by any occupied rectangle in the shared space", () => {
+  const block = { left: 100, right: 180, top: 200, bottom: 240 };
+  const candidate = paperLabelRect(block, 90); // 100..190 above 200
+  // Nothing occupied: it fits.
+  assert.equal(rectCollides(candidate, []), false);
+  // Its own block box touches it but does not block it.
+  assert.equal(rectCollides(candidate, [block]), false);
+  // A block box from another row that reaches into the band blocks it.
+  assert.equal(rectCollides(candidate, [
+    { left: 50, right: 120, top: 180, bottom: 210 }
+  ]), true);
+  // Another paper label already accepted blocks it when they overlap.
+  assert.equal(rectCollides(candidate, [
+    { left: 150, right: 220, top: 189, bottom: 200 }
+  ]), true);
+  // The same label nearby but not touching does not.
+  assert.equal(rectCollides(candidate, [
+    { left: 190, right: 230, top: 189, bottom: 200 }
+  ]), false);
+  // A visible inside label in the shared space blocks it too.
+  assert.equal(rectCollides(candidate, [
+    { left: 180, right: 220, top: 190, bottom: 205 }
+  ]), true);
 });

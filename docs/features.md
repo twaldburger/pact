@@ -441,8 +441,10 @@ the active zoom: whole pixels, 2 to 48 in 2px steps. The four levels open at Day
 so a level returns to the spacing last set for it rather than to its default.
 
 Pressing `Reset view` restores those four defaults. A block too narrow for its
-label draws nothing and names itself on the paper above instead; a block with no
-room at all keeps its whole label in the hover tooltip.
+label draws nothing and names itself on the paper above instead, unless that
+paper label would overlap another block or title anywhere in the grid, in which
+case it is withheld; a block with no room at all and a block whose paper label
+is withheld keep their whole label in the hover tooltip.
 
 **Where the controls are.** The horizontal-arrow pair in the top bar, beside the
 row-height pair: left for narrower days, right for wider. Each button disables
@@ -856,7 +858,8 @@ What the label names is not what the block is: the Project still decides the
 fill, the tags, the Share and every figure, and the setting changes nothing
 anywhere outside the drawing. A block too narrow for its label draws nothing and
 names itself on the paper above it instead, in the same words this setting
-chose.
+chose, unless that paper label would overlap another block or title anywhere in
+the grid, in which case it is withheld and the hover tooltip still names it.
 
 It is a view setting kept in the config, so the plan never learns which one is
 active, `Reset view` returns it to `Project name`, and a report disables the row
