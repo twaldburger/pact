@@ -371,7 +371,12 @@ test("expanding a Project shows each work item beneath it; one Assignment stays 
 });
 
 test("an expanded multi-Assignment work item shows each Assignment one indent deeper with its Person and menu", () => {
-  assert.match(TREE, /function assignmentNode\(group, row, record\) \{[\s\S]*var main = el\("span", "ado__links-main ado__links-main--assignment"\);[\s\S]*main\.appendChild\(el\("span", "ado__links-empty"\)\);\s*main\.appendChild\(el\("span", "ado__links-empty"\)\);/);
+  assert.match(TREE, /function assignmentNode\(group, row, record\) \{[\s\S]*var main = el\("span", "ado__links-main ado__links-main--assignment"\);[\s\S]*main\.appendChild\(el\("span", "ado__links-empty"\)\);\s*var kind = el\("span", "ado__links-assignment-kind"\);\s*kind\.textContent = "Assignment";\s*main\.appendChild\(kind\);/);
+  // Only the expanded Assignment rows carry the quiet Assignment label; the
+  // Project and work-item rows keep the work-item column for their link.
+  assert.equal(TREE.match(/ado__links-assignment-kind/g).length, 1, "the Assignment label is drawn on another row");
+  assert.match(TREE, /function projectNode\(group\) \{[\s\S]*var linkCell = el\("span", "ado__links-workitem"\);[\s\S]*linkCell\.appendChild\(root \? adoItemNode/);
+  assert.match(TREE, /function itemNode\(group, row\) \{[\s\S]*var linkCell = el\("span", "ado__links-workitem"\);[\s\S]*linkCell\.appendChild\(adoItemNode\(row\.link, records\.length - 1\)\);/);
   assert.match(TREE, /label\.appendChild\(nameNode\(assignmentNameText\(record\), assignmentNameTitle\(record\)\)\);/);
   assert.match(TREE, /node\.appendChild\(linkPersonCell\(record\.person\)\);/);
   assert.match(TREE, /actions\.appendChild\(rowMenuButton\("record", group, row, record, workItemName\(row\.link\)\)\);/);
@@ -463,6 +468,14 @@ test("work-item links and Project/Assignment names share one 14px regular voice,
   assert.match(workitem[1], /overflow: hidden/);
   assert.match(workitem[1], /text-overflow: ellipsis/);
   assert.match(workitem[1], /white-space: nowrap/);
+  // The expanded Assignment rows' quiet `Assignment` label uses the Person
+  // column's voice: data size, soft ink, regular weight and no underline.
+  const kind = /\.ado__links-assignment-kind \{([^}]*)\}/.exec(STYLE);
+  assert.ok(kind, ".ado__links-assignment-kind has no rule");
+  assert.match(kind[1], /color: var\(--ink-soft\)/);
+  assert.match(kind[1], /font-size: var\(--fs-data\)/);
+  assert.match(kind[1], /font-weight: 400/);
+  assert.doesNotMatch(kind[1], /text-decoration/);
   // Person and counts stay quiet: smaller data size, soft ink.
   const person = /\.ado__links-person \{([^}]*)\}/.exec(STYLE);
   assert.ok(person, ".ado__links-person has no rule");

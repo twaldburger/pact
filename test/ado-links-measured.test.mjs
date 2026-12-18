@@ -203,12 +203,14 @@ const MEASURE = `(function () {
   var nodes = [].slice.call(document.querySelectorAll('#ado-link-list .ado__links-node:not(.ado__links-node--extra)'));
   var describe = function (node) {
     var link = node.querySelector('.ado__links-workitem');
+    var kind = node.querySelector('.ado__links-assignment-kind');
     var name = node.querySelector('.ado__links-name');
     var person = node.querySelector('.ado__links-person');
     var actions = node.querySelector('.ado__links-actions');
     return {
       cls: node.className,
       link: link ? link.textContent : '',
+      kind: kind ? kind.textContent : '',
       name: name ? name.textContent : '',
       nameTitle: name ? name.title : '',
       person: person ? person.textContent : '',
@@ -255,6 +257,7 @@ const MEASURE = `(function () {
       var link = document.querySelector('#ado-link-list .ado__links-workitem .ado__link__item');
       var name = document.querySelector('#ado-link-list .ado__links-name');
       var person = document.querySelector('#ado-link-list .ado__links-person');
+      var kind = document.querySelector('#ado-link-list .ado__links-assignment-kind');
       var sectionChevron = document.querySelector('.ado__links-toggle .ado__links-chevron');
       var rowChevron = document.querySelector('#ado-link-list .ado__links-disclosure .ado__links-chevron');
       var read = function (el) {
@@ -269,7 +272,7 @@ const MEASURE = `(function () {
         return { borderLeftWidth: cs.borderLeftWidth, borderLeftColor: cs.borderLeftColor,
           borderTopColor: cs.borderTopColor, borderBottomColor: cs.borderBottomColor, width: cs.width, height: cs.height };
       };
-      return { link: read(link), name: read(name), person: read(person), sectionChevron: chevron(sectionChevron), rowChevron: chevron(rowChevron) };
+      return { link: read(link), name: read(name), person: read(person), kind: read(kind), sectionChevron: chevron(sectionChevron), rowChevron: chevron(rowChevron) };
     })(),
     importVisible: box(document.getElementById('ado-import')).width > 0,
     syncVisible: box(document.getElementById('ado-sync')).width > 0
@@ -465,7 +468,19 @@ test("the linked tree, its aligned typography and row menus are measured in the 
     const assignments = await browser.evaluate(MEASURE);
     assert.deepEqual(assignments.assignments.map((row) => row.name), ["PACT agreed", "PACT agreed", "PACT agreed"]);
     assert.deepEqual(assignments.assignments.map((row) => row.person), ["Anna Meier", "Ben Falk", "Cara Nowak"]);
+    assert.deepEqual(assignments.assignments.map((row) => row.kind), ["Assignment", "Assignment", "Assignment"]);
     assert.deepEqual(assignments.assignments.map((row) => row.flags), [[], [], []]);
+    // Single-Assignment and Project rows keep their work-item column for the
+    // link, never the Assignment tag.
+    assert.deepEqual(assignments.items.map((row) => row.kind), ["", "", ""]);
+    assert.deepEqual(assignments.projects.map((row) => row.kind), ["", ""]);
+    // The tag reads in the Person column's quiet voice: data size, soft ink,
+    // regular weight and no underline.
+    const kindType = assignments.typography.kind;
+    assert.equal(kindType.fontSize, assignments.typography.person.fontSize);
+    assert.equal(kindType.color, assignments.typography.person.color);
+    assert.equal(kindType.fontWeight, "400");
+    assert.equal(kindType.textDecoration, "none");
     assert.equal(new Set(leftsOf(assignments.assignments, "nameLeft")).size, 1, "Assignment names are not aligned");
     assert.equal(new Set(leftsOf(assignments.assignments, "personLeft")).size, 1, "Assignment People are not aligned");
     assert.equal(new Set(leftsOf(assignments.assignments, "actionsLeft")).size, 1, "Assignment actions are not aligned");

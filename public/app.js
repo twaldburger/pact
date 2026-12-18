@@ -8700,7 +8700,9 @@ function openAdoOperationsPanel(trigger) {
     var flags = recordFlags(record, state);
     var main = el("span", "ado__links-main ado__links-main--assignment");
     main.appendChild(el("span", "ado__links-empty"));
-    main.appendChild(el("span", "ado__links-empty"));
+    var kind = el("span", "ado__links-assignment-kind");
+    kind.textContent = "Assignment";
+    main.appendChild(kind);
     var label = el("span", "ado__links-label");
     label.appendChild(nameNode(assignmentNameText(record), assignmentNameTitle(record)));
     if (flags.length) label.appendChild(linkFlagGroup(flags));

@@ -1543,7 +1543,9 @@ in the assignee/count column and the row `⋯` actions menu. Expanding the Proje
 shows each linked work item as its own aligned row underneath: a single
 Assignment stays inline with its Person, while a work item with several
 Assignments shows a disclosure and `N Assignments` in that same column and
-expands to each Assignment row one indent deeper with its name, Person and menu.
+expands to each Assignment row one indent deeper, carrying a quiet `Assignment`
+label in the work-item column in the Person column's voice, with its name,
+Person and menu.
 All rows share one typographic voice (Archivo, 14px, 84% width, regular weight)
 and one chevron, with quiet Person and count columns and flags (`Conflict`,
 `Gone`, `Archived`) inline only when present. Long and unnamed names and Person
@@ -1846,8 +1848,10 @@ own aligned row beneath it, with its type and id (the id a link opening the item
 in a new tab) in the fixed work-item column; a single Assignment stays inline
 with its Person, and a work item with several linked Assignments shows a
 disclosure and `N Assignments`, expanding to its Assignment rows one indent
-deeper - each with the Assignment's name (or the quiet `an unnamed Assignment`),
-its Person, inline flags (`Archived`, `Gone`) and its own actions menu. The
+deeper - each with a quiet `Assignment` label in the work-item column in the
+Person column's voice, the Assignment's name (or the quiet `an unnamed
+Assignment`), its Person, inline flags (`Archived`, `Gone`) and its own actions
+menu. The
 shared diff, conflict boxes and result notes are drawn once beneath the work
 item's own row. Rows align in one grid per hierarchy level, with the work-item
 column, the assignee/count column and the actions column fixed across the tree;
