@@ -3431,6 +3431,19 @@ down to the last row and no further. */
 
 .ado__links-empty { min-width: 0; }
 
+/* Expanded Assignment rows carry a quiet `Assignment` tag in the work-item
+   column, in the Person column's voice, so they read as Assignment records
+   rather than as work items. */
+.ado__links-assignment-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+  font-weight: 400;
+}
+
 .ado__links-workitem {
   white-space: nowrap;
   min-width: 0;
