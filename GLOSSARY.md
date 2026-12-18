@@ -81,7 +81,7 @@ The share of a full working week that one Assignment takes, set in the plan's St
 _Avoid_: booking, commitment, effort, load, relative share
 
 **Over-allocation**:
-The state of a Person on a day whose Allocations add up to more than their Capacity; it is allowed, and the day is flagged.
+The state of a Person on a day whose Allocations add up to more than their Capacity; it is allowed, and the day is flagged. On the Timeline the flagged part is hatched from the actual daily total against Availability, never from the empty space a record's constant base reserves.
 _Avoid_: overload, conflict, double-booking
 
 **Project**:
@@ -89,7 +89,7 @@ A body of work that Assignments place onto People; it carries a name, a colour, 
 _Avoid_: engagement, job, client, ticket
 
 **Assignment**:
-One Project placed on one Person for a continuous date range at an Allocation - the rectangle drawn on the Timeline. A change of share or a gap means a second Assignment. It carries any number of Assignment tags, an optional note, an optional [Link](#link) to an Azure DevOps work item, and an optional name: free text that says which work the block is, so a Person allocated to the same Project twice can tell the two apart. An Assignment may link to its own Project's linked project-level work item alongside the Project's own link - several Assignments on that Project may share it - and a project-level item is refused on an Assignment whose Project does not already link it. The name is never a second Project - it carries no colour, no tags and no capacity, and the Project still decides the fill.
+One Project placed on one Person for a continuous date range at an Allocation - the rectangle drawn on the Timeline. A change of share or a gap means a second Assignment. On a Person's row a Project's Assignments are grouped and ordered with the other Projects there, and each Assignment is one whole rectangle across its full range with one constant bottom edge - it never splits when the lower work changes, and touching live records of one Project on the same base join seamlessly. It carries any number of Assignment tags, an optional note, an optional [Link](#link) to an Azure DevOps work item, and an optional name: free text that says which work the block is, so a Person allocated to the same Project twice can tell the two apart. An Assignment may link to its own Project's linked project-level work item alongside the Project's own link - several Assignments on that Project may share it - and a project-level item is refused on an Assignment whose Project does not already link it. The name is never a second Project - it carries no colour, no tags and no capacity, and the Project still decides the fill.
 _Avoid_: booking, block, slot, shift, work, title
 
 **Stack**:

@@ -233,6 +233,29 @@ name, as they may share a note; nothing is refused. What a block's label names
 is the [Block label](../GLOSSARY.md#block-label) setting, and a nameless
 Assignment falls back to its Project's name there under every setting.
 
+A Person's row stacks its Assignments by Project. Projects that have work on the
+row are ordered by the earliest start date of their non-absence Assignments on
+that row, ascending; ties break by the Project's order in the plan, then by id.
+Every Assignment of one Project takes that Project's rank against the others.
+Within a Project, records are ordered by start, then end, then id, and each
+Assignment is one whole block over its full date range with one constant bottom
+offset: the largest sum of lower-ranked work active on any day of its span.
+Lower-ranked work is every non-absence Assignment in a Project ranked earlier on
+the row plus every earlier-ordered record of the same Project. This keeps each
+record whole and prevents overlap, and a constant base may reserve empty space
+beneath a record where the lower work is absent on some of its days. Absences
+take no stacked space and no load and stay at the bottom of the row; archived
+Assignments stay in the stacking so the live work around them does not jump.
+
+Two touching records of one Project - left end day plus one equals right start
+day - that are both live (neither an absence nor archived) and share the same
+constant base form a seamless stepped run: the corners on their joined sides are
+squared so the silhouette is continuous. They stay separate blocks, each with
+its own label, hover title, data, click and drag or resize behaviour. When their
+bases differ, or a record is archived or an absence, they are drawn as separate
+rounded blocks at their own levels. A run of three or more joins each touching
+pair that shares its base boundary.
+
 There are two ways to make one. Dragging a Project from the rail onto a row
 creates five days at 100% from the day under the pointer, kept inside the
 period. Dragging a linked Project creates the Assignment already linked to that
@@ -319,11 +342,16 @@ a held Person in the People column and nowhere else.
 with it. It keeps its other meanings first: a panel, a list inside one and a
 drag in progress each take the key before the clipboard does.
 
-Over-allocation is allowed and drawn, never refused. The part of a block above
-the Person's Availability line is hatched, and the row header's figure turns to
-the signal colour. A Person row's figure is read at the Marker's date from the
-whole plan, so a Filter that hides an Assignment never changes what the row
-says; a day that is not a working day for that Person carries no load at all.
+Over-allocation is allowed and drawn, never refused. The part of the allocation
+above the Person's Availability line is hatched, and the row header's figure
+turns to the signal colour. The hatch follows the actual daily total share
+against the Person's Availability rather than the empty space a record's
+constant base reserves; when the hatch height varies across the days inside one
+record, the hatch is composed as spans inside that one block without splitting
+its fill, label or hit target. A Person row's figure is read at the Marker's
+date from the whole plan, so a Filter that hides an Assignment never changes
+what the row says; a day that is not a working day for that Person carries no
+load at all.
 
 **Where the controls are.** Drag a Project from the rail onto a row, or drag
 across empty row space, to create. Drag a block's body or ends to change it;
@@ -353,9 +381,9 @@ counting towards what they are allocated. In the grid an absence is drawn
 hatched at the bottom of the row in the calendar's own grey - the same grey
 the weekend band and a full-day holiday fill use - whatever the Project's
 colour or a colour-by-key choice says, with its label in the deep ink; it
-takes no stacked space, adds no load, and never triggers the over-allocation
-band. Its chip in the Projects stack draws that same grey too, whatever its
-stored colour. In the report an absence is not a row at all and contributes no
+takes no stacked space, adds no load, is left out of the row's Project ordering
+and never triggers the over-allocation band. Its chip in the Projects stack
+draws that same grey too, whatever its stored colour. In the report an absence is not a row at all and contributes no
 FTE-day to any figure, which is why every report view whose figures are net of
 absences says "Absences are left out" underneath. The
 two count-only views carry no such line. The Milestones panel does not offer
