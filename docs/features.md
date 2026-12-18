@@ -235,7 +235,11 @@ Assignment falls back to its Project's name there under every setting.
 
 There are two ways to make one. Dragging a Project from the rail onto a row
 creates five days at 100% from the day under the pointer, kept inside the
-period. Dragging across an empty stretch of a row opens a New assignment panel
+period. Dragging a linked Project creates the Assignment already linked to that
+Project's linked work item, with the Project's name copied into the new
+Assignment's name and the shared baseline reused; dragging an unlinked Project
+creates an unlinked Assignment with an empty name. Dragging across an empty
+stretch of a row opens a New assignment panel
 anchored beside the drawn range, with those dates already set, where a Project, a
 Share, a name, tags and a note are chosen. The dates in that
 panel are read-only: the drawn range is the range, because drawing is how a
@@ -1408,8 +1412,11 @@ the same Person may hold two linked Assignments and the second starts with the
 same dates and 100% Share until it is changed. The owner rule above decides the
 Person exactly as for a fresh import. A project-level item keeps its own `Use
 "<name>"` / `Import as a copy` offer instead. The store's live rules still hold:
-an attempt that would put live linked Assignments on two Projects, or add an
-Assignment beside a live Project link for the same item, is refused with both
+live linked Assignments on one work item must share one Project, and when a live
+Project links that item every live Assignment on it must belong to that Project.
+One work item may therefore be linked by its Project and by one or more
+Assignments on that same Project; an Assignment from another Project, or one
+that would put live linked Assignments on two Projects, is refused with all
 sides named.
 
 **The parents decide the Project**, for an item that becomes an Assignment. The
@@ -1523,12 +1530,19 @@ linked` carries one inline `Link...` control: it opens a single work-item id
 field - the same input, paste shapes and hover rules as the operations panel's
 import field, with `12345 or a work item URL` as its placeholder - and a `Link`
 press. Enter submits and Escape closes the field without closing the panel.
-Linking reads the work item and its parent chain from ADO, refuses a
-project-level type, a Project that does not match the Assignment's (naming both
-Projects), an archived Assignment and one already linked, then creates the thin
-link and - only if the work item has no shared baseline yet - a baseline from its
-current revision and title; an existing baseline is attached unchanged. The
-Assignment keeps its own Name, dates, Share, tags, note and Person, and its
+Linking reads the work item and its parent chain from ADO, refuses a Project
+that does not match the Assignment's (naming both Projects), an archived
+Assignment and one already linked, then creates the thin link and - only if the
+work item has no shared baseline yet - a baseline from its current revision and
+title; an existing baseline is attached unchanged. A project-level work item may
+be linked to an Assignment only when it is the work item the Assignment's own
+Project already links: that link is allowed and keeps the Assignment's own
+name, dates, share, tags, note and Person, while another project-level work item,
+or a project-level work item on an unlinked Project, is refused with its own
+sentence naming the Project and the item it does link if any. Several
+Assignments on that Project may link the same project-level work item alongside
+the Project's own link, like several Assignments sharing one work item today.
+The Assignment keeps its own Name, dates, Share, tags, note and Person, and its
 `datesAssumed` becomes false because a hand-drawn block is a person's decision.
 The toast then reads `Linked Feature #1234 to "PDF export" (Anna Meier on
 Invoices): its name, dates, share, tags, note and Person are unchanged, and its
@@ -1547,7 +1561,11 @@ record's included, and for nothing at all when there is no link. `Unlink`
 removes the record's link and - when no other record still links that work item
 - its shared [Baseline](../GLOSSARY.md#baseline), and **nothing else**: the
 dates, the share, the tags, the note and both ends stay exactly as they were, so
-a record stops being connected without becoming a different record. It is one plan write and therefore one step of
+a record stops being connected without becoming a different record. When a
+Project and one or more of its Assignments share a work item, unlinking the
+Project removes only its link and leaves the Assignment links - and the shared
+baseline while any record still references it - and unlinking an Assignment
+leaves the Project link. It is one plan write and therefore one step of
 [Undo](../GLOSSARY.md#undo), reversible in one press, and it raises no
 confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
@@ -1781,11 +1799,11 @@ path, the owner, the Share, tags, state and story points are never compared,
 never conflicted and never written. Import still reads ADO's dates and iteration
 once to place the block, but that is placement rather than sync. What sync
 compares is the one agreed title in the shared baseline: a Project's title is its
-name, and for active linked Assignments PACT's title is the common non-empty
-trimmed name when every active linked Assignment agrees on it. When they
-disagree, or any is unnamed, PACT has no title opinion, so a local label on one
-person's block never renames the ADO item; for a single link this is exactly the
-older title rule.
+name and an Assignment's is its name, so over a work item linked by a Project
+and/or several Assignments PACT's title is the common non-empty trimmed name when
+every active linked record agrees on it. When they disagree, or any is unnamed,
+PACT has no title opinion, so a local label on one person's block never renames
+the ADO item; for a single link this is exactly the older title rule.
 
 **Per field, three outcomes and a silence.** A title that moved on exactly one
 side since the baseline takes that side silently: ADO's title arrives on the
@@ -1795,8 +1813,9 @@ a list of everything that did not change is not a diff, so the preview names onl
 what would move.
 
 **An arriving title renames the group.** An ADO title that arrives sets the
-`name` of every active linked Assignment on the work item (or the Project), and
-updates the baseline title in the same plan write. An archived linked record is
+`name` of every active linked record on the work item - the Project and every
+Assignment linked to it, both when they share the item - and updates the
+baseline title in the same plan write. An archived linked record is
 excluded from the active set: it contributes no title, receives no arriving name
 and is never moved. A blank ADO title is refused rather than written as a name,
 and nothing else about the work item - dates, iteration, owner - arrives with it.
@@ -1882,12 +1901,15 @@ the plan, and a line about it would be noise dressed as information.
 
 **Live links on one work item must share one Project.** More than one Assignment
 may carry a link to the same work item - the same Person may even hold two linked
-Assignments on it - but the live linked Assignments on one item must sit on one
-Project, and a live Project link must not share its item with live Assignment
-links. The store refuses a write that would create or change such a mismatch,
-naming both sides. A legacy plan that already carries one still loads; its sync
-refuses that work item with a sentence naming both, leaving its baseline
-untouched until the person unlinks or moves a record.
+Assignments on it - and a work item may be linked by a Project and by one or more
+Assignments on that same Project alongside the Project's own link. The live
+linked Assignments on one item must sit on one Project, and when a live Project
+links that item every live Assignment on it must belong to that Project: an
+Assignment from another Project is refused naming the Project, the Assignment
+and the Assignment's Project. The store refuses a write that would create or
+change such a mismatch. A legacy plan that already carries one still loads; its
+sync refuses that work item with a sentence naming both sides, leaving its
+baseline untouched until the person unlinks or moves a record.
 
 **A run records when it happened.** The plan's `adoSync.at` holds one instant -
 the moment of the last run that compared **every** link and applied something,
@@ -1912,24 +1934,32 @@ stays where it is.
 
 **The list is drawn from the plan as a flat list.** The operations panel lists
 every linked work item, in a disclosure that starts collapsed with a summary of
-`Linked items (N)`, the quiet Assignment count when several share or follow
-them, and terse badges for conflicts a run found, gone work items and archived
-records. Opened, it is a linked-items list inside a 16rem-bounded scroll, in the
-plan's own order. Each Project with any linked record gets one expandable root
-row - its linked Project work item (or the quiet `not linked` when it has none),
-the Project name, the quiet count `N work items · M Assignments` in the count
-column (linked child work items and linked Assignment records under the Project,
-archived included), inline flags and its `⋯` actions menu - and no separate
-Project heading or `PROJECT` label exists. Expanding the root shows one flat
+`Linked items (N)` (distinct work items, so a Project root and an Assignment row
+sharing one item count once), the quiet Assignment count when several share or
+follow them, and terse badges for conflicts a run found, gone work items and
+archived records. Opened, it is a linked-items list inside a 16rem-bounded
+scroll, in the plan's own order. Each Project with any linked record gets one
+expandable root row - its linked Project work item (or the quiet `not linked`
+when it has none), the Project name, the quiet count `N work items · M
+Assignments` in the count column, inline flags and its `⋯` actions menu - and no
+separate Project heading or `PROJECT` label exists. The count's M is all linked
+Assignment records under the Project, archived included; N is distinct work
+items linked by those Assignment records, including the Project's own work item
+when Assignments link it, and 0 when none. Expanding the root shows one flat
 Assignment row per linked Assignment record, in the plan's order, with no
-work-item rows and no nested Assignment rows: each row repeats its linked work
+work-item rows and no nested Assignment rows: the Project's own record stays the
+single root row and every linked Assignment under that Project - including an
+Assignment linked to the Project's own project-level work item - is a flat row
+beneath it rather than absorbed into the root. Each row repeats its linked work
 item's type and id (the id a link opening the item in a new tab) in the fixed
 work-item column, then the Assignment's name (or the quiet `an unnamed
-Assignment`), a quiet `n/m` column right after the name (`1/1` for a single
-Assignment, `1/3`, `2/3`, `3/3` for several, archived records counted), its
-Person, inline flags (`Archived`, `Gone`) and its own actions menu. The
-shared diff, conflict boxes and result notes are drawn once beneath the work
-item's last Assignment row. Rows align in one grid per level: Project rows use
+Assignment`), a quiet `n/m` column right after the name over the Assignment
+records on that work item only (`1/1` for a single Assignment, `1/3`, `2/3`,
+`3/3` for several, archived records counted; the Project record makes no
+ordinal), its Person, inline flags (`Archived`, `Gone`) and its own actions
+menu. The shared diff, conflict boxes and result notes are drawn once per work
+item: beneath the Project root row when the Project's item has findings, or
+beneath the work item's last Assignment row otherwise. Rows align in one grid per level: Project rows use
 three columns (tree, work item and Project name, counts, actions) and Assignment
 rows use four (tree, work item and Assignment name, `n/m`, Person, actions),
 with the Person column narrower and Assignment names wider; the Project and
@@ -1946,7 +1976,13 @@ underneath), `Unlink this Project` and `Unlink this Project and all its
 children`; a Project without one withholds its Project actions and offers
 `Sync its linked children (N work items)` and `Unlink all its children (N work
 items)`; every Assignment row offers only `Sync work item #N` and
-`Unlink this Assignment`, with no per-work-item bulk actions. A Project-scoped
+`Unlink this Assignment`, with no per-work-item bulk actions. A Project whose
+Assignments share its own work item counts those shared Assignments apart from
+other child work items in the menu titles, and its
+`Sync work item #N and all its children` id set dedupes the shared work item id
+so it is read and written once; `Unlink this Project` leaves those shared
+Assignments linked, while `Unlink this Project and all its children` includes
+their records in its batch. A Project-scoped
 sync collects the deduped ids of the Project work item and its children (or the
 children alone) and its result lands on every row it covered. Group unlinks send
 one explicit `records` batch to the unlink route, which validates every record,
@@ -1962,10 +1998,10 @@ items while Unlink stays live.
 **A conflict mark lasts for the panel's session.** A conflict is not stored in
 the plan and is not re-found by drawing the list, so the marks are what a run in
 this session reported: they appear when a run finds them, and they stay on their
-rows until the panel closes. The summary badge counts them without opening the
-section, and a run that finds a conflict or a gone item expands the section and
-the Project ancestor of the finding's row rather than leaving it behind a
-collapsed row. Reopening the panel starts from a quiet, collapsed list, which is
+rows until the panel closes. The summary badge counts them per work item without
+opening the section, and a run that finds a conflict or a gone item expands the
+section and the Project ancestor of the finding's row rather than leaving it
+behind a collapsed row. Reopening the panel starts from a quiet, collapsed list, which is
 the honest state - nothing has been compared since.
 
 **Two records that are linked but must not be synced.** A work item that
@@ -1980,7 +2016,8 @@ synced, but a stale link on it still needs a way off.
 on the plan to compare, a signed-in account that may not write (403, naming
 **Work Items (write)**), a work item that moved during the run (412, refusing that whole work
 item), an item ADO holds without a title, and a legacy live group whose links
-span two Projects or mix a Project with Assignments. A work item ADO will not
+span two Projects or put an Assignment on another Project from one whose Project
+links the item. A work item ADO will not
 answer for is reported with that answer's own sentence and does not stop the
 others; every refusal leaves the records it names and their baseline exactly as
 PACT found them.

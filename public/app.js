@@ -2298,9 +2298,12 @@ function postAssignment(payload) {
 
 function createAssignment(project, personId, dayIdx) {
   // The extent the preview drew is the extent that lands, because both come
-  // from the same rule in ./lib/timeline.mjs.
+  // from the same rule in ./lib/timeline.mjs. Dragging a linked Project makes
+  // the Assignment already linked to that Project's own work item, with the
+  // Project's name copied; the store reads the link and shared baseline from
+  // the Project rather than trusting a link sent here.
   var range = dropRange(dayIdx, DAYS, DROP_DAYS);
-  postAssignment({
+  var payload = {
     projectId: project.id,
     personId: personId,
     start: iso(addDays(rangeStart, range.start)),
@@ -2308,7 +2311,9 @@ function createAssignment(project, personId, dayIdx) {
     share: 100,
     tags: [],
     note: ""
-  });
+  };
+  if (hasLink(project.link)) payload.inheritProjectLink = true;
+  postAssignment(payload);
 }
 
 /*
@@ -8378,21 +8383,30 @@ function openAdoOperationsPanel(trigger) {
     });
   }
 
+  function linkedItemCount(rows) {
+    return dedupeIds((rows || []).map(function (row) { return row.workItemId; })).length;
+  }
+
   function drawLinks() {
     var rows = linkedRows();
-    var conflicted = rows.filter(function (row) { return conflictsOn(row).length > 0; }).length;
-    var gone = rows.filter(function (row) {
+    var items = linkedItemCount(rows);
+    // Findings and badges are per work item: a Project root row and an
+    // Assignment row that share a work item are one item, not two.
+    var conflicted = dedupeIds(rows.filter(function (row) {
+      return conflictsOn(row).length > 0;
+    }).map(function (row) { return row.workItemId; })).length;
+    var gone = dedupeIds(rows.filter(function (row) {
       var state = rowState[itemKey(row.workItemId)];
       return !!(state && state.gone);
-    }).length;
+    }).map(function (row) { return row.workItemId; })).length;
     var archived = rows.reduce(function (sum, row) {
       return sum + (row.records || []).filter(function (record) { return record.archived; }).length;
     }, 0);
     var assignmentCountAll = rows.reduce(function (sum, row) {
       return sum + (row.records || []).filter(function (record) { return record.kind === "assignment"; }).length;
     }, 0);
-    linksSummary.textContent = linkedHeadline(rows.length);
-    linksQuiet.textContent = linkedAssignmentNote(rows.length, assignmentCountAll);
+    linksSummary.textContent = linkedHeadline(items);
+    linksQuiet.textContent = linkedAssignmentNote(items, assignmentCountAll);
     linksQuiet.hidden = linksQuiet.textContent === "";
     linksBadges.textContent = "";
     linkedBadges(conflicted, gone, archived).forEach(function (badge) {
@@ -8535,7 +8549,7 @@ function openAdoOperationsPanel(trigger) {
   }
 
   function projectCountText(childRows, group) {
-    var workItems = childRows.length;
+    var workItems = dedupeIds((childRows || []).map(function (row) { return row.workItemId; })).length;
     var assignments = assignmentCount(group.rows || []);
     return workItems + (workItems === 1 ? " work item" : " work items") +
       " \u00b7 " + assignments + (assignments === 1 ? " Assignment" : " Assignments");
@@ -8626,17 +8640,25 @@ function openAdoOperationsPanel(trigger) {
 
   function linksTree() {
     var tree = el("div", "ado__links-tree");
+    var findingsDrawn = {};
+    function drawFindings(row) {
+      if (!row) return;
+      var key = itemKey(row.workItemId);
+      if (findingsDrawn[key]) return;
+      findingsDrawn[key] = true;
+      appendFindings(tree, row, rowStateOf(row));
+    }
     (linkState.groups || []).forEach(function (group) {
       var root = projectRootOf(group);
       tree.appendChild(projectNode(group));
-      if (root) appendFindings(tree, root, rowStateOf(root));
+      if (root) drawFindings(root);
       if (!projectIsOpen(group)) return;
       childRowsOf(group).forEach(function (row) {
         var records = row.records || [];
         records.forEach(function (record, index) {
           tree.appendChild(assignmentRow(group, row, record, index, records.length));
         });
-        appendFindings(tree, row, rowStateOf(row));
+        drawFindings(row);
       });
     });
     return tree;
@@ -8713,7 +8735,24 @@ function openAdoOperationsPanel(trigger) {
       var rootState = rowStateOf(root);
       var rootGone = !!(rootState && rootState.gone);
       var rootArchived = !!(rootRecord && rootRecord.archived);
+      // An Assignment linked to the Project's own work item is a child row too,
+      // but it is not another child work item: its work item is the Project's.
+      var otherChildRows = childRows.filter(function (row) {
+        return Number(row.workItemId) !== rootId;
+      });
+      var sharedChildRows = childRows.filter(function (row) {
+        return Number(row.workItemId) === rootId;
+      });
+      var otherChildCount = otherChildRows.length;
+      var otherChildAssignments = assignmentCount(otherChildRows);
+      var sharedAssignments = assignmentCount(sharedChildRows);
+      var sharedNote = sharedAssignments > 0
+        ? " Its " + sharedAssignments + " linked Assignment" + (sharedAssignments === 1 ? "" : "s") +
+          " on work item #" + rootId + " are read and written with the Project."
+        : "";
       var projectOnlyIds = [rootId];
+      // The Project's own work item is already in childIds when an Assignment
+      // shares it, so this set is deduped: one read and write per work item.
       var projectAllIds = dedupeIds([rootId].concat(childIds));
       if (!rootArchived) {
         var onlyTitle = !connection.enabled
@@ -8721,9 +8760,9 @@ function openAdoOperationsPanel(trigger) {
           : (rootGone
             ? goneSyncTitle()
             : ADO_ROW_SYNC_TIP + " Syncs only this Project's work item #" + rootId + "; its " +
-              childCount + " child work item" + (childCount === 1 ? "" : "s") + " and their " +
-              childAssignments + " Assignment" + (childAssignments === 1 ? "" : "s") +
-              " stay linked and are not read or written.");
+              otherChildCount + " child work item" + (otherChildCount === 1 ? "" : "s") + " and their " +
+              otherChildAssignments + " Assignment" + (otherChildAssignments === 1 ? "" : "s") +
+              " stay linked and are not read or written." + sharedNote);
         items.push({
           label: "Sync work item #" + rootId,
           title: onlyTitle,
@@ -8737,22 +8776,23 @@ function openAdoOperationsPanel(trigger) {
         var childrenTitle;
         if (!connection.enabled) childrenTitle = connectTitle;
         else if (rootGone) childrenTitle = goneSyncTitle();
-        else if (childCount === 0) {
+        else if (otherChildCount === 0) {
           childrenTitle = "This Project has no linked child work items underneath it, so there is nothing to sync with work item #" + rootId + ".";
         } else {
-          childrenTitle = "Syncs this Project's work item #" + rootId + " and all " + childCount +
-            " linked child work item" + (childCount === 1 ? "" : "s") + " underneath it (" + childAssignments +
-            " Assignment" + (childAssignments === 1 ? "" : "s") +
-            " among them). Every link stays as it is and nothing else on the plan moves; a conflict is asked in its row before anything is written.";
+          childrenTitle = "Syncs this Project's work item #" + rootId + " and all " + otherChildCount +
+            " linked child work item" + (otherChildCount === 1 ? "" : "s") + " underneath it (" + otherChildAssignments +
+            " Assignment" + (otherChildAssignments === 1 ? "" : "s") +
+            " among them)." + sharedNote +
+            " Every link stays as it is and nothing else on the plan moves; a conflict is asked in its row before anything is written.";
         }
         items.push({
           label: "Sync work item #" + rootId + " and all its children",
           title: childrenTitle,
-          disabled: !connection.enabled || rootGone || childCount === 0,
+          disabled: !connection.enabled || rootGone || otherChildCount === 0,
           run: function () {
             if (!connection.enabled) { runSync({ apply: true, workItemIds: projectAllIds }); return; }
             if (rootGone) { refuseSync(goneSyncTitle(), projectAllIds); return; }
-            if (childCount === 0) { refuseSync(childrenTitle); return; }
+            if (otherChildCount === 0) { refuseSync(childrenTitle); return; }
             runSync({ apply: true, workItemIds: projectAllIds });
           }
         });
@@ -8761,10 +8801,14 @@ function openAdoOperationsPanel(trigger) {
       if (rootRecord) {
         items.push({
           label: "Unlink this Project",
-          title: "Unlinks only the Project record from work item #" + rootId + ": its " + childCount +
-            " child work item" + (childCount === 1 ? "" : "s") + " and their " + childAssignments +
-            " Assignment" + (childAssignments === 1 ? "" : "s") +
-            " stay linked. The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back.",
+          title: "Unlinks only the Project record from work item #" + rootId + ": its " + otherChildCount +
+            " child work item" + (otherChildCount === 1 ? "" : "s") + " and their " + otherChildAssignments +
+            " Assignment" + (otherChildAssignments === 1 ? "" : "s") +
+            " stay linked" + (sharedAssignments > 0
+              ? ", and its " + sharedAssignments + " linked Assignment" + (sharedAssignments === 1 ? "" : "s") +
+                " on work item #" + rootId + " stay linked too"
+              : "") +
+            ". The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back.",
           disabled: false,
           run: function () { unlinkOne("project", rootRecord.recordId); }
         });
@@ -8775,6 +8819,10 @@ function openAdoOperationsPanel(trigger) {
         : "Unlinks the Project record from work item #" + rootId + " and all " + childCount +
           " linked child work item" + (childCount === 1 ? "" : "s") + " with their " + childAssignments +
           " Assignment" + (childAssignments === 1 ? "" : "s") +
+          (sharedAssignments > 0
+            ? ", including the " + sharedAssignments + " Assignment" + (sharedAssignments === 1 ? "" : "s") +
+              " on work item #" + rootId
+            : "") +
           " in one plan write and one Undo step. Everything else on the plan stays, and each record's dates, share, tags, note and name are unchanged.";
       var projectAndChildrenTargets = (rootRecord ? [recordTarget(rootRecord)] : []).concat(childTargets);
       items.push({

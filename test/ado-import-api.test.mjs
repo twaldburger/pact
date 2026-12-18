@@ -1378,7 +1378,7 @@ test("another Assignment whose ADO owner matches nobody asks for a Person choice
   assert.equal(app.store.get().assignments.filter((a) => a.link && a.link.workItemId === 1001).length, 2);
 });
 
-test("a live Project link on the item is offered too, and accepting hits the store's clear invariant refusal", async () => {
+test("a live Project link on the item is offered too, and accepting adds an Assignment on that Project", async () => {
   const app = await start({
     plan: (plan) => {
       plan.projects.filter((project) => project.id === "invoices")[0].link = {
@@ -1390,16 +1390,22 @@ test("a live Project link on the item is offered too, and accepting hits the sto
     },
     items: { 1000: EPIC, 1001: feature() }
   });
-  const before = app.store.get();
+  const baselineBefore = structuredClone(app.store.get().adoBaselines["1001"]);
   const offered = await importOf(app, { id: 1001 });
   assert.equal(offered.status, 409);
   assert.equal(offered.json.offer.kind, "link-another");
   assert.match(offered.json.error, /the Project "Invoices"/);
   assert.equal(offered.json.linked[0].kind, "project");
-  const refused = await importOf(app, { id: 1001, addAnother: true });
-  assert.equal(refused.status, 400, refused.text);
-  assert.match(refused.json.error, /linked by both the Project "Invoices" and the Assignment/);
-  assert.deepEqual(app.store.get(), before);
+  const accepted = await importOf(app, { id: 1001, addAnother: true });
+  assert.equal(accepted.status, 200, accepted.text);
+  const created = app.store.get().assignments.slice(-1)[0];
+  assert.equal(created.projectId, "invoices");
+  assert.equal(created.link.workItemId, 1001);
+  assert.equal(created.link.datesAssumed, true);
+  assert.deepEqual(app.store.get().adoBaselines["1001"], baselineBefore);
+  // The Project link and the Assignment link share the item on one Project.
+  assert.equal(app.store.get().assignments.filter((a) => a.link && a.link.workItemId === 1001).length, 1);
+  assert.equal(app.store.get().projects.filter((p) => p.link && p.link.workItemId === 1001).length, 1);
 });
 
 test("ADO's dates outside the plan period are refused by the plan's own rule", async () => {

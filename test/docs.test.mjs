@@ -622,6 +622,59 @@ test("the reference describes the centred operations panel and its flat linked-i
   assert.doesNotMatch(glossary, /expandable tree|multi-Assignment|Unlink all N Assignments/);
 });
 
+test("the reference describes project-level Assignment links, drag auto-link and the shared-item list", () => {
+  const prose = oneLine(FEATURE_TEXT);
+  for (const phrase of [
+    "Dragging a linked Project creates the Assignment already linked to that",
+    "Project's linked work item",
+    "with the Project's name copied into the new Assignment's name",
+    "dragging an unlinked Project",
+    "creates an unlinked Assignment with an empty name",
+    "A project-level work item may be linked to an Assignment only when it is the work item the Assignment's own Project already links",
+    "another project-level work item, or a project-level work item on an unlinked Project, is refused",
+    "Several Assignments on that Project may link the same project-level work item alongside the Project's own link",
+    "One work item may therefore be linked by its Project and by one or more Assignments on that same Project",
+    "an Assignment from another Project",
+    "unlinking the Project removes only its link",
+    "leaves the Assignment links",
+    "unlinking an Assignment leaves the Project link",
+    "the Project's own record stays the single root row",
+    "Assignment linked to the Project's own project-level work item",
+    "distinct work items linked by those Assignment records, including the Project's own work item when Assignments link it, and 0 when none",
+    "the Project record makes no ordinal",
+    "drawn once per work item",
+    "dedupes the shared work item id",
+    "sets the `name` of every active linked record on the work item"
+  ]) {
+    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+  }
+  // Stale claims are gone: a Project link may share its item with its own
+  // Project's Assignments, a project-level item is no longer refused outright,
+  // and the old refusal sentence no longer appears.
+  assert.doesNotMatch(prose, /a live Project link never shares its item with live Assignments/);
+  assert.doesNotMatch(prose, /a live Project link must not share its item with live Assignment links/);
+  assert.doesNotMatch(prose, /cannot be linked to an Assignment/);
+  assert.doesNotMatch(prose, /mix a Project with Assignments/);
+  assert.doesNotMatch(prose, /or add an\s+Assignment beside a live Project link/);
+  assert.doesNotMatch(prose, /linked by both the Project/);
+  const glossary = oneLine(fs.readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8"));
+  for (const phrase of [
+    "Dragging a linked Project from the Projects rail onto the grid creates an Assignment already linked",
+    "with the Project's name copied",
+    "An Assignment may link to its own Project's linked project-level work item alongside the Project's own link",
+    "when a live Project links that item every live Assignment on it must belong to that Project",
+    "another project-level item or one on an unlinked Project is refused",
+    "M all linked Assignment records under the Project, archived included; N distinct work items linked by those Assignment records, including the Project's own work item when Assignments link it, and 0 when none",
+    "unlinking the Project removes only its link",
+    "unlinking an Assignment leaves the Project link",
+    "sets the name of every active linked record on the item"
+  ]) {
+    assert.ok(glossary.includes(phrase), "GLOSSARY.md does not describe " + JSON.stringify(phrase));
+  }
+  assert.doesNotMatch(glossary, /a live Project link never shares its item with live Assignments/);
+  assert.doesNotMatch(glossary, /mix a Project link with Assignments/);
+});
+
 test("every field a panel holds is named in that panel's section of the reference", () => {
   const missing = [];
   for (const panel of PANELS) {
