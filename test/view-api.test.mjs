@@ -115,6 +115,7 @@ test("a malformed value falls back for that key alone", async () => {
   // Block label is a stored setting like the palette beside it, so a value the
   // store does not take falls back to the Project's name alone.
   assert.equal(written.body.blockLabel, "assignment");
+  assert.equal((await api(base, "POST", "/api/view", { blockLabel: "none" })).body.blockLabel, "none");
   assert.equal((await api(base, "POST", "/api/view", { blockLabel: "title" })).body.blockLabel, "project");
   // The Marker's visibility is a stored setting like the rest: only a boolean
   // is one, so a malformed value reads as the default of drawn.

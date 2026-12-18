@@ -127,7 +127,7 @@ import {
   unknownFieldHint,
   SUGGESTION_LIMIT
 } from "./lib/filter.mjs";
-import { blockTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
+import { blockTitle, hoverTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
 import { copyName } from "./lib/copy.mjs";
 import { deletionNotice } from "./lib/delete.mjs";
 import {
@@ -984,9 +984,13 @@ function blockFor(entry) {
   var draw = blockDraw(a.raw && a.raw.tags, a.project && a.project.tags,
     a.project && a.project.colour, absence, tagKeyMap, tagSlotMap, activePalette);
   // What the label names, by the Block label setting: the Project, the
-  // Assignment's own name, or both. A nameless Assignment falls back to its
-  // Project's name, so no block is left with a percentage alone.
+  // Assignment's own name, both, or nothing. A nameless Assignment falls back to
+  // its Project's name, so no block is left with a percentage alone. Under
+  // `none` the label nodes are still built, empty and hidden, while the hover
+  // tooltip keeps naming the work in the full `both` form.
   var title = blockTitle(blockLabelSetting, a.project.name, a.raw && a.raw.name);
+  var hoverLabel = hoverTitle(blockLabelSetting, a.project.name, a.raw && a.raw.name);
+  var labelNone = blockLabelSetting === "none";
   var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") +
     (entry.joinLeft ? " is-join-left" : "") + (entry.joinRight ? " is-join-right" : "") +
     (draw.hollow ? " is-hollow" : ""));
@@ -997,8 +1001,8 @@ function blockFor(entry) {
   // too short for its own label still names what its label names and its share
   // under the pointer, with the Assignment's note on a second line when it has
   // one. Native chrome, so there is no tooltip to position or draw.
-  b.title = hoverText(title, a.share, a.raw && a.raw.note, workItem);
-  b.setAttribute("aria-label", title + " on " + a.person.name + ", " +
+  b.title = hoverText(hoverLabel, a.share, a.raw && a.raw.note, workItem);
+  b.setAttribute("aria-label", hoverLabel + " on " + a.person.name + ", " +
     a.share + "% from " + fmtRange(a.start, a.end) +
     (absence ? ", absence" : "") +
     (archived ? ", archived" : "") +
@@ -1030,8 +1034,8 @@ function blockFor(entry) {
   var tag = el("span", "blk__tag");
   tag.dataset.title = title;
   tag.dataset.share = String(a.share);
-  if (marked) tag.appendChild(adoMarkGlyph());
-  tag.appendChild(document.createTextNode(labelText(title, a.share)));
+  if (marked && !labelNone) tag.appendChild(adoMarkGlyph());
+  tag.appendChild(document.createTextNode(labelNone ? "" : labelText(title, a.share)));
   b.appendChild(tag);
   // A block too short to hold its own label carries the name on the paper just
   // above it instead, unless that would overlap another block or title. The
@@ -1040,7 +1044,7 @@ function blockFor(entry) {
   // The text node is kept last so that pass can update it without touching the
   // glyph.
   var outer = el("span", "blk__outer");
-  if (marked) outer.appendChild(adoMarkGlyph());
+  if (marked && !labelNone) outer.appendChild(adoMarkGlyph());
   outer.appendChild(document.createTextNode(""));
   b.appendChild(outer);
   if (archived) {
@@ -1181,8 +1185,9 @@ function drawBlockLabels() {
       measure: measure
     });
     // A block with no room keeps its whole label in the DOM, hidden, so the
-    // next pass can still measure the tag when the block grows again.
-    r.tag.lastChild.nodeValue = r.inside || labelText(r.title, r.share);
+    // next pass can still measure the tag when the block grows again. An
+    // unlabelled block's tag stays empty, with no stray separator behind it.
+    r.tag.lastChild.nodeValue = r.inside || (r.title ? labelText(r.title, r.share) : "");
     r.tag.style.visibility = r.inside ? "" : "hidden";
   });
 
@@ -1200,6 +1205,13 @@ function drawBlockLabels() {
   room.forEach(function (r) {
     // Only a block with no room of its own can name itself on the paper above.
     if (r.inside) {
+      r.outer.lastChild.nodeValue = "";
+      r.outer.style.visibility = "hidden";
+      return;
+    }
+    // An unlabelled block has no title to put on the paper, so its outer node
+    // stays hidden and empty rather than naming a share alone.
+    if (!r.title) {
       r.outer.lastChild.nodeValue = "";
       r.outer.style.visibility = "hidden";
       return;
@@ -7074,7 +7086,7 @@ function updatePaletteMenu() {
   });
 }
 
-// The Block label is a single choice between three settings. All three items
+// The Block label is a single choice between four settings. All four items
 // are checkable; exactly one is checked, and the tick and aria-checked state
 // it. The closed row states the setting in force beside its label.
 function updateBlockLabelMenu() {
@@ -9591,7 +9603,7 @@ function buildPaletteControl() {
   return wrap;
 }
 
-/* The Block label disclosure: the three settings, each a checkable item with
+/* The Block label disclosure: the four settings, each a checkable item with
  * the menu's own tick, directly after the Colour palette so the two choices
  * about how a block is drawn stand together and neither is mistaken for an
  * overlay toggle. Choosing one relabels every block at once. */

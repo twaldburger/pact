@@ -231,7 +231,8 @@ Project: the name carries no colour, no tags and no capacity, and the Project
 still decides the fill, the tags and the figures. Two Assignments may share a
 name, as they may share a note; nothing is refused. What a block's label names
 is the [Block label](../GLOSSARY.md#block-label) setting, and a nameless
-Assignment falls back to its Project's name there under every setting.
+Assignment falls back to its Project's name there under every setting that
+draws a name.
 
 A Person's row stacks its Assignments by Project. Projects that have work on the
 row are ordered by the earliest start date of their non-absence Assignments on
@@ -841,10 +842,10 @@ two schemes.
 
 ## Block label
 
-What a block's drawn label names: its Project, its Assignment's own name, or
-both. The row states the setting in force, and expands to the three - `Project
-name`, `Assignment name` and `Both`, the active one checked - as the Colour
-palette beside it does.
+What a block's drawn label names: its Project, its Assignment's own name, both,
+or nothing at all. The row states the setting in force, and expands to the four
+- `Project name`, `Assignment name`, `Both` and `No labels`, the active one
+checked - as the Colour palette beside it does.
 
 `Project name` is the default and is what every block said before an Assignment
 could be named, so an untouched plan draws exactly as it did. `Assignment name`
@@ -853,6 +854,11 @@ draws the name followed by the Project's. The share follows either way, so a
 block reads `PDF export · 40%` or `PDF export · Atlas Platform Rebuild ·
 40%`. A nameless Assignment falls back to its Project's name under both of the
 settings that ask for a name, so no block is ever left saying only a percentage.
+`No labels` draws no label at all: no inside label and no paper label above any
+block, whether tall, short, absence, archived, linked or unmarked. The block
+fills, hatching, geometry, stacking, joins, selection and archived badge stay as
+they are, and the native hover tooltip still names the work in the full `Both`
+form with its work item and note.
 
 What the label names is not what the block is: the Project still decides the
 fill, the tags, the Share and every figure, and the setting changes nothing
@@ -860,6 +866,7 @@ anywhere outside the drawing. A block too narrow for its label draws nothing and
 names itself on the paper above it instead, in the same words this setting
 chose, unless that paper label would overlap another block or title anywhere in
 the grid, in which case it is withheld and the hover tooltip still names it.
+Under `No labels` neither label is drawn.
 
 It is a view setting kept in the config, so the plan never learns which one is
 active, `Reset view` returns it to `Project name`, and a report disables the row
@@ -867,7 +874,7 @@ the same way it disables the other grid-only entries: a report page draws no
 blocks.
 
 **Where the controls are.** `Options` then `Block label`, directly below
-`Colour palette`, which expands to the three settings.
+`Colour palette`, which expands to the four settings.
 
 ## ADO marks
 

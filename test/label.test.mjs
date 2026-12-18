@@ -5,6 +5,7 @@ import {
   BLOCK_LABEL_SETTINGS,
   blockLabel,
   blockTitle,
+  hoverTitle,
   hoverText,
   isBlockLabel,
   labelText,
@@ -151,6 +152,13 @@ test("the hover text does not change what the block draws", () => {
     blockLabel(room));
 });
 
+test("an empty hover title carries no leading separator", () => {
+  assert.equal(hoverText("", SHARE), SHARE + "%");
+  assert.ok(!hoverText("", SHARE, "A note").startsWith("\u00b7"));
+  assert.equal(hoverText("", SHARE, "A note", "User Story 1234"),
+    SHARE + "%\nUser Story 1234\nA note");
+});
+
 /* --- a linked block's mark in the label's room rule ----------------------- */
 
 test("a marked block fits its label beside the glyph, and cuts as before", () => {
@@ -223,13 +231,17 @@ test("the range label names a single month on its own", () => {
 /* --- what a block's label names ------------------------------------------- */
 
 test("the Block label setting chooses the first part and the Share stays last", () => {
-  // The three settings, each composed exactly as labelText draws it.
+  // The settings that draw a name, each composed exactly as labelText draws it.
   assert.equal(labelText(blockTitle("project", "Atlas Platform Rebuild", "PDF export"), SHARE),
     "Atlas Platform Rebuild \u00b7 60%");
   assert.equal(labelText(blockTitle("assignment", "Atlas Platform Rebuild", "PDF export"), SHARE),
     "PDF export \u00b7 60%");
   assert.equal(labelText(blockTitle("both", "Atlas Platform Rebuild", "PDF export"), SHARE),
     "PDF export \u00b7 Atlas Platform Rebuild \u00b7 60%");
+  // No labels chooses no title at all, so nothing is composed or drawn.
+  assert.equal(blockTitle("none", "Atlas Platform Rebuild", "PDF export"), "");
+  assert.equal(blockLabel({ ...room, title: blockTitle("none", "Atlas Platform Rebuild", "PDF export") }), "");
+  assert.equal(blockLabel({ ...paper, title: blockTitle("none", "Atlas Platform Rebuild", "PDF export") }), "");
 });
 
 test("a nameless Assignment falls back to its Project's name, never a bare percentage", () => {
@@ -245,6 +257,9 @@ test("a nameless Assignment falls back to its Project's name, never a bare perce
   assert.equal(labelText(blockTitle("both", "Atlas", ""), SHARE), "Atlas \u00b7 60%");
   // The Project's own name is the setting that never looks at the Assignment.
   assert.equal(blockTitle("project", "Atlas", "PDF export"), "Atlas");
+  // Under `none` there is no name to fall back to, drawn or otherwise.
+  assert.equal(blockTitle("none", "Atlas", "PDF export"), "");
+  assert.equal(blockTitle("none", "Atlas", ""), "");
 });
 
 test("an unknown or absent setting reads as the Project's name alone", () => {
@@ -257,6 +272,14 @@ test("the hover text carries the label the setting chose, name and note together
   const both = labelText(blockTitle("both", "Atlas", "PDF export"), SHARE);
   assert.equal(hoverText(blockTitle("both", "Atlas", "PDF export"), SHARE, "Ships with Lumen"),
     both + "\nShips with Lumen");
+  // No labels draws no label, but its hover still names the work in the full
+  // `both` form with its work item and note, and no leading separator.
+  assert.equal(hoverTitle("none", "Atlas", "PDF export"), "PDF export \u00b7 Atlas");
+  assert.equal(hoverTitle("none", "Atlas", ""), "Atlas");
+  assert.equal(hoverTitle("none", "", "PDF export"), "PDF export");
+  assert.equal(hoverText(hoverTitle("none", "Atlas", "PDF export"), SHARE, "Ships with Lumen", "User Story 1234"),
+    "PDF export \u00b7 Atlas \u00b7 60%\nUser Story 1234\nShips with Lumen");
+  assert.equal(hoverText(hoverTitle("none", "", ""), SHARE), SHARE + "%");
   // A named block with room for the whole label draws that same label.
   const named = blockLabel(Object.assign({}, room, {
     title: blockTitle("both", "Atlas", "PDF export"),
@@ -265,10 +288,11 @@ test("the hover text carries the label the setting chose, name and note together
   assert.equal(named, "PDF export \u00b7 Atlas \u00b7 60%");
 });
 
-test("the three settings are the whole vocabulary, and the default is the Project's name", () => {
-  assert.deepEqual(BLOCK_LABEL_SETTINGS, ["project", "assignment", "both"]);
+test("the four settings are the whole vocabulary, and the default is the Project's name", () => {
+  assert.deepEqual(BLOCK_LABEL_SETTINGS, ["project", "assignment", "both", "none"]);
   assert.equal(BLOCK_LABEL_DEFAULT, "project");
   BLOCK_LABEL_SETTINGS.forEach((name) => assert.equal(isBlockLabel(name), true));
+  assert.equal(isBlockLabel("none"), true);
   [undefined, null, "", "title", "Both", 1].forEach((value) => assert.equal(isBlockLabel(value), false));
 });
 

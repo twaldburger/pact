@@ -71,9 +71,10 @@ export const VIEW_DEFAULTS = Object.freeze({
   // so a plan with no links looks exactly as it did before there was a mark.
   adoMarks: true,
   palette: PALETTE_DEFAULT,
-  // What a block's label names: its Project, its Assignment's own name, or both.
-  // The Project's name alone is what every block said before an Assignment
-  // could have a name, so an untouched plan draws exactly as it did.
+  // What a block's label names: its Project, its Assignment's own name, both,
+  // or no labels at all. The Project's name alone is what every block said
+  // before an Assignment could have a name, so an untouched plan draws exactly
+  // as it did.
   blockLabel: BLOCK_LABEL_DEFAULT,
   stackCollapsed: STACK_COLLAPSED_DEFAULT,
   sort: Object.freeze({ projects: null, people: null }),

@@ -311,7 +311,7 @@ test("a toggle is written as on or off, the app's own boolean", async () => {
   assert.equal(started.config().view.adoMarks, true);
 });
 
-test("the Block label is written as one of its three settings, never cycled", async () => {
+test("the Block label is written as one of its four settings, never cycled", async () => {
   const started = await app({ view: STORED_VIEW });
   // The preview names the setting, its old and new value, and writes nothing.
   const preview = await set(started, "blockLabel", "assignment");
@@ -333,6 +333,23 @@ test("the Block label is written as one of its three settings, never cycled", as
   // The label the menu draws for one is taken too, and stored as its key.
   const byLabel = await set(started, "blockLabel", "Project name", ["--apply"]);
   assert.equal(byLabel.status, 0, byLabel.stderr);
+  assert.equal(started.config().view.blockLabel, "project");
+
+  // `none` takes labels away; its menu label "No labels" is taken too and
+  // stored as the key.
+  const byNone = await set(started, "blockLabel", "none", ["--apply"]);
+  assert.equal(byNone.status, 0, byNone.stderr);
+  assert.equal(started.config().view.blockLabel, "none");
+  assert.match(byNone.stdout, /read back from its view: blockLabel is none/);
+  assert.equal(row((await view(started)).stdout, "Block label"), "none");
+  const noneByLabel = await set(started, "blockLabel", "No labels");
+  assert.equal(noneByLabel.status, 0, noneByLabel.stderr);
+  assert.match(noneByLabel.stdout, /blockLabel: none -> none/);
+  const back = await set(started, "blockLabel", "No labels", ["--apply"]);
+  assert.equal(back.status, 0, back.stderr);
+  assert.equal(started.config().view.blockLabel, "none");
+  const projectAgain = await set(started, "blockLabel", "Project name", ["--apply"]);
+  assert.equal(projectAgain.status, 0, projectAgain.stderr);
   assert.equal(started.config().view.blockLabel, "project");
 
   // And it is not a cycle: a word that means "the next one" is refused, and
@@ -394,7 +411,7 @@ test("a value the app would refuse, or store as something else, names what it ta
     { key: "gridSpacing.week", value: "60", says: /a whole number of pixels from 2 to 48/ },
     { key: "weekends", value: "yes", says: /a toggle is on or off/ },
     { key: "palette", value: "neon", says: /the palettes are paired and set3/ },
-    { key: "blockLabel", value: "title", says: /they are project, assignment and both/ },
+    { key: "blockLabel", value: "title", says: /they are project, assignment, both and none/ },
     { key: "reportView", value: "nope", says: /they are by-project, by-person, by-tag/ },
     { key: "sort.projects", value: "bogus", says: /they are name, start, end, fte and adoStackRank/ }
   ];

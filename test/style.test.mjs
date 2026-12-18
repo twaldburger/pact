@@ -235,6 +235,22 @@ test("hidden assignments are not built, and no figure moves without them", () =>
   assert.equal(figures.includes("assignmentsVisible"), false);
 });
 
+// No labels is a display setting for the label alone: both label nodes are
+// still built but stay empty and hidden, their glyph included, while the block
+// and its hover title stay - the tooltip naming the work in the full Both form.
+test("No labels empties and hides both label nodes, and keeps the hover naming the work", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const blockFor = APP.slice(APP.indexOf("function blockFor("), APP.indexOf("function drawBlockLabels("));
+  assert.match(blockFor, /var labelNone = blockLabelSetting === "none";/);
+  assert.match(blockFor, /if \(marked && !labelNone\) tag\.appendChild\(adoMarkGlyph\(\)\);/);
+  assert.match(blockFor, /tag\.appendChild\(document\.createTextNode\(labelNone \? "" : labelText\(title, a\.share\)\)\);/);
+  assert.match(blockFor, /if \(marked && !labelNone\) outer\.appendChild\(adoMarkGlyph\(\)\);/);
+  assert.match(blockFor, /b\.title = hoverText\(hoverLabel, a\.share,/);
+  const labels = APP.slice(APP.indexOf("function drawBlockLabels("), APP.indexOf("// One pass a frame at most"));
+  assert.match(labels, /r\.tag\.lastChild\.nodeValue = r\.inside \|\| \(r\.title \? labelText\(r\.title, r\.share\) : ""\);/);
+  assert.match(labels, /if \(!r\.title\) \{\s*r\.outer\.lastChild\.nodeValue = "";\s*r\.outer\.style\.visibility = "hidden";\s*return;\s*\}/);
+});
+
 // The grid is where an Assignment is drawn, dragged, dropped and pasted, so
 // with the blocks hidden every one of those gestures is refused with a message
 // naming the setting rather than creating work in a row with nothing to show.

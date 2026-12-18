@@ -785,8 +785,9 @@ The view, and how it looks
   adoMarks, palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
   what you would type there: day, week, sprint or month for a zoom, on or off
   for a toggle, a whole number of pixels for the height and the spacing, paired
-  or set3 for the palette, project, assignment or both for the Block label - an
-  explicit value, never a cycle - a report view's key or the label it wears,
+  or set3 for the palette, project, assignment, both or none for the Block
+  label - an explicit value, never a cycle - a report view's key or the label it
+  wears,
   and a sort key by its name or label with an optional direction - or none. An
   unknown key, or a value the app would refuse or silently store as something
   else, is an error naming what it does take.

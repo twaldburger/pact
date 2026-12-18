@@ -289,23 +289,25 @@ test("the palette, the Block label, the period and the step are each one collaps
   assert.equal(stepControl(10).label, "Percentage step");
 });
 
-test("the Block label group is Project name, Assignment name and Both, exactly one checked", () => {
+test("the Block label group is Project name, Assignment name, Both and No labels, exactly one checked", () => {
   const items = blockLabelItems("project");
-  assert.deepEqual(items.map((item) => item.key), ["project", "assignment", "both"]);
-  assert.deepEqual(items.map((item) => item.label), ["Project name", "Assignment name", "Both"]);
-  assert.deepEqual(items.map((item) => item.checked), [true, false, false]);
-  assert.deepEqual(blockLabelItems("assignment").map((item) => item.checked), [false, true, false]);
-  assert.deepEqual(blockLabelItems("both").map((item) => item.checked), [false, false, true]);
+  assert.deepEqual(items.map((item) => item.key), ["project", "assignment", "both", "none"]);
+  assert.deepEqual(items.map((item) => item.label), ["Project name", "Assignment name", "Both", "No labels"]);
+  assert.deepEqual(items.map((item) => item.checked), [true, false, false, false]);
+  assert.deepEqual(blockLabelItems("assignment").map((item) => item.checked), [false, true, false, false]);
+  assert.deepEqual(blockLabelItems("both").map((item) => item.checked), [false, false, true, false]);
+  assert.deepEqual(blockLabelItems("none").map((item) => item.checked), [false, false, false, true]);
   // A missing or unknown setting checks Project name, which is what every
   // block said before an Assignment could have one.
-  assert.deepEqual(blockLabelItems(undefined).map((item) => item.checked), [true, false, false]);
-  assert.deepEqual(blockLabelItems("title").map((item) => item.checked), [true, false, false]);
+  assert.deepEqual(blockLabelItems(undefined).map((item) => item.checked), [true, false, false, false]);
+  assert.deepEqual(blockLabelItems("title").map((item) => item.checked), [true, false, false, false]);
 });
 
 test("the Block label row states the active setting as its detail", () => {
   assert.deepEqual(blockLabelControl("project"), { key: "blockLabel", label: "Block label", detail: "Project name" });
   assert.equal(blockLabelControl("assignment").detail, "Assignment name");
   assert.equal(blockLabelControl("both").detail, "Both");
+  assert.equal(blockLabelControl("none").detail, "No labels");
   // A missing or unknown setting reads as the Project's name, which is what
   // every block said before an Assignment could have one.
   assert.equal(blockLabelControl(undefined).detail, "Project name");
