@@ -149,6 +149,9 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
           sub: !!card.querySelector('.report-card__sub'),
           thead: [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
           names: [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) { return tr.querySelector('td').textContent; }),
+          cells: [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) {
+            return [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.textContent; });
+          }),
           rowClasses: [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) { return tr.className; })
         };
       }
@@ -204,6 +207,11 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.deepEqual(table.cards[1].names, ["Backend", "Frontend", "skill total"]);
     assert.deepEqual(table.cards[2].names, ["Review", "Untagged", "No key total"]);
     assert.match(table.cards[0].rowClasses[2], /report-row--subtotal/);
+    // Each key's subtotal row carries its own share of the plan's 42.0 FTE-days
+    // in the Of plan column, populated and never blank or NaN.
+    assert.deepEqual(table.cards[0].cells[2], ["api total", "16.5", "15.0", "31.5", "75%"]);
+    assert.deepEqual(table.cards[1].cells[2], ["skill total", "16.5", "15.0", "31.5", "75%"]);
+    assert.deepEqual(table.cards[2].cells[2], ["No key total", "16.5", "15.0", "31.5", "75%"]);
     // The plan's total stays below the cards, with Total and Of plan intact.
     assert.ok(table.total, "the closing plan Total row is missing");
     assert.deepEqual(table.total.thead, ["Tag", "Jan", "Feb", "Total", "Of plan"]);
@@ -304,6 +312,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
             head: c.querySelector('.report-card__head').textContent.trim(),
             sub: !!c.querySelector('.report-card__sub'),
             legend: [].slice.call(c.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
+            legendTotals: c.querySelectorAll('.report-area__legend-item b').length,
             fills: [].slice.call(c.querySelectorAll('.report-area__band')).map(function (p) { return p.style.fill; }),
             chart: !!c.querySelector('svg.report-area__chart'),
             live: !!c.querySelector('[role="status"]'),
@@ -326,9 +335,14 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.deepEqual(wide.cards[0].fills, ["var(--proj-3)", "var(--proj-0)"]);
     assert.deepEqual(wide.cards[1].fills, ["var(--proj-0)", "var(--proj-1)"]);
     assert.deepEqual(wide.cards[2].fills, ["var(--proj-0)", "var(--rule-strong)"]);
-    assert.deepEqual(wide.cards[0].legend, ["Solar 21.0", "Lunar 10.5"]);
-    assert.deepEqual(wide.cards[1].legend, ["Backend 21.0", "Frontend 10.5"]);
-    assert.deepEqual(wide.cards[2].legend, ["Review 21.0", "Untagged 10.5"]);
+    // The legend names each band with its swatch and tag name alone, never
+    // its FTE-days figure.
+    assert.deepEqual(wide.cards[0].legend, ["Solar", "Lunar"]);
+    assert.deepEqual(wide.cards[1].legend, ["Backend", "Frontend"]);
+    assert.deepEqual(wide.cards[2].legend, ["Review", "Untagged"]);
+    wide.cards.forEach((card) => {
+      assert.equal(card.legendTotals, 0, card.key + " legend still prints a band total");
+    });
     // Two columns on a wide report: the first two cards share a top edge and
     // the third starts the next row.
     assert.ok(Math.abs(wide.cards[0].rect.top - wide.cards[1].rect.top) <= 1, "the first two cards are not side by side");
@@ -555,7 +569,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       };
     })()`);
     assert.deepEqual(folded.keys, ["api", "skill", "No key"]);
-    assert.deepEqual(folded.legend, ["Solar 21.0"]);
+    assert.deepEqual(folded.legend, ["Solar"]);
     assert.deepEqual(folded.fills, ["var(--proj-3)"]);
     assert.equal(folded.head, "api", "the area card head should name the key alone");
     assert.equal(folded.residual, false, "the area cards still draw an Other residual band");
@@ -576,6 +590,8 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     })()`);
     assert.deepEqual(shrunk.names, ["Solar", "api total"]);
     assert.equal(shrunk.subtotalCells[3], "21.0", "the api subtotal did not shrink to the selected tag");
+    // Its Of plan share follows the shown subtotal: 21.0 of the plan's 42.0.
+    assert.equal(shrunk.subtotalCells[4], "50%", "the api subtotal's Of plan share did not follow the filter");
     assert.equal(shrunk.residual, false, "the table cards still draw an Other residual row");
 
     // A whole key off: pressing api turns its partly-off tags back on, and the
@@ -650,7 +666,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       var subtotal = rows[rows.length - 1];
       return [].slice.call(subtotal.querySelectorAll('td')).map(function (td) { return td.textContent; });
     })()`);
-    assert.deepEqual(noKeyBack, ["No key total", "16.5", "15.0", "31.5", ""]);
+    assert.deepEqual(noKeyBack, ["No key total", "16.5", "15.0", "31.5", "75%"]);
     await clickPage(browser, '.report-mode__btn[data-mode="area"]');
     await until(browser, chartsFitted(), "the area charts never refitted after restoring the keyless tag");
     const noKeyArea = await browser.evaluate(`(function () {
@@ -659,7 +675,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       });
       return [].slice.call(noKey.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); });
     })()`);
-    assert.deepEqual(noKeyArea, ["Review 21.0", "Untagged 10.5"]);
+    assert.deepEqual(noKeyArea, ["Review", "Untagged"]);
     await clickPage(browser, '.report-mode__btn[data-mode="table"]');
     await until(browser, "!!document.querySelector('.report-tagcards')", "switching back to Table never drew its cards");
 

@@ -6027,7 +6027,12 @@ function reportTagTableCards(model, split, headers) {
     var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
     block.total.cells.forEach(function (v) { subtotal.push(reportNumCell(v)); });
     subtotal.push(reportTotalCell(block.total.total));
-    subtotal.push({ text: "", cls: "report-table__num" });
+    // The subtotal's share of the plan's own total, the same whole percentage
+    // the rows above carry. A plan with no days has no share to state, so it
+    // reads 0% rather than dividing by zero.
+    var planTotal = model.byTag.total.total;
+    var share = planTotal > 0 ? block.total.total / planTotal : 0;
+    subtotal.push({ text: reportPercent(share), cls: "report-table__num" });
     rows.push({ cells: subtotal, cls: "report-row--subtotal" });
     card.appendChild(reportTable(headers, rows, null, cols));
     stack.appendChild(card);
@@ -6196,7 +6201,7 @@ function buildAreaChart(block, bands, model, live) {
 }
 
 // One key block's area card: the same head the table card wears, the chart,
-// and a compact legend naming each band with its period total.
+// and a compact legend naming each band with its swatch alone.
 function reportAreaCard(block, model) {
   var card = el("article", "report-card report-area");
   card.appendChild(reportTagCardHead(block));
@@ -6214,10 +6219,7 @@ function reportAreaCard(block, model) {
     var swatch = el("i", "report-area__swatch");
     swatch.style.background = areaFill(band);
     item.appendChild(swatch);
-    item.appendChild(document.createTextNode(band.label + " "));
-    var total = el("b");
-    total.textContent = reportFigure(band.total);
-    item.appendChild(total);
+    item.appendChild(document.createTextNode(band.label));
     legend.appendChild(item);
   });
   body.appendChild(legend);

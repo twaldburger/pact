@@ -1045,6 +1045,14 @@ test("both tag tables draw one block per key, a subtotal closing each", () => {
   assert.match(cards, /reportTagCardHead\(block\)/, "reportTagTableCards heads no key card");
   assert.match(cards, /cls: "report-row--subtotal"/, "reportTagTableCards closes no block");
   assert.match(cards, /text: block\.label \+ " total"/, "reportTagTableCards names no subtotal");
+  // The subtotal row's Of plan cell is populated from the block's subtotal over
+  // the plan's own total, guarded so a plan with no days never divides by zero.
+  assert.match(cards, /var share = planTotal > 0 \? block\.total\.total \/ planTotal : 0;/,
+    "reportTagTableCards does not compute the subtotal's share of the plan");
+  assert.match(cards, /subtotal\.push\(\{ text: reportPercent\(share\), cls: "report-table__num" \}\);/,
+    "reportTagTableCards leaves its subtotal's Of plan cell empty");
+  assert.doesNotMatch(cards, /subtotal\.push\(\{ text: "", cls: "report-table__num" \}\);/,
+    "reportTagTableCards still pushes an empty subtotal Of plan cell");
   assert.match(cards, /cls: "report-row--total"/, "reportTagTableCards draws no Total row");
   assert.match(cards, /model\.byTag\.total\.cells/, "reportTagTableCards drops the plan Total row");
   assert.doesNotMatch(cards, /split\.rows\.map/, "reportTagTableCards still draws one flat list");
@@ -1509,7 +1517,10 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(card, /live\.setAttribute\("role", "status"\);/);
   assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);
   assert.match(card, /swatch\.style\.background = areaFill\(band\);/);
-  assert.match(card, /total\.textContent = reportFigure\(band\.total\);/);
+  // A legend item is its swatch and tag name alone: no FTE-days figure.
+  assert.match(card, /item\.appendChild\(document\.createTextNode\(band\.label\)\);/);
+  assert.doesNotMatch(card, /reportFigure\(band\.total\)|el\("b"\)/,
+    "reportAreaCard still prints a band total in its legend");
   // The shared card head names the key alone: the table's own Total column
   // and subtotal row carry the figures, and the card head carries none.
   const head = functionSource(APP, "reportTagCardHead");

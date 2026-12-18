@@ -2459,13 +2459,15 @@ stacked vertically in the split's own block order. Each card's head names the
 key alone, with no subtotal, and the card repeats the bucket column headings so
 it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
 when the `No key` block has a selected keyless tag), with no `Other` residual
-row, and its subtotal row, with the `Total` and `Of plan` columns as before.
-Every card shares one column plan: the name, bucket, `Total` and `Of plan`
-columns are the same widths in every card, so their edges line up across the
-stack, and when many buckets overflow the card width the whole stack scrolls
-together under its sticky name column rather than one card scrolling out of
-step. The plan's own `Total` row stays below the key cards as a quiet closing
-table card in the same column plan, because the keys are dimensions that do not
+row, and its subtotal row: the `Total` column carries the subtotal and its
+`Of plan` cell that subtotal's share of the plan's own total, computed from the
+shown rows alone, so switching tags off shrinks the subtotal and its percentage
+together. Every card shares one column plan: the name, bucket, `Total` and
+`Of plan` columns are the same widths in every card, so their edges line up
+across the stack, and when many buckets overflow the card width the whole stack
+scrolls together under its sticky name column rather than one card scrolling
+out of step. The plan's own `Total` row stays below the key cards as a quiet
+closing table card in the same column plan, because the keys are dimensions that do not
 add up; the chooser stays above and the absences note below.
 
 In `Area` mode the same shown key blocks become one stacked area chart card per
@@ -2479,12 +2481,13 @@ the report chart's friendly ceiling, not a 100% share. Bands take their
 configured tag colour slots where there is one; tags without one take distinct
 palette slots deterministically per key in band order, and `Untagged` draws as
 a neutral band. A compact legend under each chart names each band with its own
-period total. Each chart is drawn at its card's measured width in CSS pixels
-rather than scaled from a fixed frame, so its tick and readout type keep the
-app's own size however wide the screen is, and the ticks keep enough gap not to
-overlap. Hovering a chart, or focusing it and using the arrow keys or `Home`
-and `End`, snaps a ruler to the nearest bucket and states the bucket label and
-the key's total FTE-days in that bucket, adding the band under the pointer and
+swatch and label alone, printing no figure. Each chart is drawn at its card's
+measured width in CSS pixels rather than scaled from a fixed frame, so its tick
+and readout type keep the app's own size however wide the screen is, and the
+ticks keep enough gap not to overlap. Hovering a chart, or focusing it and
+using the arrow keys or `Home` and `End`, snaps a ruler to the nearest bucket
+and states the bucket label and the key's total FTE-days in that bucket,
+adding the band under the pointer and
 that band's own FTE-days while hovering a band; the readout goes away when the
 pointer leaves or focus is lost. The table stays the default and the reference
 for exact figures while the POC is evaluated.
