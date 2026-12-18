@@ -3,7 +3,7 @@
  * Project's work item in the Azure Boards backlog order - backlog levels
  * combined in rank-descending order - with the numeric order fields as the
  * fallback for an item outside every backlog. The server route and the two
- * refusals - no mapping, no token - are covered too.
+ * refusals - no mapping, no Azure CLI - are covered too.
  *
  * Every case stubs fetch: the suite never calls the owner's instance.
  */
@@ -13,9 +13,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore, seedPlan } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
-import { projectStackRanks, readStackRanks, tokenState, writeToken } from "../lib/ado.mjs";
-import { noTokenMessage } from "../public/lib/ado.mjs";
+import { projectStackRanks, readStackRanks } from "../lib/ado.mjs";
+import { AZ_CLI_MISSING_MESSAGE } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-stack-rank");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -107,14 +108,14 @@ async function serverFor(plan, stubbed, token) {
   const configFile = path.join(dir, "config.json");
   fs.writeFileSync(planFile, JSON.stringify(plan, null, 2) + "\n");
   const runtime = { platform: "linux", env: {} };
-  if (token) writeToken(configFile, dir, token, runtime);
   const store = createStore(planFile);
   const server = createServer(store, {
     configPath: configFile,
     home: dir,
     platform: runtime.platform,
     env: runtime.env,
-    fetchImpl: stubbed.fetchImpl
+    fetchImpl: stubbed.fetchImpl,
+    azRunner: token ? tokenRunner(token) : missingCliRunner()
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
@@ -166,10 +167,9 @@ test("a work item's rank is its place in the Boards backlog order even with both
   // Every call went through the same logger every ADO call does.
   assert.equal(logged.length, stubbed.calls.length);
   logged.forEach((entry) => assert.equal(entry.id, "req-1"));
-  // The token travels in the Basic header, never in the URL.
+  // The token travels in the Bearer header, never in the URL.
   stubbed.calls.forEach((made) => {
-    assert.equal(made.init.headers.authorization,
-      "Basic " + Buffer.from(":" + TOKEN, "utf8").toString("base64"));
+    assert.equal(made.init.headers.authorization, "Bearer " + TOKEN);
     assert.equal(made.url.includes(TOKEN), false);
   });
 });
@@ -354,21 +354,16 @@ test("a plan with no ADO mapping is refused in PACT's own sentence", async () =>
   assert.equal(stubbed.calls.length, 0);
 });
 
-test("a missing token is refused in PACT's own sentence and makes no call", async () => {
+test("a missing Azure CLI is refused in PACT's own sentence and makes no call", async () => {
   const stubbed = stub();
-  const dir = tempDir();
-  const configFile = path.join(dir, "config.json");
-  const runtime = { platform: "linux", env: {} };
-  const expected = noTokenMessage(tokenState(configFile, dir, runtime));
   await assert.rejects(
     projectStackRanks({
       store: { get: () => ({ projects: [], ado: MAPPING }) },
-      configPath: configFile,
-      home: dir,
-      runtime: runtime,
+      runtime: { platform: "linux", env: {} },
+      azRunner: missingCliRunner(),
       fetchImpl: stubbed.fetchImpl
     }),
-    (err) => err.status === 409 && err.message === expected
+    (err) => err.status === 502 && err.message === AZ_CLI_MISSING_MESSAGE
   );
   assert.equal(stubbed.calls.length, 0);
 });

@@ -14,12 +14,12 @@ import {
 /* --- reading a typed path ------------------------------------------------- */
 
 test("a leading tilde is expanded to home, and only a leading one", () => {
-  assert.equal(expandHome("~", "/home/tim"), "/home/tim");
-  assert.equal(expandHome("~/plans/p.pact.json", "/home/tim"), "/home/tim/plans/p.pact.json");
-  assert.equal(expandHome("  ~/x  ", "/home/tim"), "/home/tim/x");
+  assert.equal(expandHome("~", "/home/user"), "/home/user");
+  assert.equal(expandHome("~/plans/p.pact.json", "/home/user"), "/home/user/plans/p.pact.json");
+  assert.equal(expandHome("  ~/x  ", "/home/user"), "/home/user/x");
   // A tilde anywhere else is an ordinary character, left alone.
-  assert.equal(expandHome("/tmp/~backup", "/home/tim"), "/tmp/~backup");
-  assert.equal(expandHome("~someone/x", "/home/tim"), "~someone/x");
+  assert.equal(expandHome("/tmp/~backup", "/home/user"), "/tmp/~backup");
+  assert.equal(expandHome("~someone/x", "/home/user"), "~someone/x");
 });
 
 test("an absolute path is collapsed to a canonical form", () => {
@@ -31,14 +31,14 @@ test("an absolute path is collapsed to a canonical form", () => {
 });
 
 test("a plan path is stored absolute and resolved, never relative", () => {
-  assert.deepEqual(resolvePlanPath("/tmp/p.pact.json", "/home/tim"), { path: "/tmp/p.pact.json" });
-  assert.deepEqual(resolvePlanPath("~/plans/x.json", "/home/tim"), { path: "/home/tim/plans/x.json" });
-  assert.deepEqual(resolvePlanPath("/tmp/a/../b.json", "/home/tim"), { path: "/tmp/b.json" });
+  assert.deepEqual(resolvePlanPath("/tmp/p.pact.json", "/home/user"), { path: "/tmp/p.pact.json" });
+  assert.deepEqual(resolvePlanPath("~/plans/x.json", "/home/user"), { path: "/home/user/plans/x.json" });
+  assert.deepEqual(resolvePlanPath("/tmp/a/../b.json", "/home/user"), { path: "/tmp/b.json" });
   // Empty and relative inputs are each refused with their own reason.
-  assert.match(resolvePlanPath("", "/home/tim").error, /Enter the path/);
-  assert.match(resolvePlanPath("   ", "/home/tim").error, /Enter the path/);
-  assert.match(resolvePlanPath("plans/x.json", "/home/tim").error, /absolute path/);
-  assert.match(resolvePlanPath("./x.json", "/home/tim").error, /absolute path/);
+  assert.match(resolvePlanPath("", "/home/user").error, /Enter the path/);
+  assert.match(resolvePlanPath("   ", "/home/user").error, /Enter the path/);
+  assert.match(resolvePlanPath("plans/x.json", "/home/user").error, /absolute path/);
+  assert.match(resolvePlanPath("./x.json", "/home/user").error, /absolute path/);
 });
 
 /* --- the suffix a plan is offered under ----------------------------------- */
@@ -63,7 +63,7 @@ test("a plan's displayed name is its last path segment", () => {
 /* --- the menu entry and the panel view ------------------------------------ */
 
 test("the Plan file entry names the active file, or PACT_DATA", () => {
-  const item = planFileItem({ path: "/home/tim/plans/work.pact.json" });
+  const item = planFileItem({ path: "/home/user/plans/work.pact.json" });
   assert.equal(item.key, "plan-file");
   assert.equal(item.label, "Plan file...");
   assert.equal(item.detail, "work.pact.json");

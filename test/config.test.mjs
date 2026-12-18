@@ -29,14 +29,14 @@ test("an absent config is no config and no problem", () => {
 test("the config is written and read back beside the app", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
-  writeConfig(file, { planFile: "/home/tim/plans/work.pact.json" });
+  writeConfig(file, { planFile: "/home/user/plans/work.pact.json" });
   assert.deepEqual(readConfig(file), {
-    config: { planFile: "/home/tim/plans/work.pact.json" },
+    config: { planFile: "/home/user/plans/work.pact.json" },
     problem: ""
   });
   // Written as a plain JSON object, not some bespoke encoding.
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
-    planFile: "/home/tim/plans/work.pact.json"
+    planFile: "/home/user/plans/work.pact.json"
   });
 });
 
@@ -137,7 +137,7 @@ test("an absent config or one with no view reads as every default", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
   assert.deepEqual(readView(file), VIEW_DEFAULTS);
-  writeConfig(file, { planFile: "/home/tim/plans/work.pact.json" });
+  writeConfig(file, { planFile: "/home/user/plans/work.pact.json" });
   assert.deepEqual(readView(file), VIEW_DEFAULTS);
   // A file that cannot be read at all is the defaults too, never a throw.
   fs.writeFileSync(file, "{ broken");
@@ -178,11 +178,11 @@ test("the Block label round-trips through the config, and Reset view restores it
 test("a view write keeps the plan path and every other field", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
-  writeConfig(file, { planFile: "/home/tim/plans/work.pact.json", future: "kept" });
+  writeConfig(file, { planFile: "/home/user/plans/work.pact.json", future: "kept" });
   writeView(file, { palette: "set3" });
   const stored = readConfig(file);
   assert.equal(stored.problem, "");
-  assert.equal(stored.config.planFile, "/home/tim/plans/work.pact.json");
+  assert.equal(stored.config.planFile, "/home/user/plans/work.pact.json");
   assert.equal(stored.config.future, "kept");
   assert.equal(stored.config.view.palette, "set3");
 });
@@ -191,7 +191,7 @@ test("a malformed stored value falls back for that key alone", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
   fs.writeFileSync(file, JSON.stringify({
-    planFile: "/home/tim/plans/work.pact.json",
+    planFile: "/home/user/plans/work.pact.json",
     view: { zoom: "year", palette: "set3", minimap: "yes" }
   }));
   const view = readView(file);
@@ -204,9 +204,9 @@ test("remembering the plan path keeps the view", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
   writeView(file, { zoom: "day", dividers: false });
-  writePlanFile(file, "/home/tim/plans/other.pact.json");
+  writePlanFile(file, "/home/user/plans/other.pact.json");
   const stored = readConfig(file);
-  assert.equal(stored.config.planFile, "/home/tim/plans/other.pact.json");
+  assert.equal(stored.config.planFile, "/home/user/plans/other.pact.json");
   assert.equal(stored.config.view.zoom, "day");
   assert.equal(stored.config.view.dividers, false);
 });
@@ -214,7 +214,7 @@ test("remembering the plan path keeps the view", () => {
 test("Reset view restores every default and leaves the plan path alone", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
-  writeConfig(file, { planFile: "/home/tim/plans/work.pact.json" });
+  writeConfig(file, { planFile: "/home/user/plans/work.pact.json" });
   writeView(file, {
     zoom: "day",
     rowHeight: 120,
@@ -229,5 +229,5 @@ test("Reset view restores every default and leaves the plan path alone", () => {
   assert.deepEqual(view, VIEW_DEFAULTS);
   assert.deepEqual(readView(file), VIEW_DEFAULTS);
   // The plan path is a different setting and is left exactly as it was.
-  assert.equal(readConfig(file).config.planFile, "/home/tim/plans/work.pact.json");
+  assert.equal(readConfig(file).config.planFile, "/home/user/plans/work.pact.json");
 });

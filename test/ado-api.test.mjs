@@ -1,7 +1,7 @@
 /*
  * The Azure DevOps connection as the server answers it: the state the panel
- * reads, the token written and cleared, Test connection, and the mapping
- * written as a plan write.
+ * reads, Test connection, and the mapping written as a plan write, using the
+ * Azure CLI access token acquired in memory.
  *
  * Every case runs a real server over a scratch plan, with Azure DevOps stubbed:
  * the suite never calls the owner's instance, and the token here is a made-up
@@ -15,8 +15,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
-import { ADO_PLACEHOLDER } from "../public/lib/ado.mjs";
+import { AZ_CLI_MISSING_MESSAGE } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-api");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -95,7 +96,8 @@ function adoStub(mode) {
 const servers = [];
 after(() => Promise.all(servers.map((server) => new Promise((done) => server.close(done)))));
 
-async function start(mode) {
+async function start(mode, settings) {
+  const fixture = settings || {};
   const dir = tempDir();
   const store = createStore(path.join(dir, "plan.json"));
   const stub = adoStub(mode);
@@ -104,7 +106,9 @@ async function start(mode) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: fixture.azRunner || tokenRunner(TOKEN),
+    now: fixture.now
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
@@ -170,98 +174,36 @@ async function withConsole(run) {
   return result;
 }
 
-function tokenPath(dir) {
-  return path.join(dir, ".config", "pact", "ado-pat");
-}
-
 /* --- the state the panel reads ------------------------------------------- */
 
-test("with nothing configured the connection reads as no mapping and no token", async () => {
-  const app = await start();
+test("with nothing configured the connection reads as no mapping and no token state", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start(undefined, { azRunner: az });
   const res = await call(app.base, "GET", "/api/ado");
   assert.equal(res.status, 200);
   assert.equal(res.json.mapping, null);
-  assert.equal(res.json.token.present, false);
-  assert.equal(res.json.token.path, tokenPath(app.dir));
-  assert.equal(res.json.token.overridden, false);
+  assert.equal("token" in res.json, false);
+  assert.equal(az.calls.length, 0, "GET /api/ado must not run Azure CLI");
   assertNoToken(res, "GET /api/ado");
 });
 
-test("a placeholder in the token file reads as no token, not as a bad one", async () => {
-  const app = await start();
-  fs.mkdirSync(path.dirname(tokenPath(app.dir)), { recursive: true });
-  fs.writeFileSync(tokenPath(app.dir), ADO_PLACEHOLDER + "\n");
-
-  const state = await call(app.base, "GET", "/api/ado");
-  assert.equal(state.json.token.present, false);
-  assert.equal(state.json.token.placeholder, true);
-
-  const test = await call(app.base, "POST", "/api/ado/test", { organizationUrl: MAPPING.organizationUrl, project: "PACT" });
-  assert.equal(test.status, 409);
-  assert.match(test.json.error, /No token is set/);
-  assert.match(test.json.error, /ado-pat/);
-  assertNoToken(test, "test with a placeholder");
-});
-
-/* --- the token ----------------------------------------------------------- */
-
-test("the panel's token is written with mode 600, and never comes back", async () => {
-  const app = await start();
-  const saved = await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
-  assert.equal(saved.status, 200);
-  assert.equal(saved.json.token.present, true);
-  assert.equal(saved.json.token.path, tokenPath(app.dir));
-  assertNoToken(saved, "POST /api/ado/token");
-
-  // Written where the panel said, readable only by its owner, and the plan the
-  // app holds carries no trace of it.
-  assert.equal(fs.readFileSync(tokenPath(app.dir), "utf8").trim(), TOKEN);
-  assert.equal(fs.statSync(tokenPath(app.dir)).mode & 0o777, 0o600);
-  assert.equal(fs.readFileSync(app.planFile, "utf8").includes(TOKEN), false);
-
-  // A read back of the state is "set", and says nothing more.
-  const state = await call(app.base, "GET", "/api/ado");
-  assert.equal(state.json.token.present, true);
-  assertNoToken(state, "GET /api/ado after a token write");
-});
-
-test("a placeholder, an empty token or one with spaces is refused and nothing is written", async () => {
-  const app = await start();
-  for (const value of ["", "   ", ADO_PLACEHOLDER, "two words"]) {
-    const refused = await call(app.base, "POST", "/api/ado/token", { token: value });
-    assert.equal(refused.status, 400, JSON.stringify(value) + " was accepted");
-    assertNoToken(refused, "refused token " + JSON.stringify(value));
-  }
-  assert.equal(fs.existsSync(tokenPath(app.dir)), false);
-});
-
-test("clearing the token deletes the file and the state says not set again", async () => {
-  const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
-  const cleared = await call(app.base, "DELETE", "/api/ado/token");
-  assert.equal(cleared.status, 200);
-  assert.equal(cleared.json.token.present, false);
-  assert.equal(fs.existsSync(tokenPath(app.dir)), false);
-  assertNoToken(cleared, "DELETE /api/ado/token");
-});
-
-test("a path in the app's config decides where the token is written", async () => {
-  const app = await start();
-  const elsewhere = path.join(app.dir, "secrets", "pat");
-  fs.writeFileSync(path.join(app.dir, "config.json"), JSON.stringify({ ado: { tokenFile: elsewhere } }));
-  const saved = await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
-  assert.equal(saved.status, 200);
-  assert.equal(saved.json.token.path, elsewhere);
-  assert.equal(saved.json.token.overridden, true);
-  assert.equal(fs.readFileSync(elsewhere, "utf8").trim(), TOKEN);
-  assert.equal(fs.existsSync(tokenPath(app.dir)), false);
+test("the token-file route is gone and no token file is created", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start(undefined, { azRunner: az });
+  const posted = await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
+  assert.equal(posted.status, 404);
+  const deleted = await call(app.base, "DELETE", "/api/ado/token");
+  assert.equal(deleted.status, 404);
+  assert.equal(fs.existsSync(path.join(app.dir, ".config")), false);
+  assert.equal(az.calls.length, 0, "the removed token route must run nothing");
+  assertNoToken(posted, "POST /api/ado/token is gone");
+  assertNoToken(deleted, "DELETE /api/ado/token is gone");
 });
 
 /* --- test connection ----------------------------------------------------- */
 
 test("test connection reports the project, the types and their ranks from the instance", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
 
   const res = await withConsole(async () => {
     const answer = await call(app.base, "POST", "/api/ado/test", {
@@ -288,10 +230,7 @@ test("test connection reports the project, the types and their ranks from the in
   assert.equal(app.stub.calls.length, 4);
   app.stub.calls.forEach((sent) => {
     assert.equal(sent.url.includes(TOKEN), false, "the token was put in a URL");
-    assert.equal(
-      sent.init.headers.authorization,
-      "Basic " + Buffer.from(":" + TOKEN, "utf8").toString("base64")
-    );
+    assert.equal(sent.init.headers.authorization, "Bearer " + TOKEN);
   });
   assert.ok(res.json);
 });
@@ -300,7 +239,6 @@ test("a 203 whose body is JSON is the instance answering, and the connection is 
   // A proxy between this machine and ADO can rewrite a response and answer 203
   // Non-Authoritative Information. It carried the project, so it is a success.
   const app = await start("203");
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
@@ -319,17 +257,14 @@ test("a 2xx that is the sign-in page is a token refusal, never a connection", as
   // answers 203 with an HTML login form. Reading that as the project would
   // report a connection over a form.
   const app = await start("signin");
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
   }));
   assert.equal(res.status, 502);
-  assert.match(res.json.error, /did not accept the token/);
+  assert.match(res.json.error, /did not accept the signed-in Azure CLI account/);
   assert.match(res.json.error, /sign-in page/);
-  // Both causes and both scopes: the owner's failing token had Work Items but
-  // no Project and Team, so blaming the token alone would miss the actual fix.
-  assert.match(res.json.error, /wrong for this organisation, expired or revoked, or missing a scope/);
+  assert.match(res.json.error, /Run az login in the terminal that starts PACT/);
   assert.match(res.json.error, /Work Items \(read\)/);
   assert.match(res.json.error, /Project and Team \(read\)/);
   assert.doesNotMatch(res.json.error, /answered 203/);
@@ -339,13 +274,12 @@ test("a 2xx that is the sign-in page is a token refusal, never a connection", as
 
 test("a redirect toward the sign-in page is the same refusal, not a status report", async () => {
   const app = await start("redirect");
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
   }));
   assert.equal(res.status, 502);
-  assert.match(res.json.error, /did not accept the token/);
+  assert.match(res.json.error, /did not accept the signed-in Azure CLI account/);
   assert.match(res.json.error, /sign-in page/);
   assert.doesNotMatch(res.json.error, /answered 302/);
   assertNoToken(res, "a redirect to the sign-in page");
@@ -353,7 +287,6 @@ test("a redirect toward the sign-in page is the same refusal, not a status repor
 
 test("a 204 reads as an answer with no content, not as a connection", async () => {
   const app = await start("empty");
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
@@ -366,14 +299,13 @@ test("a 204 reads as an answer with no content, not as a connection", async () =
 // Everything that is not 2xx keeps the sentence it had, 401 included - the one
 // above covers that one, and these are the rest.
 [
-  [403, 502, /refused this token the project 'PACT' at https:\/\/dev.azure.com\/example \(403\).*Work Items \(read\) scope/],
+  [403, 502, /refused the signed-in Azure CLI account the project 'PACT' at https:\/\/dev.azure.com\/example \(403\).*Work Items \(read\) permission/],
   [404, 404, /has no project 'PACT' at https:\/\/dev.azure.com\/example \(404\)/],
   [500, 502, /answered 500 for the project 'PACT' at https:\/\/dev.azure.com\/example/]
 ].forEach(([status, expected, pattern]) => {
   test("a " + status + " keeps its own sentence", async () => {
     const app = await start(String(status));
-    await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
-    const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
+      const res = await withConsole(() => call(app.base, "POST", "/api/ado/test", {
       organizationUrl: MAPPING.organizationUrl,
       project: "PACT"
     }));
@@ -385,7 +317,6 @@ test("a 204 reads as an answer with no content, not as a connection", async () =
 
 test("an unreachable instance and a rejected token are sentences, with the token in neither", async () => {
   const unreachable = await start("unreachable");
-  await call(unreachable.base, "POST", "/api/ado/token", { token: TOKEN });
   const noAnswer = await withConsole(() => call(unreachable.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
@@ -395,25 +326,25 @@ test("an unreachable instance and a rejected token are sentences, with the token
   assertNoToken(noAnswer, "unreachable instance");
 
   const rejected = await start("401");
-  await call(rejected.base, "POST", "/api/ado/token", { token: TOKEN });
   const refused = await withConsole(() => call(rejected.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
   }));
   assert.equal(refused.status, 502);
-  assert.match(refused.json.error, /rejected the token \(401\)/);
+  assert.match(refused.json.error, /rejected the signed-in Azure CLI account \(401\)/);
   assertNoToken(refused, "rejected token");
 });
 
-test("testing without a token says where the file goes rather than failing at ADO", async () => {
-  const app = await start();
+test("testing with Azure CLI missing says so and makes no ADO call", async () => {
+  const app = await start(undefined, { azRunner: missingCliRunner() });
   const res = await call(app.base, "POST", "/api/ado/test", {
     organizationUrl: MAPPING.organizationUrl,
     project: "PACT"
   });
-  assert.equal(res.status, 409);
-  assert.match(res.json.error, /No token is set/);
-  assert.ok(res.json.error.includes(tokenPath(app.dir)));
+  assert.equal(res.status, 502);
+  assert.equal(res.json.error, AZ_CLI_MISSING_MESSAGE);
+  assert.match(res.json.error, /Azure CLI \(az\) was not found on PATH/);
+  assert.match(res.json.error, /az login/);
   assert.equal(app.stub.calls.length, 0);
 });
 
@@ -421,7 +352,6 @@ test("testing without a token says where the file goes rather than failing at AD
 
 test("a valid mapping is written into the plan, and Undo takes it back", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
 
   const saved = await withConsole(() => call(app.base, "POST", "/api/ado/mapping", MAPPING));
   assert.equal(saved.status, 200);
@@ -439,7 +369,7 @@ test("a valid mapping is written into the plan, and Undo takes it back", async (
 
   const state = await call(app.base, "GET", "/api/ado");
   assert.deepEqual(state.json.mapping, MAPPING);
-  assert.equal(state.json.token.present, true);
+  assert.equal("token" in state.json, false);
 
   // One write is one undo step, and the mapping goes with it.
   const undone = await call(app.base, "POST", "/api/undo");
@@ -452,7 +382,6 @@ test("a valid mapping is written into the plan, and Undo takes it back", async (
 
 test("a mapping with one type in each list is stored as exactly that", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const single = { organizationUrl: MAPPING.organizationUrl, project: "PACT", projectLevels: ["Epic"], assignmentLevels: ["Feature"] };
   const saved = await call(app.base, "POST", "/api/ado/mapping", single);
   assert.equal(saved.status, 200, saved.text);
@@ -461,7 +390,6 @@ test("a mapping with one type in each list is stored as exactly that", async () 
 
 test("an empty list is refused with the sentence saying what the list is for", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
 
   const noProjects = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, { projectLevels: [] }));
   assert.equal(noProjects.status, 400);
@@ -479,7 +407,6 @@ test("an empty list is refused with the sentence saying what the list is for", a
 
 test("an equal or inverted pair is refused, and the message names both ranks", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
 
   const equal = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, {
     projectLevels: ["Feature"],
@@ -515,7 +442,6 @@ test("an equal or inverted pair is refused, and the message names both ranks", a
 
 test("a tag level is no longer part of the mapping: it is accepted and not stored", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const saved = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, { tagLevel: "Imaginary" }));
   assert.equal(saved.status, 200, saved.text);
   assert.equal("tagLevel" in saved.json.mapping, false);
@@ -524,7 +450,6 @@ test("a tag level is no longer part of the mapping: it is accepted and not store
 
 test("a credential-shaped key inside the mapping is refused, and never reaches the file", async () => {
   const app = await start();
-  await call(app.base, "POST", "/api/ado/token", { token: TOKEN });
   const refused = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, { token: TOKEN }));
   assert.equal(refused.status, 400);
   assert.match(refused.json.error, /must never carry a credential/);
@@ -533,20 +458,19 @@ test("a credential-shaped key inside the mapping is refused, and never reaches t
   assert.equal(fs.readFileSync(app.planFile, "utf8").includes(TOKEN), false);
 });
 
-test("a mapping cannot be saved without a token or past a rejected one", async () => {
-  const app = await start();
-  const noToken = await call(app.base, "POST", "/api/ado/mapping", MAPPING);
-  assert.equal(noToken.status, 409);
-  assert.match(noToken.json.error, /No token is set/);
+test("a mapping cannot be saved when Azure CLI is missing or the account is rejected", async () => {
+  const app = await start(undefined, { azRunner: missingCliRunner() });
+  const noCli = await call(app.base, "POST", "/api/ado/mapping", MAPPING);
+  assert.equal(noCli.status, 502);
+  assert.equal(noCli.json.error, AZ_CLI_MISSING_MESSAGE);
   assert.equal(app.store.get().ado, undefined);
 
   const rejected = await start("401");
-  await call(rejected.base, "POST", "/api/ado/token", { token: TOKEN });
   const refused = await withConsole(() => call(rejected.base, "POST", "/api/ado/mapping", MAPPING));
   assert.equal(refused.status, 502);
-  assert.match(refused.json.error, /rejected the token \(401\)/);
+  assert.match(refused.json.error, /rejected the signed-in Azure CLI account \(401\)/);
   assert.equal(rejected.store.get().ado, undefined);
-  assertNoToken(refused, "mapping past a rejected token");
+  assertNoToken(refused, "mapping past a rejected account");
 });
 
 /* --- the whole surface --------------------------------------------------- */
@@ -563,7 +487,7 @@ test("no response the server sends carries the token, refusal paths included", a
 
   await withConsole(async () => {
     await record("state before", "GET", "/api/ado");
-    await record("token write", "POST", "/api/ado/token", { token: TOKEN });
+    await record("removed token route", "POST", "/api/ado/token", { token: TOKEN });
     await record("state after", "GET", "/api/ado");
     await record("test", "POST", "/api/ado/test", { organizationUrl: MAPPING.organizationUrl, project: "PACT" });
     await record("mapping", "POST", "/api/ado/mapping", MAPPING);
@@ -576,8 +500,8 @@ test("no response the server sends carries the token, refusal paths included", a
     await record("view", "GET", "/api/view");
     await record("plan file", "GET", "/api/plan-file");
     await record("help", "GET", "/api/help/features");
-    await record("token clear", "DELETE", "/api/ado/token");
-    await record("state cleared", "GET", "/api/ado");
+    await record("removed token clear", "DELETE", "/api/ado/token");
+    await record("state last", "GET", "/api/ado");
   });
 
   assert.equal(seen.length, 16);

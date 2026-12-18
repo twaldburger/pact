@@ -18,6 +18,7 @@ import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { syncConflictQuestion, syncPreviewLine } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-sync-api");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -208,21 +209,18 @@ async function start(settings) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: fixture.azRunner || (fixture.noToken !== true ? tokenRunner(TOKEN) : missingCliRunner()),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  if (fixture.noToken !== true) {
-    const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-    fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-    fs.writeFileSync(tokenFile, TOKEN + "\n");
-  }
   return {
     base: "http://127.0.0.1:" + server.address().port,
     dir: dir,
     store: store,
     stub: stub,
-    planFile: planFile
+    planFile: planFile,
+    az: fixture.azRunner
   };
 }
 
@@ -574,7 +572,7 @@ test("PACT's value is written back as one conditional patch, and no comment is p
     { op: "add", path: "/fields/System.Title", value: "Anna's new name" }
   ]);
   assert.equal(writes[0].headers["content-type"], "application/json-patch+json");
-  assert.match(writes[0].headers.authorization, /^Basic /);
+  assert.match(writes[0].headers.authorization, /^Bearer /);
   // A sync publishes a title, not an allocation: no comment, ever.
   assert.deepEqual(commentCalls(app), []);
   // The baseline now holds the agreed title at the revision the read after the
@@ -701,7 +699,7 @@ test("a work item that is gone is flagged with the unlink offer, and does not st
   assert.deepEqual(commentCalls(app), []);
 });
 
-test("a write scope the token lacks is named, and the item's baseline is left alone", async () => {
+test("a write permission the account lacks is named, and the item's baseline is left alone", async () => {
   const items = baseItems();
   items[ANNA_ITEM].patchStatus = 403;
   const app = await start({ items: items, pactRenamed: ANNA });
@@ -726,15 +724,28 @@ test("ADO and PACT titles that both moved conflict, and a blank ADO title refuse
   assert.deepEqual(patches(app), []);
 });
 
+test("a 401 on a non-idempotent write is refused without reacquiring or retrying", async () => {
+  const items = baseItems();
+  items[ANNA_ITEM].patchStatus = 401;
+  const az = tokenRunner(TOKEN);
+  const app = await start({ items: items, pactRenamed: ANNA, azRunner: az });
+  const answer = await applyOf(app);
+  assert.equal(answer.status, 200, answer.text);
+  assert.match(answer.json.refused[0].message, /rejected the signed-in Azure CLI account \(401\)/);
+  assert.equal(az.calls.length, 1, "a write failure must not reacquire the token");
+  assert.equal(patches(app).length, 1, "a write failure must not be retried");
+  assert.equal(baselineIn(app, ANNA_ITEM).rev, 7);
+});
+
 /* --- the route's own refusals --------------------------------------------- */
 
 test("the route refuses without a connection, without a mapping, and with no links", async () => {
-  const noToken = await start({ noToken: true });
-  const refused = await previewOf(noToken);
-  assert.equal(refused.status, 409);
-  assert.match(refused.json.error, /No token is set/);
-  // Refused before any call at all.
-  assert.deepEqual(noToken.stub.calls, []);
+  const noCli = await start({ noToken: true });
+  const refused = await previewOf(noCli);
+  assert.equal(refused.status, 502);
+  assert.match(refused.json.error, /Azure CLI \(az\) was not found on PATH/);
+  // Refused before any ADO call at all.
+  assert.deepEqual(noCli.stub.calls, []);
 
   const noMapping = basePlan();
   delete noMapping.ado;

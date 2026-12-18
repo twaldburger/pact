@@ -18,6 +18,7 @@ import path from "node:path";
 import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
 
 const tempDir = scratch("panel-drawer-browser");
@@ -65,13 +66,11 @@ async function startApp() {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: fetchImpl
+    fetchImpl: fetchImpl,
+    azRunner: tokenRunner(TOKEN),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-  fs.writeFileSync(tokenFile, TOKEN + "\n");
   return { base: "http://127.0.0.1:" + server.address().port, store: store, planFile: planFile };
 }
 

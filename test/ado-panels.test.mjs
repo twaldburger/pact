@@ -2,14 +2,14 @@
  * The connection's two doors: the settings under Options and the operations in
  * the top bar.
  *
- * One panel held both kinds of thing - the URL, the mapping rows and the token
- * beside an import - and sync, which is an operation with a diff rather than a
- * setting, would have made that worse. So each door opens exactly one kind, and
- * what is checked here is that the split is real in the script the browser is
- * handed: the settings panel holds configuration and no import control at all,
- * the operations panel holds the import and nothing about URLs, tokens or
- * mapping levels, and the bar's button is the operations' door and never the
- * settings'.
+ * One panel held both kinds of thing - the URL, the mapping rows and the
+ * authentication note beside an import - and sync, which is an operation with a
+ * diff rather than a setting, would have made that worse. So each door opens
+ * exactly one kind, and what is checked here is that the split is real in the
+ * script the browser is handed: the settings panel holds configuration and no
+ * import control at all, the operations panel holds the import and nothing
+ * about URLs, authentication or mapping levels, and the bar's button is the
+ * operations' door and never the settings'.
  *
  * The button's own state is a rule in public/lib/ado.mjs, and ado.test.mjs holds
  * it in its three states. What is checked here is the wiring around it: that it
@@ -23,7 +23,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ADO_CONNECT_FIRST } from "../public/lib/ado.mjs";
+import { ADO_CONNECT_FIRST, ADO_AUTH_NOTE } from "../public/lib/ado.mjs";
 
 const APP = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const TOPBAR = readFileSync(new URL("../public/lib/topbar.mjs", import.meta.url), "utf8");
@@ -51,17 +51,13 @@ function idsOf(source) {
 /* --- the settings panel -------------------------------------------------- */
 
 test("the settings hold configuration, and every control of it", () => {
-  // The URL, the mapping's three rows, the token with its two actions, and the
-  // lines that report the token's state, the extra certificates and the last
-  // test connection.
+  // The URL, the mapping's two lists, the read-only authentication note, and
+  // the lines that report the extra certificates and the last test connection.
   assert.deepEqual(idsOf(SETTINGS), [
     "ado-url",
     "ado-project-levels",
     "ado-assignment-levels",
-    "ado-token",
-    "ado-token-save",
-    "ado-token-clear",
-    "ado-token-line",
+    "ado-auth-note",
     "ado-certificates-line",
     "ado-connection-line",
     "ado-test",
@@ -71,6 +67,8 @@ test("the settings hold configuration, and every control of it", () => {
   assert.match(SETTINGS, /button\("btn-ghost", "Test connection", runTest\)/);
   assert.match(SETTINGS, /saveButton\("Save mapping", saveMapping\)/);
   assert.match(SETTINGS, /var foot = el\("div", "panel__foot"\);/);
+  // No token field, action, state line or route survives in the settings.
+  assert.doesNotMatch(SETTINGS, /ado-token|tokenInput|saveToken|clearToken|ado\/token/i);
 });
 
 test("no import control survives in the settings panel", () => {
@@ -81,6 +79,14 @@ test("no import control survives in the settings panel", () => {
   // Nor does the panel offer a way into the operations: the two doors are
   // separate ones, each opened from the bar or the menu.
   assert.doesNotMatch(SETTINGS, /openAdoOperationsPanel/);
+});
+
+test("opening the settings panel runs no automatic Test connection", () => {
+  // The panel reads /api/ado (mapping only) on open and waits for the explicit
+  // Test connection press; no token check or auto-run survives.
+  assert.doesNotMatch(SETTINGS, /runTest\(\);/);
+  assert.doesNotMatch(SETTINGS, /token\.present/);
+  assert.doesNotMatch(SETTINGS, /Test connection.*openPanel|openPanel[\s\S]*runTest\(\)/);
 });
 
 /* --- the operations panel ------------------------------------------------ */
@@ -153,17 +159,19 @@ test("the operations hold the import, the whole-plan sync and the record list", 
   assert.match(OPERATIONS, /result\.kind === "project" \? projectImportLine\(result\.facts\) : importLine\(result\.facts\)/);
 });
 
-test("nothing about the address, the token or the mapping levels is in the operations", () => {
-  assert.doesNotMatch(OPERATIONS, /ado-url|ado-token|ado-project-level|ado-assignment-level|ado-tag-level/);
-  assert.doesNotMatch(OPERATIONS, /ado-token-line|ado-connection-line|ado-test|ado-save/);
-  assert.doesNotMatch(OPERATIONS, /addressFromUrl|tokenLine|connectionLine|adoRefusals|fillTypeSelect|adoUrlFor/);
+test("nothing about the address, the authentication note or the mapping levels is in the operations", () => {
+  assert.doesNotMatch(OPERATIONS, /ado-url|ado-auth-note|ado-project-level|ado-assignment-level|ado-tag-level/);
+  assert.doesNotMatch(OPERATIONS, /ado-connection-line|ado-test|ado-save/);
+  assert.doesNotMatch(OPERATIONS, /addressFromUrl|authenticationNoteLine|connectionLine|adoRefusals|fillTypeSelect|adoUrlFor/);
   assert.doesNotMatch(OPERATIONS, /"Test connection"|"Save mapping"|"URL"|"Token"/);
 });
 
 test("each panel keeps the status lines that are its own", () => {
-  // The token's state and the last test connection are configuration feedback
-  // and stay with the settings; the import's line reports one operation.
-  assert.match(SETTINGS, /drawLine\(tokenStateLine, tokenLine\(token\)\)/);
+  // The authentication note and the last test connection are configuration
+  // feedback and stay with the settings; the import's line reports one
+  // operation.
+  assert.match(SETTINGS, /drawLine\(authNoteLine, authenticationNoteLine\(\)\)/);
+  assert.ok(SETTINGS.includes("authenticationNoteLine"), "the settings panel does not draw the authentication note");
   assert.match(SETTINGS, /connectionLine\(\{/);
   assert.match(OPERATIONS, /var importStateLine = el\("p", "ado__line ado__importstate"\);/);
   // One tone for a good import and none for a refusal that carries an offer;
@@ -173,19 +181,20 @@ test("each panel keeps the status lines that are its own", () => {
 });
 
 test("the settings panel shows the loaded certificates as a quiet display line only", () => {
-  // Drawn from the state the server sends, right after the token's line, and
-  // hidden by drawLine when there is none. It is display only: no field, no
-  // press and no effect on any call.
+  // Drawn from the state the server sends, right after the authentication
+  // note, and hidden by drawLine when there is none. It is display only: no
+  // field, no press and no effect on any call.
   assert.match(SETTINGS, /var extraCertificates = state\.extraCertificates \|\| "";/);
   assert.match(SETTINGS, /certificateStateLine\.id = "ado-certificates-line";/);
   assert.match(SETTINGS, /drawLine\(certificateStateLine, extraCertificatesLine\(extraCertificates\)\)/);
-  const tokenAt = SETTINGS.indexOf('tokenStateLine.id = "ado-token-line";');
+  const authAt = SETTINGS.indexOf('authNoteLine.id = "ado-auth-note";');
   const certAt = SETTINGS.indexOf('certificateStateLine.id = "ado-certificates-line";');
   const connectionAt = SETTINGS.indexOf('connectionStateLine.id = "ado-connection-line";');
-  assert.ok(tokenAt >= 0 && tokenAt < certAt && certAt < connectionAt,
-    "the certificate line sits between the token line and the connection line");
+  assert.ok(authAt >= 0 && authAt < certAt && certAt < connectionAt,
+    "the certificate line sits between the authentication note and the connection line");
   assert.doesNotMatch(SETTINGS, /formRow\("(Extra )?[Cc]ertificate/);
   assert.doesNotMatch(SETTINGS, /NODE_EXTRA_CA_CERTS/);
+  assert.match(SETTINGS, /authenticationNoteLine\(\)/);
 });
 
 /* --- the button in the bar ---------------------------------------------- */
@@ -227,7 +236,7 @@ test("the button is withheld with aria-disabled, never with disabled", () => {
 
 test("the title carries the reason, in the state's own words", () => {
   assert.match(BAR, /adoOperationsButton\.title = state\.title;/);
-  assert.match(BAR, /return adoOperationState\(state\.mapping, !!\(state\.token && state\.token\.present\)\);/);
+  assert.match(BAR, /return adoOperationState\(state\.mapping\);/);
 });
 
 test("a press while withdrawn explains itself and does nothing else", () => {
@@ -251,8 +260,8 @@ test("the button's state follows the plan, on the one fetch the panel uses", () 
   const load = sourceFrom("function loadAdoState(", "\n// The active file is the server's to know");
   assert.equal((load.match(/api\("GET", "\/api\/ado"\)/g) || []).length, 1, "one fetch serves the menu, the panel and the button");
   assert.match(load, /updateAdoItem\(\);\s*updateAdoOperationsButton\(\);/);
-  // A token saved or cleared in the settings answers with the whole state, so
-  // the button moves with it rather than waiting for a reload.
+  // A saved mapping answers with the whole state, so the button moves with it
+  // rather than waiting for a reload.
   assert.match(SETTINGS, /adoState = next;\s*updateAdoItem\(\);\s*updateAdoOperationsButton\(\);/);
 });
 
@@ -281,7 +290,8 @@ test("the two lines of prose that name the doors name them right", () => {
   // once retyped here: the prose quotes one ellipsis character, not three full
   // stops, and a copy of the sentence could not have known that.
   assert.ok(section.includes(ADO_CONNECT_FIRST), "the section does not quote the withheld button's reason verbatim");
-  assert.match(section, /a mapping in the plan[\s\S]*and\*\* a token/);
+  assert.match(section, /a mapping in the plan/);
+  assert.doesNotMatch(section, /and\*\* a token/);
 });
 
 test("a run's findings land on the work-item row they are about", () => {

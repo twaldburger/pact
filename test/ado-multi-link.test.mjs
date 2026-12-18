@@ -18,6 +18,7 @@ import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { syncConflictQuestion } from "../public/lib/ado.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-multi-link");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -173,13 +174,11 @@ async function start(settings) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: tokenRunner(TOKEN),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-  fs.writeFileSync(tokenFile, TOKEN + "\n");
   return {
     base: "http://127.0.0.1:" + server.address().port,
     dir: dir,

@@ -155,7 +155,7 @@ test("a malformed view already in the config does not break the read", async () 
 test("Reset view restores every default and leaves the plan path alone", async () => {
   const { base, configFile } = await server();
   // A config that already names a plan file, the way #40 left it.
-  const planPath = "/home/tim/plans/work.pact.json";
+  const planPath = "/home/user/plans/work.pact.json";
   fs.writeFileSync(configFile, JSON.stringify({ planFile: planPath }));
   await api(base, "POST", "/api/view", {
     zoom: "day",
