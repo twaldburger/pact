@@ -286,37 +286,45 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   const APP = flatSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"));
   const calls = {
     byProject: 'reportSection(reportViewLabel("by-project"), ' +
-      '"A project with two tags has its FTE-days split between them.")',
+      '"One row per project, its FTE-days in each " + reportBucketWord() + ' +
+      '"; Total is its FTE-days over the period and Of plan is its share of the plan\'s total FTE-days.")',
     byPerson: 'reportSection(reportViewLabel("by-person"), ' +
-      '"Of offer is against each person\'s own availability, so someone at 80% can reach 100%.")',
+      '"One row per person, their FTE-days in each " + reportBucketWord() + ' +
+      '"; Total is their FTE-days over the period, Of plan is their share of the plan\'s total FTE-days, ' +
+      'and Of offer is their FTE-days against the FTE-days they offer over the period.")',
     allocationByProject: 'reportSection(reportViewLabel("allocation-by-project"), ' +
-      '"Each project\'s FTE-days as a share of the capacity the plan offers in the " + ' +
-      '"same stretch of time; above 100% is over-allocation.")',
+      '"Each project\'s share of the capacity the plan offers in each " + reportBucketWord() + ' +
+      '" and over the period in Total; above 100% is over-allocation.")',
     allocationByPerson: 'reportSection(reportViewLabel("allocation-by-person"), ' +
-      '"Each person\'s FTE-days as a share of what they offer in the same stretch of time; ' +
-      'above 100% is over-allocation.")',
+      '"Each person\'s share of what they offer in each " + reportBucketWord() + ' +
+      '" and over the period in Total; above 100% is over-allocation.")',
 
     // The bucket stays the report's own zoom word, not a fixed "month".
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
-      '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")',
+      '"Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() + ' +
+      '", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.")',
     // The one view with no period says so in its own line rather than in its
     // heading: its sentence names what a row is and what a dash means.
     tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), ' +
-      '"Every tag in use, with the records carrying it at each level; a dash is a level the ' +
-      'tag never appears at.")',
+      '"One row per tag in use, key and all, with how many people, projects and assignments carry it; ' +
+      'a dash is a level the tag never appears at.")',
     // The matrix's two figures lead, so the counts sit above the table rather
     // than in a foot: the sentence then names what a dash is.
     tagsByPerson: 'reportSection(reportViewLabel("tags-by-person"), ' +
-      'matrix.people + " people, " + matrix.tags + " tags; a dash is a person carrying " + ' +
-      '"no tag with that key.")'
+      'matrix.people + " people, " + matrix.tags + " tags; one row per person, one column " + ' +
+      '"per tag key the tags carry, and a dash is a person carrying no tag with that key.")'
   };
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
   // The merged By tag page carries both measure subtitles under its dynamic
-  // heading, chosen by the measure switch.
-  assert.match(APP, /reportSection\(reportViewHeading\("by-tag", measure\), allocation \? "Each tag's FTE-days/);
-  assert.match(APP, /The rows are the tags you tick, one block per key; each key counts every " \+ "project's days, so a block closes on its own subtotal\./);
+  // heading, chosen by the measure switch: selected tags in key blocks, a
+  // subtotal, and what Total and Of plan mean under that measure.
+  assert.match(APP, /reportSection\(reportViewHeading\("by-tag", measure\), allocation \? "The rows are the selected tags in one block per key/);
+  assert.match(APP, /the capacity the plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(APP, /of the plan's total FTE-days, and " \+ "above 100% is over-allocation\./);
+  assert.match(APP, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
+  assert.match(APP, /Of plan is its share " \+ "of the plan's total FTE-days, and the closing Total row is the plan's total\./);
   // The dynamic bucket word is still the zoom's own label, in the sentence's case.
   assert.match(APP, /function reportBucketWord\(\) \{ return reportBucketLabel\(reportZoom\)\.toLowerCase\(\); \}/);
 });
@@ -395,7 +403,7 @@ test("every table marks the column its row totals land in", () => {
   Object.keys(heads).forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
-    assert.match(pivot, new RegExp('\\{ text: "' + heads[name][0] + '", cls: REPORT_TOTAL_COL \\}'),
+    assert.match(pivot, new RegExp('text: "' + heads[name][0] + '",\\s*cls: REPORT_TOTAL_COL,\\s*title: '),
       name + " leaves its column's header unmarked");
     const rows = functionSource(APP, heads[name][2]);
     assert.ok(rows.length > 0, heads[name][2] + " is missing");
@@ -406,11 +414,11 @@ test("every table marks the column its row totals land in", () => {
     assert.doesNotMatch(rows, /report-row--total[^\n]*report-table__total/);
   });
   // The merged By tag section marks its header, and its table-card helper marks
-  // the FTE-days totals through one totalCell rule (the Allocation measure
-  // swaps in reportShareCell for the same cells).
+  // the totals through one totalCell rule (the Allocation measure swaps in
+  // reportShareCell for the same cells).
   const tag = functionSource(APP, "reportTagSection");
   assert.ok(tag.length > 0, "reportTagSection is missing");
-  assert.match(tag, /\{ text: "Total", cls: REPORT_TOTAL_COL \}/);
+  assert.match(tag, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/);
   const cards = functionSource(APP, "reportTagTableCards");
   assert.ok(cards.length > 0, "reportTagTableCards is missing");
   assert.match(cards, /return allocation \? reportShareCell\(v, true\) : reportTotalCell\(v\);/);
@@ -434,12 +442,13 @@ test("all three tables head their share column Of plan", () => {
   Object.keys(heads).forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
-    // The head keeps the figures' class, so the column stays right-aligned.
-    assert.equal((pivot.match(/\{ text: "Of plan", cls: "report-table__num" \}/g) || []).length, 1,
+    // The head keeps the figures' class, so the column stays right-aligned,
+    // and carries the one Of plan hover definition in both measures.
+    assert.equal((pivot.match(/\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/g) || []).length, 1,
       name + " does not head its share column Of plan");
   });
   // Three tables, so three heads of plan and no fourth table that missed it.
-  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num" \}/g) || []).length, 3);
+  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/g) || []).length, 3);
   // Only the by-person table carries the second denominator, and it names it the
   // same way, so the pair reads as the two fractions it is.
   const person = functionSource(APP, "reportPersonSection");
@@ -457,11 +466,68 @@ test("all five tables head their total column Total", () => {
   tables.forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
-    assert.equal((pivot.match(/\{ text: "Total", cls: REPORT_TOTAL_COL \}/g) || []).length, 1,
+    assert.equal((pivot.match(/text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/g) || []).length, 1,
       name + " does not head its total column Total");
   });
   // Five tables, five heads: no sixth table and no drift back to the unit.
-  assert.equal((APP.match(/\{ text: "Total", cls: REPORT_TOTAL_COL \}/g) || []).length, 5);
+  assert.equal((APP.match(/text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/g) || []).length, 5);
+});
+
+test("table column heads explain Total and Of plan on hover", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  // The one definition of each hover text, so every measure and table shares it.
+  assert.match(APP, /var REPORT_TOTAL_FTE_TITLE = "Total FTE-days over the period\.";/);
+  assert.match(APP, /var REPORT_TOTAL_ALLOC_TITLE = "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation\.";/);
+  assert.match(APP, /var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days\.";/);
+  // Every Total head names the denominator its measure counts, and every Of
+  // plan head carries the one shared definition.
+  ["reportProjectSection", "reportPersonSection"].forEach((name) => {
+    const table = functionSource(APP, name);
+    assert.match(table, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: REPORT_TOTAL_FTE_TITLE/, name);
+    assert.match(table, /text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE/, name);
+  });
+  ["reportAllocationProjectSection", "reportAllocationPersonSection"].forEach((name) => {
+    const table = functionSource(APP, name);
+    assert.match(table, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: REPORT_TOTAL_ALLOC_TITLE/, name);
+  });
+  const tag = functionSource(APP, "reportTagSection");
+  assert.match(tag, /title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/);
+  assert.match(tag, /text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE/);
+  // The table builder puts a head's title on the th itself, where hover finds it.
+  assert.match(functionSource(APP, "reportTable"), /if \(h\.title\) th\.title = h\.title;/);
+});
+
+test("every report view passes a defined subtitle to reportSection", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  // reportSection always draws the subtitle paragraph, never conditionally.
+  const section = APP.slice(APP.indexOf("function reportSection(title, sub) {"),
+    APP.indexOf("/* The line under a figure view's content"));
+  assert.ok(section.length > 0, "reportSection is missing");
+  assert.doesNotMatch(section, /if \(sub\)/);
+  assert.match(section, /var note = el\("p", "report__sub"\);/);
+  assert.match(section, /note\.textContent = sub;/);
+  // Every view builder, and both By tag measure branches, passes a sentence.
+  const builders = {
+    reportProjectSection: /reportSection\(reportViewLabel\("by-project"\),\s*"One row per project/,
+    reportPersonSection: /reportSection\(reportViewLabel\("by-person"\),\s*"One row per person/,
+    reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\),\s*allocation\s*\? "The rows are the selected tags/,
+    reportAllocationProjectSection: /reportSection\(reportViewLabel\("allocation-by-project"\),\s*"Each project's share/,
+    reportAllocationPersonSection: /reportSection\(reportViewLabel\("allocation-by-person"\),\s*"Each person's share/,
+    reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
+    reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\),\s*"One row per tag in use/,
+    reportTagsByPersonSection: /reportSection\(reportViewLabel\("tags-by-person"\),\s*matrix\.people \+ " people, " \+ matrix\.tags \+ " tags;/
+  };
+  Object.keys(builders).forEach((name) => {
+    const source = functionSource(APP, name);
+    assert.ok(source.length > 0, name + " is missing");
+    assert.match(source, builders[name], name + " has no defined subtitle");
+  });
+  // Both By tag measures carry their own full sentence, not only the FTE-days one.
+  const tag = flatSource(functionSource(APP, "reportTagSection"));
+  assert.match(tag, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days/);
+  assert.match(tag, /above 100% is over-allocation\./);
+  // Eight view calls plus the definition itself, no call left without a subtitle.
+  assert.equal((APP.match(/var section = reportSection\(/g) || []).length, 8);
 });
 
 /* --- the by-tag head is two rows of chips (issue #175) -------------------- */
@@ -952,12 +1018,12 @@ test("the allocation-by-project table heads the buckets and Total, and no Of pla
   // where a tag was, so Of plan - a share of delivered work - stays out of it.
   assert.match(head, /\{ text: "Project", cls: "report-table__name" \}/);
   assert.match(head, /\.concat\(reportBucketHeaders\(model\)\)/);
-  assert.match(head, /\{ text: "Total", cls: REPORT_TOTAL_COL \}/);
+  assert.match(head, /\{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE \}/);
   assert.equal((head.match(/\{ text: "([^"]*)"/g) || []).length, 2,
     "the allocation-by-project table heads a column the rule does not name");
   assert.doesNotMatch(table, /Of plan|Of offer|reportPercent/);
   // Three tables head Of plan, unchanged: this view adds no fourth copy.
-  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num" \}/g) || []).length, 3);
+  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/g) || []).length, 3);
 });
 
 test("a project's share wears the cell, the colour mark and the total its siblings do", () => {
@@ -983,21 +1049,22 @@ test("a project's share wears the cell, the colour mark and the total its siblin
 
 /* --- the merged By tag view's Allocation measure -------------------------- */
 
-test("the Allocation measure heads the buckets and Total, and no Of plan", () => {
+test("both By tag measures head the same columns, with Of plan in both", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const section = functionSource(APP, "reportTagSection");
   assert.ok(section.length > 0, "reportTagSection is missing");
   const heads = section.slice(section.indexOf("var headers"), section.indexOf("var split"));
-  // One header rule for both measures: Tag, the buckets, Total; Of plan is
-  // pushed only for the FTE-days measure, so Allocation never heads it.
+  // One header rule for both measures: Tag, the buckets, Total and Of plan,
+  // so switching measure moves no column. Total's hover names that measure's
+  // denominator; Of plan carries the same definition in both.
   assert.match(heads, /\{ text: "Tag", cls: "report-table__name" \}/);
   assert.match(heads, /\.concat\(reportBucketHeaders\(model\)\)/);
-  assert.match(heads, /\{ text: "Total", cls: REPORT_TOTAL_COL \}/);
-  assert.match(heads, /if \(!allocation\) headers\.push\(\{ text: "Of plan", cls: "report-table__num" \}\);/);
+  assert.match(heads, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/);
+  assert.match(heads, /\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/);
+  assert.doesNotMatch(heads, /if \(!allocation\)/);
   assert.doesNotMatch(heads, /reportPercent/);
-  // Three tables still head Of plan, and the merged tag page's conditional
-  // push adds no fourth copy.
-  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num" \}/g) || []).length, 3);
+  // Three tables still head Of plan, and the merged tag page adds no fourth copy.
+  assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/g) || []).length, 3);
 });
 
 test("the Allocation measure's cells wear the over-allocation mark and missing-figure dash", () => {
@@ -1037,12 +1104,14 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   assert.match(cards, /card\.appendChild\(reportTagCardHead\(block\)\)/, "reportTagTableCards heads no key card");
   assert.match(cards, /cls: "report-row--subtotal"/, "reportTagTableCards closes no block");
   assert.match(cards, /text: block\.label \+ " total"/, "reportTagTableCards names no subtotal");
-  // The FTE-days subtotal keeps its Of plan share; the Allocation measure has
-  // no Of plan cell and takes its plan Total row from the allocation model.
-  assert.match(cards, /var share = planTotal > 0 \? block\.total\.total \/ planTotal : 0;/,
-    "reportTagTableCards does not compute the subtotal's share of the plan");
-  assert.match(cards, /subtotal\.push\(\{ text: reportPercent\(share\), cls: "report-table__num" \}\);/,
+  // Both measures keep the Of plan column: each row and subtotal carries its
+  // plan share from the model, and the closing Total row is the plan's 100%.
+  assert.match(cards, /cells\.push\(\{ text: reportPercent\(r\.share\), cls: "report-table__num" \}\);/,
+    "reportTagTableCards leaves a row's Of plan cell empty");
+  assert.match(cards, /subtotal\.push\(\{ text: reportPercent\(block\.total\.share\), cls: "report-table__num" \}\);/,
     "reportTagTableCards leaves its subtotal's Of plan cell empty");
+  assert.match(cards, /totalCells\.push\(\{ text: "100%", cls: "report-table__num" \}\);/,
+    "reportTagTableCards leaves the plan Total row's Of plan cell empty");
   assert.match(cards, /cls: "report-row--total"/, "reportTagTableCards draws no Total row");
   assert.doesNotMatch(cards, /split\.rows\.map/, "reportTagTableCards still draws one flat list");
   // And the stylesheet marks the rows: the key as a heading, the subtotal
@@ -1133,7 +1202,7 @@ test("all three tables order their columns the same way", () => {
   const COMMON = [
     'cls: "report-table__name" }',
     "reportBucketHeaders(model)",
-    "cls: REPORT_TOTAL_COL }",
+    'text: "Total"',
     '{ text: "Of plan"'
   ];
   const EXTRAS = {

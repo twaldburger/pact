@@ -808,7 +808,10 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         tagsBottom: tagsRow.bottom,
         controlsRight: controls.right,
         barRight: document.querySelector('.report-tagbar').getBoundingClientRect().right,
-        headers: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) { return th.textContent; })
+        headers: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) { return th.textContent; }),
+        titles: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) {
+          return { text: th.textContent, title: th.title };
+        })
       };
     })()`);
     assert.equal(initial.nav.length, 8);
@@ -831,13 +834,39 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.ok(Math.abs(initial.controlsRight - initial.barRight) <= 1,
       "the control group is not right-aligned in the bar");
     assert.deepEqual(initial.headers.slice(0, 4), ["Tag", "Jan", "Total", "Of plan"]);
+    initial.titles.forEach((head) => {
+      if (head.text === "Total") assert.equal(head.title, "Total FTE-days over the period.");
+      if (head.text === "Of plan") assert.equal(head.title, "Share of the plan's total FTE-days.");
+    });
+
+    // The header and row cell columns at this zoom, so the same check can be
+    // made after the measure switch: no column edge may move.
+    async function columnGeometry() {
+      return browser.evaluate(`(function () {
+        var tables = [].slice.call(document.querySelectorAll('.report-tagcards .report-table'));
+        function rect(el) {
+          var r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        }
+        return tables.map(function (t) {
+          return {
+            heads: [].slice.call(t.querySelectorAll('thead th')).map(rect),
+            rows: [].slice.call(t.querySelectorAll('tbody tr')).map(function (tr) {
+              return [].slice.call(tr.querySelectorAll('td')).map(rect);
+            })
+          };
+        });
+      })()`);
+    }
+    const fteGeometry = await columnGeometry();
+    assert.ok(fteGeometry.length >= 4, "expected three key cards and the Total card");
 
     /* --- switching to Allocation keeps Table and remounts headers/cells --- */
     await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
     await until(browser, `(function () {
       var card = document.querySelector('.report-tagcard');
       if (!card || document.querySelector('.report__heading').textContent !== 'Allocation by tag') return false;
-      return [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }).join(',') === 'Tag,Jan,Total';
+      return [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }).join(',') === 'Tag,Jan,Total,Of plan';
     })()`, "Allocation measure never switched the heading and table headers");
     const allocation = await browser.evaluate(`(function () {
       function cardInfo(card) {
@@ -846,6 +875,9 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
           key: card.querySelector('.report-card__key').textContent,
           head: card.querySelector('.report-card__head').textContent.trim(),
           thead: [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
+          titles: [].slice.call(card.querySelectorAll('thead th')).map(function (th) {
+            return { text: th.textContent, title: th.title };
+          }),
           rows: rows.map(function (tr) {
             return {
               cells: [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.textContent; }),
@@ -866,7 +898,10 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         total: totalRow ? {
           cells: [].slice.call(totalRow.querySelectorAll('td')).map(function (td) { return td.textContent; }),
           over: [].slice.call(totalRow.querySelectorAll('td')).map(function (td) { return td.classList.contains('is-over'); }),
-          thead: [].slice.call(total.querySelectorAll('thead th')).map(function (th) { return th.textContent; })
+          thead: [].slice.call(total.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
+          titles: [].slice.call(total.querySelectorAll('thead th')).map(function (th) {
+            return { text: th.textContent, title: th.title };
+          })
         } : null,
         tableText: document.querySelector('.report-tagcards').textContent
       };
@@ -879,27 +914,65 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.deepEqual(allocation.cards.map((c) => c.key), ["api", "skill", "No key"]);
     allocation.cards.forEach((card) => {
       assert.equal(card.head, card.key, "a card head is not just the key");
-      assert.deepEqual(card.thead, ["Tag", "Jan", "Total"]);
-      assert.equal(card.thead.includes("Of plan"), false);
+      assert.deepEqual(card.thead, ["Tag", "Jan", "Total", "Of plan"]);
+      card.titles.forEach((head) => {
+        if (head.text === "Total") {
+          assert.equal(head.title, "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.");
+        }
+        if (head.text === "Of plan") assert.equal(head.title, "Share of the plan's total FTE-days.");
+      });
       card.rows.forEach((row) => {
         row.cells.slice(1).forEach((text) => {
           assert.match(text, /^(-|\d+%)$/, card.key + " has a non-percentage figure: " + text);
         });
       });
     });
-    assert.deepEqual(allocation.cards[0].rows[0].cells, ["Solar", "100%", "100%"]);
-    assert.deepEqual(allocation.cards[0].rows[1].cells, ["Lunar", "50%", "50%"]);
-    assert.deepEqual(allocation.cards[0].rows[2].cells, ["api total", "150%", "150%"]);
+    // Of plan is the row's share of the plan's 38.5 FTE-days in both measures.
+    assert.deepEqual(allocation.cards[0].rows[0].cells, ["Solar", "100%", "100%", "57%"]);
+    assert.deepEqual(allocation.cards[0].rows[1].cells, ["Lunar", "50%", "50%", "29%"]);
+    assert.deepEqual(allocation.cards[0].rows[2].cells, ["api total", "150%", "150%", "86%"]);
     assert.equal(allocation.cards[0].rows[2].over[1], true, "150% is not marked over-allocated");
     assert.equal(allocation.cards[0].rows[2].over[2], true, "150% is not marked over-allocated in Total");
-    assert.deepEqual(allocation.cards[1].rows[0].cells, ["Backend", "150%", "150%"]);
-    assert.deepEqual(allocation.cards[2].rows[0].cells, ["Review", "100%", "100%"]);
-    assert.deepEqual(allocation.cards[2].rows[1].cells, ["Untagged", "25%", "25%"]);
-    assert.deepEqual(allocation.cards[2].rows[2].cells, ["No key total", "125%", "125%"]);
+    assert.deepEqual(allocation.cards[1].rows[0].cells, ["Backend", "150%", "150%", "86%"]);
+    assert.deepEqual(allocation.cards[2].rows[0].cells, ["Review", "100%", "100%", "57%"]);
+    assert.deepEqual(allocation.cards[2].rows[1].cells, ["Untagged", "25%", "25%", "14%"]);
+    assert.deepEqual(allocation.cards[2].rows[2].cells, ["No key total", "125%", "125%", "71%"]);
     assert.ok(allocation.total, "the plan closing Total row is missing");
-    assert.deepEqual(allocation.total.thead, ["Tag", "Jan", "Total"]);
-    assert.deepEqual(allocation.total.cells, ["Total", "175%", "175%"]);
+    assert.deepEqual(allocation.total.thead, ["Tag", "Jan", "Total", "Of plan"]);
+    assert.deepEqual(allocation.total.cells, ["Total", "175%", "175%", "100%"]);
+    allocation.total.titles.forEach((head) => {
+      if (head.text === "Total") {
+        assert.equal(head.title, "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.");
+      }
+      if (head.text === "Of plan") assert.equal(head.title, "Share of the plan's total FTE-days.");
+    });
     assert.equal(allocation.total.over[1], true, "the plan utilisation is not marked over-allocated");
+
+    // Same zoom, same tables: switching measure moved no header or cell edge.
+    const allocGeometry = await columnGeometry();
+    assert.equal(allocGeometry.length, fteGeometry.length, "the measure switch changed the card count");
+    allocGeometry.forEach((table, t) => {
+      assert.equal(table.heads.length, fteGeometry[t].heads.length,
+        "card " + t + " changed its header column count");
+      table.heads.forEach((cell, c) => {
+        assert.ok(Math.abs(cell.left - fteGeometry[t].heads[c].left) <= 1.5,
+          "card " + t + " header column " + c + " left edge moved on the measure switch");
+        assert.ok(Math.abs(cell.right - fteGeometry[t].heads[c].right) <= 1.5,
+          "card " + t + " header column " + c + " right edge moved on the measure switch");
+      });
+      assert.equal(table.rows.length, fteGeometry[t].rows.length,
+        "card " + t + " changed its row count");
+      table.rows.forEach((row, r) => {
+        assert.equal(row.length, fteGeometry[t].rows[r].length,
+          "card " + t + " row " + r + " changed its cell count");
+        row.forEach((cell, c) => {
+          assert.ok(Math.abs(cell.left - fteGeometry[t].rows[r][c].left) <= 1.5,
+            "card " + t + " row " + r + " cell " + c + " left edge moved on the measure switch");
+          assert.ok(Math.abs(cell.right - fteGeometry[t].rows[r][c].right) <= 1.5,
+            "card " + t + " row " + r + " cell " + c + " right edge moved on the measure switch");
+        });
+      });
+    });
 
     /* --- allocation cards align columns and obey the selected-only chips -- */
     const allocCols = await browser.evaluate(`(function () {
@@ -1155,7 +1228,93 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.equal(migrated.heading, "Allocation by tag");
     assert.deepEqual(migrated.measurePressed, ["false", "true"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
-    assert.deepEqual(migrated.headers, ["Tag", "Jan", "Total"]);
+    assert.deepEqual(migrated.headers, ["Tag", "Jan", "Total", "Of plan"]);
+  } finally {
+    await browser.kill();
+  }
+});
+
+
+/*
+ * Every report view draws its own one-line subtitle under its heading,
+ * including both measures of the merged By tag page. The rails and headings
+ * come from the app's own list, so no view can quietly ship without one.
+ */
+test("every report view draws a non-empty, defined subtitle, in both measures", { skip: SKIP }, async () => {
+  const app = await startApp({ plan: fixturePlan() });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1400, 900, ".report-nav__item", "/report.html");
+    const views = [
+      ["FTE-days by project", "FTE-days by project"],
+      ["FTE-days by person", "FTE-days by person"],
+      ["By tag", "FTE-days by tag"],
+      ["Allocation by project", "Allocation by project"],
+      ["Allocation by person", "Allocation by person"],
+      ["Allocation against capacity", "Allocation against capacity"],
+      ["Tags Catalog", "Tags Catalog"],
+      ["Tags by person", "Tags by person"]
+    ];
+    const subtitles = {};
+    for (const [label, heading] of views) {
+      await browser.evaluate(`(function () {
+        var item = [].slice.call(document.querySelectorAll('.report-nav__item')).find(function (entry) {
+          return entry.querySelector('.stack__name').textContent.trim() === ${JSON.stringify(label)};
+        });
+        if (!item) return false;
+        item.click();
+        return true;
+      })()`);
+      await until(browser, `(function () {
+        var h = document.querySelector('.report__heading');
+        var sub = document.querySelector('.report__sub');
+        return !!h && h.textContent.trim() === ${JSON.stringify(heading)} &&
+          !!sub && sub.textContent.trim().length > 0;
+      })()`, label + " never drew its subtitle");
+      const read = await browser.evaluate(`(function () {
+        return {
+          heading: document.querySelector('.report__heading').textContent.trim(),
+          sub: document.querySelector('.report__sub').textContent.trim(),
+          count: document.querySelectorAll('.report__sub').length
+        };
+      })()`);
+      assert.equal(read.heading, heading, label + " heading");
+      assert.equal(read.count, 1, label + " drew more than one subtitle");
+      assert.ok(read.sub.length > 0, label + " subtitle is empty");
+      assert.doesNotMatch(read.sub, /\n|undefined|null/, label + " subtitle is not a defined one-liner");
+      subtitles[heading] = read.sub;
+    }
+    assert.equal(new Set(Object.values(subtitles)).size, views.length,
+      "two report views share one subtitle wording");
+    assert.match(subtitles["FTE-days by project"], /bucket|month/i);
+    assert.match(subtitles["FTE-days by person"], /Of offer/);
+    assert.match(subtitles["FTE-days by tag"], /selected tags/);
+    assert.match(subtitles["FTE-days by tag"], /Of plan/);
+
+    // The merged page's other measure has its own subtitle, not the FTE-days one.
+    await browser.evaluate(`(function () {
+      var item = [].slice.call(document.querySelectorAll('.report-nav__item')).find(function (entry) {
+        return entry.querySelector('.stack__name').textContent.trim() === 'By tag';
+      });
+      item.click();
+      return true;
+    })()`);
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'FTE-days by tag' &&
+        !!document.querySelector('.report-mode__btn[data-measure="allocation"]');
+    })()`, "By tag never reopened on FTE-days");
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'Allocation by tag';
+    })()`, "Allocation measure never drew its heading");
+    const allocationSub = await browser.evaluate("document.querySelector('.report__sub').textContent.trim()");
+    assert.ok(allocationSub.length > 0, "Allocation by tag subtitle is empty");
+    assert.notEqual(allocationSub, subtitles["FTE-days by tag"]);
+    assert.match(allocationSub, /share of the capacity/);
+    assert.match(allocationSub, /over-allocation/);
+    assert.match(allocationSub, /Of plan/);
   } finally {
     await browser.kill();
   }

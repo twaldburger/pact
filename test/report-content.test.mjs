@@ -1509,6 +1509,33 @@ test("the allocation-by-tag rows respect the Filter and still reconcile", () => 
   near(narrowed.planTotal / narrowed.offeredTotal, narrowed.allocationByTag.total.total);
 });
 
+test("the Allocation measure carries each row's plan share beside its capacity share", () => {
+  const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
+  const f = report(plan);
+  // Every row and subtotal carries the same share of the plan's total FTE-days
+  // that the FTE-days measure prints in its Of plan column.
+  f.allocationByTag.blocks.forEach((block) => {
+    const days = f.byTagSplit.blocks.find((b) => b.key === block.key);
+    near(block.total.share, days.total.share);
+    near(block.total.share, days.total.total / f.planTotal);
+    block.rows.forEach((row, i) => {
+      const day = days.rows[i];
+      assert.equal(row.tag, day.tag);
+      near(row.share, day.share);
+      near(row.share, day.total / f.planTotal);
+    });
+  });
+  near(f.allocationByTag.total.share, 1);
+  // The selected tags alone set a subtotal's plan share, in both measures.
+  plan.tagSplit = { off: ["QA"] };
+  const narrowed = report(plan);
+  const api = narrowed.allocationByTag.blocks.find((b) => b.key === "api");
+  near(api.total.share, 22 / narrowed.planTotal);
+  near(api.rows[0].share, 22 / narrowed.planTotal);
+  near(api.total.share, narrowed.byTagSplit.blocks.find((b) => b.key === "api").total.share);
+});
+
 /* --- the levels a tag view reads, and the one shared choice --------------- */
 
 test("a tag view reads the levels it is told to, and offers only those tags", () => {

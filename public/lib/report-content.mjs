@@ -1030,7 +1030,14 @@ export function reportContent(view, plan, options) {
   // draw the same blocks, rows and key order.
   const selection = tagSelection(plan);
   const tagSplit = tagSplitRows(tagList, selection);
-  if (tagSplit) tagSplit.total = { cells: projectBuckets, total: planTotal };
+  if (tagSplit) {
+    tagSplit.total = { cells: projectBuckets, total: planTotal };
+    // Each block's subtotal also carries its share of the plan's own days, the
+    // value both measures print in the Of plan column.
+    tagSplit.blocks.forEach(function (block) {
+      block.total.share = planTotal > 0 ? block.total.total / planTotal : 0;
+    });
+  }
   personRows.forEach(function (r) {
     r.pct = r.offered > 0 ? r.total / r.offered : 0;
   });
@@ -1118,7 +1125,10 @@ export function reportContent(view, plan, options) {
       slot: r.slot,
       title: r.title || "",
       cells: r.cells.map(shareOfCapacity),
-      total: offeredTotal > 0 ? r.total / offeredTotal : null
+      total: offeredTotal > 0 ? r.total / offeredTotal : null,
+      // The same row's share of the plan's own FTE-days that the FTE-days
+      // measure prints in its Of plan column.
+      share: planTotal > 0 ? r.total / planTotal : 0
     };
   }
   const allocationByTag = tagSplit ? {
@@ -1139,7 +1149,8 @@ export function reportContent(view, plan, options) {
     // chart plots and the one every key's subtotal is a dimension of.
     total: {
       cells: projectBuckets.map(shareOfCapacity),
-      total: offeredTotal > 0 ? planTotal / offeredTotal : null
+      total: offeredTotal > 0 ? planTotal / offeredTotal : null,
+      share: 1
     }
   } : null;
 
