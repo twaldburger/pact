@@ -2280,8 +2280,11 @@ arithmetic behind the number the rail shows for it - clipped to the buckets,
 where the rail counts the whole assignment.
 
 Every view's heading carries a one-line subtitle defining what its rows and
-columns mean - what `Total` and `Of plan` are in that view, or the active
-measure on `By tag`. The table column heads for `Total` and `Of plan` carry
+columns mean - what `Total` and `Of plan` are in that view. `By tag`'s subtitle
+follows both its switches: in `Table` mode it describes the table cards' rows,
+their `Total` and `Of plan`, and the active measure, while in `Area` mode it
+describes the per-key chart cards, their bands and the ruler under that mode's
+measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
 native title tooltips saying the same: under FTE-days `Total` is the total
 FTE-days over the period, under Allocation it is the share of the capacity the
 plan offers over the period (100% is full capacity and above 100% is
@@ -2516,8 +2519,14 @@ ruler to the nearest bucket and states the bucket label and the key's total in
 that bucket - FTE-days under FTE-days, or the key's share with its percentage
 under Allocation - adding the band under the pointer and that band's own figure
 or share while hovering a band; the readout goes away when the pointer leaves
-or focus is lost. The table stays the default and the reference for exact
-figures while the POC is evaluated.
+or focus is lost. Its subtitle describes those chart cards rather than the
+table - one stacked area chart card per key for the selected tags, each band
+a selected tag's FTE-days (or under `Allocation` that tag's share of the
+capacity the plan offers) in each bucket, the stack reaching the key's
+subtotal, the ruler or hover giving exact figures or shares, and under
+`Allocation` above 100% as over-allocation and a bucket with no capacity
+reading as no capacity. The table stays the default and the reference for
+exact figures while the POC is evaluated.
 
 **Where the controls are.** The report's rail lists the eight views; the chips
 in the tag views are the choice; the `FTE-days` / `Allocation` and `Table` /
