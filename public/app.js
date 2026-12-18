@@ -6305,8 +6305,20 @@ function reportTagSection(model) {
       { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
     ]);
   var split = allocation ? model.allocationByTag : model.byTagSplit;
-  var section = reportSection(reportViewHeading("by-tag", measure),
-    allocation
+  // The subtitle describes what the active mode draws: the table cards' rows and
+  // columns in Table mode, the per-key chart cards and their bands in Area mode.
+  var sub;
+  if (reportTagMode === "area") {
+    sub = allocation
+      ? "One stacked area chart card per key for the selected tags, each band that tag's " +
+        "share of the capacity the plan offers in each " + reportBucketWord() + ", the stack " +
+        "reaching the key's subtotal; above 100% is over-allocation, a bucket with no " +
+        "capacity reads as no capacity, and the ruler or hover gives exact shares."
+      : "One stacked area chart card per key for the selected tags, each band a selected " +
+        "tag's FTE-days in each " + reportBucketWord() + ", the stack reaching the key's " +
+        "subtotal from the selected tags alone, and the ruler or hover gives exact figures.";
+  } else {
+    sub = allocation
       ? "The rows are the selected tags in one block per key, showing each tag's share of " +
         "the capacity the plan offers in each " + reportBucketWord() + "; each block closes " +
         "on its subtotal of the selected tags, Total is the share of the capacity offered " +
@@ -6315,7 +6327,9 @@ function reportTagSection(model) {
       : "The rows are the selected tags in one block per key, showing each tag's FTE-days " +
         "in each " + reportBucketWord() + "; each block closes on its subtotal of the " +
         "selected tags, Total is the row's FTE-days over the period, Of plan is its share " +
-        "of the plan's total FTE-days, and the closing Total row is the plan's total.");
+        "of the plan's total FTE-days, and the closing Total row is the plan's total.";
+  }
+  var section = reportSection(reportViewHeading("by-tag", measure), sub);
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["projects"]));
   bar.appendChild(reportTagControls());

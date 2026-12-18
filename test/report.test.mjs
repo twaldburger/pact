@@ -317,14 +317,23 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
-  // The merged By tag page carries both measure subtitles under its dynamic
-  // heading, chosen by the measure switch: selected tags in key blocks, a
-  // subtotal, and what Total and Of plan mean under that measure.
-  assert.match(APP, /reportSection\(reportViewHeading\("by-tag", measure\), allocation \? "The rows are the selected tags in one block per key/);
-  assert.match(APP, /the capacity the plan offers in each " \+ reportBucketWord\(\)/);
-  assert.match(APP, /of the plan's total FTE-days, and " \+ "above 100% is over-allocation\./);
-  assert.match(APP, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
-  assert.match(APP, /Of plan is its share " \+ "of the plan's total FTE-days, and the closing Total row is the plan's total\./);
+  // The merged By tag page carries a subtitle per mode and measure under its
+  // dynamic heading: the table cards' rows, Total and Of plan in Table mode,
+  // the chart cards and their bands in Area mode.
+  const tagSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportTagSection"));
+  assert.match(tagSub, /if \(reportTagMode === "area"\) \{ sub = allocation \? "One stacked area chart card per key for the selected tags, each band that tag's " \+ "share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(tagSub, /"reaching the key's subtotal; above 100% is over-allocation, a bucket with no " \+ "capacity reads as no capacity, and the ruler or hover gives exact shares\."/);
+  assert.match(tagSub, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days in each " \+ reportBucketWord\(\)/);
+  assert.match(tagSub, /"subtotal from the selected tags alone, and the ruler or hover gives exact figures\."/);
+  assert.match(tagSub, /sub = allocation \? "The rows are the selected tags in one block per key, showing each tag's share of " \+ "the capacity the plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(tagSub, /"over the period, Of plan is the row's share of the plan's total FTE-days, and " \+ "above 100% is over-allocation\."/);
+  assert.match(tagSub, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
+  assert.match(tagSub, /"of the plan's total FTE-days, and the closing Total row is the plan's total\."/);
+  // The Area branch never borrows the table's wording: no rows, no columns, no
+  // Total and no Of plan, under either measure.
+  const areaBranch = tagSub.slice(tagSub.indexOf('if (reportTagMode === "area")'), tagSub.indexOf("} else {"));
+  assert.ok(areaBranch.length > 0, "the Area subtitle branch is missing");
+  assert.doesNotMatch(areaBranch, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
   // The dynamic bucket word is still the zoom's own label, in the sentence's case.
   assert.match(APP, /function reportBucketWord\(\) \{ return reportBucketLabel\(reportZoom\)\.toLowerCase\(\); \}/);
 });
@@ -510,7 +519,7 @@ test("every report view passes a defined subtitle to reportSection", () => {
   const builders = {
     reportProjectSection: /reportSection\(reportViewLabel\("by-project"\),\s*"One row per project/,
     reportPersonSection: /reportSection\(reportViewLabel\("by-person"\),\s*"One row per person/,
-    reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\),\s*allocation\s*\? "The rows are the selected tags/,
+    reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub\);/,
     reportAllocationProjectSection: /reportSection\(reportViewLabel\("allocation-by-project"\),\s*"Each project's share/,
     reportAllocationPersonSection: /reportSection\(reportViewLabel\("allocation-by-person"\),\s*"Each person's share/,
     reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
@@ -522,8 +531,11 @@ test("every report view passes a defined subtitle to reportSection", () => {
     assert.ok(source.length > 0, name + " is missing");
     assert.match(source, builders[name], name + " has no defined subtitle");
   });
-  // Both By tag measures carry their own full sentence, not only the FTE-days one.
+  // Both By tag measures carry their own full sentence in both modes, not only
+  // the FTE-days Table one.
   const tag = flatSource(functionSource(APP, "reportTagSection"));
+  assert.match(tag, /if \(reportTagMode === "area"\) \{ sub = allocation \? "One stacked area chart card per key/);
+  assert.match(tag, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days/);
   assert.match(tag, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days/);
   assert.match(tag, /above 100% is over-allocation\./);
   // Eight view calls plus the definition itself, no call left without a subtitle.

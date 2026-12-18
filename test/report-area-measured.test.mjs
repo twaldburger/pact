@@ -1315,6 +1315,47 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     assert.match(allocationSub, /share of the capacity/);
     assert.match(allocationSub, /over-allocation/);
     assert.match(allocationSub, /Of plan/);
+
+    // Area mode redraws the subtitle for the chart cards and their bands under
+    // both measures, never borrowing the table's rows or Of plan wording.
+    await clickPage(browser, '.report-mode__btn[data-mode="area"]');
+    await until(browser, `(function () {
+      var sub = document.querySelector('.report__sub');
+      return !!sub && /chart/.test(sub.textContent);
+    })()`, "Area mode never drew the Allocation chart subtitle");
+    const allocationAreaSub = await browser.evaluate("document.querySelector('.report__sub').textContent.trim()");
+    assert.match(allocationAreaSub, /stacked area chart/i);
+    assert.match(allocationAreaSub, /band/);
+    assert.match(allocationAreaSub, /over-allocation/);
+    assert.match(allocationAreaSub, /no capacity/);
+    assert.doesNotMatch(allocationAreaSub, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
+    assert.notEqual(allocationAreaSub, allocationSub);
+
+    await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      var sub = document.querySelector('.report__sub');
+      return !!h && h.textContent.trim() === 'FTE-days by tag' &&
+        !!sub && /chart/.test(sub.textContent);
+    })()`, "Area mode never drew the FTE-days chart subtitle");
+    const fteAreaSub = await browser.evaluate("document.querySelector('.report__sub').textContent.trim()");
+    assert.match(fteAreaSub, /stacked area chart/i);
+    assert.match(fteAreaSub, /band/);
+    assert.match(fteAreaSub, /ruler or hover/);
+    assert.doesNotMatch(fteAreaSub, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
+    assert.notEqual(fteAreaSub, subtitles["FTE-days by tag"]);
+    assert.equal(new Set([subtitles["FTE-days by tag"], allocationSub, allocationAreaSub, fteAreaSub]).size, 4,
+      "the By tag view's four mode/measure subtitles are not all distinct");
+
+    // Table mode keeps the row, Total and Of plan wording.
+    await clickPage(browser, '.report-mode__btn[data-mode="table"]');
+    await until(browser, `(function () {
+      var sub = document.querySelector('.report__sub');
+      return !!sub && /rows/.test(sub.textContent);
+    })()`, "Table mode never restored the table subtitle");
+    const fteTableSub = await browser.evaluate("document.querySelector('.report__sub').textContent.trim()");
+    assert.equal(fteTableSub, subtitles["FTE-days by tag"]);
+    assert.match(fteTableSub, /Of plan/);
   } finally {
     await browser.kill();
   }
