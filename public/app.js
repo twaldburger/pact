@@ -6315,8 +6315,9 @@ function reportTagSection(model) {
         "reaching the key's subtotal; above 100% is over-allocation, a bucket with no " +
         "capacity reads as no capacity, and the ruler or hover gives exact shares."
       : "One stacked area chart card per key for the selected tags, each band a selected " +
-        "tag's FTE-days in each " + reportBucketWord() + ", the stack reaching the key's " +
-        "subtotal from the selected tags alone, and the ruler or hover gives exact figures.";
+        "tag's FTE-days in each " + reportBucketWord() + ", stacked bottom-up in the " +
+        "table's own order, the stack reaching the key's subtotal from the selected tags " +
+        "alone, and the ruler or hover gives exact bucket and band figures.";
   } else {
     sub = allocation
       ? "The rows are the selected tags in one block per key, showing each tag's share of " +
