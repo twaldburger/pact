@@ -118,6 +118,14 @@ test("every key survives a normalise at a non-default value", () => {
   assert.deepEqual(normalizeView(stored), stored);
 });
 
+test("every Block label setting round-trips, including No labels", () => {
+  ["project", "assignment", "both", "none"].forEach((name) => {
+    assert.equal(normalizeView({ blockLabel: name }).blockLabel, name);
+  });
+  // An unknown setting still falls back to the default of the Project's name.
+  assert.equal(normalizeView({ blockLabel: "no labels" }).blockLabel, "project");
+});
+
 test("the ADO stack ranks keep only finite numbers, dropping the rest alone", () => {
   assert.deepEqual(normalizeAdoStackRanks({ atlas: 100, borealis: 2.5 }), { atlas: 100, borealis: 2.5 });
   assert.deepEqual(normalizeAdoStackRanks({ atlas: "100", borealis: Number.NaN, cirrus: null, delta: Infinity, echo: 0 }),

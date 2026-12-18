@@ -161,7 +161,7 @@ test("a stored view round-trips through the config", () => {
 test("the Block label round-trips through the config, and Reset view restores it", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
-  ["project", "assignment", "both"].forEach((name) => {
+  ["project", "assignment", "both", "none"].forEach((name) => {
     writeView(file, { blockLabel: name });
     assert.equal(readConfig(file).config.view.blockLabel, name);
     assert.equal(readView(file).blockLabel, name);

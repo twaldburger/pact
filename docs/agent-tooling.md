@@ -294,9 +294,10 @@ it. Both read the running app, because the display settings live there.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The
-  Block label is written as `view set blockLabel <project|assignment|both>` - an
-  explicit value, never a cycle, because a command line has room to say which
-  one it means.
+  Block label is written as
+  `view set blockLabel <project|assignment|both|none>` - an explicit value, never
+  a cycle, because a command line has room to say which one it means. `none` (or
+  the menu label `No labels`) draws no block labels at all.
 
 Neither touches a plan record, a figure, or anything that deletes.
 

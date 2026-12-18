@@ -253,7 +253,7 @@ export function paletteControl(active) {
 }
 
 /*
- * The Block label group: the three settings as checkable items, exactly one of
+ * The Block label group: the four settings as checkable items, exactly one of
  * them checked, in the order the settings are stated. A view setting stored in
  * the config, like the palette beside it.
  */
@@ -271,7 +271,7 @@ export function blockLabelItems(active) {
  * directly after the Colour palette, because the two belong together and
  * neither is one of the overlay toggles. Like the palette it is a disclosure,
  * not a group of items: its detail names the setting in force, and expanding it
- * shows the three settings blockLabelItems lists, the active one checked. A
+ * shows the four settings blockLabelItems lists, the active one checked. A
  * view setting stored in the config, like the palette.
  */
 export function blockLabelControl(active) {

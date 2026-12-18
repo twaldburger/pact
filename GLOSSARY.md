@@ -191,7 +191,7 @@ An overview strip of the Timeline, off by default and turned on under the Option
 _Avoid_: overview, thumbnail, mini-chart, density chart
 
 **Block label**:
-What the label drawn inside a block names: its Project's name, its Assignment's own name, or both - `Project · 40%`, `PDF export · 40%` or `PDF export · Atlas Platform Rebuild · 40%`. The choice is one row in the Options menu that states the setting in force and expands to the three, the active one checked, stored as a [View setting](#view-setting) and restored by `Reset view`. It chooses words and nothing else: the Project still decides the colour, the tags and every figure, and the Share follows the name whatever is chosen. A nameless Assignment falls back to its Project's name under the settings that ask for a name, so a block is never left saying only a percentage.
+What the label drawn inside a block names: its Project's name, its Assignment's own name, both, or nothing at all - `Project · 40%`, `PDF export · 40%`, `PDF export · Atlas Platform Rebuild · 40%`, or no labels drawn. The choice is one row in the Options menu that states the setting in force and expands to the four, the active one checked, stored as a [View setting](#view-setting) and restored by `Reset view` to `Project name`. It chooses words and nothing else: the Project still decides the colour, the tags and every figure, and the Share follows the name whatever is chosen. A nameless Assignment falls back to its Project's name under the settings that ask for a name, so a block is never left saying only a percentage. Under `No labels` neither the inside label nor the paper label above a block is drawn, while the block's fills, hatching, geometry, stacking and archived badge are unchanged and its hover tooltip still names the work in the full `Both` form with its work item and note.
 _Avoid_: title, caption, block text, assignment label, block name
 
 **Zoom**:
@@ -199,7 +199,7 @@ The drawn width of one day. It changes what you see and never what is stored: da
 _Avoid_: granularity, resolution, scale
 
 **Grid spacing**:
-The drawn width of one day for the active Zoom, in whole pixels, set by the horizontal-arrow pair between the row-height stepper and Undo/Redo. Each of the four zooms remembers its own value, so re-entering a zoom returns to the width last set for it rather than resetting. The Zoom buttons open the defaults - Day 44, Week 16, Sprint 8, Month 5 - and the pair then moves the active zoom's width in 2px steps between 2 and 48, disabled at each end. A block too narrow for its label draws nothing, exactly as before, and its label above names it in the words the Block label setting chose.
+The drawn width of one day for the active Zoom, in whole pixels, set by the horizontal-arrow pair between the row-height stepper and Undo/Redo. Each of the four zooms remembers its own value, so re-entering a zoom returns to the width last set for it rather than resetting. The Zoom buttons open the defaults - Day 44, Week 16, Sprint 8, Month 5 - and the pair then moves the active zoom's width in 2px steps between 2 and 48, disabled at each end. A block too narrow for its label draws nothing, exactly as before, and its label above names it in the words the Block label setting chose, when that setting draws labels at all.
 _Avoid_: day width, column width, density, gap
 
 **Sprint**:

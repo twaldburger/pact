@@ -51,18 +51,19 @@ export function labelText(title, share) {
 
 /*
  * What a block's label names, as the Options menu's Block label disclosure and
- * the agent tool set it: the Project's name, the Assignment's own name, or both.
- * `project` is what
- * every block said before an Assignment could have a name, so it is the
- * default and an untouched plan draws exactly as it did.
+ * the agent tool set it: the Project's name, the Assignment's own name, both,
+ * or nothing at all. `project` is what every block said before an Assignment
+ * could have a name, so it is the default and an untouched plan draws exactly
+ * as it did.
  */
-export const BLOCK_LABEL_SETTINGS = ["project", "assignment", "both"];
+export const BLOCK_LABEL_SETTINGS = ["project", "assignment", "both", "none"];
 export const BLOCK_LABEL_DEFAULT = "project";
 
 export const BLOCK_LABEL_LABELS = {
   project: "Project name",
   assignment: "Assignment name",
-  both: "Both"
+  both: "Both",
+  none: "No labels"
 };
 
 export function isBlockLabel(value) {
@@ -74,18 +75,30 @@ export function isBlockLabel(value) {
  * Share still follows it, so the label composes as labelText always has. A
  * nameless Assignment falls back to its Project's name rather than leaving the
  * block with a percentage alone - under `assignment` and under `both` alike, so
- * a plan that has not been named yet reads as it always did. An unknown
- * setting reads as the default, as every other view setting's does.
+ * a plan that has not been named yet reads as it always did. `none` chooses no
+ * label at all, so it returns nothing and the block draws no name or share. An
+ * unknown setting reads as the default, as every other view setting's does.
  */
 export function blockTitle(setting, projectName, assignmentName) {
   const project = projectName == null ? "" : String(projectName);
   const name = typeof assignmentName === "string" ? assignmentName.trim() : "";
+  if (setting === "none") return "";
   if (setting === "assignment") return name || project;
   if (setting === "both") {
     if (name && project) return name + LABEL_SEPARATOR + project;
     return name || project;
   }
   return project;
+}
+
+/*
+ * What the native hover tooltip names first, by the setting: the block's drawn
+ * title, except under `none`, which draws no label but still names its work in
+ * the same full form `both` uses so the tooltip stays useful.
+ */
+export function hoverTitle(setting, projectName, assignmentName) {
+  if (setting === "none") return blockTitle("both", projectName, assignmentName);
+  return blockTitle(setting, projectName, assignmentName);
 }
 
 /*
@@ -96,7 +109,10 @@ export function blockTitle(setting, projectName, assignmentName) {
  * in it, or only whitespace, adds no line at all.
  */
 export function hoverText(title, share, note, workItem) {
-  const lines = [labelText(title, share)];
+  const name = title == null ? "" : String(title);
+  // An empty title carries no name to put before the separator, so the share
+  // stands alone rather than opening the tooltip with a stray separator.
+  const lines = [name ? labelText(name, share) : String(share) + "%"];
   const item = workItem == null ? "" : String(workItem);
   if (item.trim()) lines.push(item);
   const text = note == null ? "" : String(note);
@@ -112,7 +128,8 @@ export function hoverText(title, share, note, workItem) {
  *     pixels, with the block's insets already taken off;
  *   - `textHeight` is the height one line of the label needs to be legible
  *     (its font size), so a short block draws nothing;
- *   - `title` and `share` are the Assignment's, as `labelText` draws them;
+ *   - `title` and `share` are the Assignment's, as `labelText` draws them
+ *     (under `none` the title is empty, so nothing is drawn at all);
  *   - `markWidth` is the room the linked record's glyph and its gap take, which
  *     every candidate label has to fit beside.
  *
