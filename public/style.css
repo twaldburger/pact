@@ -1457,14 +1457,15 @@ h1, h2, h3, p { margin: 0; }
   border-top: 1.5px solid var(--signal);
 }
 
-/* The by-tag view's head, with the lean Table / Area switch at its top right:
+/* The by-tag view's head, with the lean Table / Area switch at its right:
    the chooser takes the room it needs, the switch keeps the Plan/Report
-   switch's segmented shape at the chip row's compact type, and at narrow
-   widths the two wrap onto separate lines rather than overlapping. */
+   switch's segmented shape at the chip row's compact type, and its bottom is
+   aligned with the chooser's last row. At narrow widths the two wrap onto
+   separate lines rather than overlapping. */
 .report-tagbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: var(--sp-3);
   min-width: 0;
 }
@@ -1519,19 +1520,27 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* The by-tag view's key cards: one bordered table card per key, or one area
-   card per key in the same order, both wearing the same head with the key's
-   name and subtotal. The table inside a card drops its own frame so the card
-   is the only border, and keeps its sticky name column and header. */
+   card per key in the same order, both wearing the same head naming the key.
+   The tag stack is one horizontal scrollport, so cards with many bucket
+   columns scroll together and stay lined up column for column; each card is
+   at least the stack's width and grows to its table's shared column plan.
+   The table inside a card drops its own frame so the card is the only border,
+   and keeps its sticky name column. */
 .report-tagcards {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
   min-width: 0;
+  overflow-x: auto;
+}
+
+.report-tagcards > .report-card {
+  width: max-content;
+  min-width: 100%;
 }
 
 .report-card {
   min-width: 0;
-  overflow: hidden;
   border: var(--base) solid var(--rule);
   border-radius: var(--radius);
   background: var(--canvas);
@@ -1543,6 +1552,7 @@ h1, h2, h3, p { margin: 0; }
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   border-bottom: var(--base) solid var(--rule);
+  border-radius: calc(var(--radius) - var(--base)) calc(var(--radius) - var(--base)) 0 0;
   background: var(--panel);
 }
 
@@ -1554,22 +1564,30 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: 0.02em;
 }
 
-.report-card__sub {
-  margin-left: auto;
-  font-size: var(--fs-data);
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.report-card__sub b {
-  color: var(--ink);
-  font-weight: var(--fw-title);
-}
-
-.report-tagcard .report-tablewrap {
+.report-tagcard .report-tablewrap,
+.report-tagcards__total .report-tablewrap {
+  overflow: visible;
   border: 0;
   border-radius: 0;
 }
+
+/* One shared column plan for every tag table card: fixed layout and one width
+   per column class, so bucket, Total and Of plan edges line up across cards
+   however wide one card's own figures or tag names are. */
+.report-table--cols {
+  table-layout: fixed;
+  width: auto;
+  min-width: 100%;
+}
+
+.report-table--cols th,
+.report-table--cols td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-col--name { width: 11rem; }
+.report-col--num { width: 4.5rem; }
 
 /* The plan's Total closing row stays a quiet table card under the key cards,
    without a card head of its own. */
@@ -1591,6 +1609,10 @@ h1, h2, h3, p { margin: 0; }
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3);
+  min-width: 0;
+}
+
+.report-area__plot {
   min-width: 0;
 }
 

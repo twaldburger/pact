@@ -5,9 +5,8 @@
  *
  * A key is a dimension of its own, so one chart draws one key block rather than
  * stacking every key together. Bands are the table's own rows in the table's
- * own order, with the residual appended last, so the stack's top edge is the
- * block's subtotal and the picture cannot tell a different story from the
- * table beside it.
+ * own order, so the stack's top edge is the block's subtotal and the picture
+ * cannot tell a different story from the table beside it.
  *
  * A plain ES module with no DOM, so the browser (public/app.js) and
  * `node --test` read the same source. Every rule here is pure.
@@ -16,24 +15,25 @@ import { SLOT_COUNT } from "./palette.mjs";
 import { chartCeiling, chartX, chartY } from "./chart.mjs";
 import { reportFigure } from "./report.mjs";
 
-// The chart frame in the SVG's own viewBox units. Two cards sit side by side in
-// the grid, so the frame is narrower than the allocation chart's single plot.
+// The chart frame in CSS pixels: the height and padding are fixed, and the
+// width is the fallback the browser replaces with the card's measured width so
+// a viewBox unit is one CSS pixel and the plot's type keeps the app's size.
 export const AREA_CHART = Object.freeze({
   width: 520,
   height: 196,
   pad: Object.freeze({ l: 42, r: 10, t: 12, b: 30 })
 });
 
-// The neutral band: residual and untagged rows are not tags, so they wear the
-// interface's own grey rather than pretending to be a tag's palette slot.
+// The neutral band: an untagged row (or any other row carrying no tag) is not
+// a tag, so it wears the interface's own grey rather than pretending to be a
+// tag's palette slot.
 export const AREA_NEUTRAL_FILL = "var(--rule-strong)";
 
-// One block's bands in the order the table draws its rows: the listed tags,
-// the untagged row where present, then the residual. A row carrying no tag -
-// the residual and `Untagged` - is neutral. A tag with a configured colour slot
-// keeps it; a tag without one takes the first palette slot this block has not
-// used yet, deterministically in band order, so an uncoloured plan still draws
-// distinct bands.
+// One block's bands in the order the table draws its rows: the selected tags
+// and the untagged row where present. A row carrying no tag - `Untagged` - is
+// neutral. A tag with a configured colour slot keeps it; a tag without one
+// takes the first palette slot this block has not used yet, deterministically
+// in band order, so an uncoloured plan still draws distinct bands.
 export function areaBands(block) {
   const rows = (block && Array.isArray(block.rows) ? block.rows : []).slice();
   if (block && block.other) rows.push(block.other);
@@ -173,8 +173,19 @@ export function areaYTicks(max) {
   return out;
 }
 
+// The bucket labels' own minimum x gap in CSS pixels: room for the longest
+// label at the plot's 10px tick type plus a little air, so neighbouring ticks
+// never touch whatever the bucket naming and the card width.
+export function areaXTickGap(labels) {
+  let longest = 0;
+  (Array.isArray(labels) ? labels : []).forEach(function (label) {
+    longest = Math.max(longest, String(label).length);
+  });
+  return Math.max(36, Math.round(longest * 6 + 14));
+}
+
 // The bucket indices whose x labels are drawn: sparse enough to keep `minGap`
-// viewBox units between neighbours, always starting at the first bucket and
+// CSS pixels between neighbours, always starting at the first bucket and
 // ending at the last when that last one still clears the gap.
 export function areaXTickIndices(count, plotW, minGap) {
   if (!(count > 0) || !(plotW > 0)) return [];

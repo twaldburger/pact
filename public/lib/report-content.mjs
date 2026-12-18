@@ -512,18 +512,24 @@ export function tagToggled(selected, tags) {
  * keyless tags under it, then the records carrying no tag at all as a single
  * `Untagged` row, because a record with no tag takes part in no key's dimension
  * and would otherwise be nowhere in the view. Within a block the selected tags
- * keep the pivot's size order and the key's tags the view leaves out are
- * gathered in one `Other <key> tags` row, so the block still reconciles with its
- * own subtotal; the residual is left out when it holds no FTE-days. A row inside
- * a keyed block prints its tag's value alone, since the block heading already
- * names its key; a row of the `No key` block keeps its whole keyless tag (and
- * the untagged row its own label). The row's `tag` stays the identity every
- * other part of the app speaks, and only what is printed changes.
+ * keep the pivot's size order. A row inside a keyed block prints its tag's
+ * value alone, since the block heading already names its key; a row of the
+ * `No key` block keeps its whole keyless tag (and the untagged row its own
+ * label). The row's `tag` stays the identity every other part of the app
+ * speaks, and only what is printed changes.
+ *
+ * Two readings ask different things of the left-out tags. With `selectedOnly`
+ * a block is drawn only when at least one of its own tags is selected - the
+ * `No key` block only when a keyless tag is selected, `Untagged` riding along
+ * when present - and it carries the selected rows alone, its subtotal and cells
+ * their sum. Without it, the key's left-out tags are gathered in one
+ * `Other <key> tags` residual row so the block still reconciles with the
+ * dimension's own subtotal, which is what the allocation view reads.
  *
  * Null when nothing is selected: there is no split to draw, and the view says
  * so.
  */
-export function tagSplitRows(rows, selected) {
+export function tagSplitRows(rows, selected, selectedOnly) {
   const want = new Set(Array.isArray(selected) ? selected : []);
   if (want.size === 0) return null;
   const all = Array.isArray(rows) ? rows : [];
@@ -553,6 +559,25 @@ export function tagSplitRows(rows, selected) {
     };
     // `all` arrives in descending size order, so filtering keeps the rows in it.
     const shown = tags.filter(function (row) { return want.has(row.tag); }).map(labelled);
+    if (selectedOnly) {
+      // A key with no selected tag draws no card at all, and no residual row
+      // stands in for the tags left out.
+      if (shown.length === 0) return;
+      const rowsHere = key === "" ? shown.concat(untagged) : shown;
+      const bucketCount = rowsHere[0].cells.length;
+      const cells = zeros(bucketCount);
+      rowsHere.forEach(function (row) {
+        row.cells.forEach(function (value, i) { cells[i] += value; });
+      });
+      blocks.push({
+        key: key,
+        label: key === "" ? "No key" : key,
+        rows: rowsHere,
+        other: null,
+        total: { cells: cells, total: sum(cells) }
+      });
+      return;
+    }
     const drawn = new Set(shown.map(function (row) { return row.tag; }));
     const rest = tags.filter(function (row) { return !drawn.has(row.tag); }).map(labelled);
     const rowsHere = shown.concat(untagged);
@@ -1042,21 +1067,16 @@ export function reportContent(view, plan, options) {
   // What the views list is their own offering - Project tags - less the tags
   // the plan's stored choice switched off, so a tag nobody switched off is
   // listed and one switched off where no by-tag view offers it changes nothing
-  // here. Shaped from the complete tag list, so each key's residual is what that
-  // block's rows need to reach the block's own subtotal rather than a second
-  // reading of the plan. The views' total row is the plan's own days, the figure
-  // the project pivot's total carries: a key's block counts those same days once
-  // per key, so the blocks do not add up to it - the Total row is the one
-  // figure they are each a dimension of.
-  const tagSplit = tagSplitRows(tagList, tagSelection(plan));
-  if (tagSplit) {
-    // A block's residual row carries a share of the plan like the rows around
-    // it, so the Of plan column reads the same rule wherever a tag row lands.
-    tagSplit.blocks.forEach(function (block) {
-      if (block.other) block.other.share = planTotal > 0 ? block.other.total / planTotal : 0;
-    });
-    tagSplit.total = { cells: projectBuckets, total: planTotal };
-  }
+  // here. The views' total row is the plan's own days, the figure the project
+  // pivot's total carries: a key's block counts those same days once per key,
+  // so the blocks do not add up to it - the Total row is the one figure they are
+  // each a dimension of. The FTE-days view lists the selected tags alone; the
+  // allocation view keeps the residual row, so the two readings are shaped from
+  // the same complete tag list.
+  const selection = tagSelection(plan);
+  const tagSplit = tagSplitRows(tagList, selection, true);
+  const allocationSplit = tagSplitRows(tagList, selection);
+  if (tagSplit) tagSplit.total = { cells: projectBuckets, total: planTotal };
   personRows.forEach(function (r) {
     r.pct = r.offered > 0 ? r.total / r.offered : 0;
   });
@@ -1131,7 +1151,7 @@ export function reportContent(view, plan, options) {
 
   // --- allocation by tag: the same blocks, over the plan's whole capacity ----
   //
-  // Every row, residual and key subtotal the FTE-days view draws, read as a
+  // Every row, residual and key subtotal the by-tag split draws, read as a
   // share of what the whole plan offers in the same bucket, and of everything it
   // offers over the period in the Total column. One denominator throughout, so a
   // key's subtotal is that dimension's share of the plan's capacity and the view
@@ -1147,8 +1167,8 @@ export function reportContent(view, plan, options) {
       total: offeredTotal > 0 ? r.total / offeredTotal : null
     };
   }
-  const allocationByTag = tagSplit ? {
-    blocks: tagSplit.blocks.map(function (block) {
+  const allocationByTag = allocationSplit ? {
+    blocks: allocationSplit.blocks.map(function (block) {
       return {
         key: block.key,
         label: block.label,
