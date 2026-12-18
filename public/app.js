@@ -5301,6 +5301,12 @@ function reportCountCell(value) {
 // class, which is the class the stylesheet marks.
 var REPORT_TOTAL_COL = "report-table__num report-table__total";
 
+// The table column heads explain themselves on hover. Both By tag measures
+// share the Of plan wording; the Total column changes meaning with the measure.
+var REPORT_TOTAL_FTE_TITLE = "Total FTE-days over the period.";
+var REPORT_TOTAL_ALLOC_TITLE = "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.";
+var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days.";
+
 function reportTotalCell(value) {
   return { text: reportFigure(value), cls: REPORT_TOTAL_COL };
 }
@@ -5366,11 +5372,9 @@ function reportSection(title, sub) {
   var heading = el("h2", "report__heading");
   heading.textContent = title;
   sec.appendChild(heading);
-  if (sub) {
-    var note = el("p", "report__sub");
-    note.textContent = sub;
-    sec.appendChild(note);
-  }
+  var note = el("p", "report__sub");
+  note.textContent = sub;
+  sec.appendChild(note);
   return sec;
 }
 
@@ -5783,8 +5787,8 @@ function reportProjectSection(model) {
   var headers = [{ text: "Project", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL },
-      { text: "Of plan", cls: "report-table__num" },
+      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
       { text: "Tags", cls: "report-table__tags" }
     ]);
   var rows = model.byProject.rows.map(function (r) {
@@ -5802,7 +5806,8 @@ function reportProjectSection(model) {
   totalCells.push({ text: "", cls: "report-table__tags" });
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("by-project"),
-    "A project with two tags has its FTE-days split between them.");
+    "One row per project, its FTE-days in each " + reportBucketWord() +
+    "; Total is its FTE-days over the period and Of plan is its share of the plan's total FTE-days.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5813,8 +5818,8 @@ function reportPersonSection(model) {
   var headers = [{ text: "Person", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL },
-      { text: "Of plan", cls: "report-table__num" },
+      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
       { text: "Of offer", cls: "report-table__num", title: "The person's FTE-days against the FTE-days they offer over the period" }
     ]);
   var rows = model.byPerson.rows.map(function (r) {
@@ -5835,7 +5840,8 @@ function reportPersonSection(model) {
   totalCells.push({ text: reportPercent(model.byPerson.total.pct), cls: "report-table__num" });
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("by-person"),
-    "Of offer is against each person's own availability, so someone at 80% can reach 100%.");
+    "One row per person, their FTE-days in each " + reportBucketWord() +
+    "; Total is their FTE-days over the period, Of plan is their share of the plan's total FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5853,7 +5859,7 @@ function reportPersonSection(model) {
 function reportAllocationProjectSection(model) {
   var headers = [{ text: "Project", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
+    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
   var rows = model.allocationByProject.rows.map(function (r) {
     // Marked with the project's own palette colour, as the by-project table
     // marks it, so the two readings of a project name it the same way.
@@ -5867,8 +5873,8 @@ function reportAllocationProjectSection(model) {
   totalCells.push(reportShareCell(model.allocationByProject.total.total, true));
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("allocation-by-project"),
-    "Each project's FTE-days as a share of the capacity the plan offers in the " +
-    "same stretch of time; above 100% is over-allocation.");
+    "Each project's share of the capacity the plan offers in each " + reportBucketWord() +
+    " and over the period in Total; above 100% is over-allocation.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5881,7 +5887,7 @@ function reportAllocationProjectSection(model) {
 function reportAllocationPersonSection(model) {
   var headers = [{ text: "Person", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
+    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
   var rows = model.allocationByPerson.rows.map(function (r) {
     // Marked with the Person's own colour slot, as the by-person table marks
     // them, so the two side-by-side readings name a person the same way.
@@ -5895,7 +5901,8 @@ function reportAllocationPersonSection(model) {
   totalCells.push(reportShareCell(model.allocationByPerson.total.total, true));
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("allocation-by-person"),
-    "Each person's FTE-days as a share of what they offer in the same stretch of time; above 100% is over-allocation.");
+    "Each person's share of what they offer in each " + reportBucketWord() +
+    " and over the period in Total; above 100% is over-allocation.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -6037,9 +6044,10 @@ function reportTagCardHead(block) {
 // One key block's table card: the card head names the key, the table repeats
 // the bucket headings so it stands alone, and the rows are the block's own -
 // its selected tags and its subtotal. Every card shares one column plan, so the
-// bucket, Total and Of plan columns line up across the stack. The Allocation
-// measure uses the same cards, with percentage cells, no Of plan column, and
-// the plan's Total row showing its own utilisation.
+// bucket, Total and Of plan columns line up across the stack and switching
+// measures moves no column edge. Both measures carry Of plan, the row's share
+// of the plan's own FTE-days; the Allocation measure's bucket and Total cells
+// are percentage shares instead of FTE-days.
 function reportTagTableCards(model, split, headers, measure) {
   var allocation = measure === "allocation";
   var stack = el("div", "report-tagcards");
@@ -6056,7 +6064,7 @@ function reportTagTableCards(model, split, headers, measure) {
     var cells = [reportTagNameCell(r)];
     r.cells.forEach(function (v) { cells.push(valueCell(v)); });
     cells.push(totalCell(r.total));
-    if (!allocation) cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+    cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
     return cells;
   }
   split.blocks.forEach(function (block) {
@@ -6067,14 +6075,8 @@ function reportTagTableCards(model, split, headers, measure) {
     var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
     block.total.cells.forEach(function (v) { subtotal.push(valueCell(v)); });
     subtotal.push(totalCell(block.total.total));
-    if (!allocation) {
-      // The subtotal's share of the plan's own total, the same whole percentage
-      // the rows above carry. A plan with no days has no share to state, so it
-      // reads 0% rather than dividing by zero.
-      var planTotal = model.byTag.total.total;
-      var share = planTotal > 0 ? block.total.total / planTotal : 0;
-      subtotal.push({ text: reportPercent(share), cls: "report-table__num" });
-    }
+    // The subtotal's share of the plan's own total, from the shown rows alone.
+    subtotal.push({ text: reportPercent(block.total.share), cls: "report-table__num" });
     rows.push({ cells: subtotal, cls: "report-row--subtotal" });
     card.appendChild(reportTable(headers, rows, null, cols));
     stack.appendChild(card);
@@ -6086,7 +6088,7 @@ function reportTagTableCards(model, split, headers, measure) {
   var planTotalModel = allocation ? model.allocationByTag.total : model.byTag.total;
   planTotalModel.cells.forEach(function (v) { totalCells.push(valueCell(v)); });
   totalCells.push(totalCell(planTotalModel.total));
-  if (!allocation) totalCells.push({ text: "100%", cls: "report-table__num" });
+  totalCells.push({ text: "100%", cls: "report-table__num" });
   var totalCard = el("div", "report-card report-tagcards__total");
   totalCard.appendChild(reportTable(headers, [{ cells: totalCells, cls: "report-row--total" }], "tagtotal", cols));
   stack.appendChild(totalCard);
@@ -6294,15 +6296,26 @@ function reportTagSection(model) {
   var allocation = measure === "allocation";
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
-  if (!allocation) headers.push({ text: "Of plan", cls: "report-table__num" });
+    .concat([
+      {
+        text: "Total",
+        cls: REPORT_TOTAL_COL,
+        title: allocation ? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE
+      },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
+    ]);
   var split = allocation ? model.allocationByTag : model.byTagSplit;
   var section = reportSection(reportViewHeading("by-tag", measure),
     allocation
-      ? "Each tag's FTE-days as a share of the capacity the plan offers in the same " +
-        "stretch of time; above 100% is over-allocation."
-      : "The rows are the tags you tick, one block per key; each key counts every " +
-        "project's days, so a block closes on its own subtotal.");
+      ? "The rows are the selected tags in one block per key, showing each tag's share of " +
+        "the capacity the plan offers in each " + reportBucketWord() + "; each block closes " +
+        "on its subtotal of the selected tags, Total is the share of the capacity offered " +
+        "over the period, Of plan is the row's share of the plan's total FTE-days, and " +
+        "above 100% is over-allocation."
+      : "The rows are the selected tags in one block per key, showing each tag's FTE-days " +
+        "in each " + reportBucketWord() + "; each block closes on its subtotal of the " +
+        "selected tags, Total is the row's FTE-days over the period, Of plan is its share " +
+        "of the plan's total FTE-days, and the closing Total row is the plan's total.");
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["projects"]));
   bar.appendChild(reportTagControls());
@@ -6331,7 +6344,8 @@ function reportNothingSelected() {
 // Allocation against capacity: the line, per bucket, in the view's one card.
 function reportAllocationSection(model) {
   var section = reportSection(reportViewLabel("allocation"),
-    "What the plan offers each " + reportBucketWord() + ", against what is allocated.");
+    "Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() +
+    ", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.");
   var card = el("div", "report-chartcard");
   // The readout is drawn in the plot's corner, out of the reading order, so the
   // same words are announced here whenever they change.
@@ -6425,7 +6439,7 @@ function reportCatalogSection(model) {
     reportCountCell(model.catalog.total.assignments)
   ] });
   var section = reportSection(reportViewLabel("tags-catalog"),
-    "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
+    "One row per tag in use, key and all, with how many people, projects and assignments carry it; a dash is a level the tag never appears at.");
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
   section.appendChild(reportTable(headers, rows, "catalog"));
   return section;
@@ -6446,8 +6460,8 @@ function reportCatalogSection(model) {
 function reportTagsByPersonSection(model) {
   var matrix = model.tagsByPerson;
   var section = reportSection(reportViewLabel("tags-by-person"),
-    matrix.people + " people, " + matrix.tags + " tags; a dash is a person carrying " +
-    "no tag with that key.");
+    matrix.people + " people, " + matrix.tags + " tags; one row per person, one column " +
+    "per tag key the tags carry, and a dash is a person carrying no tag with that key.");
   // Only this view's offering is written: the catalogue's wider choice and the
   // by-tag views' Project tags keep whatever they were set to.
   section.appendChild(reportTagSplit(["people"]));

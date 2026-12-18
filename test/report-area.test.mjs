@@ -269,6 +269,24 @@ test("the x ticks keep their gap in the plot's own units and never overlap", () 
 
 /* --- the Allocation measure's shares ------------------------------------- */
 
+test("both By tag measures carry the same plan share for rows and subtotals", () => {
+  const model = modelFor(fixture());
+  const daysBlocks = model.byTagSplit.blocks;
+  const allocationBlocks = model.allocationByTag.blocks;
+  assert.equal(allocationBlocks.length, daysBlocks.length);
+  daysBlocks.forEach((block, i) => {
+    const allocation = allocationBlocks[i];
+    assert.equal(allocation.key, block.key);
+    near(allocation.total.share, block.total.share);
+    near(allocation.total.share, block.total.total / model.planTotal);
+    block.rows.forEach((row, j) => {
+      near(allocation.rows[j].share, row.share);
+      near(allocation.rows[j].share, row.total / model.planTotal);
+    });
+  });
+  near(model.allocationByTag.total.share, 1);
+});
+
 test("allocation shares format as whole percentages, with a dash where there is no capacity", () => {
   assert.equal(reportSharePercent(0.754), 75);
   assert.equal(reportSharePercent(1.5), 150);

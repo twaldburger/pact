@@ -2279,6 +2279,15 @@ grid's own working-day rule, so a project's total in the report is the same
 arithmetic behind the number the rail shows for it - clipped to the buckets,
 where the rail counts the whole assignment.
 
+Every view's heading carries a one-line subtitle defining what its rows and
+columns mean - what `Total` and `Of plan` are in that view, or the active
+measure on `By tag`. The table column heads for `Total` and `Of plan` carry
+native title tooltips saying the same: under FTE-days `Total` is the total
+FTE-days over the period, under Allocation it is the share of the capacity the
+plan offers over the period (100% is full capacity and above 100% is
+over-allocation), and `Of plan` is the share of the plan's total FTE-days in
+both measures.
+
 - `FTE-days by project`, `FTE-days by person` - matrices of one row per thing
   and one column per [time bucket](#the-reports-time-buckets), plus a Total
   column, an `Of plan` share and a Total row. The by-person view adds `Of
@@ -2300,16 +2309,18 @@ where the rail counts the whole assignment.
   Table/Area keeps the measure. Both measures draw the same selected tag rows,
   in the same key order, as one block per key with a subtotal closing each, in
   bordered table cards or stacked area chart cards bearing the same key-only
-  card head. Under `FTE-days` the rows show each tag's FTE-days, the `Of plan`
-  share and the plan's own Total; under `Allocation` each cell is that tag's
-  share of the capacity the plan offers in the same bucket, the `Total` column
-  is its share over the period, and a bucket offering no capacity has no share
-  and reads as a dash, never 0% or an infinity. Above 100% is over-allocation
-  and carries the same mark as every other allocation table. The Allocation
-  measure has no `Of plan` column: its headers are `Tag`, the buckets and
-  `Total`, with each key's subtotal over the same capacity denominator and the
-  closing plan Total row showing plan utilisation. Switching the measure
-  remounts the headers and cells with that measure's column plan and formatting.
+  card head. Both measures have the same columns - `Tag`, the buckets, `Total`
+  and `Of plan` - so switching measure moves no column edge. Under `FTE-days`
+  the rows show each tag's FTE-days and the `Of plan` share; under `Allocation`
+  each bucket and `Total` cell is that tag's share of the capacity the plan
+  offers in the same bucket and over the period, with over-allocation marked
+  above 100% and a bucket offering no capacity reading as a dash, never 0% or
+  an infinity. In both measures `Of plan` is the row's share of the plan's
+  total FTE-days - the same figure under either measure - and each key's
+  subtotal takes its `Of plan` share from its selected rows alone. The closing
+  plan Total row shows 100% `Of plan` and, under Allocation, plan utilisation
+  in `Total`. Switching the measure remounts the headers and cells with that
+  measure's formatting and hover text, leaving every column in the same place.
   In the Allocation measure's `Area` mode the same selected bands stack their
   allocation shares per bucket, the y ticks are percentages over the report
   chart's friendly ceiling applied to the share maximum, values past 100% stay
@@ -2469,15 +2480,16 @@ stacked vertically in the split's own block order. Each card's head names the
 key alone, with no subtotal, and the card repeats the bucket column headings so
 it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
 when the `No key` block has a selected keyless tag), with no `Other` residual
-row, and its subtotal row. Under `FTE-days` the subtotal's `Of plan` cell is its
-share of the plan's own total, computed from the shown rows alone, so switching
-tags off shrinks the subtotal and its percentage together. Under `Allocation`
-the subtotal closes on its share of the capacity the plan offers, and there is
-no `Of plan` column. Every card shares one column plan: the name, bucket,
-`Total` and, under FTE-days, `Of plan` columns are the same widths in every
-card, so their edges line up across the stack, and when many buckets overflow
-the card width the whole stack scrolls together under its sticky name column
-rather than one card scrolling out of step. The plan's own `Total` row stays
+row, and its subtotal row. Under both measures the subtotal's `Of plan` cell is
+its share of the plan's total FTE-days, computed from the shown rows alone, so
+switching tags off shrinks the subtotal and its percentage together; under
+`Allocation` the subtotal closes on its share of the capacity the plan offers in
+`Total`. Every card shares one column plan: the name, bucket, `Total` and
+`Of plan` columns are the same widths in every card and under either measure,
+so their edges line up across the stack and switching measure moves no column
+edge, and when many buckets overflow the card width the whole stack scrolls
+together under its sticky name column rather than one card scrolling out of
+step. The plan's own `Total` row stays
 below the key cards as a quiet closing table card in the same column plan,
 because the keys are dimensions that do not add up; the chooser stays above and
 the absences note below.
