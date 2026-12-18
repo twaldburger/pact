@@ -59,6 +59,7 @@ import {
   UNLINK_TIP,
   addressFromUrl,
   adoOperationState,
+  authenticationNoteLine,
   adoRefusals,
   adoUrlFor,
   connectionLine,
@@ -77,7 +78,6 @@ import {
   syncConflictQuestion,
   syncFieldLabel,
   syncValueText,
-  tokenLine,
   workItemName
 } from "./lib/ado.mjs";
 import {
@@ -7392,7 +7392,7 @@ function updateAdoItem() {
 // and the bar's operations button read it back rather than keeping a copy that
 // another tab or an Undo could stale. One fetch serves all three, so the button
 // follows the plan - a mapping arriving with a plan file, an Undo restoring one,
-// a token saved or cleared - without a second route or a reload.
+// a mapping saved or a plan file switched - without a second route or a reload.
 function loadAdoState() {
   return api("GET", "/api/ado").then(function (state) {
     adoState = state;
@@ -7567,9 +7567,9 @@ function drawLine(node, line) {
 /*
  * The settings door: the connection PACT uses for Azure DevOps, and nothing
  * that uses it. The organisation address and the project are written into the
- * plan, the two lists of types are chosen from the types the instance itself
- * reports, and the token is typed here and written by the server to this
- * machine's config - it is never read back into the browser.
+ * plan, and the two lists of types are chosen from the types the instance
+ * itself reports. Authentication is Azure CLI's own sign-in; the panel states
+ * that read-only and never handles a credential.
  *
  * One URL is the panel's whole address: the pair it yields is the plan's to
  * store and is never echoed back as two fields, so a mis-pasted URL is caught
@@ -7578,25 +7578,25 @@ function drawLine(node, line) {
  *
  * Importing is not here. An operation is not a setting, and the two are read in
  * different moods: configuration is visited rarely and carefully, an import in
- * short bursts. So this panel holds the settings and its two status lines, the
+ * short bursts. So this panel holds the settings and its status lines, the
  * operations live behind the bar's own ADO button, and neither grows a foot in
  * the other's room.
  *
- * Every call to ADO is caused by a press: opening this panel (which loads the
- * types once, because the lists are chosen from them), Test connection, and
- * Save mapping. There is no status light, no timer and no polling - closing the
- * panel is the end of it, even when ADO is unreachable.
+ * Opening this panel reads the plan's mapping only; it does not call Azure
+ * DevOps or run Azure CLI. Every call to ADO is caused by an explicit press:
+ * Test connection or Save mapping here, and the operations behind the ADO
+ * button. There is no status light, no timer and no polling - closing the panel
+ * is the end of it, even when ADO is unreachable.
  */
 function openAdoSettingsPanel(trigger) {
   loadAdoState().then(function (state) {
     var mapping = state.mapping || {};
-    var token = state.token || {};
     var extraCertificates = state.extraCertificates || "";
     var instance = null;
 
     var node = panelShell("Azure DevOps",
       "Paste the organisation's URL and PACT reads the project out of it. The plan carries the " +
-      "mapping, this machine's config carries the token, and the browser never sees it.");
+      "mapping, and PACT signs in to Azure DevOps through Azure CLI.");
     node.classList.add("panel--ado");
 
     var form = el("form", "form");
@@ -7626,31 +7626,16 @@ function openAdoSettingsPanel(trigger) {
     assignmentLevels.fill([], mapping.assignmentLevels || []);
     form.appendChild(formRow("Assignment", assignmentLevels.node, ADO_ROW_TIPS.assignment));
 
-    // The token: typed, saved and replaced here, and never shown again. Clear
-    // deletes the file, so a revoked token leaves nothing behind.
-    var tokenInput = document.createElement("input");
-    tokenInput.type = "password";
-    tokenInput.id = "ado-token";
-    tokenInput.autocomplete = "off";
-    tokenInput.spellcheck = false;
-    tokenInput.setAttribute("aria-label", "Personal access token");
-    var tokenWrap = el("div", "ado__token");
-    tokenWrap.appendChild(tokenInput);
-    var tokenButton = button("btn-ghost", token.present ? "Replace token" : "Save token", onTokenButton);
-    tokenButton.id = "ado-token-save";
-    tokenWrap.appendChild(tokenButton);
-    var clearButton = button("btn-ghost", "Clear token", clearToken);
-    clearButton.id = "ado-token-clear";
-    tokenWrap.appendChild(clearButton);
-    form.appendChild(formRow("Token", tokenWrap));
     node.appendChild(form);
 
-    var tokenStateLine = el("p", "");
-    tokenStateLine.id = "ado-token-line";
-    node.appendChild(tokenStateLine);
+    // The authentication note is read-only and neutral: PACT signs in through
+    // Azure CLI, and the panel never handles a credential.
+    var authNoteLine = el("p", "");
+    authNoteLine.id = "ado-auth-note";
+    node.appendChild(authNoteLine);
 
-    // Under the token's line, the extra certificates the server was started
-    // with. It is shown only when there are any and has no tone of its own.
+    // Under the note, the extra certificates the server was started with. It is
+    // shown only when there are any and has no tone of its own.
     var certificateStateLine = el("p", "");
     certificateStateLine.id = "ado-certificates-line";
     node.appendChild(certificateStateLine);
@@ -7663,31 +7648,8 @@ function openAdoSettingsPanel(trigger) {
     connectionStateLine.hidden = true;
     node.appendChild(connectionStateLine);
 
-    drawLine(tokenStateLine, tokenLine(token));
+    drawLine(authNoteLine, authenticationNoteLine());
     drawLine(certificateStateLine, extraCertificatesLine(extraCertificates));
-
-    // A token that is set is shown as set, not as a masked field that invites
-    // an edit: the field appears only when Replace is pressed, and the server
-    // never sends the stored value back to fill it.
-    var replacing = false;
-
-    function syncTokenControls() {
-      tokenInput.hidden = token.present && !replacing;
-      tokenButton.textContent = token.present && !replacing ? "Replace token" : "Save token";
-      clearButton.hidden = !token.present;
-    }
-
-    function onTokenButton() {
-      if (token.present && !replacing) {
-        replacing = true;
-        syncTokenControls();
-        tokenInput.focus();
-        return;
-      }
-      saveToken();
-    }
-
-    syncTokenControls();
 
     var status = el("p", "ado__line ado__status");
     status.setAttribute("role", "status");
@@ -7716,19 +7678,16 @@ function openAdoSettingsPanel(trigger) {
       return err && err.message ? err.message : fallback;
     }
 
-    // The server's answer to a token action is the whole connection state, so
-    // the menu's detail, the token line and the bar's button move together.
+    // The server's answer after a saved mapping carries the whole connection
+    // state, so the menu's detail, the certificate line and the bar's button
+    // move together.
     function applyState(next) {
       if (!next) return;
       adoState = next;
       updateAdoItem();
       updateAdoOperationsButton();
-      token = next.token || {};
       extraCertificates = next.extraCertificates || "";
-      drawLine(tokenStateLine, tokenLine(token));
       drawLine(certificateStateLine, extraCertificatesLine(extraCertificates));
-      replacing = false;
-      syncTokenControls();
     }
 
     function currentOr(ticks, fallback) {
@@ -7820,43 +7779,10 @@ function openAdoSettingsPanel(trigger) {
       }).then(function () { saveButtonEl.disabled = !instance; });
     }
 
-    function saveToken() {
-      var value = tokenInput.value;
-      if (value.trim() === "") {
-        error.set("Type the personal access token first.");
-        tokenInput.focus();
-        return;
-      }
-      error.clear();
-      tokenButton.disabled = true;
-      api("POST", "/api/ado/token", { token: value }).then(function (next) {
-        tokenInput.value = "";
-        applyState(next);
-        setStatus("Token saved to " + next.token.path + ".");
-      }).catch(function (err) {
-        error.set(errorText(err, "Could not save the token."));
-      }).then(function () { tokenButton.disabled = false; });
-    }
-
-    function clearToken() {
-      error.clear();
-      api("DELETE", "/api/ado/token").then(function (next) {
-        applyState(next);
-        setStatus("Token cleared; the file was removed.");
-      }).catch(function (err) {
-        error.set(errorText(err, "Could not clear the token."));
-      });
-    }
-
     form.addEventListener("submit", function (e) { e.preventDefault(); saveMapping(); });
 
     openPanel(node, trigger);
     urlInput.focus();
-    // Opening the panel is the press that loads the instance's own types: the
-    // two lists are chosen from them, so the stored mapping's names can be
-    // confirmed rather than assumed. With no token, or no stored address, there
-    // is nothing to ask.
-    if (token.present && adoUrlFor(mapping) !== "") runTest();
   });
 }
 
@@ -7870,7 +7796,7 @@ function openAdoSettingsPanel(trigger) {
  * an operation answers with a record or a diff and never with a setting, and the
  * two are read in different moods.
  *
- * Nothing about the URL, the token or the mapping's levels is drawn here: a
+ * Nothing about the URL, the authentication note or the mapping's levels is drawn here: a
  * press that needs one of them says so in this panel's own line, and changing
  * them is the settings, under Options. The bar's button says the same while it
  * is withheld, so the first visit here meets the way in rather than a blank
@@ -7925,7 +7851,7 @@ function openAdoOperationsPanel(trigger) {
   importRow.appendChild(importButton);
   importBlock.appendChild(formRow("Import", importRow, ADO_IMPORT_TIP));
   // The import's own line: what that press created, or what it refused. The
-  // settings' token and connection lines are configuration feedback and stay
+  // settings' note and connection line are configuration feedback and stay
   // with the settings; this one is the operation's answer and nothing else.
   var importStateLine = el("p", "ado__line ado__importstate");
   importStateLine.id = "ado-import-line";
@@ -9245,9 +9171,9 @@ function openAdoOperationsPanel(trigger) {
  * carries the same sentence for the mouse.
  *
  * Its state is the plan's, so it is drawn from the same /api/ado state the
- * settings panel reads, and never from a second fetch: a token saved or cleared
- * in the settings, an Undo that brings a mapping back, or another plan file all
- * pass through the one update below.
+ * settings panel reads, and never from a second fetch: a mapping saved in the
+ * settings, an Undo that brings one back, or another plan file all pass through
+ * the one update below.
  */
 var adoOperationsButton = null;
 
@@ -9273,7 +9199,7 @@ function initAdoOperationsButton() {
 
 function currentAdoOperationState() {
   var state = adoState || {};
-  return adoOperationState(state.mapping, !!(state.token && state.token.present));
+  return adoOperationState(state.mapping);
 }
 
 function updateAdoOperationsButton() {

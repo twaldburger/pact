@@ -10,7 +10,7 @@
  * boundaries together.
  *
  * The token here is a made-up string, and the assertion on it is not a comment
- * claiming redaction: the token's own value, its base64 and its halves are
+ * claiming redaction: the token's own value and its halves are
  * searched for in every line captured, at every level.
  */
 import test, { after } from "node:test";
@@ -33,6 +33,7 @@ import {
   REDACTED
 } from "../lib/log.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("logging");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -103,15 +104,11 @@ async function start(options) {
     platform: "linux",
     env: {},
     fetchImpl: settings.fetchImpl || stub.fetchImpl,
+    azRunner: settings.token !== false ? tokenRunner(TOKEN) : missingCliRunner(),
     log: log
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  if (settings.token !== false) {
-    const file = path.join(dir, ".config", "pact", "ado-pat");
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, TOKEN + "\n");
-  }
   return { base: "http://127.0.0.1:" + server.address().port, lines: lines, notes: notes, stub: stub };
 }
 
@@ -813,7 +810,7 @@ test("no line holds the token, in any form, at any level", async () => {
     });
     // No header is printed, at any level: that is what keeps the token out,
     // and it is the rule rather than a consequence of this token's value.
-    ["authorization", "Authorization", "Basic "].forEach((header) => {
+    ["authorization", "Authorization", "Bearer ", "Basic "].forEach((header) => {
       assert.equal(all.includes(header), false, "a header reached a " + level + " line: " + all);
     });
   }

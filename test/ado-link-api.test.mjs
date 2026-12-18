@@ -12,6 +12,7 @@ import path from "node:path";
 import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-link-api");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -108,15 +109,11 @@ async function start(settings) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: fixture.token !== false ? tokenRunner(TOKEN) : missingCliRunner(),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  if (fixture.token !== false) {
-    const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-    fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-    fs.writeFileSync(tokenFile, TOKEN + "\n");
-  }
   return {
     base: "http://127.0.0.1:" + server.address().port,
     store: store,
@@ -282,7 +279,7 @@ test("the link route refuses the store's Project-and-Assignment invariant clearl
   assert.deepEqual(app.store.get(), before);
 });
 
-test("the link route requires a mapping and a token, and reads nothing without them", async () => {
+test("the link route requires a mapping, and a missing Azure CLI refuses before any ADO call", async () => {
   const noMapping = await start({
     plan: (plan) => { delete plan.ado; }
   });
@@ -291,11 +288,11 @@ test("the link route requires a mapping and a token, and reads nothing without t
   assert.match(mappingRes.json.error, /no ADO mapping/);
   assert.equal(noMapping.stub.calls.length, 0);
 
-  const noToken = await start({ token: false });
-  const tokenRes = await linkOf(noToken, { assignmentId: "hand-drawn", id: 1001 });
-  assert.equal(tokenRes.status, 409);
-  assert.match(tokenRes.json.error, /[Tt]oken/);
-  assert.equal(noToken.stub.calls.length, 0);
+  const noCli = await start({ token: false });
+  const cliRes = await linkOf(noCli, { assignmentId: "hand-drawn", id: 1001 });
+  assert.equal(cliRes.status, 502);
+  assert.match(cliRes.json.error, /Azure CLI \(az\) was not found on PATH/);
+  assert.equal(noCli.stub.calls.length, 0);
 });
 
 test("the link route refuses an unknown or invalid item and an unknown Assignment", async () => {

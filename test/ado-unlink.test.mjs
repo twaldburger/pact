@@ -12,7 +12,8 @@
  *
  * Azure DevOps is never involved, which is asserted too: the stub records every
  * call, and there must be none - an unlink has to work when the item is gone or
- * the token is wrong, so reaching ADO is precisely what it must not do.
+ * the Azure CLI sign-in is unavailable, so reaching ADO is precisely what it
+ * must not do.
  */
 import test, { after } from "node:test";
 import assert from "node:assert/strict";

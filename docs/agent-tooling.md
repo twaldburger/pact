@@ -191,14 +191,15 @@ not.
 ## Importing and syncing from Azure DevOps
 
 Three commands work a [Connection](../GLOSSARY.md#connection) through the app.
-None of them reaches Azure DevOps itself: the server holds the token, reads the
-plan's [Mapping](../GLOSSARY.md#mapping) and makes every call, and the tool asks
-the app's own `POST /api/ado/import` and `POST /api/ado/sync` - the routes the
-ADO operations' presses use - and prints what came back. So the two lists' level
-mapping, the nearest project level the plan actually has a Project for, the
-assumed month, the sprint by date, the [Baseline](../GLOSSARY.md#baseline) and
-the nesting warning are the app's own rules rather than a second copy, and the
-token is never read here, never printed, and never in an answer.
+None of them reaches Azure DevOps itself: the server acquires the Azure CLI
+access token, reads the plan's [Mapping](../GLOSSARY.md#mapping) and makes every
+call, and the tool asks the app's own `POST /api/ado/import` and
+`POST /api/ado/sync` - the routes the ADO operations' presses use - and prints
+what came back. So the two lists' level mapping, the nearest project level the
+plan actually has a Project for, the assumed month, the sprint by date, the
+[Baseline](../GLOSSARY.md#baseline) and the nesting warning are the app's own
+rules rather than a second copy, and the access token is never read here, never
+printed, and never in an answer.
 
 **`ado workitem <id>` reads, and writes nothing.** It prints what ADO holds for
 that work item - its type, its title, its owner, its iteration and its own dates
@@ -266,8 +267,8 @@ There is deliberately no flag to resolve one, because nothing here may guess a
 side.
 
 A server that is not running is named as that and nothing else, and a record the
-token cannot read or write is reported with Azure DevOps' own refusal rather than
-skipped.
+signed-in account cannot read or write is reported with Azure DevOps' own refusal
+rather than skipped.
 
 The three exit differently, which is how a script reads them. `ado workitem`
 exits zero when it read the item, refused or not, because a refusal is its
@@ -314,8 +315,8 @@ at, and what to say when neither happened.
   the app is where one of them is chosen.
 - Reach Azure DevOps itself. Its three `ado` commands go through the app's own
   routes, so every ADO read and write is the server's: the tool never calls ADO,
-  never reads the connection's token, and never reads the plan's
-  [Mapping](../GLOSSARY.md#mapping) itself. The
+  never reads or acquires the connection's credential, and never reads the
+  plan's [Mapping](../GLOSSARY.md#mapping) itself. The
   connection is set up and tested in the app, from `Options` then
   `Azure DevOps...`, and its operations open from the `ADO`
   button in the top bar.

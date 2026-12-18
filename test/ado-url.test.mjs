@@ -32,23 +32,23 @@ const FEATURES = readFileSync(new URL("../docs/features.md", import.meta.url), "
 // The five forms, each read to the same pair: an organisation address and a
 // project name, whichever way round the URL spells them.
 const SAME_PAIR = [
-  ["the project on dev.azure.com", "https://dev.azure.com/timwaldburger/PACT"],
-  ["a work item deep link", "https://dev.azure.com/timwaldburger/PACT/_workitems/edit/12345"],
-  ["a board link", "https://dev.azure.com/timwaldburger/PACT/_boards/board/t/PACT Team/Boards"],
-  ["the project on visualstudio.com", "https://timwaldburger.visualstudio.com/PACT"],
+  ["the project on dev.azure.com", "https://dev.azure.com/example/PACT"],
+  ["a work item deep link", "https://dev.azure.com/example/PACT/_workitems/edit/12345"],
+  ["a board link", "https://dev.azure.com/example/PACT/_boards/board/t/PACT Team/Boards"],
+  ["the project on visualstudio.com", "https://example.visualstudio.com/PACT"],
   ["the project under DefaultCollection",
-    "https://timwaldburger.visualstudio.com/DefaultCollection/PACT"],
+    "https://example.visualstudio.com/DefaultCollection/PACT"],
   ["a work item under DefaultCollection",
-    "https://timwaldburger.visualstudio.com/DefaultCollection/PACT/_workitems/edit/7"]
+    "https://example.visualstudio.com/DefaultCollection/PACT/_workitems/edit/7"]
 ];
 
 SAME_PAIR.forEach(([what, url]) => {
   test(what + " reads the same organisation and project", () => {
     assert.deepEqual(readAdoUrl(url), {
       organizationUrl: url.includes("visualstudio.com")
-        ? "https://timwaldburger.visualstudio.com"
-        : "https://dev.azure.com/timwaldburger",
-      organization: "timwaldburger",
+        ? "https://example.visualstudio.com"
+        : "https://dev.azure.com/example",
+      organization: "example",
       project: "PACT",
       refusal: ""
     });
@@ -58,41 +58,41 @@ SAME_PAIR.forEach(([what, url]) => {
 /* --- what is dropped, and what is decoded -------------------------------- */
 
 test("a trailing slash is dropped", () => {
-  assert.equal(readAdoUrl("https://dev.azure.com/timwaldburger/PACT/").organizationUrl,
-    "https://dev.azure.com/timwaldburger");
-  assert.equal(readAdoUrl("https://dev.azure.com/timwaldburger/PACT/").project, "PACT");
-  assert.equal(readAdoUrl("https://dev.azure.com/timwaldburger/").organization, "timwaldburger");
+  assert.equal(readAdoUrl("https://dev.azure.com/example/PACT/").organizationUrl,
+    "https://dev.azure.com/example");
+  assert.equal(readAdoUrl("https://dev.azure.com/example/PACT/").project, "PACT");
+  assert.equal(readAdoUrl("https://dev.azure.com/example/").organization, "example");
 });
 
 test("a query string and a fragment are dropped", () => {
-  const reading = readAdoUrl("https://dev.azure.com/timwaldburger/PACT?foo=bar&baz=1#anchor");
-  assert.equal(reading.organizationUrl, "https://dev.azure.com/timwaldburger");
+  const reading = readAdoUrl("https://dev.azure.com/example/PACT?foo=bar&baz=1#anchor");
+  assert.equal(reading.organizationUrl, "https://dev.azure.com/example");
   assert.equal(reading.project, "PACT");
 });
 
 test("percent-encoded names are decoded", () => {
-  assert.equal(readAdoUrl("https://dev.azure.com/timwaldburger/PACT%20Lab").project, "PACT Lab");
-  assert.equal(readAdoUrl("https://dev.azure.com/timwaldburger/PACT%2BLab").project, "PACT+Lab");
+  assert.equal(readAdoUrl("https://dev.azure.com/example/PACT%20Lab").project, "PACT Lab");
+  assert.equal(readAdoUrl("https://dev.azure.com/example/PACT%2BLab").project, "PACT+Lab");
 });
 
 test("the scheme may be left off, and is stored as https", () => {
-  assert.deepEqual(readAdoUrl("dev.azure.com/timwaldburger/PACT"), readAdoUrl("http://dev.azure.com/timwaldburger/PACT"));
-  assert.equal(readAdoUrl("http://dev.azure.com/timwaldburger/PACT").organizationUrl,
-    "https://dev.azure.com/timwaldburger");
+  assert.deepEqual(readAdoUrl("dev.azure.com/example/PACT"), readAdoUrl("http://dev.azure.com/example/PACT"));
+  assert.equal(readAdoUrl("http://dev.azure.com/example/PACT").organizationUrl,
+    "https://dev.azure.com/example");
 });
 
 /* --- a URL with no project is not an error ------------------------------- */
 
 test("a bare organisation URL reads the organisation and leaves the project empty", () => {
-  assert.deepEqual(readAdoUrl("https://dev.azure.com/timwaldburger"), {
-    organizationUrl: "https://dev.azure.com/timwaldburger",
-    organization: "timwaldburger",
+  assert.deepEqual(readAdoUrl("https://dev.azure.com/example"), {
+    organizationUrl: "https://dev.azure.com/example",
+    organization: "example",
     project: "",
     refusal: ""
   });
-  assert.deepEqual(readAdoUrl("https://timwaldburger.visualstudio.com/DefaultCollection"), {
-    organizationUrl: "https://timwaldburger.visualstudio.com",
-    organization: "timwaldburger",
+  assert.deepEqual(readAdoUrl("https://example.visualstudio.com/DefaultCollection"), {
+    organizationUrl: "https://example.visualstudio.com",
+    organization: "example",
     project: "",
     refusal: ""
   });
@@ -102,9 +102,9 @@ test("a bare organisation URL reads the organisation and leaves the project empt
 
 test("a host that is neither dev.azure.com nor visualstudio.com is refused, not coerced", () => {
   [
-    "https://example.com/timwaldburger/PACT",
-    "https://dev.azure.com.example.com/timwaldburger/PACT",
-    "https://timwaldburger.visualstudio.example.com/PACT",
+    "https://example.com/example/PACT",
+    "https://dev.azure.com.example.com/example/PACT",
+    "https://example.visualstudio.example.com/PACT",
     "https://x.y.visualstudio.com/PACT"
   ].forEach((url) => {
     const reading = readAdoUrl(url);
@@ -146,23 +146,23 @@ test("every refusal names the shapes it accepts", () => {
 /* --- the pair a press sends ---------------------------------------------- */
 
 test("a URL naming the project is the whole address a press needs", () => {
-  assert.deepEqual(addressFromUrl("https://dev.azure.com/timwaldburger/PACT"), {
-    organizationUrl: "https://dev.azure.com/timwaldburger",
-    organization: "timwaldburger",
+  assert.deepEqual(addressFromUrl("https://dev.azure.com/example/PACT"), {
+    organizationUrl: "https://dev.azure.com/example",
+    organization: "example",
     project: "PACT",
     refusal: ""
   });
-  assert.deepEqual(addressFromUrl("https://timwaldburger.visualstudio.com/DefaultCollection/PACT"), {
-    organizationUrl: "https://timwaldburger.visualstudio.com",
-    organization: "timwaldburger",
+  assert.deepEqual(addressFromUrl("https://example.visualstudio.com/DefaultCollection/PACT"), {
+    organizationUrl: "https://example.visualstudio.com",
+    organization: "example",
     project: "PACT",
     refusal: ""
   });
 });
 
 test("a URL naming no project is refused rather than sent without one", () => {
-  const reading = addressFromUrl("https://dev.azure.com/timwaldburger");
-  assert.equal(reading.organizationUrl, "https://dev.azure.com/timwaldburger");
+  const reading = addressFromUrl("https://dev.azure.com/example");
+  assert.equal(reading.organizationUrl, "https://dev.azure.com/example");
   assert.equal(reading.project, "");
   assert.equal(reading.refusal, ADO_PROJECT_IN_URL);
   assert.match(reading.refusal, /https:\/\/dev\.azure\.com\/<organisation>\/<project>/);
@@ -201,9 +201,9 @@ test("a mapping may name two project types and two assignment types at once", ()
 
 test("a stored pair reads back as the URL whose reading is that pair", () => {
   [
-    { organizationUrl: "https://dev.azure.com/timwaldburger", project: "PACT" },
-    { organizationUrl: "https://dev.azure.com/timwaldburger", project: "PACT Lab" },
-    { organizationUrl: "https://timwaldburger.visualstudio.com", project: "Atlas/Platform" }
+    { organizationUrl: "https://dev.azure.com/example", project: "PACT" },
+    { organizationUrl: "https://dev.azure.com/example", project: "PACT Lab" },
+    { organizationUrl: "https://example.visualstudio.com", project: "Atlas/Platform" }
   ].forEach((mapping) => {
     const url = adoUrlFor(mapping);
     const reading = readAdoUrl(url);
@@ -214,8 +214,8 @@ test("a stored pair reads back as the URL whose reading is that pair", () => {
 
 test("a pair with no address is no URL", () => {
   assert.equal(adoUrlFor({ project: "PACT" }), "");
-  assert.equal(adoUrlFor({ organizationUrl: "https://dev.azure.com/timwaldburger" }),
-    "https://dev.azure.com/timwaldburger");
+  assert.equal(adoUrlFor({ organizationUrl: "https://dev.azure.com/example" }),
+    "https://dev.azure.com/example");
 });
 
 /* --- the panel ------------------------------------------------------------ */
@@ -346,7 +346,7 @@ function adoSection() {
 
 test("the reference describes the simpler panel, not the reading line", () => {
   const section = adoSection();
-  assert.doesNotMatch(section, /organisation: timwaldburger/);
+  assert.doesNotMatch(section, /organisation: example/);
   assert.doesNotMatch(section, /states what it read/);
   assert.match(section, /`Project` and `Assignment`/);
   // The reference says the mapping is two lists, and that the rank rule is one

@@ -400,7 +400,7 @@ h1, h2, h3, p { margin: 0; }
    zoom segments, the row-height and Grid-spacing pairs, Undo and Redo, Today and
    the ADO button. A control that has reached the end of its range is natively
    `disabled`; one whose action is withdrawn - Today outside the plan's period,
-   ADO with no mapping or token - stays focusable and answers with why, so it
+   ADO with no mapping - stays focusable and answers with why, so it
    wears `aria-disabled` and `.is-disabled` instead. Those are one visual state,
    and they get this one rule, written for the state rather than for each
    control, so a control cannot arrive with a third rendering of its own.
@@ -3086,12 +3086,10 @@ down to the last row and no further. */
    plan path is long and is meant to be read whole. */
 .panel--planfile { width: 24rem; }
 
-/* The Azure DevOps panels, which are two: the settings - the one URL field, the
-   two lists named after what each maps (Project and Assignment) and the token -
-   and the operations, which hold the import. A little wider than the default so
-   a long URL, a long type name or a long work-item link fits one line, and the
-   token's field and its two actions stack instead of squeezing the field into an
-   unreadable column. */
+/* The Azure DevOps panels, which are two: the settings - the one URL field and
+   the two lists named after what each maps (Project and Assignment) - and the
+   operations, which hold the import. A little wider than the default so a long
+   URL, a long type name or a long work-item link fits one line. */
 .panel--ado { width: 24rem; }
 
 /* The operations panel alone is wider: it holds Import, `Sync all` and the
@@ -3100,20 +3098,10 @@ down to the last row and no further. */
    Person and Assignment names room. */
 .panel--ado-ops { width: 46rem; }
 
-.ado__token {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.ado__token input { flex: 1 1 100%; }
-
-/* The import row: one field and one press, wrapping the same way the token row
-   does so a long work-item link never squeezes the field into a column. In the
-   settings panel the block sat below the connection's rows and carried the hint
-   that says one item at a time; it is the operations panel's whole content now,
-   so the rule above it and the space that separated it from rows are gone. */
+/* The import row: one field and one press, wrapping so a long work-item link
+   never squeezes the field into a column. It is the operations panel's whole
+   content now, so the rule above it and the space that separated it from rows
+   are gone. */
 .ado__import {
   display: flex;
   flex-direction: column;
@@ -3244,10 +3232,10 @@ down to the last row and no further. */
   font-size: var(--fs-data);
 }
 
-/* What the panel says about the token and about the last press: a file path
-   and a set of ranks, either of which can be long, so both wrap anywhere
-   rather than widening the panel. A good line reads in --ok and a failed one
-   in --signal, neither colour written here. */
+/* What the panel says about authentication, certificates and the last press:
+   the note and paths can be long, so they wrap anywhere rather than widening
+   the panel. A good line reads in --ok and a failed one in --signal, neither
+   colour written here. */
 .ado__line {
   margin-top: var(--sp-2);
   overflow-wrap: anywhere;

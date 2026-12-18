@@ -1056,9 +1056,17 @@ with their swatches.
 ## The Azure DevOps settings
 
 PACT can be told how an Azure DevOps project maps onto the plan. A
-[connection](../GLOSSARY.md#connection) is two halves that travel differently: a
-[Mapping](../GLOSSARY.md#mapping), which is plan data and is written into the
-plan file, and a personal access token, which is a secret and never is.
+[connection](../GLOSSARY.md#connection) is a [Mapping](../GLOSSARY.md#mapping),
+which is plan data and is written into the plan file, plus authentication through
+Azure CLI using the signed-in user's Microsoft Entra access token. The mapping
+travels with the plan and may be shared; no credential is ever stored in the
+plan, in the app's config, or on disk by PACT.
+
+**Azure CLI is the prerequisite.** Azure CLI must be installed, with `az` on
+`PATH` in the terminal that starts PACT, and the user must have run `az login` in
+that environment before starting PACT if they are not already signed in. An
+account with no Azure subscriptions can sign in with `az login
+--allow-no-subscriptions`. PACT does not provide an in-app sign-in flow.
 
 Setting the connection up and using it are two surfaces, and each door opens
 exactly one kind of thing. The settings are this one: they change rarely, they
@@ -1116,79 +1124,95 @@ A plan written before the lists is read as they mean: a singular
 accepted and left out of the block the next time the plan is written, and no plan
 needs migrating to load.
 
-The token is a personal access token pasted into the panel. The server writes it
-to this machine's config directory - `$XDG_CONFIG_HOME/pact/ado-pat` or
-`~/.config/pact/ado-pat` on Linux and macOS, `%LOCALAPPDATA%\pact\ado-pat` on
-Windows, and never `%APPDATA%`, which roams between machines - with mode 600 and
-its directory 700 on POSIX. `ado.tokenFile` in the app's config may name another
-path; the plan may not. The browser never sees the token: it reads back only
-whether one is set, and offers Replace and Clear, where Clear deletes the file.
-A file still holding the placeholder text reads as no token, so a fresh checkout
-says "not set" rather than failing against ADO with a 401.
+**Authentication is Azure CLI's own.** PACT invokes Azure CLI without a shell:
+`az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798
+--output json`, using the current `az` account with no profile or tenant flags.
+The returned access token is sent to Azure DevOps as `Authorization: Bearer
+<token>` and never appears in a URL, a response, a log line or an error message.
+The token is cached **in server memory only** - never on disk, in the config, in
+the plan or in the browser - and is refreshed five minutes before its expiry,
+with one in-flight request so concurrent ADO operations cannot spawn parallel
+`az` calls. There is no cache across a server restart and no cached token file.
+Acquisition is on demand only: server startup, page load, `GET /api/ado` and
+passive timers never run `az`, and opening the settings panel does not run Test
+connection or `az`; the explicit `Test connection` press and the explicit ADO
+operations are the triggers.
+
+Azure CLI failures are explained in the panel's own words without dumping raw
+output. If `az` is not found on `PATH`, the failure says Azure CLI must be
+installed and `az login` run in the terminal that starts PACT. If `az` exits
+non-zero, returns no token, outputs malformed JSON or times out, the failure says
+Azure CLI is not signed in or its sign-in has expired and to run `az login` in
+the terminal that starts PACT and try again. A TLS or proxy certificate failure
+names both trust-store variables: `REQUESTS_CA_BUNDLE` for Azure CLI and
+`NODE_EXTRA_CA_CERTS` for Node.
 
 Test connection is the call that reads the instance, and it reports what came
 back: the project, its team, and each backlog type with its rank. An answer is
-the instance only when its status is 2xx and its body is the JSON that was
-asked for, whatever the 2xx is - a 203 Non-Authoritative Information from a
-proxy in the path is a success, while a 203 holding the sign-in page Azure
-DevOps redirects an unaccepted request to is a refused token, and never a
-connection. Everything else is refused in the panel's own words: a token that
-is expired, revoked or under-scoped (401 and 403), a project the instance does
-not have (404), an answer with no content or one that is not JSON, and the
-redirect to the sign-in page, which says the token was not accepted - it may be
-wrong for this organisation, expired or revoked, or missing a scope, because
-PACT needs Work Items (read) and Project and Team (read). Every ADO
-call is the direct result of a press - opening the settings panel,
-`Test connection`, `Save mapping`, an import, linking an existing Assignment, a sync, a write back or picking the ADO stack rank sort - and never
-of a timer, a poll or a background check. Opening the settings panel reads the instance's types
-once, because the mapping's lists are chosen from them, and tests the connection
-when a token and an address are already stored. Writing or clearing the token
-is not on that list: it writes or deletes a file on this machine and reaches
-Azure DevOps not at all. With ADO unreachable the plan keeps working exactly as
-it does today, and the panel whose press failed says why. Saving the mapping is
-one plan write, so it is one Undo step back, like any other change.
+the instance only when its status is 2xx and its body is the JSON that was asked
+for, whatever the 2xx is - a 203 Non-Authoritative Information from a proxy in
+the path is a success, while a 203 holding the sign-in page Azure DevOps
+redirects an unaccepted request to is an auth refusal, and never a connection.
+Everything else is refused in the panel's own words: a signed-in account that is
+expired, under-permissioned or not accepted for this organisation (401 and 403),
+a project the instance does not have (404), an answer with no content or one
+that is not JSON, and the redirect to the sign-in page. The refusals name the
+signed-in Azure CLI account and the permissions it needs - Work Items (read) and
+Project and Team (read), plus Work Items (write) for a write-back - and say to
+run `az login` in the terminal that starts PACT if the sign-in has expired. On a
+401 or a 203 sign-in-page auth failure PACT clears the cached token and
+reacquires once for an idempotent read; a 403 is never retried, and a
+non-idempotent mutation such as a write-back comment is never retried once any
+part of it could have been sent. If the retry still fails, the normal refusal is
+surfaced.
 
-The panel draws two lines under its rows, in one style, and one more between
-them when the server started with extra certificates. The first is the
-token's state - `A personal access token is set at <path>.` - green while a
-token is set and neutral while none is. The second is the connection's, and
-before any test has run there is no such line at all: after a successful test
-it reads `Connected to PACT (PACT Team): Epic 4, Feature 3, User Story 2, Bug 1,
-Task 1.` in the same green - the project, its team and every backlog type with
-its rank, which is what the mapping rows are chosen from and why the line
-names them rather than saying only that something connected. The status ADO
-answered its project read with is kept in the line's `title` rather than its
-words, because that code only helps somebody debugging whatever sits between
-this machine and ADO. A failed test replaces the line with that failure's own
-sentence in the danger colour. Success is therefore drawn as success rather
-than as a failure that happens not to be one. When the server started with
-`NODE_EXTRA_CA_CERTS` set, a quiet line between the two reads `Extra
-certificates loaded from <path>.` in the same neutral style as an absent
-token's line. It is display only: the value is read from the environment at
-server start, nothing is stored or configurable in the panel, and it changes
+Every ADO call is the direct result of a press - `Test connection`, `Save
+mapping`, an import, linking an existing Assignment, a sync, a write back or
+picking the ADO stack rank sort - and never of a timer, a poll or a background
+check. Opening the settings panel reads the plan's mapping only and invokes
+neither Azure DevOps nor Azure CLI. With ADO unreachable the plan keeps working
+exactly as it does without a connection, and the panel whose press failed says
+why. Saving the mapping is one plan write, so it is one Undo step back, like
+any other change.
+
+The panel draws a read-only authentication note under its rows in the panel's
+quiet note style: `PACT uses Azure CLI authentication. Run az login in the
+terminal that starts PACT (before starting PACT if it is not signed in), then
+press Test connection.` It holds no token field, no Save, Replace or Clear
+control for a token, and no token state line; the old token-file routes and settings are
+gone, and PACT neither reads nor deletes any old token file. Under the note, the
+extra certificates line appears when the server started with
+`NODE_EXTRA_CA_CERTS` set: `Extra certificates loaded from <path>.`, in the same
+neutral style. The connection's line follows, and before any test has run there
+is no such line at all: after a successful test it reads `Connected to PACT
+(PACT Team): Epic 4, Feature 3, User Story 2, Bug 1, Task 1.` in green - the
+project, its team and every backlog type with its rank, which is what the
+mapping rows are chosen from and why the line names them rather than saying only
+that something connected. The status ADO answered its project read with is kept
+in the line's `title` rather than its words, because that code only helps
+somebody debugging whatever sits between this machine and ADO. A failed test
+replaces the line with that failure's own sentence in the danger colour. Success
+is therefore drawn as success rather than as a failure that happens not to be
+one. The certificate line is display only: the value is read from the environment
+at server start, nothing is stored or configurable in the panel, and it changes
 no request.
 
 Behind a TLS-inspecting proxy, PACT needs the proxy's root CA trusted before it
-can reach Azure DevOps. PACT adds no setting for it: the way is Node's own
-`NODE_EXTRA_CA_CERTS`, set in the environment before the server starts. In
-bash or zsh that is `export NODE_EXTRA_CA_CERTS=/path/corp.pem`; in PowerShell
-it is `$env:NODE_EXTRA_CA_CERTS = "C:\path\corp.pem"; node server.mjs`, and a
-persistent user variable is set with
-`[Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', 'C:\path\corp.pem', 'User')`,
-which takes effect in new terminals only. The file must be PEM; a DER `.cer` is
-converted with `openssl x509 -inform der -in cert.cer -out cert.pem`. The
-panel's certificate line and the failure message both point at this.
+can reach Azure DevOps through Node, and Azure CLI needs the same root CA trusted
+through its own runtime. PACT adds no setting for it: name the root CA in
+`NODE_EXTRA_CA_CERTS` for Node and in `REQUESTS_CA_BUNDLE` for Azure CLI in the
+environment before the server starts. The panel's certificate line and the
+failure messages point at those variables.
 
-The panel holds the URL, the two lists that name what the mapping is drawn
-from, and the token field with its `Save token`, `Replace token` and
-`Clear token` actions. The rows read
-`Project` and `Assignment`, and no line explains them on screen: each explains
-itself on hover, as a `title` on the row's label, with the same slight delay a
-block's own title has. The `Project` row holds the types a PACT Project comes
-from, and every type in it must rank above every type in the assignment row. The
-`Assignment` row holds the types a PACT Assignment comes from, the levels that
-carry a person and their time. Two types on each side is an ordinary plan, not
-an exception: a person who plans Initiatives and Epics both says both.
+The panel holds the URL and the two lists that name what the mapping is drawn
+from. The rows read `Project` and `Assignment`, and no line explains them on
+screen: each explains itself on hover, as a `title` on the row's label, with the
+same slight delay a block's own title has. The `Project` row holds the types a
+PACT Project comes from, and every type in it must rank above every type in the
+assignment row. The `Assignment` row holds the types a PACT Assignment comes
+from, the levels that carry a person and their time. Two types on each side is an
+ordinary plan, not an exception: a person who plans Initiatives and Epics both
+says both.
 
 Each row is one field, and it is the tick list the app's tag fields open rather
 than a stack of native checkboxes. Closed, the field names what is chosen -
@@ -1206,17 +1230,15 @@ default - is what decides whether a pair may be saved. A stored name the
 instance does not report stays listed and ticked, so a plan from another
 instance shows what it holds rather than losing it.
 
-It opens with a stored mapping shown as the one URL it is. A plan carrying a
-mapping and no token keeps the panel and says where the token file goes.
+It opens with a stored mapping shown as the one URL it is.
 
 **Where the controls are.** `Options` then `Azure DevOps...`, whose detail says
 `Not configured` or names the mapped ADO project, opens the Azure DevOps
-settings panel in the settings drawer. The panel holds the
-URL, the mapping's two lists, the token field with its `Save token`,
-`Replace token` and `Clear token` actions, the token's state line, the extra
-certificates line when `NODE_EXTRA_CA_CERTS` is set, the last connection line,
-and a footer with `Test connection` and `Save mapping`. It holds no import control at all - an
-operation is not a setting.
+settings panel in the settings drawer. The panel holds the URL, the mapping's two
+lists, the read-only authentication note, the extra certificates line when
+`NODE_EXTRA_CA_CERTS` is set, the last connection line, and a footer with
+`Test connection` and `Save mapping`. It holds no import control at all - an operation
+is not a setting - and no token control of any kind.
 
 ## Importing a work item
 
@@ -1477,8 +1499,8 @@ a record stops being connected without becoming a different record. It is one pl
 [Undo](../GLOSSARY.md#undo), reversible in one press, and it raises no
 confirmation - the house has dropped those dialogs, and a dialog on a reversible
 change only teaches people to press through dialogs. It makes no call to Azure
-DevOps and sets no token, which is what lets it work when the item is gone, when
-the token is wrong, or when the link was made against the wrong item. Afterwards
+DevOps and acquires no token, which is what lets it work when the item is gone,
+when Azure CLI is unavailable, or when the link was made against the wrong item. Afterwards
 the row reads `not linked` again and `Unlink` is gone from the footer, because
 there is nothing left to unlink, while the app's
 toast names what was unlinked: `Unlinked User Story #17 from "Invite a colleague by
@@ -1512,10 +1534,9 @@ archiving is the answer.
 **Where the controls are.** The `ADO` button in the top bar, between the
 `Plan`/`Report` switch and the Filter, so it sits with the three controls that
 change what you are looking at rather than among the settings steppers. It is
-always visible, and it is withdrawn until an operation could work:
-a mapping in the plan, with both of its lists, **and** a token on this machine.
-A plan carrying a mapping but no token leaves it withdrawn, and the reason
-names the missing half rather than repeating the same sentence. It is withdrawn
+always visible, and it is withdrawn until an operation could work: a mapping in the plan, with both of its lists. Azure CLI sign-in is acquired on demand, so a
+press on a mapped plan surfaces any missing CLI or sign-in failure rather than
+withholding the door. It is withdrawn
 with `aria-disabled` rather than `disabled`, because a natively disabled button
 takes no focus and its tooltip is unreliable: it keeps its focus and its title,
 and a press while it is withdrawn writes nothing and says the same words in the
@@ -1571,8 +1592,9 @@ box sit once beneath that work item's last Assignment row; a quiet open never
 moves it, and collapsing again keeps the badges visible. The
 two explanations that used to sit under those presses are gone: what an import
 does one item at a time, and that a sync compares the title only and writes
-nothing until Apply, are on the presses' own titles. Nothing about the URL, the token or the mapping's levels is in it: the
-settings are the other door. The row a record shows is in that record's own
+nothing until Apply, are on the presses' own titles. Nothing about the URL, the
+authentication note or the mapping's levels is in it: the settings are the other
+door. The row a record shows is in that record's own
 panel rather than in either of these: an Assignment's `ADO` row, or a Project's,
 with the id as the link to the work item, or `not linked`. A live unlinked
 Assignment's row carries `Link...` and its one inline field; otherwise the row is
@@ -1650,9 +1672,9 @@ somebody else's change and refuse every later write. When the comment fails inst
 the patch answered with and the refusal says so, so a later write back reports a
 moved item rather than claiming the two agreed.
 
-**Every refusal names its own cause**: the item moved (412), a token that may
-not write (403, naming the **Work Items (write)** scope it needs), an item that
-no longer exists (404), a day no ADO sprint covers, a day two cover, an
+**Every refusal names its own cause**: the item moved (412), a signed-in account
+that may not write (403, naming the **Work Items (write)** permission it needs),
+an item that no longer exists (404), a day no ADO sprint covers, a day two cover, an
 Assignment with no work item, and dates still assumed. All of them happen before
 the first call, so nothing is half-written by a refusal; the one way two halves
 can differ is the comment failing after the patch succeeded, which says so.
@@ -1792,7 +1814,7 @@ move to.
 
 **A work item that is gone is flagged once, with the press that ends the link.**
 An item that answers **404** has been deleted in Azure DevOps, or moved
-somewhere this token cannot see. Its records are **not** touched: they keep
+somewhere this signed-in account cannot see. Its records are **not** touched: they keep
 their dates, their share, their tags and their note, and the shared baseline
 stays exactly where it was, because a read that failed must never be able to
 erase the record of what both sides agreed. The preview draws one gone row for
@@ -1903,8 +1925,8 @@ item and its Unlink item kept: its work is history and is not rewritten or
 synced, but a stale link on it still needs a way off.
 
 **Every refusal names its own cause**: no connection configured, no linked record
-on the plan to compare, a token that may not write (403, naming **Work Items
-(write)**), a work item that moved during the run (412, refusing that whole work
+on the plan to compare, a signed-in account that may not write (403, naming
+**Work Items (write)**), a work item that moved during the run (412, refusing that whole work
 item), an item ADO holds without a title, and a legacy live group whose links
 span two Projects or mix a Project with Assignments. A work item ADO will not
 answer for is reported with that answer's own sentence and does not stop the
@@ -2006,8 +2028,8 @@ between them, no call count is added, and the log carries no ANSI colour
 escapes, so the structure is plain text:
 
 - `┌─ 17:01:30.219 0008 api POST   ...     ... http://localhost:4173/api/ado/import`
-- `├─ 17:01:30.223 0008 ado GET    200    54ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/workitems/60`
-- `├─ 17:01:30.374 0008 ado POST   200   261ms https://dev.azure.com/timwaldburger/PACT/_apis/wit/wiql`
+- `├─ 17:01:30.223 0008 ado GET    200    54ms https://dev.azure.com/example/PACT/_apis/wit/workitems/60`
+- `├─ 17:01:30.374 0008 ado POST   200   261ms https://dev.azure.com/example/PACT/_apis/wit/wiql`
 - `└─ 17:01:30.643 0008 api POST   200   424ms http://localhost:4173/api/ado/import`
 - `┌─ 17:09:11.870 000a api POST   ...     ... http://localhost:4173/api/ado/sync`
 - `├─ 17:09:11.873 000a ado GET    -    15021ms https://dev.azure.com/example/PACT/_apis/wit/workitems/12 ECONNRESET`
@@ -2053,10 +2075,9 @@ Bodies are printed for Azure DevOps calls only - the one place they are ever
 printed - and never for an `api` line.
 
 **What never appears in a line.** Any request or response header, at every
-level - that is what keeps the token out, since it travels only in the
-`authorization` header, and a test holds a known token and asserts its value, its
-halves and its base64 appear in no captured line, at `info` and at `debug`
-alike. The query string at `info`, where an address is logged as its path. A
+level - that is what keeps the access token out, since it travels only in the
+`authorization` header, and a test holds a known token and asserts its value and
+its halves appear in no captured line, at `info` and at `debug` alike. The query string at `info`, where an address is logged as its path. A
 credential-shaped parameter's value at `debug`, where the parameter is named and
 printed `name=redacted`. And the app's own `/api/*` request and response bodies
 at any level: the browser already shows them, and a second copy of the plan in a

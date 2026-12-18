@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createStore, todayISO, ValidationError, NotFoundError, PlanFileError } from "./lib/plan.mjs";
 import { resolvePlanFile, readView, writeView, writePlanFile } from "./lib/config.mjs";
-import { AdoError, adoState, clearToken, projectStackRanks, unlinkWorkItem, unlinkWorkItems, importWorkItem, linkExistingAssignment, saveMapping, syncPlan, testConnection, writeBack, writeToken } from "./lib/ado.mjs";
+import { AdoError, adoState, createAzureCliTokenProvider, projectStackRanks, unlinkWorkItem, unlinkWorkItems, importWorkItem, linkExistingAssignment, saveMapping, syncPlan, testConnection, writeBack } from "./lib/ado.mjs";
 import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
@@ -179,12 +179,20 @@ export function createServer(store, options) {
   // The one door to Azure DevOps. A test passes its own fetch here, so the
   // suite never calls the owner's instance; the running app uses the global.
   const adoFetch = options && options.fetchImpl;
-  // The platform and environment the token path is derived from, as arguments
-  // so a test can stand in for Windows.
+  // The platform and environment used to invoke Azure CLI, as arguments so a
+  // test can stand in for a platform or a PATH.
   const adoRuntime = {
     platform: (options && options.platform) || process.platform,
     env: (options && options.env) || process.env
   };
+  // One in-memory token cache per server process: acquired on demand, never
+  // read from or written to disk. Tests inject their own runner and clock.
+  const tokenProvider = (options && options.tokenProvider) || createAzureCliTokenProvider({
+    runner: options && options.azRunner,
+    now: options && options.now,
+    platform: adoRuntime.platform,
+    env: adoRuntime.env
+  });
   const envLocked = !!(options && options.envLocked);
   // The terminal's debugging log: one line per Azure DevOps call, and one per
   // request that touches Azure DevOps. A test passes a log it captures; the
@@ -365,17 +373,16 @@ export function createServer(store, options) {
           }
           return sendJSON(res, 200, { key: doc.key, label: doc.label, path: doc.path, markdown: markdown });
         }
-        // The Azure DevOps connection. GET reads the plan's mapping and whether
-        // a token is set; the three POSTs and the DELETE act on a press and are
-        // the only routes that can reach the network. No reply here carries the
-        // token, and every refusal is worded by lib/ado.mjs.
+        // The Azure DevOps connection. GET reads the plan's mapping and never
+        // invokes Azure CLI; the POSTs act on a press and are the only routes
+        // that can reach the network. No reply here carries the access token,
+        // and every refusal is worded by lib/ado.mjs.
         if (pathname === "/api/ado" || pathname.startsWith("/api/ado/")) {
           // The id travels to every call this request makes, so an Azure
           // DevOps line names the request that caused it.
           const ado = {
-            configPath: configPath,
-            home: home,
             runtime: adoRuntime,
+            tokenProvider: tokenProvider,
             fetchImpl: adoFetch,
             store: store,
             log: log,
@@ -384,19 +391,6 @@ export function createServer(store, options) {
           if (pathname === "/api/ado") {
             if (req.method !== "GET") return sendError(res, 405, "method not allowed");
             return sendJSON(res, 200, adoState(store, ado));
-          }
-          if (pathname === "/api/ado/token") {
-            if (req.method === "POST") {
-              return readBody(req).then((body) => {
-                writeToken(configPath, home, body && body.token, adoRuntime);
-                return sendJSON(res, 200, adoState(store, ado));
-              });
-            }
-            if (req.method === "DELETE") {
-              clearToken(configPath, home, adoRuntime);
-              return sendJSON(res, 200, adoState(store, ado));
-            }
-            return sendError(res, 405, "method not allowed");
           }
           if (pathname === "/api/ado/test" || pathname === "/api/ado/mapping") {
             if (req.method !== "POST") return sendError(res, 405, "method not allowed");
@@ -412,7 +406,7 @@ export function createServer(store, options) {
               }
               return saveMapping(Object.assign({}, ado, { mapping: input })).then((result) => {
                 // The client refreshes the plan from /api/ado after a save, so
-                // one reply carries both what was stored and the token state.
+                // one reply carries both what was stored and the current state.
                 return sendJSON(res, 200, Object.assign(adoState(store, ado), result));
               });
             });
@@ -475,8 +469,8 @@ export function createServer(store, options) {
           }
           // The unlink: the link and its baseline off one record, and nothing
           // else touched. It is the one write here that reaches nothing - the
-          // store writes the plan and no call is made - so it works with no
-          // token set, with the item deleted, and with ADO unreachable. An
+          // store writes the plan and no call is made - so it works with Azure
+          // CLI unavailable, with the item deleted, and with ADO unreachable. An
           // explicit `records` array is the batch form: every named Project and
           // Assignment record is unlinked in one plan commit and one Undo step,
           // and the single `{ place, id }` form is unchanged.

@@ -20,6 +20,7 @@ import { importLine, projectImportLine } from "../public/lib/ado.mjs";
 import { leastUsedSlot } from "../public/lib/palette.mjs";
 import { sprintsFor } from "../public/lib/sprints.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-import-api");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -165,14 +166,11 @@ async function start(settings) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: tokenRunner(TOKEN),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  // The token the server reads, written where the panel would have written it.
-  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-  fs.writeFileSync(tokenFile, TOKEN + "\n");
   return {
     base: "http://127.0.0.1:" + server.address().port,
     dir: dir,
@@ -1287,7 +1285,7 @@ test("a rejected token is reported as such, and nothing is written", async () =>
   const before = app.store.get();
   const res = await importOf(app, { id: 1001 });
   assert.equal(res.status, 502);
-  assert.match(res.json.error, /rejected the token/);
+  assert.match(res.json.error, /rejected the signed-in Azure CLI account/);
   assert.deepEqual(app.store.get(), before);
 });
 

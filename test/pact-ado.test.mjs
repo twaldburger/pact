@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { createStore, seedPlan, todayISO } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.join(HERE, "..");
@@ -209,6 +210,7 @@ async function start(settings) {
     platform: "linux",
     env: {},
     fetchImpl: stub.fetchImpl,
+    azRunner: fixture.token !== false ? tokenRunner(TOKEN) : missingCliRunner(),
     log: {
       nextId: () => "0001",
       requestStart: () => {},
@@ -218,9 +220,6 @@ async function start(settings) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-  if (fixture.token !== false) fs.writeFileSync(tokenFile, TOKEN + "\n");
   return {
     base: "http://127.0.0.1:" + server.address().port,
     planFile: planFile,
@@ -545,12 +544,12 @@ test("an unmatched assignee waits on a Person choice, and --person imports onto 
   assert.match(unknown.stderr, /no live Person named "Nobody Here"/);
 });
 
-test("an import refused for want of a token names the cause and writes nothing", async () => {
+test("an import refused for want of Azure CLI names the cause and writes nothing", async () => {
   const app = await start({ token: false });
   const result = await cli(app, ["ado", "import", "101", "--apply"]);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /refused: /);
-  assert.match(result.stdout, /[Tt]oken/);
+  assert.match(result.stdout, /Azure CLI/);
   assert.equal(app.file().assignments.length, seedPlan().assignments.length);
 });
 

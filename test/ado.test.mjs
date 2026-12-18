@@ -1,33 +1,30 @@
 /*
  * The Azure DevOps connection's rules: the mapping a plan carries, the ranks its
- * slots are checked by, the token file, and where that file lives on each
- * platform.
+ * slots are checked by, the settings entry, the operations gating and the panel
+ * lines.
  *
- * No test here calls Azure DevOps: the backlog payloads are the shapes the
- * spike recorded, and every token lives in a scratch directory. What is checked
- * is the part that decides whether a mapping may be stored and whether a file
- * holds a token at all - the server's calls are covered in ado-api.test.mjs.
+ * No test here calls Azure DevOps: the backlog payloads are the shapes the API
+ * records, and the server's calls are covered in ado-api.test.mjs and
+ * ado-auth.test.mjs.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createStore, seedPlan, validatePlan, ValidationError } from "../lib/plan.mjs";
-import { adoState, clearToken, readToken, tokenState, transportMessage, writeToken, resolveTokenFile } from "../lib/ado.mjs";
+import { adoState, transportMessage } from "../lib/ado.mjs";
 import {
+  ADO_AUTH_NOTE,
   ADO_CONNECT_FIRST,
-  ADO_PLACEHOLDER,
   adoMappingInPlan,
   adoOperationState,
   adoRefusals,
+  authenticationNoteLine,
   connectionLine,
-  defaultTokenFile,
   extraCertificatesLine,
   mappingRefusal,
   normalizeAdo,
   reportedTypes,
-  tokenLine,
-  tokenNotice,
   typeRanks
 } from "../public/lib/ado.mjs";
 import { adoItem, optionGroups, optionsItems } from "../public/lib/options.mjs";
@@ -39,7 +36,7 @@ const tempFile = () => path.join(tempDir(), "pact.json");
 /* --- the plan's block ---------------------------------------------------- */
 
 const MAPPING = {
-  organizationUrl: "https://dev.azure.com/timwaldburger",
+  organizationUrl: "https://dev.azure.com/example",
   project: "PACT",
   projectLevels: ["Initiative", "Epic"],
   assignmentLevels: ["Feature", "User Story"]
@@ -98,7 +95,7 @@ test("the plan refuses a credential-shaped key inside its ADO block", () => {
     const errors = validatePlan(Object.assign(seedPlan(), { ado: block }));
     assert.equal(errors.length, 1, key + " was accepted inside the plan");
     assert.match(errors[0], new RegExp("remove ado\\." + key));
-    assert.match(errors[0], /belongs in the app's own config, never in the plan/);
+    assert.match(errors[0], /PACT never stores a credential in the plan/);
   });
 });
 
@@ -131,13 +128,13 @@ test("the block's shape is checked: the address pair, a non-empty list for each 
 
 test("the block is stored trimmed, with a trailing slash off the address, and a repeated name once", () => {
   assert.deepEqual(normalizeAdo({
-    organizationUrl: " https://dev.azure.com/timwaldburger/ ",
+    organizationUrl: " https://dev.azure.com/example/ ",
     project: " PACT ",
     projectLevels: [" Epic ", "Initiative", "Epic"],
     assignmentLevels: ["Feature"],
     tagLevel: null
   }), {
-    organizationUrl: "https://dev.azure.com/timwaldburger",
+    organizationUrl: "https://dev.azure.com/example",
     project: "PACT",
     projectLevels: ["Epic", "Initiative"],
     assignmentLevels: ["Feature"]
@@ -224,109 +221,6 @@ test("a type with no backlog level cannot sit in either list", () => {
     /no backlog level to the assignment type 'Test Case'/);
 });
 
-/* --- where the token lives ------------------------------------------------ */
-
-test("on Linux and macOS the token sits under XDG_CONFIG_HOME, else ~/.config", () => {
-  assert.equal(defaultTokenFile("linux", { XDG_CONFIG_HOME: "/x/conf" }, "/home/tim"), "/x/conf/pact/ado-pat");
-  assert.equal(defaultTokenFile("linux", {}, "/home/tim"), "/home/tim/.config/pact/ado-pat");
-  assert.equal(defaultTokenFile("darwin", {}, "/Users/tim"), "/Users/tim/.config/pact/ado-pat");
-  // A trailing slash is one spelling, not two different directories.
-  assert.equal(defaultTokenFile("linux", { XDG_CONFIG_HOME: "/x/conf/" }, "/home/tim"), "/x/conf/pact/ado-pat");
-});
-
-test("on Windows the token sits under LOCALAPPDATA, never APPDATA", () => {
-  assert.equal(
-    defaultTokenFile("win32", { LOCALAPPDATA: "C:\\Users\\tim\\AppData\\Local" }, "C:\\Users\\tim"),
-    "C:\\Users\\tim\\AppData\\Local\\pact\\ado-pat"
-  );
-  // Roaming follows a person between machines, so APPDATA is never the answer.
-  const roamingOnly = defaultTokenFile("win32", { APPDATA: "C:\\Users\\tim\\AppData\\Roaming" }, "C:\\Users\\tim");
-  assert.equal(roamingOnly, "C:\\Users\\tim\\AppData\\Local\\pact\\ado-pat");
-  assert.doesNotMatch(roamingOnly, /Roaming/);
-});
-
-test("the config's ado.tokenFile overrides the platform default", () => {
-  const dir = tempDir();
-  const config = path.join(dir, "config.json");
-  fs.writeFileSync(config, JSON.stringify({ ado: { tokenFile: "~/.secrets/pat" } }));
-  const posix = resolveTokenFile(config, "/home/tim", { platform: "linux", env: {} });
-  assert.equal(posix.path, "/home/tim/.secrets/pat");
-  assert.equal(posix.overridden, true);
-
-  const win = resolveTokenFile(config, "C:\\Users\\tim", {
-    platform: "win32",
-    env: { LOCALAPPDATA: "C:\\Users\\tim\\AppData\\Local" }
-  });
-  // A `~` path in the config is still the owner's own path on the platform the
-  // server is running on; the default is what the platform branch decides.
-  assert.match(win.path, /secrets[\\/]pat$/);
-
-  const plain = path.join(dir, "plain.json");
-  fs.writeFileSync(plain, JSON.stringify({}));
-  assert.equal(resolveTokenFile(plain, "/home/tim", { platform: "linux", env: {} }).overridden, false);
-});
-
-test("the token file: present, absent, empty, and a placeholder that reads as absent", () => {
-  const dir = tempDir();
-  const file = path.join(dir, "ado-pat");
-  const runtime = { platform: "linux", env: {} };
-  const state = () => tokenState(null, dir, runtime);
-
-  // No file at all is no token.
-  assert.equal(state().present, false);
-  assert.equal(state().path, path.join(dir, ".config", "pact", "ado-pat"));
-
-  fs.mkdirSync(path.dirname(state().path), { recursive: true });
-  fs.writeFileSync(state().path, "\n");
-  assert.equal(state().present, false);
-
-  fs.writeFileSync(state().path, ADO_PLACEHOLDER + "\n");
-  assert.equal(state().present, false);
-  assert.equal(state().placeholder, true);
-  assert.equal(readToken(null, dir, runtime), "");
-  assert.match(tokenNotice(state()), /still holds the placeholder text/);
-
-  fs.writeFileSync(state().path, "a-real-token\n");
-  assert.equal(state().present, true);
-  assert.match(tokenNotice(state()), /token is set at/);
-  assert.doesNotMatch(tokenNotice(state()), /a-real-token/);
-});
-
-test("the server writes the token where the panel says, with the mode it promises", () => {
-  const dir = tempDir();
-  const runtime = { platform: "linux", env: {} };
-  const written = writeToken(null, dir, "a-real-token", runtime);
-  assert.equal(written.present, true);
-  assert.equal(readToken(null, dir, runtime), "a-real-token");
-
-  const file = written.path;
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
-
-  // A loose mode on an existing file is tightened rather than left open.
-  fs.chmodSync(file, 0o644);
-  writeToken(null, dir, "a-second-token", runtime);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-
-  // A placeholder, an empty value, or a value with spaces is refused and the
-  // file is left alone.
-  const before = fs.readFileSync(file, "utf8");
-  assert.throws(() => writeToken(null, dir, ADO_PLACEHOLDER, runtime), /placeholder text/);
-  assert.throws(() => writeToken(null, dir, "   ", runtime), /Type the personal access token/);
-  assert.throws(() => writeToken(null, dir, "two words", runtime), /one word with no spaces/);
-  assert.equal(fs.readFileSync(file, "utf8"), before);
-});
-
-test("clearing the token deletes the file, and an absent file is already clear", () => {
-  const dir = tempDir();
-  const runtime = { platform: "linux", env: {} };
-  const written = writeToken(null, dir, "a-real-token", runtime);
-  const cleared = clearToken(null, dir, runtime);
-  assert.equal(cleared.present, false);
-  assert.equal(fs.existsSync(written.path), false);
-  assert.equal(clearToken(null, dir, runtime).present, false);
-});
-
 /* --- the menu's entry ---------------------------------------------------- */
 
 test("the settings are always an entry in the Options menu's last group, after Plan file", () => {
@@ -338,7 +232,6 @@ test("the settings are always an entry in the Options menu's last group, after P
   assert.equal(adoItem(null).label, "Azure DevOps...");
   assert.equal(adoItem(undefined).detail, "Not configured");
   assert.equal(adoItem({ project: "PACT" }).detail, "PACT");
-  // A token on this machine is not a mapping: the detail speaks for the plan.
   assert.equal(adoItem({ project: "" }).detail, "Not configured");
 });
 
@@ -346,11 +239,11 @@ test("the settings are always an entry in the Options menu's last group, after P
 
 // The settings hold configuration and the operations hold the import, and the
 // top bar's button is the second door. Whether that button may be opened is one
-// of the rules, because it is both halves or neither that make an operation
-// work: a mapping in the plan and a token on this machine.
+// of the rules: a mapping in the plan, and Azure CLI sign-in surfaces on the
+// press rather than withholding the door.
 
 const COMPLETE = {
-  organizationUrl: "https://dev.azure.com/timwaldburger",
+  organizationUrl: "https://dev.azure.com/example",
   project: "PACT",
   projectLevels: ["Epic"],
   assignmentLevels: ["Feature"]
@@ -375,47 +268,21 @@ test("a mapping is in the plan only when both of its lists and its address are",
   assert.equal(adoMappingInPlan(Object.assign({ pat: "a-secret" }, COMPLETE)), false);
 });
 
-test("no mapping and no token: the button is withheld and says where to go", () => {
-  const state = adoOperationState(null, false);
+test("no mapping: the button is withheld and says where to go", () => {
+  const state = adoOperationState(null);
   assert.equal(state.enabled, false);
-  assert.equal(state.missing, "both");
+  assert.equal(state.missing, "mapping");
   assert.equal(state.title, "Connect PACT to Azure DevOps first: Options then Azure DevOps\u2026");
   assert.equal(ADO_CONNECT_FIRST, state.title);
 });
 
-test("a mapping with no token stays withheld, and the reason names the token", () => {
-  const state = adoOperationState(COMPLETE, false);
-  assert.equal(state.enabled, false);
-  assert.equal(state.missing, "token");
-  assert.match(state.title, /no token is/);
-  assert.match(state.title, /Options then Azure DevOps\u2026$/);
-  // Not the sentence for a plan with nothing configured at all: the half that
-  // is present is not asked for again.
-  assert.notEqual(state.title, ADO_CONNECT_FIRST);
-  assert.doesNotMatch(state.title, /^Connect PACT to Azure DevOps first/);
-});
-
-test("a token with no mapping stays withheld, and the reason names the mapping", () => {
-  const state = adoOperationState(null, true);
-  assert.equal(state.enabled, false);
-  assert.equal(state.missing, "mapping");
-  assert.match(state.title, /no mapping/);
-  assert.notEqual(state.title, ADO_CONNECT_FIRST);
-});
-
-test("both halves present: the button may be opened, and says what it opens", () => {
-  const state = adoOperationState(COMPLETE, true);
+test("a mapping in the plan enables the operations; Azure CLI sign-in surfaces on the press", () => {
+  const state = adoOperationState(COMPLETE);
   assert.equal(state.enabled, true);
   assert.equal(state.missing, "");
   assert.equal(state.title, "Import a work item from Azure DevOps");
-});
-
-test("a token is a flag, not a value: only a set one enables the button", () => {
-  // The state is what the server reports, and a token that is absent, still
-  // the placeholder, or simply not reported is no token.
-  assert.equal(adoOperationState(COMPLETE, undefined).enabled, false);
-  assert.equal(adoOperationState(COMPLETE, null).enabled, false);
-  assert.equal(adoOperationState(COMPLETE, "a-real-token").enabled, false);
+  // There is no separate token state that could withhold the door.
+  assert.equal(adoOperationState(COMPLETE, false).enabled, true);
 });
 
 test("the store refuses a credential-shaped key on a direct write too", () => {
@@ -451,14 +318,13 @@ test("the mapping round-trips through the store as one undo step", () => {
   assert.deepEqual(store.get().ado, MAPPING);
 });
 
-test("the connection state reports the mapping and whether a token is set, and no token", () => {
+test("the connection state reports the mapping and no token field", () => {
   const dir = tempDir();
   const store = createStore(path.join(dir, "plan.json"));
   store.setAdo({ ado: MAPPING });
-  writeToken(null, dir, "a-real-token", { platform: "linux", env: {} });
-  const state = adoState(store, { configPath: null, home: dir, runtime: { platform: "linux", env: {} } });
+  const state = adoState(store, { runtime: { platform: "linux", env: {} } });
   assert.deepEqual(state.mapping, MAPPING);
-  assert.equal(state.token.present, true);
+  assert.equal("token" in state, false);
   assert.equal(JSON.stringify(state).includes("a-real-token"), false);
 });
 
@@ -492,7 +358,7 @@ test("a certificate trust failure names the certificate, the origin, the code an
     const message = transportMessage(code, url);
     assert.match(message, /certificate for https:\/\/dev\.azure\.com is not trusted/);
     assert.ok(message.includes("(" + code + ")"), message);
-    assert.match(message, /corporate proxy/);
+    assert.match(message, /TLS-inspecting proxy/);
     assert.match(message, /root CA in NODE_EXTRA_CA_CERTS before PACT starts/);
     // No request address or path from the call leaks into the sentence.
     assert.equal(message.includes("_apis"), false);
@@ -509,21 +375,21 @@ test("every other transport failure keeps the generic unreachable sentence", () 
   });
 });
 
-/* --- the panel's two status lines ---------------------------------------- */
+/* --- the panel's status lines -------------------------------------------- */
 
-// The panel draws the token's line always, and the connection's only once a
-// test has run. Each state is worded here rather than in the browser, so the
-// class that colours a good one green is held with the sentence it colours.
+// The panel draws a read-only authentication note always, and the connection's
+// only once a test has run. Each state is worded here rather than in the
+// browser, so the class that colours a good one green is held with the sentence
+// it colours.
 
-test("the token line is green while a token is set and neutral while none is", () => {
-  const set = tokenLine({ present: true, path: "/home/tim/.config/pact/ado-pat" });
-  assert.equal(set.text, "A personal access token is set at /home/tim/.config/pact/ado-pat.");
-  assert.match(set.className, /\bis-ok\b/);
-  assert.equal(set.className.includes("is-failed"), false);
-
-  const absent = tokenLine({ present: false, path: "/home/tim/.config/pact/ado-pat" });
-  assert.match(absent.text, /^No token is set/);
-  assert.equal(/\bis-ok\b|\bis-failed\b/.test(absent.className), false, absent.className);
+test("the authentication note is neutral and states Azure CLI sign-in", () => {
+  const note = authenticationNoteLine();
+  assert.equal(note.text, ADO_AUTH_NOTE);
+  assert.match(note.text, /PACT uses Azure CLI authentication/);
+  assert.match(note.text, /az login in the terminal that starts PACT/);
+  assert.match(note.text, /Test connection/);
+  assert.match(note.className, /^panel__sub ado__line ado__authnote$/);
+  assert.equal(/\bis-(ok|failed)\b/.test(note.className), false, note.className);
 });
 
 test("there is no connection line until a test has run", () => {
@@ -539,8 +405,8 @@ test("the extra certificates line is drawn only when a path is set, in the neutr
   assert.equal(line.title, "");
   assert.match(line.className, /^panel__sub ado__line ado__certificates$/);
   assert.equal(/\bis-ok\b|\bis-failed\b/.test(line.className), false, line.className);
-  // The same neutral style the absent-token line uses: neither is toned.
-  const neutral = tokenLine({ present: false, path: "/home/tim/.config/pact/ado-pat" });
+  // The same neutral style the authentication note uses.
+  const neutral = authenticationNoteLine();
   assert.equal(neutral.className.includes("is-"), false);
   assert.equal(line.className.split(" ").slice(0, 2).join(" "),
     neutral.className.split(" ").slice(0, 2).join(" "));
@@ -572,8 +438,8 @@ test("a successful test names the project, the team and every rank, green, with 
 });
 
 test("a failed test keeps its own message, in the danger treatment", () => {
-  const line = connectionLine({ ok: false, message: "Azure DevOps rejected the token (401): it may be expired." });
-  assert.equal(line.text, "Azure DevOps rejected the token (401): it may be expired.");
+  const line = connectionLine({ ok: false, message: "Azure DevOps rejected the signed-in Azure CLI account (401)." });
+  assert.equal(line.text, "Azure DevOps rejected the signed-in Azure CLI account (401).");
   assert.match(line.className, /\bis-failed\b/);
   assert.equal(line.className.includes("is-ok"), false);
   assert.equal(line.title, "");

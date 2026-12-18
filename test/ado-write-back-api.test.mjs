@@ -19,6 +19,7 @@ import { createServer } from "../server.mjs";
 import { WRITE_BACK_MARKER, allocationComment } from "../public/lib/ado.mjs";
 import { spanFteDays } from "../public/lib/workdays.mjs";
 import { scratch } from "../test-support/scratch.mjs";
+import { tokenRunner, missingCliRunner } from "../test-support/azure-cli.mjs";
 
 const tempDir = scratch("ado-write-back-api");
 const TOKEN = "pact-test-token-0123456789abcdefghijKL";
@@ -105,6 +106,7 @@ function adoStub(settings) {
       if (method === "GET") {
         return reply(200, { totalCount: comments.length, count: comments.length, comments: comments });
       }
+      if (method === "POST" && fixture.commentStatus) return reply(fixture.commentStatus, {});
       if (method === "POST") return reply(200, { id: 21, text: "posted" });
       const edited = /\/comments\/(\d+)$/.exec(pathname);
       return reply(200, { id: Number(edited[1]), text: "edited" });
@@ -129,19 +131,18 @@ async function start(settings) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: stub.fetchImpl
+    fetchImpl: stub.fetchImpl,
+    azRunner: fixture.azRunner || tokenRunner(TOKEN),
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
-  const tokenFile = path.join(dir, ".config", "pact", "ado-pat");
-  fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
-  fs.writeFileSync(tokenFile, TOKEN + "\n");
   return {
     base: "http://127.0.0.1:" + server.address().port,
     dir: dir,
     store: store,
     stub: stub,
-    planFile: planFile
+    planFile: planFile,
+    az: fixture.azRunner
   };
 }
 
@@ -194,7 +195,7 @@ test("the iteration is written as one JSON Patch whose test op is the baseline r
     { op: "add", path: "/fields/System.IterationPath", value: "PACT\\Sprint 01" }
   ]);
   assert.equal(patch.headers["content-type"], "application/json-patch+json");
-  assert.match(patch.headers.authorization, /^Basic /);
+  assert.match(patch.headers.authorization, /^Bearer /);
   assert.doesNotMatch(patch.url, new RegExp(TOKEN));
 
   // And the patch is the first write: the comment comes after it.
@@ -346,13 +347,25 @@ test("412 is the item having moved, and is reported rather than retried", async 
   assert.deepEqual(commentCalls(app), []);
 });
 
-test("403 names the write scope the token is missing", async () => {
+test("403 names the write permission the account is missing", async () => {
   const app = await start({ status: { PATCH: 403 } });
   const answer = await writeBackOf(app);
   assert.equal(answer.status, 502);
   assert.match(answer.json.error, /Work Items \(write\)/);
   assert.match(answer.json.error, /403/);
   assert.deepEqual(commentCalls(app), []);
+});
+
+test("a 401 on the comment POST is refused without reacquiring or retrying the write", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start({ commentStatus: 401, azRunner: az });
+  const answer = await writeBackOf(app);
+  assert.equal(answer.status, 502);
+  assert.match(answer.json.error, /rejected the signed-in Azure CLI account \(401\)/);
+  assert.match(answer.json.error, /write to work item 4/);
+  assert.equal(az.calls.length, 1, "a write failure must not reacquire the token");
+  assert.equal(commentCalls(app).filter((entry) => entry.method === "POST").length, 1,
+    "the comment POST must not be retried");
 });
 
 test("404 is a work item that is no longer there", async () => {

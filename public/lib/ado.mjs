@@ -1,19 +1,61 @@
 /*
  * PACT's Azure DevOps connection: the mapping a plan carries, and the rules
- * around the token that never leaves the server. Plain rules and no imports,
- * so the store's validation, the server's ADO calls and the panel word the
- * same refusal the same way - and `node --test` reads the same source the
+ * around the access token that never leaves the server. Plain rules and no
+ * imports, so the store's validation, the server's ADO calls and the panel word
+ * the same refusal the same way - and `node --test` reads the same source the
  * browser does.
  *
  * Nothing here makes a network call or reads a secret. The plan's block holds
  * two addresses and two lists of type names, and a credential is refused rather
- * than stored; the token itself lives in the app's own config directory and is
- * only ever handled by lib/ado.mjs on the server.
+ * than stored; the access token is acquired from Azure CLI by lib/ado.mjs on
+ * the server and kept in server memory only.
  */
 
-// What a token file holds before a real token is pasted into it. A file still
-// holding this reads as no token at all, rather than as one ADO will reject.
-export const ADO_PLACEHOLDER = "PASTE_YOUR_AZURE_DEVOPS_PAT_HERE";
+// The Azure CLI resource for Azure DevOps, and the command PACT runs to get
+// the signed-in user's access token. The resource is a fixed public GUID.
+export const AZ_CLI_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798";
+export const AZ_CLI_TOKEN_COMMAND =
+  "az account get-access-token --resource " + AZ_CLI_RESOURCE + " --output json";
+
+// What Azure CLI failures read as, shared so the server and its tests word
+// them once. Raw stdout and stderr never reach any of these sentences.
+export const AZ_CLI_MISSING_MESSAGE =
+  "Azure CLI (az) was not found on PATH. Install Azure CLI, run az login in the " +
+  "terminal that starts PACT, then try again.";
+export const AZ_CLI_SIGN_IN_MESSAGE =
+  "Azure CLI is not signed in, or its sign-in has expired. Run az login in the " +
+  "terminal that starts PACT, then try again.";
+export const AZ_CLI_TLS_MESSAGE =
+  "Azure CLI could not verify a TLS certificate. Name the proxy's root CA in " +
+  "REQUESTS_CA_BUNDLE for Azure CLI and in NODE_EXTRA_CA_CERTS for Node before " +
+  "starting PACT.";
+
+// The settings panel's read-only authentication note.
+export const ADO_AUTH_NOTE =
+  "PACT uses Azure CLI authentication. Run az login in the terminal that starts " +
+  "PACT (before starting PACT if it is not signed in), then press Test connection.";
+
+// ADO's own auth refusals, worded for the signed-in Azure CLI account. The
+// read and write permissions differ, so the caller says which the refused call
+// needed.
+export function adoSignInRefusalMessage(what) {
+  return "Azure DevOps did not accept the signed-in Azure CLI account: it redirected the " +
+    "request for the " + what + " to its sign-in page. Run az login in the terminal that " +
+    "starts PACT; the account needs Work Items (read) and Project and Team (read).";
+}
+
+export function adoUnauthorizedMessage(what, write) {
+  return "Azure DevOps rejected the signed-in Azure CLI account (401) on the " + what +
+    ": its sign-in may have expired, or it may not be allowed to " +
+    (write ? "write work items" : "read work items") + ". Run az login in the terminal that starts PACT and try again.";
+}
+
+export function adoForbiddenMessage(what, write) {
+  return "Azure DevOps refused the signed-in Azure CLI account the " + what + " (403). " +
+    (write
+      ? "The account may lack the Work Items (write) permission."
+      : "The account may lack the Work Items (read) permission.");
+}
 
 // The block the plan carries, exactly these keys. The first two are the
 // address, the two lists are ADO work-item type names, and the singular keys
@@ -318,7 +360,7 @@ export function adoRefusals(block) {
   Object.keys(block).forEach(function (key) {
     if (isCredentialKey(key)) {
       errors.push("ado must never carry a credential: remove ado." + key +
-        " - the token belongs in the app's own config, never in the plan");
+        " - PACT never stores a credential in the plan");
     } else if (!ADO_KEYS.includes(key)) {
       errors.push("ado has an unknown field '" + key + "'");
     }
@@ -444,78 +486,17 @@ export function mappingRefusal(mapping, instance) {
   return null;
 }
 
-/*
- * Where the token file lives when the config names no other path. PACT runs on
- * Windows as well as on Linux and macOS, so this is a platform branch rather
- * than one literal: the per-user config directory on POSIX, the local
- * application data directory on Windows. It is never %APPDATA% - roaming
- * follows a person onto other machines and a domain server, and a personal
- * access token must not travel that way.
- *
- * Platform and environment are arguments so the Windows branch can be tested
- * from Linux by stubbing them; `process.platform` and `process.env` are only
- * the defaults.
- */
-export function defaultTokenFile(platform, env, home) {
-  const environment = env || {};
-  const windows = String(platform || "").toLowerCase().startsWith("win");
-  if (windows) {
-    const local = environment.LOCALAPPDATA || environment.localappdata || "";
-    const base = local.trim() !== ""
-      ? local.trim()
-      : String(home || environment.USERPROFILE || "") + "\\AppData\\Local";
-    return trimWindows(base) + "\\pact\\ado-pat";
-  }
-  const xdg = environment.XDG_CONFIG_HOME || environment.xdg_config_home || "";
-  const base = xdg.trim() !== "" ? xdg.trim() : String(home || environment.HOME || "") + "/.config";
-  return trimPosix(base) + "/pact/ado-pat";
-}
-
-function trimPosix(base) {
-  return String(base).replace(/\/+$/, "");
-}
-
-function trimWindows(base) {
-  return String(base).replace(/[\\/]+$/, "");
-}
-
-/*
- * What a set or unset token reads as, in the panel and in a refusal. The path
- * is the server's resolved one; the token itself is never part of a sentence.
- */
-export function tokenNotice(token) {
-  const state = token || {};
-  const where = state.path || "~/.config/pact/ado-pat";
-  if (state.present) return "A personal access token is set at " + where + ".";
-  if (state.placeholder) {
-    return "No token is set: the file at " + where + " still holds the placeholder text. " +
-      "Type a real token below and save it.";
-  }
-  return "No token is set. Type a personal access token below and save it; PACT writes it to " +
-    where + " with mode 600.";
-}
-
-// The refusal a call gets when it needs a token and there is none.
-export function noTokenMessage(token) {
-  const state = token || {};
-  return "No token is set. Save a personal access token in the Azure DevOps settings, under " +
-    "Options; PACT writes it to " + (state.path || "~/.config/pact/ado-pat") + " with mode 600.";
-}
-
 /* --- the two doors -------------------------------------------------------
  *
  * The connection has two surfaces, and each holds one kind of thing: the
- * settings - the URL, the mapping's two lists and the token - live under
- * Options, and the operations - the import and the sync - open from a
- * button in the top bar. The button is always in the bar, so it is always
- * found, and it is withheld until an operation could actually work: a mapping
- * in the plan and a token on this machine. An operation needs both halves, and
- * a press that cannot work is worse than a door that says why it is shut.
+ * settings - the URL and the mapping's two lists - live under Options, and the
+ * operations - the import and the sync - open from a button in the top bar.
+ * The button is always in the bar, so it is always found, and it is withheld
+ * until an operation could actually work: a mapping in the plan. Azure CLI
+ * authentication is acquired on demand and its failures surface on the press,
+ * so no CLI state withholds the door.
  *
- * The words are here rather than in the browser because a reason is a rule:
- * the whole connection when neither half is set, and the half that is missing
- * when one of them is. A plan with a mapping and no token does not repeat the
- * sentence for a plan with no mapping at all.
+ * The words are here rather than in the browser because a reason is a rule.
  */
 export const ADO_CONNECT_FIRST =
   "Connect PACT to Azure DevOps first: Options then Azure DevOps\u2026";
@@ -527,14 +508,11 @@ export const ADO_CONNECT_FIRST =
  * make the same promise - the README, the glossary and the feature reference -
  * and one list quoted three times cannot drift the way three descriptions can.
  *
- * Writing or clearing the token is deliberately absent: those are a file on
- * this machine's own disk and reach nothing, which is exactly the mistake a
- * prose list made. The settings panel visits ADO on open only when a token and
- * an address are both already stored, because it reads the types and tests the
- * connection it may then draw; that is still a press, and its own.
+ * Opening the settings panel is deliberately absent: it reads the plan's
+ * mapping only, never Azure DevOps and never Azure CLI. Test connection is the
+ * explicit check.
  */
 export const ADO_EGRESS_ACTIONS = Object.freeze([
-  "opening the settings panel",
   "Test connection",
   "Save mapping",
   "an import",
@@ -553,40 +531,26 @@ export function adoMappingInPlan(mapping) {
 
 /*
  * The operation surface's state: whether it may be opened, and what the bar's
- * button says about it. `missing` names the half that is absent - `mapping`,
- * `token`, `both` or nothing - so a caller can say it without parsing a
- * sentence, and `title` is the whole of that sentence: what opening it offers
- * when it may be opened, and why it may not when it may not.
+ * button says about it. `missing` names what is absent - `mapping` or nothing -
+ * so a caller can say it without parsing a sentence, and `title` is the whole
+ * of that sentence: what opening it offers when it may be opened, and why it
+ * may not when it may not.
  */
-export function adoOperationState(mapping, tokenPresent) {
-  const mapped = adoMappingInPlan(mapping);
-  const tokened = tokenPresent === true;
-  if (mapped && tokened) {
+export function adoOperationState(mapping) {
+  if (adoMappingInPlan(mapping)) {
     return { enabled: true, missing: "", title: "Import a work item from Azure DevOps" };
   }
-  if (!mapped && !tokened) return { enabled: false, missing: "both", title: ADO_CONNECT_FIRST };
-  if (!tokened) {
-    return {
-      enabled: false,
-      missing: "token",
-      title: "The plan's mapping is set, but no token is. Add one in Options then Azure DevOps\u2026"
-    };
-  }
-  return {
-    enabled: false,
-    missing: "mapping",
-    title: "A token is set, but the plan has no mapping. Add one in Options then Azure DevOps\u2026"
-  };
+  return { enabled: false, missing: "mapping", title: ADO_CONNECT_FIRST };
 }
 
-/* --- the panel's two status lines ---------------------------------------
+/* --- the panel's status lines --------------------------------------------
  *
- * The panel draws two lines under its form: the token's state, always, and the
- * connection's, once a test has run. They are the same paragraph in the same
- * style, told apart only by a tone: a good one reads in --ok and a failed one
- * in --signal. Both the words and the class that colours them are worded here,
- * so a test holds each state to the line and the class it draws, and no
- * component names either colour.
+ * The panel draws an authentication note under its form, the extra certificates
+ * when there are any, and the connection's line once a test has run. The note
+ * and the certificate line are neutral; the connection's is toned: a good one
+ * reads in --ok and a failed one in --signal. Both the words and the class that
+ * colours them are worded here, so a test holds each state to the line and the
+ * class it draws, and no component names either colour.
  */
 const LINE_CLASS = "panel__sub ado__line";
 
@@ -598,14 +562,13 @@ function line(kind, text, title, tone) {
   };
 }
 
-// The token's line: green while a token is set, neutral while none is.
-export function tokenLine(token) {
-  const state = token || {};
-  return line("ado__tokenstate", tokenNotice(state), "", state.present ? "ok" : "");
+// The read-only authentication note: neutral, always drawn.
+export function authenticationNoteLine() {
+  return line("ado__authnote", ADO_AUTH_NOTE);
 }
 
 // The extra certificates line: drawn only when the server started with
-// NODE_EXTRA_CA_CERTS set, in the neutral style the absent-token line uses.
+// NODE_EXTRA_CA_CERTS set, in the same neutral style as the note.
 export function extraCertificatesLine(path) {
   const value = typeof path === "string" ? path.trim() : "";
   if (value === "") return null;
@@ -2308,7 +2271,7 @@ export function reparentOffer(facts) {
 
 /*
  * A linked item that answered 404 is gone: deleted in Azure DevOps, or moved to
- * a project this token cannot see. It is flagged rather than treated as a
+ * a project this account cannot see. It is flagged rather than treated as a
  * refusal that stops the run, and the flag carries the press that ends it - the
  * unlink, which is a plan write and calls nothing, so it works for exactly this
  * case. The record is not touched, its baseline above all: a read that failed

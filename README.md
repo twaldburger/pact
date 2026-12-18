@@ -29,15 +29,22 @@ real colleagues, clients or engagements.
 
 PACT is local by default, and stays that way. The one thing that can reach the
 network is an [ADO connection](docs/features.md#the-azure-devops-settings), and it
-does so only in answer to a press - opening the settings panel when a token and
-an address are already stored, `Test connection`, `Save mapping`, an import,
+does so only in answer to a press - `Test connection`, `Save mapping`, an import,
 linking an existing Assignment, a sync, a write back or picking the ADO stack
-rank sort - never on a timer and
-never in the background. Writing or clearing the token is
-not one of those presses: it touches a file on this machine and reaches nothing.
-The token it uses stays on the server, and the plan behaves exactly as it always
-has whether the connection is missing, or Azure DevOps is unreachable.
-Behind a TLS-inspecting proxy, the proxy's root CA is trusted through Node's `NODE_EXTRA_CA_CERTS`; the [Azure DevOps settings](docs/features.md#the-azure-devops-settings) give the recipes.
+rank sort - never on a timer and never in the background. Opening the settings
+panel neither calls Azure DevOps nor runs Azure CLI. Azure DevOps authentication
+uses the signed-in user's Microsoft Entra access token from Azure CLI: install
+Azure CLI with `az` on `PATH` in the terminal that starts PACT, run `az login`
+there (before starting PACT if it is not signed in; `az login
+--allow-no-subscriptions` works for an account with no subscriptions), then press
+`Test connection`. PACT runs `az account get-access-token --resource
+499b84ac-1321-427f-aa17-267ca6975798 --output json` on demand, sends the access
+token as `Authorization: Bearer <token>`, and keeps it in server memory only,
+never on disk. The plan behaves exactly as it always has whether the connection
+is missing, or Azure DevOps is unreachable. Behind a TLS-inspecting proxy, trust
+the proxy's root CA through `NODE_EXTRA_CA_CERTS` for Node and
+`REQUESTS_CA_BUNDLE` for Azure CLI; the [Azure DevOps
+settings](docs/features.md#the-azure-devops-settings) give the details.
 
 ## What it does
 

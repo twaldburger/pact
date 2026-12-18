@@ -73,6 +73,7 @@ import { HISTORY_LIMIT } from "../lib/plan.mjs";
 import { IMPORTED_SHARE } from "../lib/ado.mjs";
 import { BODY_LIMIT, DEFAULT_LEVEL, LEVELS, QUIET_VARIABLE, levelFrom } from "../lib/log.mjs";
 import {
+  ADO_AUTH_NOTE,
   ADO_CONNECT_FIRST,
   ADO_EGRESS_ACTIONS,
   connectionLine,
@@ -82,8 +83,7 @@ import {
   linkExistingLine,
   linkRow,
   noPeopleRefusal,
-  skippedProjectLevelLine,
-  tokenNotice
+  skippedProjectLevelLine
 } from "../public/lib/ado.mjs";
 import { deletionNotice } from "../public/lib/delete.mjs";
 import { PERSON, PROJECT } from "../public/lib/clipboard.mjs";
@@ -648,7 +648,7 @@ test("every field a panel holds is named in that panel's section of the referenc
 
 const QUOTED_STRINGS = [
   { what: "the withheld ADO button's reason", text: ADO_CONNECT_FIRST },
-  { what: "the token's state line", text: tokenNotice({ present: true, path: "<path>" }) },
+  { what: "the authentication note", text: ADO_AUTH_NOTE },
   {
     what: "the connection's line",
     text: connectionLine({
@@ -706,9 +706,7 @@ test("the strings the reference quotes are the code's own, verbatim", () => {
 /* Guard 5's other half: the one list of presses that reach Azure DevOps.
 
    The list is `ADO_EGRESS_ACTIONS` in public/lib/ado.mjs, quoted by the README,
-   the glossary and the reference rather than described three ways. Would have
-   caught W5 and R1, which named a token action as egress when it makes no call
-   and left out the settings panel, which makes one. */
+   the glossary and the reference rather than described three ways. */
 
 const EGRESS_DOCUMENTS = [
   { name: "README.md", text: fs.readFileSync(README, "utf8") },
@@ -723,8 +721,8 @@ test("every document quotes the one list of presses that reach Azure DevOps", ()
     for (const action of ADO_EGRESS_ACTIONS) {
       if (!prose.includes(action)) wrong.push(doc.name + ': "' + action + '" is not quoted');
     }
-    // A token write is a file on this machine. The phrase is what the wrong
-    // listing used, so no document may use it again as though it reached ADO.
+    // The removed token route was a file on this machine and reached nothing;
+    // no document may call it a press that reaches Azure DevOps.
     if (/\btoken action\b/.test(prose)) wrong.push(doc.name + ": lists a token action among the presses that reach ADO");
   }
   assert.deepEqual(wrong, []);

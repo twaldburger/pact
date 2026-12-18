@@ -46,8 +46,8 @@
  *
  * The three `ado` commands are the other exception to "reads never touch the
  * network": they work a Connection through the app's own POST /api/ado/import
- * and POST /api/ado/sync, so the token, the Mapping, the level rules, the diff
- * and every refusal stay the server's and are never a second copy here. The
+ * and POST /api/ado/sync, so the access token, the Mapping, the level rules,
+ * the diff and every refusal stay the server's and are never a second copy here. The
  * import route's `preview` is what makes `ado workitem` a read: the same import,
  * every rule run, nothing written.
  */
@@ -805,13 +805,14 @@ The view, and how it looks
 
 Importing and syncing from Azure DevOps
   Three commands work a connection through the app, and none of them reaches
-  Azure DevOps itself: the server holds the token, reads the plan's Mapping and
-  makes every call, and the tool asks its own routes - POST /api/ado/import and
-  POST /api/ado/sync, the routes the operations panel's presses use - and prints
-  what came back. So the level mapping, the nearest project level the plan has a
-  Project for, the assumed month, the sprint by date, the baseline and the
-  nesting warning are the app's own rules and not a second copy, and the token
-  is never read here, never printed and never in an answer.
+  Azure DevOps itself: the server acquires the Azure CLI access token, reads the
+  plan's Mapping and makes every call, and the tool asks its own routes -
+  POST /api/ado/import and POST /api/ado/sync, the routes the operations panel's
+  presses use - and prints what came back. So the level mapping, the nearest
+  project level the plan has a Project for, the assumed month, the sprint by
+  date, the baseline and the nesting warning are the app's own rules and not a
+  second copy, and the access token is never read here, never printed and never
+  in an answer.
 
   ado workitem <id> is the read that makes a batch plannable: what ADO holds for
   that work item - its type, its title, its owner, its iteration and its own
@@ -862,8 +863,8 @@ Importing and syncing from Azure DevOps
   deliberately no flag to resolve one, because nothing here may guess a side.
 
   A server that is not running is named as that and nothing else, and a record
-  the token cannot read or write is reported with Azure DevOps' own refusal
-  rather than skipped.
+  the signed-in account cannot read or write is reported with Azure DevOps' own
+  refusal rather than skipped.
 
   What the three exit with: ado workitem exits zero when it read the item,
   refused or not, because a refusal is its answer; ado import exits non-zero
@@ -1090,7 +1091,7 @@ JSON
   "message", and an entry waiting on an offer carries the offer as "offer" as
   well, with its kind, its label, its alternative label and its own sentence;
   an entry waiting on a Person carries the live People in the offer's "people".
-  Nothing here carries a token: the tool never asks for one.
+  Nothing here carries an access token: the tool never reads or acquires one.
 
   ado sync nests the app's answer under "sync" exactly as the route returns it,
   so the counts (per work-item field), the per-work-item title diff, the moves,
