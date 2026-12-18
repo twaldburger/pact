@@ -73,3 +73,20 @@ export function reportFigure(value) {
   if (Math.abs(value) < 0.05) return "\u00b7";
   return (Math.round(value * 10) / 10).toFixed(1);
 }
+
+/*
+ * A share as the report's percentage: a whole percentage number, or null when
+ * there is no share to state - a bucket the plan offers no capacity in, or a
+ * malformed figure. Every percentage cell, readout and over-allocation mark
+ * reads this one rounding, so they cannot disagree about the same figure.
+ */
+export function reportSharePercent(value) {
+  if (typeof value !== "number" || !isFinite(value)) return null;
+  return Math.round(value * 100);
+}
+
+// A share as its printed percentage, with the report's dash when it has none.
+export function reportShareFigure(value) {
+  const shown = reportSharePercent(value);
+  return shown === null ? "-" : shown + "%";
+}

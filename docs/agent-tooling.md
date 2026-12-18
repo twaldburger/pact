@@ -287,19 +287,21 @@ it. Both read the running app, because the display settings live there.
 
 - `view` prints the View settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
-  is folded, the
-  report's zoom, which of its views is showing and whether `FTE-days by tag` is
-  in its `table` or `area` mode, the two sort orders - the
+  is folded, the report's zoom, which of its eight views is showing, and the
+  `By tag` view's measure (`fte` or `allocation`) and display mode (`table` or
+  `area`), the two sort orders - the
   plan period, Step and sprint cadence they rest on, and the URL the app serves
-  on, so a reader knows where to open.
+  on, so a reader knows where to open. A config still naming the old separate
+  `allocation-by-tag` view reads as `By tag` in `allocation` measure.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The
   Block label is written as
   `view set blockLabel <project|assignment|both|none>` - an explicit value, never
   a cycle, because a command line has room to say which one it means. `none` (or
-  the menu label `No labels`) draws no block labels at all. The by-tag view's
-  display mode is `view set reportTagMode <table|area>`.
+  the menu label `No labels`) draws no block labels at all. The `By tag` view's
+  measure is `view set reportTagMeasure <fte|allocation>` and its display mode
+  is `view set reportTagMode <table|area>`; the two settings are independent.
 
 Neither touches a plan record, a figure, or anything that deletes.
 

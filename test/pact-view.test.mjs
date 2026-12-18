@@ -64,7 +64,8 @@ function fixture() {
 const STORED_VIEW = {
   zoom: "week",
   reportZoom: "day",
-  reportView: "allocation-by-tag",
+  reportView: "by-tag",
+  reportTagMeasure: "allocation",
   reportTagMode: "area",
   rowHeight: 64,
   gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
@@ -194,7 +195,7 @@ test("view reads the stored View settings in plain words", async () => {
     "dividers off, minimap on, marker off, ADO marks off");
   assert.equal(row(result.stdout, "Palette"), "set3");
   assert.equal(row(result.stdout, "Block label"), "both");
-  assert.equal(row(result.stdout, "Report"), "zoom day, Allocation by tag, by-tag area");
+  assert.equal(row(result.stdout, "Report"), "zoom day, By tag, by-tag allocation, area");
   assert.equal(row(result.stdout, "Sort"), "projects: Total assigned FTE, ascending, people: Name, descending");
   assert.equal(row(result.stdout, "Rail"), "folded away");
 });
@@ -215,6 +216,28 @@ test("view --json carries the same facts under the store's own keys", async () =
   assert.deepEqual(data.cadence, { start: "2026-01-05", length: 14, namePrefix: "Sprint ", nameNumber: "1" });
   // The store exactly as it is stored: every key, no sentence, no default.
   assert.deepEqual(data.view, STORED_VIEW);
+});
+
+test("view --json migrates a stored old allocation-by-tag view to By tag in Allocation measure", async () => {
+  const started = await app({ view: { reportView: "allocation-by-tag", reportZoom: "month", reportTagMode: "table" } });
+  const data = await viewJSON(started);
+  assert.equal(data.view.reportView, "by-tag");
+  assert.equal(data.view.reportTagMeasure, "allocation");
+  const text = await view(started);
+  assert.equal(row(text.stdout, "Report"), "zoom month, By tag, by-tag allocation, table");
+});
+
+test("the by-tag measure is writable with view set and leaves every other key alone", async () => {
+  const started = await app({ view: STORED_VIEW });
+  const preview = await set(started, "reportTagMeasure", "fte");
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /reportTagMeasure: allocation -> fte/);
+  assert.match(preview.stdout, /Nothing written\. Re-run with --apply\./);
+  const applied = await set(started, "reportTagMeasure", "fte", ["--apply"]);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(applied.stdout, /read back from its view: reportTagMeasure is fte/);
+  assert.equal(started.config().view.reportTagMeasure, "fte");
+  assert.deepEqual(Object.assign({}, started.config().view, { reportTagMeasure: STORED_VIEW.reportTagMeasure }), STORED_VIEW);
 });
 
 test("with nothing stored the read is the app's own defaults", async () => {
@@ -414,6 +437,7 @@ test("a value the app would refuse, or store as something else, names what it ta
     { key: "palette", value: "neon", says: /the palettes are paired and set3/ },
     { key: "blockLabel", value: "title", says: /they are project, assignment, both and none/ },
     { key: "reportView", value: "nope", says: /they are by-project, by-person, by-tag/ },
+    { key: "reportTagMeasure", value: "percent", says: /the by-tag measures|they are fte and allocation/ },
     { key: "reportTagMode", value: "chart", says: /the by-tag display modes|they are table and area/ },
     { key: "sort.projects", value: "bogus", says: /they are name, start, end, fte and adoStackRank/ }
   ];

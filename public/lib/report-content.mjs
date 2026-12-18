@@ -24,11 +24,11 @@
  *   - Allocation by person reads that matrix as a share of what each person
  *     offers in the same stretch, so 100% is that person's own ceiling. A
  *     bucket they offer nothing in has no share at all, and reads as null.
- *   - Allocation by tag reads the selected tag blocks the same way, over the
- *     capacity the whole plan offers in the same stretch. One denominator for
- *     every row, so a key's subtotal is that dimension's share of the plan's
- *     capacity - the figure the allocation chart plots. A bucket the plan offers
- *     nothing in has no share at all, and reads as null.
+ *   - The By tag view's Allocation measure reads the same selected tag blocks
+ *     over the capacity the whole plan offers in the same stretch. One
+ *     denominator for every row, so a key's subtotal is that dimension's share
+ *     of the plan's capacity - the figure the allocation chart plots. A bucket
+ *     the plan offers nothing in has no share at all, and reads as null.
  *   - A key on a Project is a dimension of its own: for one record, every key it
  *     carries divides all of that record's FTE-days across that key's own tags -
  *     by their weights when the key is weighted, evenly when it is not - and a
@@ -518,18 +518,17 @@ export function tagToggled(selected, tags) {
  * label). The row's `tag` stays the identity every other part of the app
  * speaks, and only what is printed changes.
  *
- * Two readings ask different things of the left-out tags. With `selectedOnly`
- * a block is drawn only when at least one of its own tags is selected - the
- * `No key` block only when a keyless tag is selected, `Untagged` riding along
- * when present - and it carries the selected rows alone, its subtotal and cells
- * their sum. Without it, the key's left-out tags are gathered in one
- * `Other <key> tags` residual row so the block still reconciles with the
- * dimension's own subtotal, which is what the allocation view reads.
+ * Only the selected tags are drawn: a block appears when at least one of its
+ * own tags is selected - the `No key` block only when a keyless tag is selected,
+ * `Untagged` riding along when present - and it carries those selected rows
+ * alone, with no residual row for the tags left out. A key with none of its
+ * tags selected draws no block at all, and both measures of the by-tag view
+ * read the same blocks in the same order.
  *
  * Null when nothing is selected: there is no split to draw, and the view says
  * so.
  */
-export function tagSplitRows(rows, selected, selectedOnly) {
+export function tagSplitRows(rows, selected) {
   const want = new Set(Array.isArray(selected) ? selected : []);
   if (want.size === 0) return null;
   const all = Array.isArray(rows) ? rows : [];
@@ -548,8 +547,8 @@ export function tagSplitRows(rows, selected, selectedOnly) {
   const blocks = [];
   keys.forEach(function (key) {
     const list = groups.get(key);
-    // The untagged row carries no tag to list or switch off, so it is always
-    // shown, and last in the No key block, after the keyless tags.
+    // The untagged row carries no tag to list or switch off, so it is shown
+    // beside a selected keyless tag, and last in the No key block.
     const untagged = list.filter(function (row) { return row.tag === ""; });
     const tags = list.filter(function (row) { return row.tag !== ""; });
     // A copy under a keyed block so the printed label can be the value alone
@@ -559,61 +558,18 @@ export function tagSplitRows(rows, selected, selectedOnly) {
     };
     // `all` arrives in descending size order, so filtering keeps the rows in it.
     const shown = tags.filter(function (row) { return want.has(row.tag); }).map(labelled);
-    if (selectedOnly) {
-      // A key with no selected tag draws no card at all, and no residual row
-      // stands in for the tags left out.
-      if (shown.length === 0) return;
-      const rowsHere = key === "" ? shown.concat(untagged) : shown;
-      const bucketCount = rowsHere[0].cells.length;
-      const cells = zeros(bucketCount);
-      rowsHere.forEach(function (row) {
-        row.cells.forEach(function (value, i) { cells[i] += value; });
-      });
-      blocks.push({
-        key: key,
-        label: key === "" ? "No key" : key,
-        rows: rowsHere,
-        other: null,
-        total: { cells: cells, total: sum(cells) }
-      });
-      return;
-    }
-    const drawn = new Set(shown.map(function (row) { return row.tag; }));
-    const rest = tags.filter(function (row) { return !drawn.has(row.tag); }).map(labelled);
-    const rowsHere = shown.concat(untagged);
-    const bucketCount = (rowsHere[0] || rest[0]).cells.length;
-    const otherCells = zeros(bucketCount);
-    let otherTotal = 0;
-    rest.forEach(function (row) {
-      otherTotal += row.total;
-      row.cells.forEach(function (value, i) { otherCells[i] += value; });
-    });
-    // The residual says what it folds away when the row is hovered: the tags
-    // the chips switched off, each with its own figure, in the block's size
-    // order. A tag with no days is left out - it explains nothing - and a
-    // residual with nothing left to list keeps no title at all.
-    const folded = rest.filter(function (row) { return Math.abs(row.total) >= 1e-9; });
-    const other = Math.abs(otherTotal) < 1e-9 ? null : {
-      tag: "",
-      label: key === "" ? "Other tags" : "Other " + key + " tags",
-      slot: null,
-      cells: otherCells,
-      total: otherTotal,
-      title: folded.length === 0 ? "" : "Switched off: " + folded.map(function (row) {
-        return row.label + " " + reportFigure(row.total);
-      }).join(", ")
-    };
-    if (rowsHere.length === 0 && !other) return;
+    if (shown.length === 0) return;
+    const rowsHere = key === "" ? shown.concat(untagged) : shown;
+    const bucketCount = rowsHere[0].cells.length;
     const cells = zeros(bucketCount);
     rowsHere.forEach(function (row) {
       row.cells.forEach(function (value, i) { cells[i] += value; });
     });
-    if (other) other.cells.forEach(function (value, i) { cells[i] += value; });
     blocks.push({
       key: key,
       label: key === "" ? "No key" : key,
       rows: rowsHere,
-      other: other,
+      other: null,
       total: { cells: cells, total: sum(cells) }
     });
   });
@@ -1070,12 +1026,10 @@ export function reportContent(view, plan, options) {
   // here. The views' total row is the plan's own days, the figure the project
   // pivot's total carries: a key's block counts those same days once per key,
   // so the blocks do not add up to it - the Total row is the one figure they are
-  // each a dimension of. The FTE-days view lists the selected tags alone; the
-  // allocation view keeps the residual row, so the two readings are shaped from
-  // the same complete tag list.
+  // each a dimension of. Both measures list the selected tags alone, so they
+  // draw the same blocks, rows and key order.
   const selection = tagSelection(plan);
-  const tagSplit = tagSplitRows(tagList, selection, true);
-  const allocationSplit = tagSplitRows(tagList, selection);
+  const tagSplit = tagSplitRows(tagList, selection);
   if (tagSplit) tagSplit.total = { cells: projectBuckets, total: planTotal };
   personRows.forEach(function (r) {
     r.pct = r.offered > 0 ? r.total / r.offered : 0;
@@ -1083,9 +1037,9 @@ export function reportContent(view, plan, options) {
 
   // A figure as a share of the capacity the whole plan offers in the same
   // bucket: the one denominator every allocation-by-tag row divides by, so the
-  // rows and the residual add up to the plan's own utilisation rather than to
-  // 100%. A bucket the plan offers nothing in has no share to state, and is
-  // null rather than an Infinity or a 0% that would claim nothing was offered.
+  // selected rows add up to that key's share rather than to 100%. A bucket the
+  // plan offers nothing in has no share to state, and is null rather than an
+  // Infinity or a 0% that would claim nothing was offered.
   function shareOfCapacity(value, i) {
     return capacityBuckets[i] > 0 ? value / capacityBuckets[i] : null;
   }
@@ -1151,10 +1105,10 @@ export function reportContent(view, plan, options) {
 
   // --- allocation by tag: the same blocks, over the plan's whole capacity ----
   //
-  // Every row, residual and key subtotal the by-tag split draws, read as a
-  // share of what the whole plan offers in the same bucket, and of everything it
-  // offers over the period in the Total column. One denominator throughout, so a
-  // key's subtotal is that dimension's share of the plan's capacity and the view
+  // Every row and key subtotal the by-tag split draws, read as a share of what
+  // the whole plan offers in the same bucket, and of everything it offers over
+  // the period in the Total column. One denominator throughout, so a key's
+  // subtotal is that dimension's share of the plan's capacity and the view
   // reads as the plan's own utilisation once per key rather than as 100%. Null
   // while nothing is ticked: there is no split to read.
   function capacityRow(r) {
@@ -1167,13 +1121,13 @@ export function reportContent(view, plan, options) {
       total: offeredTotal > 0 ? r.total / offeredTotal : null
     };
   }
-  const allocationByTag = allocationSplit ? {
-    blocks: allocationSplit.blocks.map(function (block) {
+  const allocationByTag = tagSplit ? {
+    blocks: tagSplit.blocks.map(function (block) {
       return {
         key: block.key,
         label: block.label,
         rows: block.rows.map(capacityRow),
-        other: block.other ? capacityRow(block.other) : null,
+        other: null,
         total: capacityRow({
           tag: "", label: block.label, slot: null,
           cells: block.total.cells, total: block.total.total

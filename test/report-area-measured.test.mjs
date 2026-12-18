@@ -55,13 +55,14 @@ function fixturePlan() {
   };
 }
 
-async function startApp() {
+async function startApp(options) {
+  const opts = options || {};
   const dir = tempDir();
   const planFile = path.join(dir, "plan.json");
   const configFile = path.join(dir, "config.json");
-  fs.writeFileSync(planFile, JSON.stringify(fixturePlan(), null, 2) + "\n");
+  fs.writeFileSync(planFile, JSON.stringify(opts.plan || fixturePlan(), null, 2) + "\n");
   fs.writeFileSync(configFile, JSON.stringify({
-    view: { reportView: "by-tag", reportZoom: "month", reportTagMode: "table" }
+    view: opts.view || { reportView: "by-tag", reportZoom: "month", reportTagMode: "table" }
   }, null, 2) + "\n");
   const store = createStore(planFile);
   const server = createServer(store, { configPath: configFile });
@@ -138,8 +139,11 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       var rows = [].slice.call(document.querySelectorAll('.report-taghead__row'));
       var keysRow = rows[0];
       var tagsRow = rows[rows.length - 1];
-      var mode = document.querySelector('.report-mode');
-      var btns = [].slice.call(document.querySelectorAll('.report-mode__btn'));
+      var measure = document.querySelector('.report-mode[aria-label="Measure"]');
+      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var controls = document.querySelector('.report-tagcontrols');
+      var btns = [].slice.call(mode.querySelectorAll('.report-mode__btn'));
+      var measureBtns = [].slice.call(measure.querySelectorAll('.report-mode__btn'));
       var cards = [].slice.call(document.querySelectorAll('.report-tagcard'));
       var total = document.querySelector('.report-tablewrap--tagtotal');
       function cardInfo(card) {
@@ -160,13 +164,20 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         head: rect(head),
         keysRow: rect(keysRow),
         tagsRow: rect(tagsRow),
+        measure: rect(measure),
         mode: rect(mode),
+        controls: rect(controls),
         cardsTop: rect(cards[0]).top,
         modeRole: mode.getAttribute('role'),
         modeLabel: mode.getAttribute('aria-label'),
+        measureRole: measure.getAttribute('role'),
+        measureLabel: measure.getAttribute('aria-label'),
         labels: btns.map(function (b) { return b.textContent.trim(); }),
         pressed: btns.map(function (b) { return b.getAttribute('aria-pressed'); }),
+        measureLabels: measureBtns.map(function (b) { return b.textContent.trim(); }),
+        measurePressed: measureBtns.map(function (b) { return b.getAttribute('aria-pressed'); }),
         modeFont: getComputedStyle(btns[0]).fontSize,
+        measureFont: getComputedStyle(measureBtns[0]).fontSize,
         chipFont: getComputedStyle(document.querySelector('.report-tag')).fontSize,
         cards: cards.map(cardInfo),
         total: total ? {
@@ -179,17 +190,27 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
 
     assert.equal(table.modeRole, "group");
     assert.ok(table.modeLabel, "the switch has no accessible name");
+    assert.equal(table.measureRole, "group");
+    assert.equal(table.measureLabel, "Measure");
     assert.deepEqual(table.labels, ["Table", "Area"]);
     assert.deepEqual(table.pressed, ["true", "false"]);
+    assert.deepEqual(table.measureLabels, ["FTE-days", "Allocation"]);
+    assert.deepEqual(table.measurePressed, ["true", "false"]);
     assert.equal(table.modeFont, table.chipFont, "the switch type is not the chip row's");
+    assert.equal(table.measureFont, table.chipFont, "the measure switch type is not the chip row's");
+    // Two switches side by side in one right-aligned group, measure first,
+    // both bottom-aligned with the Tags row above the content.
+    assert.ok(table.measure.right <= table.mode.left - 1, "measure is not left of Table/Area");
+    assert.ok(Math.abs(table.measure.bottom - table.tagsRow.bottom) <= 2,
+      "the measure switch bottom is not aligned with the Tags row");
+    assert.ok(Math.abs(table.mode.bottom - table.tagsRow.bottom) <= 2,
+      "the Table/Area switch bottom is not aligned with the Tags row");
+    assert.ok(Math.abs(table.controls.right - table.bar.right) <= 1,
+      "the control group is not at the right of the bar");
     // Right of the chooser, its bottom aligned with the last (Tags) chip row,
     // above the content.
-    assert.ok(Math.abs(table.mode.right - table.bar.right) <= 1,
-      "the switch is not at the right of the bar");
-    assert.ok(table.mode.left >= table.head.right - 1, "the switch overlaps the chooser");
-    assert.ok(Math.abs(table.mode.bottom - table.tagsRow.bottom) <= 2,
-      "the switch bottom is not aligned with the Tags row");
-    assert.ok(table.mode.bottom <= table.cardsTop, "the switch sits below the content");
+    assert.ok(table.measure.left >= table.head.right - 1, "the switches overlap the chooser");
+    assert.ok(table.mode.bottom <= table.cardsTop, "the switches sit below the content");
 
     // Table is the default: one bordered table card per key, in block order,
     // each with the repeated bucket headings and its own rows and subtotal.
@@ -304,7 +325,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       }
       return {
-        pressed: [].slice.call(document.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         tableCards: document.querySelectorAll('.report-tagcard').length,
         cards: cards.map(function (c) {
           return {
@@ -354,7 +375,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     await until(browser, chartsFitted(), "the area charts never fitted their card widths after reload");
     const reloaded = await browser.evaluate(`(function () {
       return {
-        pressed: [].slice.call(document.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         charts: document.querySelectorAll('.report-area__chart').length
       };
     })()`);
@@ -370,7 +391,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     })()`, "the narrow grid never dropped to one column");
     const narrow = await browser.evaluate(`(function () {
       var head = document.querySelector('.report-taghead').getBoundingClientRect();
-      var mode = document.querySelector('.report-mode').getBoundingClientRect();
+      var mode = document.querySelector('.report-tagcontrols').getBoundingClientRect();
       var cards = [].slice.call(document.querySelectorAll('.report-areagrid .report-area')).map(function (c) {
         var r = c.getBoundingClientRect();
         return { left: r.left, top: r.top, bottom: r.bottom };
@@ -385,7 +406,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         cards: cards.length
       };
     })()`);
-    assert.equal(narrow.overlaps, false, "the switch overlaps the chips at a narrow width");
+    assert.equal(narrow.overlaps, false, "the switch group overlaps the chips at a narrow width");
     assert.equal(narrow.oneColumn, true, "the narrow grid is not one column");
     assert.equal(narrow.cards, 3);
     await browser.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -466,7 +487,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         svg.focus();
         var readout = svg.querySelector('.report-chart__readout-text');
         var legend = document.querySelector('.report-areagrid .report-area__legend');
-        var mode = document.querySelector('.report-mode__btn');
+        var mode = document.querySelector('.report-mode[aria-label="Table or area plot"] .report-mode__btn');
         var sr = svg.getBoundingClientRect();
         var box = svg.querySelector('.report-chart__readout-box').getBoundingClientRect();
         var rects = ticks.map(function (t) {
@@ -691,14 +712,450 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       return {
         cards: document.querySelectorAll('.report-tagcard').length,
         grid: document.querySelectorAll('.report-areagrid').length,
-        mode: !!document.querySelector('.report-mode'),
-        pressed: [].slice.call(document.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); })
+        mode: !!document.querySelector('.report-tagcontrols'),
+        measure: !!document.querySelector('.report-mode[aria-label="Measure"]'),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); })
       };
     })()`);
     assert.equal(empty.cards, 0, "table cards are still drawn with nothing selected");
     assert.equal(empty.grid, 0, "area cards are still drawn with nothing selected");
-    assert.equal(empty.mode, true, "the switch disappeared with nothing selected");
-    assert.deepEqual(empty.pressed, ["true", "false"]);
+    assert.equal(empty.mode, true, "the switches disappeared with nothing selected");
+    assert.equal(empty.measure, true, "the measure switch disappeared with nothing selected");
+    assert.deepEqual(empty.modePressed, ["true", "false"]);
+    assert.deepEqual(empty.measurePressed, ["true", "false"]);
+  } finally {
+    await browser.kill();
+  }
+});
+
+/*
+ * January 2026 at 100% availability offers 22 FTE-days. Atlas is on it at 100%
+ * (22 days) with api:Solar, skill:Backend and the keyless Review; Borealis at
+ * 50% (11 days) with api:Lunar and skill:Backend; Solo at 25% (5.5 days) with
+ * no tag. The plan is at 175% utilisation, so both the api and skill key
+ * subtotals are 150% and the No key block is 125%, all carrying the existing
+ * over-allocation mark.
+ */
+function measureFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    step: 10,
+    people: [
+      { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", tags: [], note: "" }
+    ],
+    projects: [
+      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "skill:Backend", "Review"], notes: "" },
+      { id: "borealis", name: "Borealis", colour: 1, tags: ["api:Lunar", "skill:Backend"], notes: "" },
+      { id: "solo", name: "Solo", colour: 2, tags: [], notes: "" }
+    ],
+    assignments: [
+      { id: "a-atlas", projectId: "atlas", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [], note: "" },
+      { id: "a-borealis", projectId: "borealis", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 50, tags: [], note: "" },
+      { id: "a-solo", projectId: "solo", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 25, tags: [], note: "" }
+    ],
+    holidays: [],
+    milestones: [],
+    tagColours: { colours: {} }
+  };
+}
+
+function tableStructureExpression() {
+  return `(function () {
+    return [].slice.call(document.querySelectorAll('.report-tagcard')).map(function (card) {
+      return {
+        key: card.querySelector('.report-card__key').textContent,
+        rows: [].slice.call(card.querySelectorAll('tbody tr')).slice(0, -1).map(function (tr) {
+          return tr.querySelector('td').textContent;
+        })
+      };
+    });
+  })()`;
+}
+
+test("the merged By tag measure toggle measured in the browser", { skip: SKIP }, async () => {
+  const app = await startApp({ plan: measureFixture() });
+  const oldApp = await startApp({
+    plan: measureFixture(),
+    view: { reportView: "allocation-by-tag", reportZoom: "month", reportTagMode: "table" }
+  });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1400, 900, ".report-tagcontrols", "/report.html");
+
+    /* --- one rail entry, default measure and mode, heading and switches --- */
+    const initial = await browser.evaluate(`(function () {
+      var nav = [].slice.call(document.querySelectorAll('.report-nav__item .stack__name'))
+        .map(function (n) { return n.textContent.trim(); });
+      var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
+      var measure = document.querySelector('.report-mode[aria-label="Measure"]');
+      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var tagsRow = document.querySelectorAll('.report-taghead__row');
+      tagsRow = tagsRow[tagsRow.length - 1].getBoundingClientRect();
+      var controls = document.querySelector('.report-tagcontrols').getBoundingClientRect();
+      var mRect = measure.getBoundingClientRect();
+      var pRect = mode.getBoundingClientRect();
+      return {
+        nav: nav,
+        current: current ? current.textContent.trim() : null,
+        heading: document.querySelector('.report__heading').textContent,
+        measureLabels: [].slice.call(measure.querySelectorAll('.report-mode__btn')).map(function (b) { return b.textContent.trim(); }),
+        measurePressed: [].slice.call(measure.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(mode.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modeOrder: (measure.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        measureRect: { left: mRect.left, right: mRect.right, bottom: mRect.bottom },
+        modeRect: { left: pRect.left, right: pRect.right, bottom: pRect.bottom },
+        tagsBottom: tagsRow.bottom,
+        controlsRight: controls.right,
+        barRight: document.querySelector('.report-tagbar').getBoundingClientRect().right,
+        headers: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) { return th.textContent; })
+      };
+    })()`);
+    assert.equal(initial.nav.length, 8);
+    assert.equal(initial.nav.filter((label) => label === "By tag").length, 1,
+      "the rail should show one By tag entry");
+    assert.equal(initial.nav.includes("FTE-days by tag"), false);
+    assert.equal(initial.nav.includes("Allocation by tag"), false);
+    assert.equal(initial.current, "By tag");
+    assert.equal(initial.heading, "FTE-days by tag");
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
+    assert.deepEqual(initial.measurePressed, ["true", "false"]);
+    assert.deepEqual(initial.modePressed, ["true", "false"], "Table is not the default mode");
+    assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
+    assert.ok(initial.measureRect.right <= initial.modeRect.left - 1,
+      "the two switches are not side by side");
+    assert.ok(Math.abs(initial.measureRect.bottom - initial.tagsBottom) <= 2,
+      "the measure switch is not bottom-aligned with the Tags row");
+    assert.ok(Math.abs(initial.modeRect.bottom - initial.tagsBottom) <= 2,
+      "the Table/Area switch is not bottom-aligned with the Tags row");
+    assert.ok(Math.abs(initial.controlsRight - initial.barRight) <= 1,
+      "the control group is not right-aligned in the bar");
+    assert.deepEqual(initial.headers.slice(0, 4), ["Tag", "Jan", "Total", "Of plan"]);
+
+    /* --- switching to Allocation keeps Table and remounts headers/cells --- */
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var card = document.querySelector('.report-tagcard');
+      if (!card || document.querySelector('.report__heading').textContent !== 'Allocation by tag') return false;
+      return [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }).join(',') === 'Tag,Jan,Total';
+    })()`, "Allocation measure never switched the heading and table headers");
+    const allocation = await browser.evaluate(`(function () {
+      function cardInfo(card) {
+        var rows = [].slice.call(card.querySelectorAll('tbody tr'));
+        return {
+          key: card.querySelector('.report-card__key').textContent,
+          head: card.querySelector('.report-card__head').textContent.trim(),
+          thead: [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
+          rows: rows.map(function (tr) {
+            return {
+              cells: [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.textContent; }),
+              over: [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.classList.contains('is-over'); })
+            };
+          })
+        };
+      }
+      var cards = [].slice.call(document.querySelectorAll('.report-tagcard')).map(cardInfo);
+      var total = document.querySelector('.report-tagcards__total');
+      var totalRow = total ? total.querySelector('tbody tr') : null;
+      return {
+        heading: document.querySelector('.report__heading').textContent,
+        sub: document.querySelector('.report__sub').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        cards: cards,
+        total: totalRow ? {
+          cells: [].slice.call(totalRow.querySelectorAll('td')).map(function (td) { return td.textContent; }),
+          over: [].slice.call(totalRow.querySelectorAll('td')).map(function (td) { return td.classList.contains('is-over'); }),
+          thead: [].slice.call(total.querySelectorAll('thead th')).map(function (th) { return th.textContent; })
+        } : null,
+        tableText: document.querySelector('.report-tagcards').textContent
+      };
+    })()`);
+    assert.equal(allocation.heading, "Allocation by tag");
+    assert.match(allocation.sub, /share of the capacity/);
+    assert.match(allocation.sub, /over-allocation/);
+    assert.deepEqual(allocation.measurePressed, ["false", "true"]);
+    assert.deepEqual(allocation.modePressed, ["true", "false"], "switching measure disturbed the mode");
+    assert.deepEqual(allocation.cards.map((c) => c.key), ["api", "skill", "No key"]);
+    allocation.cards.forEach((card) => {
+      assert.equal(card.head, card.key, "a card head is not just the key");
+      assert.deepEqual(card.thead, ["Tag", "Jan", "Total"]);
+      assert.equal(card.thead.includes("Of plan"), false);
+      card.rows.forEach((row) => {
+        row.cells.slice(1).forEach((text) => {
+          assert.match(text, /^(-|\d+%)$/, card.key + " has a non-percentage figure: " + text);
+        });
+      });
+    });
+    assert.deepEqual(allocation.cards[0].rows[0].cells, ["Solar", "100%", "100%"]);
+    assert.deepEqual(allocation.cards[0].rows[1].cells, ["Lunar", "50%", "50%"]);
+    assert.deepEqual(allocation.cards[0].rows[2].cells, ["api total", "150%", "150%"]);
+    assert.equal(allocation.cards[0].rows[2].over[1], true, "150% is not marked over-allocated");
+    assert.equal(allocation.cards[0].rows[2].over[2], true, "150% is not marked over-allocated in Total");
+    assert.deepEqual(allocation.cards[1].rows[0].cells, ["Backend", "150%", "150%"]);
+    assert.deepEqual(allocation.cards[2].rows[0].cells, ["Review", "100%", "100%"]);
+    assert.deepEqual(allocation.cards[2].rows[1].cells, ["Untagged", "25%", "25%"]);
+    assert.deepEqual(allocation.cards[2].rows[2].cells, ["No key total", "125%", "125%"]);
+    assert.ok(allocation.total, "the plan closing Total row is missing");
+    assert.deepEqual(allocation.total.thead, ["Tag", "Jan", "Total"]);
+    assert.deepEqual(allocation.total.cells, ["Total", "175%", "175%"]);
+    assert.equal(allocation.total.over[1], true, "the plan utilisation is not marked over-allocated");
+
+    /* --- allocation cards align columns and obey the selected-only chips -- */
+    const allocCols = await browser.evaluate(`(function () {
+      var tables = [].slice.call(document.querySelectorAll('.report-tagcards .report-table'));
+      return tables.map(function (t) {
+        return [].slice.call(t.querySelectorAll('thead th')).map(function (th) {
+          var r = th.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        });
+      });
+    })()`);
+    assert.ok(allocCols.length >= 4, "expected three key cards and the Total card");
+    for (let c = 0; c < allocCols[0].length; c++) {
+      for (let t = 1; t < allocCols.length; t++) {
+        assert.ok(Math.abs(allocCols[t][c].left - allocCols[0][c].left) <= 1.5,
+          "Allocation column " + c + " left edge differs");
+        assert.ok(Math.abs(allocCols[t][c].right - allocCols[0][c].right) <= 1.5,
+          "Allocation column " + c + " right edge differs");
+      }
+    }
+    await clickChipByText(browser, ".report-tags--keys", "api");
+    await until(browser, `[].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    }).join(',') === 'skill,No key'`, "deselecting a key never removed its Allocation card");
+    await clickChipByText(browser, ".report-tags--keys", "api");
+    await until(browser, `[].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    }).join(',') === 'api,skill,No key'`, "reselecting a key never restored its Allocation card");
+    await clickChipByText(browser, ".report-tags--tags", "Review");
+    await until(browser, `[].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    }).join(',') === 'api,skill'`, "deselecting the keyless tag never hid the No key Allocation card");
+    await clickChipByText(browser, ".report-tags--tags", "Review");
+    await until(browser, `(function () {
+      var card = [].slice.call(document.querySelectorAll('.report-tagcard')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'No key';
+      });
+      return !!card && [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) {
+        return tr.querySelector('td').textContent;
+      }).join(',') === 'Review,Untagged,No key total';
+    })()`, "reselecting the keyless tag never brought Untagged back in Allocation");
+    await clickChipByText(browser, ".report-tags--tags", "All");
+    await until(browser, `(function () {
+      var notes = [].slice.call(document.querySelectorAll('.report__note'));
+      return notes.some(function (n) { return n.textContent.indexOf('Nothing is selected yet') === 0; }) &&
+        document.querySelectorAll('.report-tagcard').length === 0;
+    })()`, "clearing every tag never drew the empty-selection line in Allocation");
+    await clickChipByText(browser, ".report-tags--tags", "All");
+    await until(browser, "document.querySelectorAll('.report-tagcard').length === 3",
+      "restoring every tag never restored the Allocation cards");
+
+    /* --- filters narrow both measures to the same keys and rows ----------- */
+    const sharedStructure = async () => {
+      await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+      await until(browser, "document.querySelector('.report__heading').textContent === 'Allocation by tag'",
+        "allocation heading did not return");
+      const next = await browser.evaluate(tableStructureExpression());
+      await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+      await until(browser, "document.querySelector('.report__heading').textContent === 'FTE-days by tag'",
+        "FTE-days heading did not return");
+      const days = await browser.evaluate(tableStructureExpression());
+      return { allocation: next, days: days };
+    };
+    // Clicking the already-pressed Allocation button is a no-op, so switch to
+    // FTE first on the shared helper's path.
+    const unfiltered = await sharedStructure();
+    assert.deepEqual(unfiltered.allocation, unfiltered.days);
+    assert.deepEqual(unfiltered.allocation.map((b) => b.key), ["api", "skill", "No key"]);
+    await browser.evaluate(`(function () {
+      var input = document.getElementById('filter-input');
+      input.value = 'Borealis';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await until(browser, `(function () {
+      var keys = [].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+        return c.querySelector('.report-card__key').textContent;
+      });
+      return keys.join(',') === 'api,skill';
+    })()`, "the Filter never narrowed the By tag table");
+    const filtered = await sharedStructure();
+    assert.deepEqual(filtered.allocation, filtered.days,
+      "the Filter leaves different rows under the two measures");
+    assert.deepEqual(filtered.allocation, [
+      { key: "api", rows: ["Lunar"] },
+      { key: "skill", rows: ["Backend"] }
+    ]);
+    await browser.evaluate(`(function () {
+      var input = document.getElementById('filter-input');
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await until(browser, "document.querySelectorAll('.report-tagcard').length === 3",
+      "clearing the Filter never restored the By tag cards");
+
+    /* --- Allocation area charts: percentage ticks, readout and no capacity - */
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, "document.querySelector('.report__heading').textContent === 'Allocation by tag'",
+      "Allocation heading did not return before Area");
+    await clickPage(browser, '.report-mode__btn[data-mode="area"]');
+    await until(browser, "!!document.querySelector('.report-areagrid')", "Allocation Area never drew its grid");
+    await until(browser, chartsFitted(), "the Allocation area charts never fitted their card widths");
+    const area = await browser.evaluate(`(function () {
+      function info(card) {
+        var svg = card.querySelector('.report-area__chart');
+        var ticks = [].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; });
+        return {
+          key: card.querySelector('.report-card__key').textContent,
+          head: card.querySelector('.report-card__head').textContent.trim(),
+          legend: [].slice.call(card.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
+          pctTicks: ticks.filter(function (t) { return /%$/.test(t); }),
+          hasNaN: /NaN/.test(svg.textContent) || /NaN/.test([].slice.call(svg.querySelectorAll('path')).map(function (p) { return p.getAttribute('d'); }).join(' '))
+        };
+      }
+      return {
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        cards: [].slice.call(document.querySelectorAll('.report-area')).map(info)
+      };
+    })()`);
+    assert.deepEqual(area.measurePressed, ["false", "true"]);
+    assert.deepEqual(area.modePressed, ["false", "true"]);
+    assert.deepEqual(area.cards.map((c) => c.key), ["api", "skill", "No key"]);
+    area.cards.forEach((card) => {
+      assert.equal(card.head, card.key);
+      assert.ok(card.pctTicks.length >= 2, card.key + " has no percentage y ticks");
+      assert.equal(card.pctTicks[0], "0%");
+      assert.equal(card.hasNaN, false, card.key + " chart printed NaN");
+      assert.equal(card.legend.some((label) => /[%0-9]/.test(label)), false,
+        card.key + " legend still prints figures");
+    });
+    assert.equal(area.cards[0].pctTicks.at(-1), "150%", "the api chart clipped a share above 100%");
+    assert.equal(area.cards[1].pctTicks.at(-1), "150%", "the skill chart clipped a share above 100%");
+    assert.equal(area.cards[2].pctTicks.at(-1), "125%", "the No key chart clipped a share above 100%");
+    assert.deepEqual(area.cards[0].legend, ["Solar", "Lunar"]);
+    assert.deepEqual(area.cards[1].legend, ["Backend"]);
+    assert.deepEqual(area.cards[2].legend, ["Review", "Untagged"]);
+
+    // Hover the skill chart's January band: the readout states the key's share
+    // total and the hovered band's share with its percentage.
+    const point = await browser.evaluate(`(function () {
+      var card = [].slice.call(document.querySelectorAll('.report-area')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'skill';
+      });
+      var svg = card.querySelector('.report-area__chart');
+      svg.scrollIntoView({ block: 'center' });
+      var r = svg.getBoundingClientRect();
+      var vb = svg.viewBox.baseVal;
+      var plotW = vb.width - 42 - 10;
+      var plotH = vb.height - 12 - 30;
+      var x = 42 + plotW / 2;
+      var y = 12 + plotH - (0.75 / 1.5) * plotH;
+      return {
+        x: r.left + (x / vb.width) * r.width,
+        y: r.top + (y / vb.height) * r.height
+      };
+    })()`);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y, button: "none" });
+    await until(browser, `(function () {
+      var card = [].slice.call(document.querySelectorAll('.report-area')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'skill';
+      });
+      return card.querySelector('.report-area__chart').classList.contains('is-reading');
+    })()`, "hovering the Allocation chart never drew the ruler");
+    const hover = await browser.evaluate(`(function () {
+      var card = [].slice.call(document.querySelectorAll('.report-area')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'skill';
+      });
+      var svg = card.querySelector('.report-area__chart');
+      return {
+        words: svg.querySelector('.report-chart__readout-text').textContent,
+        live: card.querySelector('[role="status"]').textContent
+      };
+    })()`);
+    assert.equal(hover.words, "Jan: 150% \u00b7 Backend 150%");
+    assert.equal(hover.live, hover.words);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2, button: "none" });
+
+    // At Day zoom a Saturday offers no capacity: the chart geometry is zero
+    // height and the readout says no capacity, never 0% or NaN.
+    await clickPage(browser, '.zoom__btn[data-zoom="day"]');
+    await until(browser, `(function () {
+      var svg = document.querySelector('.report-area__chart');
+      return !!svg && svg.querySelectorAll('.report-chart__tick').length > 0 &&
+        /%/.test([].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; }).join(','));
+    })()`, "Day zoom never rebucketed the Allocation charts");
+    const keys = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      var words = svg.querySelector('.report-chart__readout-text');
+      svg.focus();
+      var first = words.textContent;
+      svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      var second = words.textContent;
+      svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      var saturday = words.textContent;
+      svg.blur();
+      return { first: first, second: second, saturday: saturday };
+    })()`);
+    assert.match(keys.first, /^1 Jan: /);
+    assert.match(keys.second, /^2 Jan: /);
+    assert.equal(keys.saturday, "3 Jan: no capacity");
+    assert.doesNotMatch(keys.saturday, /NaN|0%/);
+    const dayNaNs = await browser.evaluate(`(function () {
+      var svgs = [].slice.call(document.querySelectorAll('.report-area__chart'));
+      return svgs.some(function (svg) {
+        return /NaN/.test(svg.textContent) ||
+          /NaN/.test([].slice.call(svg.querySelectorAll('path')).map(function (p) { return p.getAttribute('d'); }).join(' '));
+      });
+    })()`);
+    assert.equal(dayNaNs, false, "a no-capacity bucket produced NaN geometry");
+
+    /* --- both settings persist through the config and restore on reload ---- */
+    await clickPage(browser, '.zoom__btn[data-zoom="month"]');
+    await until(browser, chartsFitted(), "Month zoom never restored the Allocation charts");
+    await waitNode(async () => {
+      const raw = JSON.parse(fs.readFileSync(app.configFile, "utf8"));
+      return raw.view && raw.view.reportView === "by-tag" &&
+        raw.view.reportTagMeasure === "allocation" && raw.view.reportTagMode === "area";
+    }, "the measure and display mode were never stored as view settings");
+    await openApp(browser, app.base, 1400, 900, ".report-areagrid", "/report.html");
+    await until(browser, chartsFitted(), "the Allocation area charts never fitted after reload");
+    const reloaded = await browser.evaluate(`(function () {
+      return {
+        heading: document.querySelector('.report__heading').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        ticks: [].slice.call(document.querySelector('.report-area__chart').querySelectorAll('.report-chart__tick'))
+          .map(function (t) { return t.textContent; }).filter(function (t) { return /%$/.test(t); })
+      };
+    })()`);
+    assert.equal(reloaded.heading, "Allocation by tag");
+    assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
+    assert.deepEqual(reloaded.modePressed, ["false", "true"]);
+    assert.ok(reloaded.ticks.includes("150%"), "the restored chart lost its percentage scale");
+
+    /* --- an old allocation-by-tag stored view opens Allocation ------------ */
+    await openApp(browser, oldApp.base, 1400, 900, ".report-tagcontrols", "/report.html");
+    const migrated = await browser.evaluate(`(function () {
+      var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
+      return {
+        current: current ? current.textContent.trim() : null,
+        heading: document.querySelector('.report__heading').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        headers: (function () {
+          var card = document.querySelector('.report-tagcard');
+          return card ? [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }) : [];
+        })()
+      };
+    })()`);
+    assert.equal(migrated.current, "By tag");
+    assert.equal(migrated.heading, "Allocation by tag");
+    assert.deepEqual(migrated.measurePressed, ["false", "true"]);
+    assert.deepEqual(migrated.modePressed, ["true", "false"]);
+    assert.deepEqual(migrated.headers, ["Tag", "Jan", "Total"]);
   } finally {
     await browser.kill();
   }

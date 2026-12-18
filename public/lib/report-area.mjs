@@ -13,7 +13,7 @@
  */
 import { SLOT_COUNT } from "./palette.mjs";
 import { chartCeiling, chartX, chartY } from "./chart.mjs";
-import { reportFigure } from "./report.mjs";
+import { reportFigure, reportShareFigure } from "./report.mjs";
 
 // The chart frame in CSS pixels: the height and padding are fixed, and the
 // width is the fallback the browser replaces with the card's measured width so
@@ -156,6 +156,27 @@ export function areaReadoutText(bucketLabel, total, band) {
   return head + " \u00b7 " + band.label + " " + reportFigure(band.value);
 }
 
+// What the Allocation measure's ruler states: the bucket's label and the key's
+// share of the capacity offered in it, then the hovered band's own share with
+// its percentage. A bucket the plan offers nothing in has no share to state,
+// so it says `no capacity` rather than printing 0% or NaN; a band with no
+// share there reads as the report's dash.
+export function areaAllocationReadoutText(bucketLabel, total, band) {
+  const totalShown = typeof total === "number" && isFinite(total);
+  const head = String(bucketLabel) + ": " + (totalShown ? reportShareFigure(total) : "no capacity");
+  if (!band) return head;
+  const bandShown = typeof band.value === "number" && isFinite(band.value);
+  return head + " \u00b7 " + band.label + " " + (bandShown ? reportShareFigure(band.value) : "-");
+}
+
+// The readout for either measure, so the app's chart draws one line through
+// the rules and cannot print a share in the FTE-days wording or the reverse.
+export function areaMeasureReadout(measure, bucketLabel, total, band) {
+  return measure === "allocation"
+    ? areaAllocationReadoutText(bucketLabel, total, band)
+    : areaReadoutText(bucketLabel, total, band);
+}
+
 // The vertical tick values and their whole-number labels: bottom, middle and
 // top of the friendly ceiling, with a duplicate dropped when a small ceiling
 // rounds the middle onto one of its ends.
@@ -171,6 +192,28 @@ export function areaYTicks(max) {
   }
   out.push({ value: top, label: topLabel });
   return out;
+}
+
+// The same three ticks with percentage labels, for the Allocation measure's
+// charts: the friendly ceiling is applied to the share maximum, so a plan over
+// 100% keeps its top tick above the stack rather than clipping it.
+export function areaPercentYTicks(max) {
+  const top = Number.isFinite(max) && max > 0 ? max : 1;
+  const label = function (value) { return Math.round(value * 100) + "%"; };
+  const topLabel = label(top);
+  const out = [{ value: 0, label: label(0) }];
+  const midLabel = label(top / 2);
+  if (midLabel !== label(0) && midLabel !== topLabel) {
+    out.push({ value: top / 2, label: midLabel });
+  }
+  out.push({ value: top, label: topLabel });
+  return out;
+}
+
+// The y ticks for the active measure, so the chart never has to repeat the
+// percentage rule or choose a scale format of its own.
+export function areaMeasureTicks(measure, max) {
+  return measure === "allocation" ? areaPercentYTicks(max) : areaYTicks(max);
 }
 
 // The bucket labels' own minimum x gap in CSS pixels: room for the longest
