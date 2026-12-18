@@ -148,6 +148,38 @@ test("the list groups by work item inside each Project, one row for several link
   assert.equal(single.archived, true);
 });
 
+test("the Project root row and a shared-item Assignment row stay separate, n/m over Assignments only", () => {
+  const plan = {
+    projects: [{ id: "atlas", name: "Atlas", link: { workItemId: 39, workItemType: "Epic", datesAssumed: false } }],
+    people: [{ id: "anna", name: "Anna Meier" }, { id: "ben", name: "Ben Falk" }],
+    adoBaselines: { "39": { rev: 2, workItemType: "Epic", values: { title: "Atlas" } } },
+    assignments: [
+      { id: "a-one", projectId: "atlas", personId: "anna", name: "Atlas",
+        link: { workItemId: 39, workItemType: "Epic", datesAssumed: false } },
+      { id: "a-two", projectId: "atlas", personId: "ben", name: "Atlas",
+        link: { workItemId: 39, workItemType: "Epic", datesAssumed: false } }
+    ]
+  };
+  const group = linkGroups(plan)[0];
+  // The Project record is the root row alone; it does not absorb the
+  // Assignments that share its work item.
+  assert.equal(group.rows.length, 2);
+  assert.equal(group.rows[0].kind, "project");
+  assert.equal(group.rows[0].workItemId, 39);
+  assert.deepEqual(group.rows[0].records.map((record) => record.recordId), ["atlas"]);
+  assert.equal(group.rows[1].workItemId, 39);
+  assert.equal(group.rows[1].records.length, 2);
+  assert.deepEqual(group.rows[1].records.map((record) => record.kind), ["assignment", "assignment"]);
+  // The Project root count is N distinct work items over the Assignment rows
+  // (the Project's own item when Assignments link it, 0 when none) times M
+  // Assignment records under the Project, archived included.
+  const items = new Set(group.rows.slice(1).map((row) => row.workItemId)).size;
+  const assignments = group.rows.reduce((sum, row) =>
+    sum + row.records.filter((record) => record.kind === "assignment").length, 0);
+  assert.equal(items, 1);
+  assert.equal(assignments, 2);
+});
+
 test("a row carries the item's identity and never its baseline", () => {
   const rows = linkGroups(linkedPlan())[0].rows;
   // The name is the record's own, empty when it has none: the panel says "an
@@ -266,12 +298,16 @@ test("the summary names the count, the quiet Assignment note and the terse badge
   assert.match(OPERATIONS, /var linksSummary = el\("span", "ado__links-summary"\);\s*linksSummary\.id = "ado-link-count";/);
   assert.match(OPERATIONS, /var linksQuiet = el\("span", "ado__links-quiet"\);\s*linksQuiet\.hidden = true;/);
   assert.match(OPERATIONS, /var linksBadges = el\("span", "ado__links-badges"\);/);
-  assert.match(DRAW, /linksSummary\.textContent = linkedHeadline\(rows\.length\);/);
-  assert.match(DRAW, /linksQuiet\.textContent = linkedAssignmentNote\(rows\.length, assignmentCountAll\);/);
+  // The headline and the quiet count count distinct work items, so a Project
+  // root row and an Assignment row sharing a work item read as one item.
+  assert.match(DRAW, /var items = linkedItemCount\(rows\);/);
+  assert.match(DRAW, /linksSummary\.textContent = linkedHeadline\(items\);/);
+  assert.match(DRAW, /linksQuiet\.textContent = linkedAssignmentNote\(items, assignmentCountAll\);/);
+  assert.match(STATE, /function linkedItemCount\(rows\) \{\s*return dedupeIds\(\(rows \|\| \[\]\)\.map\(function \(row\) \{ return row\.workItemId; \}\)\)\.length;/);
   assert.match(DRAW, /linksQuiet\.hidden = linksQuiet\.textContent === "";/);
   // The badge counts come from the rows and the session's own findings.
-  assert.match(DRAW, /var conflicted = rows\.filter\(function \(row\) \{ return conflictsOn\(row\)\.length > 0; \}\)\.length;/);
-  assert.match(DRAW, /var gone = rows\.filter\(function \(row\) \{/);
+  assert.match(DRAW, /var conflicted = dedupeIds\(rows\.filter\(function \(row\) \{\s*return conflictsOn\(row\)\.length > 0;/);
+  assert.match(DRAW, /var gone = dedupeIds\(rows\.filter\(function \(row\) \{/);
   assert.match(DRAW, /var archived = rows\.reduce\(function \(sum, row\) \{/);
   assert.match(DRAW, /var assignmentCountAll = rows\.reduce\(function \(sum, row\) \{/);
   assert.match(DRAW, /linkedBadges\(conflicted, gone, archived\)\.forEach\(function \(badge\) \{/);
@@ -343,7 +379,7 @@ test("the list has one expandable Project root row per group with a two-level co
   assert.match(STATE, /function projectKey\(group\) \{/);
   assert.match(STATE, /function projectRootOf\(group\) \{/);
   assert.match(STATE, /function childRowsOf\(group\) \{/);
-  assert.match(TREE, /function projectCountText\(childRows, group\) \{[\s\S]*var workItems = childRows\.length;\s*var assignments = assignmentCount\(group\.rows \|\| \[\]\);/);
+  assert.match(TREE, /function projectCountText\(childRows, group\) \{[\s\S]*var workItems = dedupeIds\(\(childRows \|\| \[\]\)\.map\(function \(row\) \{ return row\.workItemId; \}\)\)\.length;\s*var assignments = assignmentCount\(group\.rows \|\| \[\]\);/);
   assert.match(TREE, /return workItems \+ \(workItems === 1 \? " work item" : " work items"\) \+\s*" \\u00b7 " \+ assignments \+ \(assignments === 1 \? " Assignment" : " Assignments"\);/);
   assert.match(TREE, /function projectNode\(group\) \{[\s\S]*var root = projectRootOf\(group\);\s*var childRows = childRowsOf\(group\);\s*var open = projectIsOpen\(group\);/);
   // Disclosure button with aria-expanded and the shared triangle, and the
@@ -391,10 +427,11 @@ test("default expansion is collapsed for Projects; findings open the Project anc
   assert.match(STATE, /function projectIsOpen\(group\) \{\s*return !!projectOpen\[projectKey\(group\)\];\s*\}/);
   assert.match(TREE, /function linksTree\(\) \{[\s\S]*tree\.appendChild\(projectNode\(group\)\);[\s\S]*if \(!projectIsOpen\(group\)\) return;[\s\S]*childRowsOf\(group\)\.forEach\(function \(row\) \{/);
   // Every linked Assignment record is one flat row in order; findings are drawn
-  // once after the work item's last Assignment row, and the Project root's
-  // findings before any children below.
-  assert.match(TREE, /if \(root\) appendFindings\(tree, root, rowStateOf\(root\)\);/);
-  assert.match(TREE, /var records = row\.records \|\| \[\];\s*records\.forEach\(function \(record, index\) \{\s*tree\.appendChild\(assignmentRow\(group, row, record, index, records\.length\)\);\s*\}\);\s*appendFindings\(tree, row, rowStateOf\(row\)\);/);
+  // once per work item: the Project root's before any children below, and a
+  // child's only when its work item has not already drawn them.
+  assert.match(TREE, /if \(root\) drawFindings\(root\);/);
+  assert.match(TREE, /var records = row\.records \|\| \[\];\s*records\.forEach\(function \(record, index\) \{\s*tree\.appendChild\(assignmentRow\(group, row, record, index, records\.length\)\);\s*\}\);\s*drawFindings\(row\);/);
+  assert.match(TREE, /var findingsDrawn = \{\};\s*function drawFindings\(row\) \{\s*if \(!row\) return;\s*var key = itemKey\(row\.workItemId\);\s*if \(findingsDrawn\[key\]\) return;\s*findingsDrawn\[key\] = true;\s*appendFindings\(tree, row, rowStateOf\(row\)\);/);
   // Opening a Project closes any open menu and redraws from local state.
   assert.match(TREE, /projectOpen\[projectKey\(group\)\] = !projectIsOpen\(group\);\s*closeRowMenu\(false\);\s*drawLinks\(\);/);
   assert.doesNotMatch(TREE, /itemOpen\[|itemIsOpen\[/);
@@ -569,15 +606,39 @@ test("Project menus name the Project-only and Project-and-children scopes with e
   // Withholding a Project+children action with nothing underneath explains why.
   assert.match(MENU, /childrenTitle = "This Project has no linked child work items underneath it, so there is nothing to sync with work item #" \+ rootId \+ "\.";/);
   assert.match(MENU, /allTitle = allDisabled\s*\? "This Project has no linked child work items or Assignments underneath it, so there is nothing more to unlink with work item #" \+ rootId \+ "\."/);
-  assert.match(MENU, /disabled: !connection\.enabled \|\| rootGone \|\| childCount === 0,/);
+  assert.match(MENU, /disabled: !connection\.enabled \|\| rootGone \|\| otherChildCount === 0,/);
   assert.match(MENU, /disabled: allDisabled,/);
-  // Titles say exactly what stays.
+  // Titles say exactly what stays, with the count of other child work items
+  // and the Assignments sharing the Project's own item named separately.
   assert.match(MENU, /Syncs only this Project's work item #" \+ rootId \+ "; its "/);
-  assert.match(MENU, /stay linked and are not read or written\./);
-  assert.match(MENU, /Unlinks only the Project record from work item #" \+ rootId \+ ": its "/);
-  assert.match(MENU, /stay linked\. The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back\./);
+  assert.match(MENU, /otherChildCount \+ " child work item" \+ \(otherChildCount === 1 \? "" : "s"\) \+ " and their " \+\s*otherChildAssignments \+ " Assignment"/);
+  assert.match(MENU, /stay linked and are not read or written\." \+ sharedNote\);/);
+  assert.match(MENU, /Unlinks only the Project record from work item #" \+ rootId \+ ": its " \+ otherChildCount/);
+  assert.match(MENU, /" stay linked" \+ \(sharedAssignments > 0/);
+  assert.match(MENU, /". The Project's name, colour, tags and notes are unchanged, and one Undo brings the link back.",/);
   assert.match(MENU, /Everything else on the plan stays, and each record's dates, share, tags, note and name are unchanged\./);
   assert.match(MENU, /The Project record itself has no link and stays as it is; each record's dates, share, tags, note and name are unchanged\./);
+});
+
+test("shared Project-item menus name the shared Assignments and dedupe the sync id set", () => {
+  // The shared Assignments are counted apart from other child work items, and
+  // the Project-and-children sync id set dedupes the shared work item id.
+  assert.match(MENU, /var otherChildRows = childRows\.filter\(function \(row\) \{\s*return Number\(row\.workItemId\) !== rootId;/);
+  assert.match(MENU, /var sharedChildRows = childRows\.filter\(function \(row\) \{\s*return Number\(row\.workItemId\) === rootId;/);
+  assert.match(MENU, /var sharedNote = sharedAssignments > 0\s*\? " Its " \+ sharedAssignments \+ " linked Assignment" \+ \(sharedAssignments === 1 \? "" : "s"\) \+\s*" on work item #" \+ rootId \+ " are read and written with the Project\."/);
+  assert.match(MENU, /var projectAllIds = dedupeIds\(\[rootId\]\.concat\(childIds\)\);/);
+  assert.match(MENU, /disabled: !connection\.enabled \|\| rootGone \|\| otherChildCount === 0,/);
+  assert.match(MENU, /if \(otherChildCount === 0\) \{ refuseSync\(childrenTitle\); return; \}/);
+  // Unlink this Project keeps the shared Assignments linked and says so;
+  // Unlink this Project and all its children still targets every child record
+  // including a shared-item Assignment.
+  assert.match(MENU, /on work item #" \+ rootId \+ " stay linked too"/);
+  assert.match(MENU, /var projectAndChildrenTargets = \(rootRecord \? \[recordTarget\(rootRecord\)\] : \[\]\)\.concat\(childTargets\);/);
+  // A shared-item Assignment is a flat Assignment row with the same work item
+  // id as the Project root row, and the Project root row's shared count is 0
+  // because the root's own record list does not absorb Assignment records.
+  const rootLink = /linkCell\.appendChild\(root \? adoItemNode\(root\.link, \(root\.records \|\| \[\]\)\.length - 1\) : adoItemNode\(null\)\);/;
+  assert.match(TREE, rootLink);
 });
 
 test("Assignment menus offer only Sync work item #N and Unlink this Assignment", () => {
@@ -695,6 +756,19 @@ test("the two paragraphs are gone, and the presses carry what they said", () => 
   assert.match(APP, /var ADO_IMPORT_TIP = ADO_WORK_ITEM_SHAPES \+/);
   assert.match(APP, /var ADO_SYNC_TIP = /);
   assert.match(APP, /var ADO_ROW_SYNC_TIP = /);
+});
+
+test("dragging a linked Project asks the store to inherit its link, and an unlinked one stays unlinked", () => {
+  const CREATE = sourceFrom("function createAssignment(project, personId, dayIdx) {",
+    "/*\n * Duplicate an Assignment where it already is");
+  assert.match(CREATE, /if \(hasLink\(project\.link\)\) payload\.inheritProjectLink = true;/);
+  assert.match(CREATE, /postAssignment\(payload\);/);
+  // The client sends the flag only: the name, thin link and shared baseline
+  // are the store's to read from the Project rather than trusting a payload.
+  assert.doesNotMatch(CREATE, /\blink\s*:|\bbaseline\s*:|\bname\s*:/);
+  // Other creation paths stay plain: the New assignment panel and paste send
+  // no inherit flag.
+  assert.equal((APP.match(/inheritProjectLink/g) || []).length, 1);
 });
 
 test("the panel's own subtitle stays: it says what the panel is and where the connection lives", () => {

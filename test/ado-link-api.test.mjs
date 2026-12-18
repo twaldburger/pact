@@ -239,7 +239,7 @@ test("the link route refuses an archived or already-linked Assignment and writes
   assert.equal(app.stub.calls.length, 0);
 });
 
-test("the link route refuses a project-level work item and a Project mismatch naming both", async () => {
+test("the link route refuses a project-level work item not linked by the Assignment's own Project and a Project mismatch naming both", async () => {
   const app = await start({
     plan: (plan) => {
       plan.assignments.push({
@@ -249,10 +249,13 @@ test("the link route refuses a project-level work item and a Project mismatch na
     }
   });
   const before = app.store.get();
+  // The Invoices Project links no work item, so its project-level item cannot
+  // be linked to one of its Assignments yet.
   const projectLevel = await linkOf(app, { assignmentId: "hand-drawn", id: 1000 });
   assert.equal(projectLevel.status, 409);
-  assert.match(projectLevel.json.error, /project-level type/);
-  assert.match(projectLevel.json.error, /becomes a Project through an import/);
+  assert.match(projectLevel.json.error, /Epic, a project-level type/);
+  assert.match(projectLevel.json.error, /can only be linked to an Assignment on the Project that already links it/);
+  assert.match(projectLevel.json.error, /the Project "Invoices" has no linked work item/);
   const mismatch = await linkOf(app, { assignmentId: "atlas-block", id: 1001 });
   assert.equal(mismatch.status, 409);
   assert.match(mismatch.json.error, /sits under the Project "Invoices"/);
@@ -261,21 +264,62 @@ test("the link route refuses a project-level work item and a Project mismatch na
   assert.equal(app.store.historyDepth().undo, 0);
 });
 
-test("the link route refuses the store's Project-and-Assignment invariant clearly", async () => {
+test("the link route allows an Assignment its own Project's project-level item, keeping its name and shared baseline", async () => {
+  const PROJECT_BASELINE = { rev: 3, workItemType: "Epic", values: { title: "Invoices" } };
   const app = await start({
     plan: (plan) => {
       plan.projects.filter((project) => project.id === "invoices")[0].link = {
-        workItemId: 1001, workItemType: "Feature", datesAssumed: false
+        workItemId: 1000, workItemType: "Epic", datesAssumed: false
       };
-      plan.adoBaselines = {
-        "1001": { rev: 7, workItemType: "Feature", values: { title: "PDF export" } }
+      plan.adoBaselines = { "1000": PROJECT_BASELINE };
+      plan.assignments.push({
+        id: "second-block", projectId: "invoices", personId: "ben",
+        start: day(2), end: day(12), share: 20, name: "Another name", tags: [], note: ""
+      });
+    }
+  });
+  const baselineBefore = structuredClone(stored(app).adoBaselines["1000"]);
+  const first = await linkOf(app, { assignmentId: "hand-drawn", id: 1000 });
+  assert.equal(first.status, 200, first.text);
+  assert.match(first.json.line, /^Linked Epic #1000 to "Hand-drawn block"/);
+  const saved = assignmentIn(app, "hand-drawn");
+  assert.equal(saved.name, "Hand-drawn block");
+  assert.equal(saved.start, day(2));
+  assert.equal(saved.end, day(12));
+  assert.equal(saved.share, 60);
+  assert.deepEqual(saved.tags, ["work:link"]);
+  assert.equal(saved.note, "kept on linking");
+  assert.deepEqual(saved.link, { workItemId: 1000, workItemType: "Epic", datesAssumed: false });
+  assert.deepEqual(stored(app).adoBaselines["1000"], baselineBefore);
+  // Multiple Assignments on that Project may link the same project-level item
+  // alongside the Project's own link.
+  const second = await linkOf(app, { assignmentId: "second-block", id: 1000 });
+  assert.equal(second.status, 200, second.text);
+  assert.equal(assignmentIn(app, "second-block").name, "Another name");
+  assert.equal(stored(app).assignments.filter((a) => a.link && a.link.workItemId === 1000).length, 2);
+  assert.equal(stored(app).projects.filter((p) => p.link && p.link.workItemId === 1000).length, 1);
+  assert.deepEqual(stored(app).adoBaselines["1000"], baselineBefore);
+});
+
+test("the link route refuses another project-level item than the Project's own linked one", async () => {
+  const app = await start({
+    plan: (plan) => {
+      plan.projects.filter((project) => project.id === "invoices")[0].link = {
+        workItemId: 1000, workItemType: "Epic", datesAssumed: false
       };
+      plan.adoBaselines = { "1000": { rev: 3, workItemType: "Epic", values: { title: "Invoices" } } };
+    },
+    items: {
+      1000: { rev: 3, fields: { "System.Title": "Invoices", "System.WorkItemType": "Epic" } },
+      1010: { rev: 2, fields: { "System.Title": "Other epic", "System.WorkItemType": "Epic" } }
     }
   });
   const before = app.store.get();
-  const res = await linkOf(app, { assignmentId: "hand-drawn", id: 1001 });
-  assert.equal(res.status, 400, res.text);
-  assert.match(res.json.error, /linked by both the Project "Invoices" and the Assignment/);
+  const res = await linkOf(app, { assignmentId: "hand-drawn", id: 1010 });
+  assert.equal(res.status, 409);
+  assert.match(res.json.error, /Other epic/);
+  assert.match(res.json.error, /Epic, a project-level type/);
+  assert.match(res.json.error, /the Project "Invoices" is linked to work item 1000 instead/);
   assert.deepEqual(app.store.get(), before);
 });
 

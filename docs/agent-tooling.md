@@ -254,7 +254,9 @@ previews the same choice. With no live People at all the import refuses and says
 a Person must be added to PACT first.
 
 **`ado sync` is the comparison the app makes**, over every work item the plan
-links to, one work item at a time: it compares **the title only** - start and end
+links to, one work item at a time: a work item linked by a Project and by one or
+more of that Project's Assignments is one group, read and written once. It
+compares **the title only** - start and end
 dates, iteration and owner are never compared, conflicted or written - and prints
 the counts (per work-item field), each item whose title moved and to which side,
 the moves a re-parented item offers, the items that are gone, and the ones Azure

@@ -1698,19 +1698,49 @@ test("store writes refuse creating or changing a live mismatched group, naming b
   assert.equal(store.get().assignments.filter((a) => a.link && a.link.workItemId === 92).length, 2);
 });
 
-test("a live Project link and live Assignment links on one item are refused by the store", () => {
+test("a live Project link and its own Assignments may share one item, while another Project's is refused", () => {
   const store = createStore(tempFile());
   const projectId = store.get().projects[0].id;
+  const otherProjectId = store.get().projects[1].id;
   store.updateProject(projectId, {
     link: { workItemId: 93, workItemType: "Epic", datesAssumed: false },
     baseline: { rev: 1, workItemType: "Epic", values: { title: store.get().projects[0].name } }
   });
-  assert.throws(() => store.createAssignment({
+  // One and then a second Assignment on that same Project may link the item.
+  store.createAssignment({
     projectId: projectId, personId: "anna", start: day(1), end: day(5), share: 50,
     name: "Under a linked Project item", tags: [], note: "", link: thinLink(93, false)
+  });
+  const second = store.createAssignment({
+    projectId: projectId, personId: "ben", start: day(1), end: day(5), share: 50,
+    name: "Under a linked Project item", tags: [], note: "", link: thinLink(93, false)
+  });
+  assert.equal(second.link.workItemId, 93);
+  assert.equal(store.get().assignments.filter((a) => a.link && a.link.workItemId === 93).length, 2);
+  // An Assignment from another Project sharing the Project's linked item is
+  // refused: with Atlas's own Assignments already on #93 the existing
+  // two-Projects rule names both Projects.
+  assert.throws(() => store.createAssignment({
+    projectId: otherProjectId, personId: "cara", start: day(1), end: day(5), share: 50,
+    name: "Stray", tags: [], note: "", link: thinLink(93, false)
   }), (err) => {
     assert.ok(err instanceof ValidationError);
-    assert.match(err.message, /linked by both the Project/);
+    assert.match(err.message, /sit on two Projects/);
+    return true;
+  });
+  // On an item only a Project links, an Assignment from another Project is
+  // refused naming the Project, the Assignment and the Assignment's Project.
+  store.updateProject(otherProjectId, {
+    link: { workItemId: 94, workItemType: "Epic", datesAssumed: false },
+    baseline: { rev: 1, workItemType: "Epic", values: { title: store.get().projects[1].name } }
+  });
+  assert.throws(() => store.createAssignment({
+    projectId: projectId, personId: "cara", start: day(1), end: day(5), share: 50,
+    name: "Stray", tags: [], note: "", link: thinLink(94, false)
+  }), (err) => {
+    assert.ok(err instanceof ValidationError);
+    assert.match(err.message, /is linked by the Project/);
+    assert.match(err.message, /must belong to that same Project/);
     return true;
   });
 });

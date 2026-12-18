@@ -1437,9 +1437,12 @@ export function adoLinkRefusals(plan) {
 
 /*
  * The rule for a live work item's links as a group: live linked Assignments on
- * one item share one Project, and a live Project link never shares its item with
- * live Assignments. Legacy plans still load with a mismatch; the store refuses to
- * create or change one, and a sync refuses the group with one of these sentences.
+ * one item share one Project, and when a live Project links that item every
+ * live Assignment on it belongs to that Project. One work item may therefore be
+ * linked by its Project and by one or more Assignments on that same Project; an
+ * Assignment from another Project is refused. Legacy plans still load with a
+ * mismatch; the store refuses to create or change one, and a sync refuses the
+ * group with one of these sentences.
  */
 export function adoLinkGroupRefusal(plan, workItemId) {
   const id = Number(workItemId);
@@ -1460,11 +1463,6 @@ export function adoLinkGroupRefusal(plan, workItemId) {
       assignments.push(assignment);
     }
   });
-  if (projects.length > 0 && assignments.length > 0) {
-    return "Work item #" + id + " is linked by both the Project \"" + (projects[0].name || "") +
-      "\" and the Assignment \"" + (assignments[0].name || "an unnamed Assignment") +
-      "\": a live work item may be linked by a Project or by Assignments, not both.";
-  }
   const projectIds = [];
   assignments.forEach(function (assignment) {
     if (!projectIds.includes(assignment.projectId)) projectIds.push(assignment.projectId);
@@ -1475,6 +1473,18 @@ export function adoLinkGroupRefusal(plan, workItemId) {
     });
     return "Assignments linked to work item #" + id + " sit on two Projects, " +
       names.join(" and ") + ": live Assignments linked to one work item must share one Project.";
+  }
+  if (projects.length > 0 && assignments.length > 0) {
+    const projectIdSet = projects.map(function (project) { return project.id; });
+    const stray = assignments.filter(function (assignment) {
+      return !projectIdSet.includes(assignment.projectId);
+    })[0];
+    if (stray) {
+      return "Work item #" + id + " is linked by the Project \"" + (projects[0].name || "") +
+        "\", while the Assignment \"" + (stray.name || "an unnamed Assignment") +
+        "\" sits on the Project \"" + (projectNames.get(stray.projectId) || "an unknown Project") +
+        "\": a live Assignment linked to a Project's work item must belong to that same Project.";
+    }
   }
   return "";
 }
@@ -1800,9 +1810,12 @@ export function workItemName(link) {
  * Every linked record the plan holds, grouped under the Project it sits on, in
  * the plan's own order: the Projects as the plan lists them, and inside each one
  * the Project's own link first and then its Assignments in the order the plan
- * holds them. The operations panel's list is drawn from this answer rather than
- * from a query of its own, so "which items are linked, and where does each sit"
- * has one reply.
+ * holds them. The Project's link is always its own root row and Assignments are
+ * grouped by their work item among themselves only, so an Assignment linked to
+ * the Project's own work item is a flat row beneath the root rather than being
+ * absorbed into it. The operations panel's list is drawn from this answer rather
+ * than from a query of its own, so "which items are linked, and where does each
+ * sit" has one reply.
  *
  * The plan handed in is the store's whole plan, archived records included: a
  * link on an archived record still needs a way off it, and the list is the one
@@ -1835,11 +1848,26 @@ export function linkGroups(plan) {
   (Array.isArray(source.people) ? source.people : []).forEach(function (person) {
     if (person) people.set(person.id, person);
   });
-  const add = function (projectId, kind, record) {
+  const addProject = function (project) {
+    const rows = rowsOf.get(project.id);
+    if (!rows) return;
+    const entry = linkedRecordOf("project", project, baselines, people);
+    rows.push({
+      workItemId: entry.link.workItemId,
+      link: entry.link,
+      records: [entry],
+      kind: entry.kind,
+      recordId: entry.recordId,
+      name: entry.name,
+      archived: entry.archived,
+      person: entry.person
+    });
+  };
+  const addAssignment = function (projectId, record) {
     const rows = rowsOf.get(projectId);
     const byItem = byItemOf.get(projectId);
     if (!rows || !byItem) return;
-    const entry = linkedRecordOf(kind, record, baselines, people);
+    const entry = linkedRecordOf("assignment", record, baselines, people);
     const id = entry.link.workItemId;
     let row = byItem.get(id);
     if (!row) {
@@ -1864,7 +1892,7 @@ export function linkGroups(plan) {
       row.archived = entry.archived;
       row.person = entry.person;
     } else {
-      // A work item with several records is one work-item row: the per-record
+      // Several Assignments on one work item share one row: the per-record
       // fields belong to its records, not to the row.
       row.kind = "";
       row.recordId = "";
@@ -1874,11 +1902,11 @@ export function linkGroups(plan) {
     }
   };
   projects.forEach(function (project) {
-    if (project && project.id && project.link) add(project.id, "project", project);
+    if (project && project.id && project.link) addProject(project);
   });
   assignments.forEach(function (assignment) {
     if (!assignment || !assignment.link) return;
-    add(assignment.projectId, "assignment", assignment);
+    addAssignment(assignment.projectId, assignment);
   });
   return groups.filter(function (group) { return group.rows.length > 0; });
 }
@@ -1985,8 +2013,23 @@ export function unlinkLine(facts) {
       ": its dates, share, tags and note are unchanged.";
   const remaining = Number(f.remaining) || 0;
   if (remaining <= 0) return kept;
-  return kept + " " + remaining + " other Assignment" + (remaining === 1 ? " stays" : "s stay") +
-    " linked to " + item + ".";
+  const assignments = f.remainingAssignments === undefined
+    ? remaining
+    : Math.max(0, Number(f.remainingAssignments) || 0);
+  const projects = f.remainingProjects === undefined
+    ? 0
+    : Math.max(0, Number(f.remainingProjects) || 0);
+  let what;
+  if (assignments > 0 && projects > 0) {
+    what = assignments + " other Assignment" + (assignments === 1 ? "" : "s") + " and " +
+      projects + " Project" + (projects === 1 ? "" : "s") + " stay linked to";
+  } else if (projects > 0) {
+    what = projects + " Project" + (projects === 1 ? " stays" : "s stay") + " linked to";
+  } else {
+    what = assignments + " other Assignment" + (assignments === 1 ? " stays" : "s stay") +
+      " linked to";
+  }
+  return kept + " " + what + " " + item + ".";
 }
 
 /*

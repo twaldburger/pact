@@ -940,7 +940,7 @@ test("Assignment unlink is single-record and Project-scoped unlink stays one bat
       })[0].click();
       return true;
     })()`);
-    await until(browser, "document.getElementById('pact-toast') && /Unlinked/.test(document.getElementById('pact-toast').textContent)",
+    await until(browser, "document.getElementById('pact-toast') && /^Unlinked User Story #41/.test(document.getElementById('pact-toast').textContent)",
       "the single unlink toast never appeared");
     const afterSingle = app.store.get();
     assert.equal(afterSingle.assignments.filter((a) => a.id === "single-c" && a.link).length, 0);
@@ -1025,6 +1025,312 @@ test("a large plan stays short when Projects are collapsed and expands within bo
       assert.ok(row.right <= expanded.tree.panel.right + 1, "a large-plan Assignment row overflowed");
       assert.ok(row.nameTitle.length > 0, "a large-plan name lost its native title");
     });
+  } finally {
+    await browser.kill();
+  }
+});
+
+/* --- a Project item shared with its Assignments -------------------------- */
+
+// Invoices links Epic #1000 and three of its Assignments link that same item
+// alongside it, plus one Assignment on Feature #1001 under it. Atlas links Epic
+// #39 with one Assignment on User Story #40. Borealis has no link (for the drag
+// test below). Baselines deliberately differ from some names so a preview finds
+// one title line on the shared Project item and one on #40.
+function sharedProjectItemPlan() {
+  const plan = seedPlan();
+  plan.ado = MAPPING;
+  plan.projects = [
+    { id: "atlas", name: "Atlas", colour: 1, notes: "", tags: [],
+      link: { workItemId: 39, workItemType: "Epic", datesAssumed: false } },
+    { id: "invoices", name: "Older Invoices", colour: 4, notes: "", tags: [],
+      link: { workItemId: 1000, workItemType: "Epic", datesAssumed: false } },
+    { id: "borealis", name: "Borealis", colour: 3, notes: "", tags: [] }
+  ];
+  plan.assignments = [
+    { id: "atlas-one", projectId: "atlas", personId: "anna", start: day(0), end: day(10),
+      share: 30, name: "Renamed in ADO", tags: [], note: "",
+      link: { workItemId: 40, workItemType: "User Story", datesAssumed: false } },
+    { id: "invoices-one", projectId: "invoices", personId: "anna", start: day(0), end: day(10),
+      share: 30, name: "Older Invoices", tags: [], note: "",
+      link: { workItemId: 1000, workItemType: "Epic", datesAssumed: false } },
+    { id: "invoices-two", projectId: "invoices", personId: "ben", start: day(0), end: day(10),
+      share: 30, name: "Older Invoices", tags: [], note: "",
+      link: { workItemId: 1000, workItemType: "Epic", datesAssumed: false } },
+    { id: "invoices-three", projectId: "invoices", personId: "cara", start: day(0), end: day(10),
+      share: 20, name: "Older Invoices", tags: [], note: "",
+      link: { workItemId: 1000, workItemType: "Epic", datesAssumed: false } },
+    { id: "invoices-child", projectId: "invoices", personId: "cara", start: day(0), end: day(10),
+      share: 20, name: "PDF export", tags: [], note: "",
+      link: { workItemId: 1001, workItemType: "Feature", datesAssumed: false } }
+  ];
+  plan.adoBaselines = {
+    "39": { rev: 1, workItemType: "Epic", values: { title: "Atlas" } },
+    "40": { rev: 5, workItemType: "User Story", values: { title: "Renamed in ADO" } },
+    "1000": { rev: 3, workItemType: "Epic", values: { title: "Older Invoices" } },
+    "1001": { rev: 7, workItemType: "Feature", values: { title: "PDF export" } }
+  };
+  return plan;
+}
+
+test("a Project item shared with its Assignments draws flat rows, counts, n/m and deduped sync ids", { skip: SKIP }, async () => {
+  const app = await startApp(sharedProjectItemPlan());
+  const browser = await launch(path.join(tempDir(), "profile"));
+  browsers.push(browser.kill);
+  try {
+    await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
+    await until(browser, "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false'",
+      "the ADO operations button never became enabled");
+    await openOperations(browser);
+
+    // Distinct work items: 39, 40, 1000 and 1001 (the Project root 1000 and its
+    // Assignment rows count once); 5 Assignment records over 4 items.
+    const closed = await browser.evaluate(MEASURE);
+    assert.equal(closed.summary, "Linked items (4)");
+    assert.equal(closed.quiet, "5 Assignments");
+    assert.equal(closed.quietHidden, false);
+
+    await expandSection(browser);
+    const collapsedTree = await browser.evaluate(MEASURE);
+    assert.deepEqual(collapsedTree.projects.map((row) => row.link), ["Epic 39", "Epic 1000"]);
+    // Atlas: one Assignment item. Invoices: two distinct Assignment items
+    // (1000 shared with the Project, 1001) and four Assignment records.
+    assert.deepEqual(collapsedTree.projects.map((row) => row.person),
+      ["1 work item · 1 Assignment", "2 work items · 4 Assignments"]);
+
+    // Expand Invoices: the Project record stays the root row and the three
+    // Assignments on #1000 are flat Assignment rows beneath it, n/m over the
+    // Assignment records on #1000 only, then #1001's single row.
+    const invoicesButton = await browser.evaluate(`(function () {
+      var roots = [].slice.call(document.querySelectorAll('#ado-link-list .ado__links-node--project'));
+      var button = roots[1].querySelector('.ado__links-disclosure');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`);
+    assert.equal(invoicesButton, true);
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length === 4",
+      "expanding Invoices never drew its four Assignment rows");
+    const tree = await browser.evaluate(MEASURE);
+    assert.equal(tree.projects.length, 2);
+    assert.equal(tree.projects[1].link, "Epic 1000");
+    assert.deepEqual(tree.assignments.map((row) => row.link),
+      ["Epic 1000", "Epic 1000", "Epic 1000", "Feature 1001"]);
+    assert.deepEqual(tree.assignments.map((row) => row.order), ["1/3", "2/3", "3/3", "1/1"]);
+    assert.deepEqual(tree.assignments.map((row) => row.name),
+      ["Older Invoices", "Older Invoices", "Older Invoices", "PDF export"]);
+
+    // A preview finding on the shared Project item is drawn once, not once per
+    // Assignment row; the Atlas group stays collapsed except the visible root.
+    await browser.evaluate("document.getElementById('ado-sync').click()");
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-extra').length >= 1",
+      "Sync all never drew the title line on the shared Project item");
+    const findings = await browser.evaluate(MEASURE);
+    // One line under the shared Project root (not one per Assignment row), and
+    // one missing-move report under #1001 whose parent title no longer names a
+    // Project here: two findings for two work items.
+    assert.equal(findings.noteCount, 2);
+    assert.equal(findings.sequence.filter((entry) => entry.extra && /Title: from ADO/.test(entry.text)).length, 1);
+    assert.equal((findings.rawText.match(/Title: from ADO/g) || []).length, 1);
+    assert.match(findings.rawText, /Title: from ADO . Invoices/);
+
+    // Spy the sync request body and press "Sync work item #1000 and all its
+    // children": the shared item id appears once in the deduped id set.
+    await browser.evaluate(`(function () {
+      window.__syncBodies = [];
+      var original = window.fetch;
+      window.fetch = function (input, init) {
+        try {
+          if (String(input).indexOf('/api/ado/sync') >= 0 && init && init.body) {
+            window.__syncBodies.push(JSON.parse(init.body));
+          }
+        } catch (e) {}
+        return original.apply(this, arguments);
+      };
+      return true;
+    })()`);
+    await openRowMenuByIndex(browser, "ado__links-node--project", 1);
+    const invoicesMenu = await browser.evaluate(MENU);
+    const allChildren = invoicesMenu.items.filter((item) => item.text === "Sync work item #1000 and all its children")[0];
+    assert.ok(allChildren, "the shared Project menu has no Project-and-children sync");
+    assert.equal(allChildren.disabled, false);
+    assert.match(allChildren.title, /linked Assignment on work item #1000|linked Assignments on work item #1000/);
+    await browser.evaluate(`(function () {
+      var menu = document.getElementById('ado-row-menu');
+      [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
+        return b.textContent === 'Sync work item #1000 and all its children';
+      })[0].click();
+      return true;
+    })()`);
+    await until(browser, "window.__syncBodies.length === 1", "the Project-and-children sync never posted");
+    assert.deepEqual((await browser.evaluate("window.__syncBodies[0]")).workItemIds, [1000, 1001]);
+
+    // Unlink this Project on the shared item: only the Project link goes, its
+    // three Assignments stay linked to #1000 and the shared baseline stays.
+    const before = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    const baselineBefore = structuredClone(before.adoBaselines["1000"]);
+    await openRowMenuByIndex(browser, "ado__links-node--project", 1);
+    await browser.evaluate(`(function () {
+      var menu = document.getElementById('ado-row-menu');
+      [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
+        return b.textContent === 'Unlink this Project';
+      })[0].click();
+      return true;
+    })()`);
+    await until(browser, "fetch('/api/plan').then(function (r) { return r.json(); }).then(function (p) { var project = p.projects.filter(function (x) { return x.id === 'invoices'; })[0]; return project && !project.link && p.assignments.filter(function (a) { return a.link && a.link.workItemId === 1000; }).length === 3; })",
+      "unlinking the Project did not leave its three Assignments linked");
+    const after = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    assert.equal(after.projects.filter((p) => p.id === "invoices")[0].link, undefined);
+    assert.equal(after.assignments.filter((a) => a.link && a.link.workItemId === 1000).length, 3);
+    assert.deepEqual(after.adoBaselines["1000"], baselineBefore);
+  } finally {
+    await browser.kill();
+  }
+});
+
+/* --- dragging a linked Project and manual Link... on project-level items -- */
+
+function dragFixturePlan() {
+  const plan = seedPlan();
+  plan.ado = MAPPING;
+  plan.projects = [
+    { id: "atlas", name: "Atlas", colour: 1, notes: "", tags: [],
+      link: { workItemId: 39, workItemType: "Epic", datesAssumed: false } },
+    { id: "invoices", name: "Invoices", colour: 4, notes: "", tags: [],
+      link: { workItemId: 1000, workItemType: "Epic", datesAssumed: false } },
+    { id: "borealis", name: "Borealis", colour: 3, notes: "", tags: [] }
+  ];
+  plan.assignments = [
+    { id: "hand-invoices", projectId: "invoices", personId: "anna", start: day(1), end: day(5),
+      share: 20, name: "Invoices hand", tags: [], note: "" },
+    { id: "hand-atlas", projectId: "atlas", personId: "ben", start: day(1), end: day(5),
+      share: 20, name: "Atlas hand", tags: [], note: "" },
+    { id: "hand-borealis", projectId: "borealis", personId: "cara", start: day(1), end: day(5),
+      share: 20, name: "Borealis hand", tags: [], note: "" }
+  ];
+  plan.adoBaselines = {
+    "39": { rev: 1, workItemType: "Epic", values: { title: "Atlas" } },
+    "1000": { rev: 3, workItemType: "Epic", values: { title: "Invoices" } }
+  };
+  return plan;
+}
+
+async function dragProjectToRow(browser, projectId, personId) {
+  const dragged = await browser.evaluate(`(function () {
+    var item = document.querySelector('.stack__item[data-project=' + ${JSON.stringify(projectId)} + ']');
+    var row = document.querySelector('.row[data-person=' + ${JSON.stringify(personId)} + ']');
+    var heads = document.querySelector('.tl__heads');
+    if (!item || !row || !heads) return false;
+    var ir = item.getBoundingClientRect();
+    var rr = row.getBoundingClientRect();
+    var hr = heads.getBoundingClientRect();
+    var x0 = ir.left + 10, y0 = ir.top + ir.height / 2;
+    var x1 = hr.right + 40, y1 = rr.top + rr.height / 2;
+    var send = function (target, type, x, y, extra) {
+      var init = { bubbles: true, cancelable: true, pointerType: 'mouse', button: 0, clientX: x, clientY: y };
+      Object.keys(extra || {}).forEach(function (key) { init[key] = extra[key]; });
+      target.dispatchEvent(new PointerEvent(type, init));
+    };
+    send(item, 'pointerdown', x0, y0);
+    send(window, 'pointermove', x0 + 60, y0 + 20);
+    send(window, 'pointermove', x1, y1);
+    send(window, 'pointerup', x1, y1);
+    return true;
+  })()`);
+  assert.equal(dragged, true, "could not drag " + projectId + " onto " + personId);
+}
+
+async function openAssignmentPanel(browser, assignmentId) {
+  // A block click within 300ms of a drag is swallowed by the drag guard.
+  await browser.evaluate("new Promise(function (resolve) { setTimeout(function () { resolve(true); }, 350); })");
+  await browser.evaluate("document.querySelector('.blk[data-assignment=' + " + JSON.stringify(assignmentId) + " + ']').click()");
+  await until(browser, "!!document.getElementById('assignment-ado-link')", "the Assignment panel never opened for " + assignmentId);
+}
+
+async function linkFromPanel(browser, assignmentId, value) {
+  await openAssignmentPanel(browser, assignmentId);
+  const opened = await browser.evaluate(`(function () {
+    var open = document.getElementById('assignment-ado-link-open');
+    if (!open) return false;
+    open.click();
+    return true;
+  })()`);
+  assert.equal(opened, true, "no Link... control on " + assignmentId);
+  await browser.evaluate(`(function () {
+    var field = document.getElementById('assignment-ado-link-input');
+    field.value = ${JSON.stringify(String(value))};
+    document.getElementById('assignment-ado-link-submit').click();
+    return true;
+  })()`);
+}
+
+test("drag auto-links a linked Project with its name, and Link... allows only the Project's own project-level item", { skip: SKIP }, async () => {
+  const app = await startApp(dragFixturePlan());
+  const browser = await launch(path.join(tempDir(), "profile"));
+  browsers.push(browser.kill);
+  try {
+    await openApp(browser, app.base, 1280, 800, ".blk");
+    await settleInitialScroll(browser);
+    const baselineBefore = structuredClone(JSON.parse(fs.readFileSync(app.planFile, "utf8")).adoBaselines["1000"]);
+    const beforeIds = JSON.parse(fs.readFileSync(app.planFile, "utf8")).assignments.map((a) => a.id);
+
+    // Dragging the linked Invoices Project creates an Assignment linked to
+    // #1000, named after the Project, with decided dates and the same baseline.
+    await dragProjectToRow(browser, "invoices", "anna");
+    await until(browser, "fetch('/api/plan').then(function (r) { return r.json(); }).then(function (p) { return p.assignments.some(function (a) { return a.projectId === 'invoices' && a.link && a.link.workItemId === 1000 && a.name === 'Invoices' && a.link.datesAssumed === false; }); })",
+      "dragging the linked Project never created a linked Assignment named after it");
+    let plan = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    const draggedLinked = plan.assignments.filter((a) => !beforeIds.includes(a.id) && a.projectId === "invoices")[0];
+    assert.equal(draggedLinked.name, "Invoices");
+    assert.equal(draggedLinked.personId, "anna");
+    assert.equal(draggedLinked.share, 100);
+    assert.deepEqual(draggedLinked.link, { workItemId: 1000, workItemType: "Epic", datesAssumed: false });
+    assert.deepEqual(plan.adoBaselines["1000"], baselineBefore);
+
+    // Dragging the unlinked Borealis Project creates an unlinked Assignment with
+    // an empty name.
+    const beforeUnlinked = plan.assignments.map((a) => a.id);
+    await dragProjectToRow(browser, "borealis", "ben");
+    await until(browser, "fetch('/api/plan').then(function (r) { return r.json(); }).then(function (p) { return p.assignments.some(function (a) { return a.projectId === 'borealis' && !a.link && a.name === ''; }); })",
+      "dragging the unlinked Project never created an unlinked unnamed Assignment");
+    plan = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    const draggedUnlinked = plan.assignments.filter((a) => !beforeUnlinked.includes(a.id) && a.projectId === "borealis")[0];
+    assert.equal(draggedUnlinked.name, "");
+    assert.equal(draggedUnlinked.link, undefined);
+
+    // Link... on an unlinked Assignment to its own Project's project-level
+    // work item is allowed, keeps its own name, and reuses the baseline.
+    await linkFromPanel(browser, "hand-invoices", 1000);
+    await until(browser, "!document.querySelector('.panel')", "the Assignment panel never closed after a successful Link");
+    await until(browser, "fetch('/api/plan').then(function (r) { return r.json(); }).then(function (p) { var a = p.assignments.filter(function (x) { return x.id === 'hand-invoices'; })[0]; return a && a.link && a.link.workItemId === 1000; })",
+      "hand-invoices never linked 1000");
+    plan = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    const linkedOwn = plan.assignments.filter((a) => a.id === "hand-invoices")[0];
+    assert.equal(linkedOwn.name, "Invoices hand");
+    assert.deepEqual(linkedOwn.link, { workItemId: 1000, workItemType: "Epic", datesAssumed: false });
+    assert.deepEqual(plan.adoBaselines["1000"], baselineBefore);
+
+    // Link... to another project-level item than the Assignment's Project links
+    // is refused, and the Assignment stays unlinked.
+    await linkFromPanel(browser, "hand-atlas", 1000);
+    await until(browser, "!!document.querySelector('.form__error') && document.querySelector('.form__error').hidden === false",
+      "linking another project-level item never showed its refusal");
+    const wrongItem = await browser.evaluate("document.querySelector('.form__error').textContent");
+    assert.match(wrongItem, /the Project \"Atlas\" is linked to work item 39 instead/);
+    await browser.evaluate("document.querySelector('.panel__close').click()");
+    await until(browser, "!document.querySelector('.panel')", "the refused panel never closed");
+    plan = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    assert.equal(plan.assignments.filter((a) => a.id === "hand-atlas")[0].link, undefined);
+
+    // Link... to a project-level item on an unlinked Project is refused too.
+    await linkFromPanel(browser, "hand-borealis", 1000);
+    await until(browser, "!!document.querySelector('.form__error') && document.querySelector('.form__error').hidden === false",
+      "linking a project-level item on an unlinked Project never showed its refusal");
+    const unlinkedProject = await browser.evaluate("document.querySelector('.form__error').textContent");
+    assert.match(unlinkedProject, /the Project \"Borealis\" has no linked work item/);
+    plan = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
+    assert.equal(plan.assignments.filter((a) => a.id === "hand-borealis")[0].link, undefined);
   } finally {
     await browser.kill();
   }

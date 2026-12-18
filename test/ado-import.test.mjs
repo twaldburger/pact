@@ -682,12 +682,8 @@ test("every thin link needs a baseline, and no baseline may be an orphan", () =>
   assert.deepEqual(validatePlan(legacy), []);
 });
 
-test("live linked records on one work item must share one Project, and not mix Project with Assignments", () => {
+test("live linked records on one work item share one Project, and may share the Project's own item on that Project", () => {
   const plan = seedPlan();
-  const projectNames = plan.projects.map((project) => project.name);
-  assert.ok(projectNames.length >= 2);
-  plan.projects[0].name = "Atlas";
-  plan.projects[1].name = "Borealis";
   const anna = plan.assignments[0];
   const ben = plan.assignments[1];
   anna.link = { workItemId: 42, workItemType: "User Story", datesAssumed: false };
@@ -700,11 +696,63 @@ test("live linked records on one work item must share one Project, and not mix P
   // Two live Assignments on the same Project are allowed, even for one Person.
   ben.projectId = anna.projectId;
   assert.deepEqual(adoLinkGroupRefusals(plan), []);
-  // A live Project link and live Assignment links on one item are refused.
-  plan.projects[2].link = { workItemId: 42, workItemType: "Epic", datesAssumed: false };
-  const mixed = adoLinkGroupRefusals(plan);
-  assert.equal(mixed.length, 1);
-  assert.match(mixed[0], /linked by both the Project ".*" and the Assignment/);
+  // A live Project link and live Assignment links on one item are allowed when
+  // every Assignment belongs to that same Project, and several may share it.
+  plan.projects[0].link = { workItemId: 42, workItemType: "Epic", datesAssumed: false };
+  assert.deepEqual(adoLinkGroupRefusals(plan), []);
+  // An Assignment from another Project sharing a Project's linked item is
+  // refused, naming the Project, the Assignment and the Assignment's Project.
+  anna.link = undefined;
+  ben.projectId = plan.projects[1].id;
+  plan.assignments[1].name = "Ben's block";
+  const stray = adoLinkGroupRefusals(plan);
+  assert.equal(stray.length, 1);
+  assert.match(stray[0], /Work item #42 is linked by the Project "Atlas"/);
+  assert.match(stray[0], /the Assignment "Ben's block" sits on the Project "Borealis"/);
+  assert.match(stray[0], /must belong to that same Project/);
+});
+
+test("the store accepts a Project and its Assignments sharing one item, and refuses a stray Assignment", () => {
+  const plan = seedPlan();
+  plan.ado = { organizationUrl: "https://dev.azure.com/example", project: "PACT",
+    projectLevels: ["Epic"], assignmentLevels: ["Feature", "User Story"] };
+  plan.projects[0].link = { workItemId: 42, workItemType: "Epic", datesAssumed: false };
+  plan.adoBaselines = { "42": { rev: 3, workItemType: "Epic", values: { title: "Atlas" } } };
+  assert.deepEqual(validatePlan(plan), []);
+  assert.deepEqual(adoLinkGroupRefusals(plan), []);
+  const filePath = path.join(tempDir(), "plan.json");
+  fs.writeFileSync(filePath, JSON.stringify(plan, null, 2) + "\n");
+  const store = createStore(filePath);
+  // An Assignment from another Project cannot share the Project's linked item;
+  // with no Assignment yet on the item the Project mismatch names both sides.
+  const stray = store.createAssignment({
+    projectId: "borealis", personId: "cara", start: plan.range.start, end: plan.range.end,
+    share: 10
+  });
+  assert.throws(() => store.updateAssignment(stray.id, {
+    link: { workItemId: 42, workItemType: "Epic", datesAssumed: false }
+  }), /is linked by the Project "Atlas"/);
+  assert.throws(() => store.updateAssignment(stray.id, {
+    link: { workItemId: 42, workItemType: "Epic", datesAssumed: false }
+  }), /must belong to that same Project/);
+  // Two Assignments on the Project the item links may share it.
+  const first = store.createAssignment({
+    projectId: "atlas", personId: "anna", start: plan.range.start, end: plan.range.end,
+    share: 10, name: "Atlas"
+  });
+  const second = store.createAssignment({
+    projectId: "atlas", personId: "ben", start: plan.range.start, end: plan.range.end,
+    share: 10, name: "Atlas"
+  });
+  store.updateAssignment(first.id, { link: { workItemId: 42, workItemType: "Epic", datesAssumed: false } });
+  const linked = store.updateAssignment(second.id, {
+    link: { workItemId: 42, workItemType: "Epic", datesAssumed: false }
+  });
+  assert.equal(linked.link.workItemId, 42);
+  // Undo steps back through the allowed shape and keeps it valid.
+  store.undo();
+  assert.equal(store.get().assignments.filter((a) => a.id === second.id)[0].link, undefined);
+  assert.deepEqual(adoLinkGroupRefusals(store.get()), []);
 });
 
 test("a plan without any link, and a Person without an email, stay valid", () => {
