@@ -1,7 +1,8 @@
 /*
  * Row stacking geometry measured in a browser: the screenshot case draws one
- * .blk per Assignment record, both Exports records share base 0 and touch as a
- * stepped run with their joined corners squared, and Scoping sits above them.
+ * .blk per Assignment record, On-call anchors at base 0 with the early Exports
+ * records, September Exports and Scoping stack at base 80%, and the joined
+ * Exports and Scoping pairs square their inner corners.
  *
  * The launch, the page and the waiting live in `test-support/browser.mjs`, so a
  * machine with no Chrome or Chromium skips, saying which piece is missing.
@@ -50,12 +51,19 @@ async function startApp() {
   const scopingProject = await api(base, "POST", "/api/projects", {
     name: "Scoping", colour: 3, tags: [], notes: ""
   });
-  // Screenshot case: 60% then 80% Exports with two 20% Scoping records beside.
+  const platformProject = await api(base, "POST", "/api/projects", {
+    name: "Platform reliability", colour: 2, tags: [], notes: ""
+  });
+  // Screenshot case: early 60% Exports, 80% Exports with two 20% Scoping records
+  // beside, then a long On-call record with a September 20% Exports record
+  // overlapping it.
   const records = [
     { id: "e1", projectId: exportsProject.id, personId: person.id, start: day(0), end: day(27), share: 60 },
     { id: "e2", projectId: exportsProject.id, personId: person.id, start: day(28), end: day(77), share: 80 },
     { id: "s1", projectId: scopingProject.id, personId: person.id, start: day(28), end: day(53), share: 20 },
-    { id: "s2", projectId: scopingProject.id, personId: person.id, start: day(54), end: day(77), share: 20 }
+    { id: "s2", projectId: scopingProject.id, personId: person.id, start: day(54), end: day(77), share: 20 },
+    { id: "oncall", projectId: platformProject.id, personId: person.id, start: day(80), end: day(156), share: 80 },
+    { id: "exp20", projectId: exportsProject.id, personId: person.id, start: day(108), end: day(144), share: 20 }
   ];
   for (const record of records) {
     await api(base, "POST", "/api/assignments", Object.assign({ tags: [], note: "" }, record));
@@ -84,22 +92,28 @@ function measureRow(personId) {
   })()`;
 }
 
-test("the screenshot row draws one block per record, bases 0/80%, and joined Exports corners", { skip: SKIP }, async () => {
+test("the screenshot row draws one block per record, anchors On-call at base 0, and joins Exports and Scoping corners", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await launch(path.join(tempDir(), "profile"));
   try {
     await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="e2"]');
     const measured = await browser.evaluate(measureRow(app.personId));
     assert.ok(measured, "the Person's row was never drawn");
-    assert.equal(measured.length, 4, "one .blk per Assignment record");
+    assert.equal(measured.length, 6, "one .blk per Assignment record");
     const byId = {};
     measured.forEach(function (block) { byId[block.id] = block; });
 
+    assert.equal(byId.oncall.base, "0");
     assert.equal(byId.e1.base, "0");
     assert.equal(byId.e2.base, "0");
+    assert.equal(byId.exp20.base, "0.8");
     assert.equal(byId.s1.base, "0.8");
     assert.equal(byId.s2.base, "0.8");
 
+    // On-call shares the bottom edge with the early Exports run: no empty band
+    // is left beneath it.
+    assert.ok(Math.abs(byId.oncall.bottom - byId.e1.bottom) <= 1,
+      "On-call does not sit at the row's bottom edge");
     // Both Exports records share the bottom edge and touch horizontally.
     assert.ok(Math.abs(byId.e1.bottom - byId.e2.bottom) <= 1,
       "the Exports records do not share a bottom edge");
@@ -120,6 +134,14 @@ test("the screenshot row draws one block per record, bases 0/80%, and joined Exp
       "Scoping is not stacked directly above the Exports block");
     assert.ok(Math.abs(byId.s1.bottom - byId.s2.bottom) <= 1,
       "the two Scoping records do not share their base");
+    assert.equal(byId.s1.joinRight, true);
+    assert.equal(byId.s2.joinLeft, true);
+    assert.equal(byId.s1.rightRadius, "0px");
+    assert.equal(byId.s2.leftRadius, "0px");
+
+    // September Exports sits above On-call, meeting its top edge.
+    assert.ok(Math.abs(byId.exp20.bottom - byId.oncall.top) <= 1,
+      "September Exports is not stacked directly above On-call");
   } finally {
     await browser.kill();
   }

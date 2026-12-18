@@ -805,12 +805,11 @@ function drawAxis() {
 
 // The row's stacking rules live in ./lib/row-stack.mjs so `node --test` reads
 // the same source the grid draws with. This is the thin adapter from the
-// Person's mapped Assignments and the plan's Project order.
+// Person's mapped Assignments.
 function layoutPerson(person, list) {
   var mine = (list || assignments).filter(function (a) { return a.person === person; });
   return stackRow(mine, {
-    availability: person.availability,
-    projectOrder: data.projects.map(function (p) { return p.id; })
+    availability: person.availability
   });
 }
 
@@ -834,8 +833,7 @@ function stackBaseFor(rowEl, range, project, sharePercent, excludeId) {
     raw: {}
   };
   var blocks = stackRow(list.concat([candidate]), {
-    availability: person.availability,
-    projectOrder: data.projects.map(function (p) { return p.id; })
+    availability: person.availability
   });
   for (var i = 0; i < blocks.length; i++) {
     if (blocks[i].a === candidate) return blocks[i].base;

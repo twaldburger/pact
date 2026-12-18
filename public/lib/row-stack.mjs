@@ -2,15 +2,13 @@
  * PACT row stacking: how one Person's Assignments sit above one another on
  * their row.
  *
- * A row groups its work by Project. Projects are ordered by the earliest
- * start of their non-absence Assignments on the row - ties by the Project's
- * order in the plan, then by id - and every Assignment of one Project keeps
- * that Project's rank. Within one Project the records are ordered by start,
- * end and id as they always were, and each record is one whole block with one
- * constant bottom offset (`base`): the largest sum of lower-ranked shares
- * active on any day of its span. Lower-ranked work is every non-absence
- * Assignment in an earlier-ranked Project plus every earlier-ordered record of
- * the same Project.
+ * Records are placed longest span first: span length descending, ties by
+ * earlier start, later end, then id ascending. Project identity and plan order
+ * do not decide placement. Each non-absence Assignment is one whole block with
+ * one constant bottom offset (`base`): the largest sum of already-placed
+ * shares active on any day of its span. Because packing wins over Project
+ * alignment, records of one Project may sit at different levels when avoiding
+ * an overhang puts them there.
  *
  * Absences take no stacked space and add no load, so they are left out of the
  * ordering and the arithmetic; their block stays at offset zero. Archived
@@ -24,14 +22,15 @@
  *
  * The seamless-join predicate decides when two touching records of one Project
  * may square their inner corners: both live (neither absence nor archived),
- * adjacent in dates, and anchored on the same base.
+ * adjacent in dates, and anchored on the same base. Joins are found among each
+ * Project's own records sorted by start, end and id, because placement order no
+ * longer groups them by Project.
  *
  * Every rule here is pure, and the browser (public/app.js) and `node --test`
  * load the same source.
  */
 
 const EPS = 1e-9;
-const NO_INDEX = Number.MAX_SAFE_INTEGER;
 
 function r4(n) {
   return Math.round(n * 10000) / 10000;
@@ -63,36 +62,14 @@ function compareInProject(a, b) {
   return compareText(String(a.id), String(b.id));
 }
 
-function orderIndex(projectOrder) {
-  const map = new Map();
-  (projectOrder || []).forEach(function (entry, i) {
-    const id = typeof entry === "string" ? entry : entry && entry.id;
-    if (id !== undefined && !map.has(id)) map.set(id, i);
-  });
-  return map;
-}
-
-/*
- * The Projects with non-absence work on this row, in stacking order: earliest
- * Assignment start first, ties by the plan's Project order and then by id.
- */
-export function projectRowOrder(records, projectOrder) {
-  const earliest = new Map();
-  (records || []).forEach(function (record) {
-    if (isAbsenceAssignment(record)) return;
-    const pid = projectIdOf(record);
-    const start = record.startIdx;
-    if (!earliest.has(pid) || start < earliest.get(pid)) earliest.set(pid, start);
-  });
-  const planIndex = orderIndex(projectOrder);
-  return Array.from(earliest.keys()).sort(function (a, b) {
-    const starts = earliest.get(a) - earliest.get(b);
-    if (starts !== 0) return starts;
-    const ia = planIndex.has(a) ? planIndex.get(a) : NO_INDEX;
-    const ib = planIndex.has(b) ? planIndex.get(b) : NO_INDEX;
-    if (ia !== ib) return ia - ib;
-    return compareText(String(a), String(b));
-  });
+// Placement order: longest span first, then earlier start, later end, then id.
+function compareSpanOrder(a, b) {
+  const spanA = a.endIdx - a.startIdx + 1;
+  const spanB = b.endIdx - b.startIdx + 1;
+  if (spanA !== spanB) return spanB - spanA;
+  if (a.startIdx !== b.startIdx) return a.startIdx - b.startIdx;
+  if (a.endIdx !== b.endIdx) return b.endIdx - a.endIdx;
+  return compareText(String(a.id), String(b.id));
 }
 
 /*
@@ -130,11 +107,10 @@ function makeBlock(record, extra) {
 /*
  * Stack one Person's row. `records` are the Assignment wrappers already on
  * this Person's row; `options.availability` is the Person's Availability in
- * whole percent (defaulting to 100) and `options.projectOrder` lists the
- * plan's Projects in their stored order for tie-breaking.
+ * whole percent (defaulting to 100).
  *
- * Returns one block per Assignment, in Project rank order and within a Project
- * in start/end/id order, with absences left at offset zero at the end.
+ * Returns one block per Assignment, in placement order (longest span first)
+ * with absences left at offset zero at the end.
  */
 export function stackRow(records, options) {
   const list = (records || []).slice();
@@ -155,67 +131,60 @@ export function stackRow(records, options) {
     }
   });
 
-  const projects = projectRowOrder(list, opts.projectOrder);
-  // Shares from all Projects already ranked lower on the row.
-  const earlierProjectsDay = new Array(maxEnd + 1).fill(0);
+  const placed = list.filter(function (record) {
+    return !isAbsenceAssignment(record);
+  }).sort(compareSpanOrder);
+  // Shares from every record already placed below this one.
+  const placedDay = new Array(maxEnd + 1).fill(0);
   const blocks = [];
 
-  projects.forEach(function (pid) {
-    const mine = list.filter(function (record) {
-      return !isAbsenceAssignment(record) && projectIdOf(record) === pid;
-    }).sort(compareInProject);
-
-    // Shares from earlier-ordered records of this same Project.
-    const sameProjectDay = new Array(maxEnd + 1).fill(0);
-    const entries = [];
-
-    mine.forEach(function (record) {
-      const h = Number(record.share) / 100;
-      let base = 0;
-      const hatch = [];
-      let span = null;
-      for (let d = record.startIdx; d <= record.endIdx; d++) {
-        const lower = (earlierProjectsDay[d] || 0) + (sameProjectDay[d] || 0);
-        if (lower > base) base = lower;
-        const total = (totalByDay[d] || 0) + 0;
-        // The actual daily stack decides the hatch height, never the empty
-        // space a record reserves when its constant base meets a taller stack
-        // on another day of its span.
-        const height = total > availability + EPS
-          ? Math.max(0, Math.min(lower + h, total) - Math.max(lower, availability))
-          : 0;
-        if (height > EPS) {
-          if (span && r4(span.height) === r4(height) && span.end + 1 === d) {
-            span.end = d;
-          } else {
-            span = { start: d, end: d, height: height };
-            hatch.push(span);
-          }
+  placed.forEach(function (record) {
+    const h = Number(record.share) / 100;
+    let base = 0;
+    const hatch = [];
+    let span = null;
+    for (let d = record.startIdx; d <= record.endIdx; d++) {
+      const lower = placedDay[d] || 0;
+      if (lower > base) base = lower;
+      const total = totalByDay[d] || 0;
+      // The actual daily stack decides the hatch height, never the empty
+      // space a record reserves when its constant base meets a taller stack
+      // on another day of its span.
+      const height = total > availability + EPS
+        ? Math.max(0, Math.min(lower + h, total) - Math.max(lower, availability))
+        : 0;
+      if (height > EPS) {
+        if (span && r4(span.height) === r4(height) && span.end + 1 === d) {
+          span.end = d;
         } else {
-          span = null;
+          span = { start: d, end: d, height: height };
+          hatch.push(span);
         }
+      } else {
+        span = null;
       }
-      entries.push(makeBlock(record, { base: base, h: h, hatch: hatch }));
+    }
+    blocks.push(makeBlock(record, { base: base, h: h, hatch: hatch }));
 
-      for (let d = record.startIdx; d <= record.endIdx; d++) {
-        sameProjectDay[d] = (sameProjectDay[d] || 0) + h;
-      }
-    });
+    for (let d = record.startIdx; d <= record.endIdx; d++) {
+      placedDay[d] = (placedDay[d] || 0) + h;
+    }
+  });
 
+  // Joins follow each Project's own date order, not the placement order.
+  const byProject = new Map();
+  blocks.forEach(function (block) {
+    if (!byProject.has(block.projectId)) byProject.set(block.projectId, []);
+    byProject.get(block.projectId).push(block);
+  });
+  byProject.forEach(function (entries) {
+    entries.sort(compareInProject);
     for (let i = 0; i + 1 < entries.length; i++) {
       if (seamlessJoin(entries[i], entries[i + 1])) {
         entries[i].joinRight = true;
         entries[i + 1].joinLeft = true;
       }
     }
-    entries.forEach(function (entry) { blocks.push(entry); });
-
-    mine.forEach(function (record) {
-      const share = Number(record.share) / 100;
-      for (let d = record.startIdx; d <= record.endIdx; d++) {
-        earlierProjectsDay[d] = (earlierProjectsDay[d] || 0) + share;
-      }
-    });
   });
 
   list.filter(isAbsenceAssignment).sort(compareInProject).forEach(function (record) {
