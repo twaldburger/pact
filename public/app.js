@@ -51,6 +51,7 @@ import {
   areaFill,
   areaReadoutText,
   areaStack,
+  areaXTickGap,
   areaXTickIndices,
   areaYTicks
 } from "./lib/report-area.mjs";
@@ -5317,9 +5318,17 @@ function reportShareCell(value, totalColumn) {
 // every numeric column is right-aligned to its own figures. A view whose table
 // is narrower than the report names a modifier: the frame wears it too, so the
 // border hugs the columns it holds rather than stretching past them.
-function reportTable(headers, rows, modifier) {
+function reportTable(headers, rows, modifier, cols) {
   var wrap = el("div", "report-tablewrap" + (modifier ? " report-tablewrap--" + modifier : ""));
   var table = el("table", "report-table" + (modifier ? " report-table--" + modifier : ""));
+  // A shared column plan: the colgroup and fixed layout pin each column to one
+  // width the tables beside it share, so their edges line up figure for figure.
+  if (Array.isArray(cols) && cols.length) {
+    table.classList.add("report-table--cols");
+    var group = el("colgroup");
+    cols.forEach(function (cls) { group.appendChild(el("col", cls)); });
+    table.appendChild(group);
+  }
   var thead = el("thead");
   var hrow = el("tr");
   headers.forEach(function (h) {
@@ -5983,27 +5992,25 @@ function reportTagBlockRow(label, columns) {
   return { cells: cells, cls: "report-row--group" };
 }
 
-// A key card's head, shared by the table and area cards so the two modes name
-// a key and its subtotal the same way.
+// A key card's head, shared by the table and area cards: it names the key
+// alone, since the table's own Total column and subtotal row carry the figures.
 function reportTagCardHead(block) {
   var head = el("div", "report-card__head");
   var key = el("span", "report-card__key");
   key.textContent = block.label;
-  var sub = el("span", "report-card__sub");
-  sub.appendChild(document.createTextNode(block.label + " total "));
-  var figure = el("b");
-  figure.textContent = reportFigure(block.total.total) + " FTE-days";
-  sub.appendChild(figure);
   head.appendChild(key);
-  head.appendChild(sub);
   return head;
 }
 
-// One key block's table card: the card head names the key and its subtotal,
-// the table repeats the bucket headings so it stands alone, and the rows are
-// the block's own - its tags, its residual and its subtotal.
+// One key block's table card: the card head names the key, the table repeats
+// the bucket headings so it stands alone, and the rows are the block's own -
+// its selected tags and its subtotal. Every card shares one column plan, so
+// the bucket, Total and Of plan columns line up across the stack.
 function reportTagTableCards(model, split, headers) {
   var stack = el("div", "report-tagcards");
+  var cols = headers.map(function (h) {
+    return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
+  });
   function cellsFor(r) {
     var cells = [reportTagNameCell(r)];
     r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
@@ -6022,24 +6029,27 @@ function reportTagTableCards(model, split, headers) {
     subtotal.push(reportTotalCell(block.total.total));
     subtotal.push({ text: "", cls: "report-table__num" });
     rows.push({ cells: subtotal, cls: "report-row--subtotal" });
-    card.appendChild(reportTable(headers, rows));
+    card.appendChild(reportTable(headers, rows, null, cols));
     stack.appendChild(card);
   });
   // The plan's own Total stays below the key cards as its quiet closing row:
   // the blocks are dimensions that do not add up, so this is the one figure
-  // they are each a dimension of.
+  // they are each a dimension of. It wears the same column plan as the cards.
   var totalCells = [{ text: "Total", cls: "report-table__name" }];
   model.byTag.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
   totalCells.push(reportTotalCell(model.byTag.total.total));
   totalCells.push({ text: "100%", cls: "report-table__num" });
-  stack.appendChild(reportTable(headers, [{ cells: totalCells, cls: "report-row--total" }], "tagtotal"));
+  var totalCard = el("div", "report-card report-tagcards__total");
+  totalCard.appendChild(reportTable(headers, [{ cells: totalCells, cls: "report-row--total" }], "tagtotal", cols));
+  stack.appendChild(totalCard);
   return stack;
 }
 
 // One area chart's grid, y ticks and sparse x labels, in the report chart's
-// own marks. Ticks are picked in the SVG's units so neighbouring labels keep
-// their gap whatever the card width.
-function reportAreaAxis(svg, geom, max, labels) {
+// own marks. Every measure here is a CSS pixel - the SVG is drawn at its
+// card's measured width, not scaled from a fixed viewBox - so the type keeps
+// the app's size and the tick gap keeps its room whatever the window is.
+function reportAreaAxis(svg, geom, max, labels, height) {
   areaYTicks(max).forEach(function (tick) {
     var y = chartY(tick.value, geom);
     svg.appendChild(svgNode("line", {
@@ -6053,96 +6063,136 @@ function reportAreaAxis(svg, geom, max, labels) {
     x1: geom.left, x2: geom.left + geom.plotW,
     y1: geom.top + geom.plotH, y2: geom.top + geom.plotH, class: "report-chart__axis"
   }));
-  areaXTickIndices(labels.length, geom.plotW, 30).forEach(function (i) {
+  areaXTickIndices(labels.length, geom.plotW, areaXTickGap(labels)).forEach(function (i) {
     svg.appendChild(svgNode("text", {
-      x: chartX(i, geom), y: AREA_CHART.height - 10, "text-anchor": "middle", class: "report-chart__tick"
+      x: chartX(i, geom), y: height - 10, "text-anchor": "middle", class: "report-chart__tick"
     }, labels[i]));
   });
+}
+
+// The area charts' one resize observer: each chart fits itself to its card's
+// measured pixel width, and the report's next redraw replaces them all.
+var areaChartFits = new Map();
+var areaChartResize = typeof ResizeObserver === "function" ? new ResizeObserver(function (entries) {
+  entries.forEach(function (entry) {
+    var fit = areaChartFits.get(entry.target);
+    if (fit) fit();
+  });
+}) : null;
+
+function resetAreaCharts() {
+  if (areaChartResize) areaChartResize.disconnect();
+  areaChartFits.clear();
 }
 
 // One key block's stacked area chart: absolute stacked FTE-days per bucket,
 // bottom-up in the table's own row order, with the report chart's ruler. The
 // readout states the bucket's subtotal and, while the pointer is over a band,
 // that band's own figure; the keyboard walks buckets and states the total.
+//
+// The SVG is drawn at its host's measured width in CSS pixels with the viewBox
+// matching those pixels, so every plot font stays the app's CSS size instead of
+// growing with a wide card and the ruler's geometry is in the same units.
 function buildAreaChart(block, bands, model, live) {
-  var width = AREA_CHART.width;
-  var height = AREA_CHART.height;
-  var pad = AREA_CHART.pad;
+  var host = el("div", "report-area__plot");
   var buckets = model.buckets;
+  var labels = buckets.map(function (b) { return b.label; });
   var max = areaCeiling(block);
-  var geom = chartGeometry(width, height, pad, buckets.length, max);
-  var svg = svgNode("svg", {
-    viewBox: "0 0 " + width + " " + height,
-    class: "report-chart report-area__chart",
-    role: "group",
-    tabindex: "0",
-    "aria-label": block.label + " FTE-days by " + reportBucketWord() + ", stacked area"
-  });
-  var stacked = areaStack(bands, geom);
-  reportAreaAxis(svg, geom, max, buckets.map(function (b) { return b.label; }));
-  stacked.forEach(function (entry) {
-    var path = svgNode("path", { d: entry.path, class: "report-area__band" });
-    path.style.fill = areaFill(entry.band);
-    svg.appendChild(path);
-  });
+  var drawn = 0;
 
-  var rule = svgNode("line", {
-    class: "report-chart__rule", y1: geom.top, y2: geom.top + geom.plotH
-  });
-  var readout = svgNode("g", { class: "report-chart__readout" });
-  var box = svgNode("rect", { class: "report-chart__readout-box" });
-  var words = svgNode("text", { class: "report-chart__readout-text", x: 6, y: 13 });
-  readout.appendChild(box);
-  readout.appendChild(words);
-  svg.appendChild(rule);
-  svg.appendChild(readout);
+  function draw(width) {
+    var height = AREA_CHART.height;
+    var geom = chartGeometry(width, height, AREA_CHART.pad, buckets.length, max);
+    var svg = svgNode("svg", {
+      viewBox: "0 0 " + width + " " + height,
+      width: width,
+      height: height,
+      class: "report-chart report-area__chart",
+      role: "group",
+      tabindex: "0",
+      "aria-label": block.label + " FTE-days by " + reportBucketWord() + ", stacked area"
+    });
+    var stacked = areaStack(bands, geom);
+    reportAreaAxis(svg, geom, max, labels, height);
+    stacked.forEach(function (entry) {
+      var path = svgNode("path", { d: entry.path, class: "report-area__band" });
+      path.style.fill = areaFill(entry.band);
+      svg.appendChild(path);
+    });
 
-  var index = null;
-  function show(i, bandAt) {
-    if (i < 0 || i >= buckets.length) return hide();
-    index = i;
-    var x = chartX(i, geom);
-    rule.setAttribute("x1", x);
-    rule.setAttribute("x2", x);
-    var band = bandAt != null && bands[bandAt]
-      ? { label: bands[bandAt].label, value: bands[bandAt].cells[i] }
-      : null;
-    words.textContent = areaReadoutText(buckets[i].label, block.total.cells[i], band);
-    svg.classList.add("is-reading");
-    var paper = chartReadoutBox(words.getBBox());
-    var at = chartReadoutAt(geom, paper);
-    box.setAttribute("x", paper.x);
-    box.setAttribute("y", paper.y);
-    box.setAttribute("width", paper.width);
-    box.setAttribute("height", paper.height);
-    readout.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
-    if (live) live.textContent = words.textContent;
+    var rule = svgNode("line", {
+      class: "report-chart__rule", y1: geom.top, y2: geom.top + geom.plotH
+    });
+    var readout = svgNode("g", { class: "report-chart__readout" });
+    var box = svgNode("rect", { class: "report-chart__readout-box" });
+    var words = svgNode("text", { class: "report-chart__readout-text", x: 6, y: 13 });
+    readout.appendChild(box);
+    readout.appendChild(words);
+    svg.appendChild(rule);
+    svg.appendChild(readout);
+
+    var index = null;
+    function show(i, bandAt) {
+      if (i < 0 || i >= buckets.length) return hide();
+      index = i;
+      var x = chartX(i, geom);
+      rule.setAttribute("x1", x);
+      rule.setAttribute("x2", x);
+      var band = bandAt != null && bands[bandAt]
+        ? { label: bands[bandAt].label, value: bands[bandAt].cells[i] }
+        : null;
+      words.textContent = areaReadoutText(buckets[i].label, block.total.cells[i], band);
+      svg.classList.add("is-reading");
+      var paper = chartReadoutBox(words.getBBox());
+      var at = chartReadoutAt(geom, paper);
+      box.setAttribute("x", paper.x);
+      box.setAttribute("y", paper.y);
+      box.setAttribute("width", paper.width);
+      box.setAttribute("height", paper.height);
+      readout.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
+      if (live) live.textContent = words.textContent;
+    }
+    function hide() {
+      index = null;
+      svg.classList.remove("is-reading");
+      if (live) live.textContent = "";
+    }
+
+    svg.addEventListener("pointermove", function (ev) {
+      var frame = svg.getBoundingClientRect();
+      if (!frame.width || !frame.height) return;
+      var x = (ev.clientX - frame.left) * (width / frame.width);
+      var y = (ev.clientY - frame.top) * (height / frame.height);
+      if (!chartInPlot(x, y, geom)) return hide();
+      var i = chartNearestIndex(x, geom);
+      show(i, areaBandIndexAt(stacked, i, y, geom));
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", function () { if (index === null && buckets.length) show(0, null); });
+    svg.addEventListener("keydown", function (ev) {
+      var i = chartKeyIndex(ev.key, index, buckets.length);
+      if (i === null) return;
+      ev.preventDefault();
+      show(i, null);
+    });
+    host.replaceChildren(svg);
+    drawn = width;
   }
-  function hide() {
-    index = null;
-    svg.classList.remove("is-reading");
-    if (live) live.textContent = "";
+
+  function fit() {
+    var width = Math.round(host.clientWidth);
+    if (width > 0 && width !== drawn) draw(width);
   }
 
-  svg.addEventListener("pointermove", function (ev) {
-    var frame = svg.getBoundingClientRect();
-    if (!frame.width || !frame.height) return;
-    var x = (ev.clientX - frame.left) * (width / frame.width);
-    var y = (ev.clientY - frame.top) * (height / frame.height);
-    if (!chartInPlot(x, y, geom)) return hide();
-    var i = chartNearestIndex(x, geom);
-    show(i, areaBandIndexAt(stacked, i, y, geom));
-  });
-  svg.addEventListener("pointerleave", hide);
-  svg.addEventListener("blur", hide);
-  svg.addEventListener("focus", function () { if (index === null && buckets.length) show(0, null); });
-  svg.addEventListener("keydown", function (ev) {
-    var i = chartKeyIndex(ev.key, index, buckets.length);
-    if (i === null) return;
-    ev.preventDefault();
-    show(i, null);
-  });
-  return svg;
+  draw(AREA_CHART.width);
+  if (areaChartResize) {
+    areaChartFits.set(host, fit);
+    areaChartResize.observe(host);
+  } else {
+    window.requestAnimationFrame(fit);
+  }
+  return host;
 }
 
 // One key block's area card: the same head the table card wears, the chart,
@@ -6445,6 +6495,7 @@ function render(opts) {
   // follows each edit.
   if (!(opts && opts.keepPanel)) closePanel(false);
   tl.innerHTML = "";
+  resetAreaCharts();
   // The plan's rail holds Projects and is emptied before its list is redrawn.
   // A report's rail holds views rather than Projects, so it has nothing here.
   if (stackList) stackList.innerHTML = "";

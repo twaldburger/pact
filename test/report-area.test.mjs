@@ -19,16 +19,17 @@ import {
   areaFill,
   areaReadoutText,
   areaStack,
+  areaXTickGap,
   areaXTickIndices,
   areaYTicks
 } from "../public/lib/report-area.mjs";
 
 /*
  * A hand-checkable plan: January 2026 has 22 weekdays; one full-time assignment
- * is 22 FTE-days. Atlas carries api:Solar, api:Lunar and skill:Backend; Borealis
- * carries api:Solar and skill:Frontend; Solo carries no tag at all. The api key
- * counts all 44 FTE-days, skill the 33 of the two tagged projects, and No key
- * only Solo's 11.
+ * is 22 FTE-days. Atlas carries api:Solar, api:Lunar, skill:Backend and the
+ * keyless Review; Borealis carries api:Solar and skill:Frontend; Solo carries
+ * no tag at all. The api key counts all 44 FTE-days, skill the 33 of the two
+ * tagged projects, and No key Review's 11 beside Solo's untagged 5.5.
  */
 function fixture() {
   return {
@@ -37,7 +38,7 @@ function fixture() {
       { id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }
     ],
     projects: [
-      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend"] },
+      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend", "Review"] },
       { id: "borealis", name: "Borealis", colour: 1, tags: ["api:Solar", "skill:Frontend"] },
       { id: "solo", name: "Solo", colour: 2, tags: [] }
     ],
@@ -92,13 +93,16 @@ test("an untagged row is a neutral band, placed where the table draws it", () =>
   const model = modelFor(plan);
   const noKey = model.byTagSplit.blocks.find((b) => b.key === "");
   assert.ok(noKey, "the No key block is missing");
-  assert.deepEqual(noKey.rows.map((r) => r.label), ["Untagged"]);
+  assert.deepEqual(noKey.rows.map((r) => r.label), ["Review", "Untagged"]);
   const bands = areaBands(noKey);
-  assert.deepEqual(bands.map((b) => b.label), ["Untagged"]);
-  assert.equal(bands[0].neutral, true);
-  assert.equal(areaFill(bands[0]), AREA_NEUTRAL_FILL);
-  // The untagged band still carries its own figures: Solo's 5.5 FTE-days.
-  near(bands[0].total, 5.5);
+  assert.deepEqual(bands.map((b) => b.label), ["Review", "Untagged"]);
+  // The selected keyless tag takes a fallback palette slot; the untagged row
+  // stays neutral and still carries its own figures: Solo's 5.5 FTE-days.
+  assert.equal(bands[0].neutral, false);
+  assert.equal(bands[0].slot, 0);
+  assert.equal(bands[1].neutral, true);
+  assert.equal(areaFill(bands[1]), AREA_NEUTRAL_FILL);
+  near(bands[1].total, 5.5);
 });
 
 test("uncoloured tags take distinct deterministic slots per key, and configured slots are kept", () => {
@@ -211,8 +215,8 @@ test("the readout states the bucket, the key's total, and the band under the poi
   assert.equal(areaReadoutText("Mar", 123.44, null), "Mar: 123.4 FTE-days");
   assert.equal(areaReadoutText("Mar", 123.44, { label: "Solar", value: 40 }),
     "Mar: 123.4 FTE-days \u00b7 Solar 40.0");
-  assert.equal(areaReadoutText("Jan", 0, { label: "Other api tags", value: 0 }),
-    "Jan: \u00b7 FTE-days \u00b7 Other api tags \u00b7");
+  assert.equal(areaReadoutText("Jan", 0, { label: "Lunar", value: 0 }),
+    "Jan: \u00b7 FTE-days \u00b7 Lunar \u00b7");
   // The keyboard's reading has no band and states the total alone.
   assert.doesNotMatch(areaReadoutText("Mar", 10, null), / \u00b7 /);
 });
@@ -230,6 +234,13 @@ test("the y ticks are sparse, distinct and reach the ceiling", () => {
   ]);
   assert.deepEqual(areaYTicks(25).map((t) => t.label), ["0", "13", "25"]);
   assert.equal(new Set(areaYTicks(25).map((t) => t.label)).size, 3);
+});
+
+test("the x tick gap follows the longest label at the plot's 10px type", () => {
+  assert.equal(areaXTickGap(["Jan", "Feb"]), 36);
+  assert.equal(areaXTickGap(["1 Jan", "12 Feb"]), 50);
+  assert.equal(areaXTickGap(["Sprint 12", "Sprint 13"]), 68);
+  assert.equal(areaXTickGap([]), 36);
 });
 
 test("the x ticks keep their gap in the plot's own units and never overlap", () => {

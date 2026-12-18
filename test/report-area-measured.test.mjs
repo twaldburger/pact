@@ -24,11 +24,11 @@ after(() => Promise.all(servers.map((s) => new Promise((done) => s.close(done)))
 
 /*
  * January-February 2026 at Month zoom: 22 weekdays in January and 20 in
- * February. Atlas is 50% and carries api:Solar, api:Lunar and skill:Backend;
- * Borealis is 25% with api:Solar and skill:Frontend; Solo is 25% with no tag.
- * The api block is Solar 21 / Lunar 10.5 (31.5 total, 16.5 in January), skill
- * is Backend 21 / Frontend 10.5 (31.5 total), No key is Untagged 10.5, and the
- * plan's own total is 42.
+ * February. Atlas is 50% and carries api:Solar, api:Lunar, skill:Backend and
+ * the keyless Review; Borealis is 25% with api:Solar and skill:Frontend; Solo
+ * is 25% with no tag. The api block is Solar 21 / Lunar 10.5 (31.5 total, 16.5
+ * in January), skill is Backend 21 / Frontend 10.5 (31.5 total), No key is
+ * Review 21 / Untagged 10.5 (31.5 total), and the plan's own total is 42.
  */
 function fixturePlan() {
   return {
@@ -38,7 +38,7 @@ function fixturePlan() {
       { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", tags: [], note: "" }
     ],
     projects: [
-      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend"], notes: "" },
+      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend", "Review"], notes: "" },
       { id: "borealis", name: "Borealis", colour: 1, tags: ["api:Solar", "skill:Frontend"], notes: "" },
       { id: "solo", name: "Solo", colour: 2, tags: [], notes: "" }
     ],
@@ -87,6 +87,19 @@ async function waitNode(check, failure, tries = 80) {
   throw new Error(failure);
 }
 
+function chartsFitted() {
+  return `(function () {
+    var hosts = [].slice.call(document.querySelectorAll('.report-area__plot'));
+    if (hosts.length === 0) return false;
+    return hosts.every(function (h) {
+      var svg = h.querySelector('.report-area__chart');
+      if (!svg) return false;
+      var w = Math.round(h.clientWidth);
+      return w > 0 && Number(svg.getAttribute('width')) === w;
+    });
+  })()`;
+}
+
 async function clickPage(browser, selector) {
   const clicked = await browser.evaluate(`(function () {
     var el = document.querySelector(${JSON.stringify(selector)});
@@ -122,7 +135,9 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       }
       var bar = document.querySelector('.report-tagbar');
       var head = document.querySelector('.report-taghead');
-      var keysRow = document.querySelector('.report-taghead__row');
+      var rows = [].slice.call(document.querySelectorAll('.report-taghead__row'));
+      var keysRow = rows[0];
+      var tagsRow = rows[rows.length - 1];
       var mode = document.querySelector('.report-mode');
       var btns = [].slice.call(document.querySelectorAll('.report-mode__btn'));
       var cards = [].slice.call(document.querySelectorAll('.report-tagcard'));
@@ -130,7 +145,8 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       function cardInfo(card) {
         return {
           key: card.querySelector('.report-card__key').textContent,
-          sub: card.querySelector('.report-card__sub').textContent,
+          head: card.querySelector('.report-card__head').textContent.trim(),
+          sub: !!card.querySelector('.report-card__sub'),
           thead: [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
           names: [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) { return tr.querySelector('td').textContent; }),
           rowClasses: [].slice.call(card.querySelectorAll('tbody tr')).map(function (tr) { return tr.className; })
@@ -140,6 +156,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         bar: rect(bar),
         head: rect(head),
         keysRow: rect(keysRow),
+        tagsRow: rect(tagsRow),
         mode: rect(mode),
         cardsTop: rect(cards[0]).top,
         modeRole: mode.getAttribute('role'),
@@ -162,27 +179,30 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.deepEqual(table.labels, ["Table", "Area"]);
     assert.deepEqual(table.pressed, ["true", "false"]);
     assert.equal(table.modeFont, table.chipFont, "the switch type is not the chip row's");
-    // Top right of the chooser, aligned with the Keys row, above the content.
+    // Right of the chooser, its bottom aligned with the last (Tags) chip row,
+    // above the content.
     assert.ok(Math.abs(table.mode.right - table.bar.right) <= 1,
-      "the switch is not at the top right of the bar");
+      "the switch is not at the right of the bar");
     assert.ok(table.mode.left >= table.head.right - 1, "the switch overlaps the chooser");
-    assert.ok(Math.abs(table.mode.top - table.keysRow.top) <= 4,
-      "the switch is not aligned with the top Keys row");
+    assert.ok(Math.abs(table.mode.bottom - table.tagsRow.bottom) <= 2,
+      "the switch bottom is not aligned with the Tags row");
     assert.ok(table.mode.bottom <= table.cardsTop, "the switch sits below the content");
 
     // Table is the default: one bordered table card per key, in block order,
     // each with the repeated bucket headings and its own rows and subtotal.
     assert.equal(table.areaCards, 0);
     assert.deepEqual(table.cards.map((c) => c.key), ["api", "skill", "No key"]);
-    assert.equal(table.cards[0].sub, "api total 31.5 FTE-days");
-    assert.equal(table.cards[1].sub, "skill total 31.5 FTE-days");
-    assert.equal(table.cards[2].sub, "No key total 10.5 FTE-days");
+    // The card head names the key alone: no subtotal text in any card head.
+    table.cards.forEach((card) => {
+      assert.equal(card.sub, false, card.key + " card head still carries a subtotal");
+      assert.equal(card.head, card.key, card.key + " card head is not just the key");
+    });
     table.cards.forEach((card) => {
       assert.deepEqual(card.thead, ["Tag", "Jan", "Feb", "Total", "Of plan"], card.key + " header");
     });
     assert.deepEqual(table.cards[0].names, ["Solar", "Lunar", "api total"]);
     assert.deepEqual(table.cards[1].names, ["Backend", "Frontend", "skill total"]);
-    assert.deepEqual(table.cards[2].names, ["Untagged", "No key total"]);
+    assert.deepEqual(table.cards[2].names, ["Review", "Untagged", "No key total"]);
     assert.match(table.cards[0].rowClasses[2], /report-row--subtotal/);
     // The plan's total stays below the cards, with Total and Of plan intact.
     assert.ok(table.total, "the closing plan Total row is missing");
@@ -191,9 +211,79 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.equal(table.total.row[table.total.row.length - 1], "100%");
     assert.equal(table.total.row[table.total.row.length - 2], "42.0");
 
+    /* --- the split cards share one column geometry ------------------------ */
+    // Every table card, the closing Total card included, lines its columns up
+    // at the same x at the default Month zoom and at a multi-column zoom, and
+    // a Day zoom's overflow scrolls the whole stack together with the name
+    // column held sticky rather than one card scrolling out of step.
+    async function columns() {
+      return browser.evaluate(`(function () {
+        var tables = [].slice.call(document.querySelectorAll('.report-tagcards .report-table'));
+        return tables.map(function (t) {
+          return [].slice.call(t.querySelectorAll('thead th')).map(function (th) {
+            var r = th.getBoundingClientRect();
+            return { left: r.left, right: r.right, width: r.width };
+          });
+        });
+      })()`);
+    }
+    function assertAligned(list, label) {
+      assert.ok(list.length >= 4, label + ": expected three key cards and the Total card");
+      const count = list[0].length;
+      list.forEach((cols) => assert.equal(cols.length, count, label + ": column count differs"));
+      for (let c = 0; c < count; c++) {
+        for (let t = 1; t < list.length; t++) {
+          assert.ok(Math.abs(list[t][c].left - list[0][c].left) <= 1.5,
+            label + ": column " + c + " left edge differs by more than a pixel");
+          assert.ok(Math.abs(list[t][c].right - list[0][c].right) <= 1.5,
+            label + ": column " + c + " right edge differs by more than a pixel");
+          assert.ok(list[0][c].width > 0, label + ": column " + c + " has no width");
+        }
+      }
+    }
+    assertAligned(await columns(), "Month zoom");
+
+    await clickPage(browser, '.zoom__btn[data-zoom="week"]');
+    await until(browser,
+      "document.querySelectorAll('.report-tagcards .report-table')[0] && " +
+      "document.querySelectorAll('.report-tagcards .report-table')[0].querySelectorAll('thead th').length > 5",
+      "Week zoom never widened the tag table cards");
+    assertAligned(await columns(), "Week zoom");
+
+    await clickPage(browser, '.zoom__btn[data-zoom="day"]');
+    await until(browser, `(function () {
+      var stack = document.querySelector('.report-tagcards');
+      var first = stack && stack.querySelector('.report-table');
+      if (!first || first.querySelectorAll('thead th').length < 10) return false;
+      return stack.scrollWidth > stack.clientWidth;
+    })()`, "Day zoom never overflowed the tag table cards");
+    const dayScroll = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-tagcards');
+      stack.scrollLeft = 240;
+      return { scrolled: stack.scrollLeft };
+    })()`);
+    assert.ok(dayScroll.scrolled > 0, "the tag card stack did not scroll horizontally");
+    assertAligned(await columns(), "Day zoom scrolled");
+    const sticky = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-tagcards');
+      var card = stack.querySelector('.report-tagcard');
+      var name = card.querySelector('tbody td.report-table__name');
+      var sr = stack.getBoundingClientRect();
+      var nr = name.getBoundingClientRect();
+      return { offset: nr.left - sr.left };
+    })()`);
+    assert.ok(Math.abs(sticky.offset) <= 3, "the sticky name column scrolled away with the table");
+    await browser.evaluate("document.querySelector('.report-tagcards').scrollLeft = 0");
+    await clickPage(browser, '.zoom__btn[data-zoom="month"]');
+    await until(browser,
+      "document.querySelectorAll('.report-tagcards .report-table')[0] && " +
+      "document.querySelectorAll('.report-tagcards .report-table')[0].querySelectorAll('thead th').length === 5",
+      "Month zoom never restored the tag table columns");
+
     /* --- switching to Area and the stored setting ------------------------- */
     await clickPage(browser, '.report-mode__btn[data-mode="area"]');
     await until(browser, "!!document.querySelector('.report-areagrid')", "Area mode never drew its grid");
+    await until(browser, chartsFitted(), "the area charts never fitted their card widths");
     await waitNode(async () => {
       const raw = JSON.parse(fs.readFileSync(app.configFile, "utf8"));
       return raw.view && raw.view.reportTagMode === "area";
@@ -211,7 +301,8 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         cards: cards.map(function (c) {
           return {
             key: c.querySelector('.report-card__key').textContent,
-            sub: c.querySelector('.report-card__sub').textContent,
+            head: c.querySelector('.report-card__head').textContent.trim(),
+            sub: !!c.querySelector('.report-card__sub'),
             legend: [].slice.call(c.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
             fills: [].slice.call(c.querySelectorAll('.report-area__band')).map(function (p) { return p.style.fill; }),
             chart: !!c.querySelector('svg.report-area__chart'),
@@ -224,8 +315,9 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.deepEqual(wide.pressed, ["false", "true"]);
     assert.equal(wide.tableCards, 0);
     assert.deepEqual(wide.cards.map((c) => c.key), ["api", "skill", "No key"]);
-    assert.equal(wide.cards[0].sub, "api total 31.5 FTE-days");
     wide.cards.forEach((card) => {
+      assert.equal(card.sub, false, card.key + " area card head still carries a subtotal");
+      assert.equal(card.head, card.key, card.key + " area card head is not just the key");
       assert.equal(card.chart, true, card.key + " has no chart");
       assert.equal(card.live, true, card.key + " has no live readout");
     });
@@ -233,10 +325,10 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     // one and a distinct fallback slot where there is not; Untagged is neutral.
     assert.deepEqual(wide.cards[0].fills, ["var(--proj-3)", "var(--proj-0)"]);
     assert.deepEqual(wide.cards[1].fills, ["var(--proj-0)", "var(--proj-1)"]);
-    assert.deepEqual(wide.cards[2].fills, ["var(--rule-strong)"]);
+    assert.deepEqual(wide.cards[2].fills, ["var(--proj-0)", "var(--rule-strong)"]);
     assert.deepEqual(wide.cards[0].legend, ["Solar 21.0", "Lunar 10.5"]);
     assert.deepEqual(wide.cards[1].legend, ["Backend 21.0", "Frontend 10.5"]);
-    assert.deepEqual(wide.cards[2].legend, ["Untagged 10.5"]);
+    assert.deepEqual(wide.cards[2].legend, ["Review 21.0", "Untagged 10.5"]);
     // Two columns on a wide report: the first two cards share a top edge and
     // the third starts the next row.
     assert.ok(Math.abs(wide.cards[0].rect.top - wide.cards[1].rect.top) <= 1, "the first two cards are not side by side");
@@ -245,6 +337,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
 
     // The choice is remembered: a reload resumes Area mode and its charts.
     await openApp(browser, app.base, 1400, 900, ".report-areagrid", "/report.html");
+    await until(browser, chartsFitted(), "the area charts never fitted their card widths after reload");
     const reloaded = await browser.evaluate(`(function () {
       return {
         pressed: [].slice.call(document.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
@@ -286,18 +379,24 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       document.querySelectorAll('.report-areagrid .report-area')[1].getBoundingClientRect().top <
       document.querySelectorAll('.report-areagrid .report-area')[0].getBoundingClientRect().bottom`,
       "the wide grid never returned to two columns");
+    await until(browser, chartsFitted(), "the area charts never refitted after the wide grid returned");
 
     /* --- the ruler and readout -------------------------------------------- */
-    // January's bucket centre is x=159 of 520; a value of 5 is y=127.5 of 196
-    // on the api chart's ceiling of 20, inside the Solar band (0-11).
+    // January's bucket centre is the middle of the first of two buckets; a
+    // value of 5 is inside the Solar band (0-11) on the api chart's ceiling
+    // of 20, at y=127.5 of 196 in the padded CSS-pixel frame.
     const point = await browser.evaluate(`(function () {
       var svg = document.querySelector('.report-areagrid .report-area__chart');
       svg.scrollIntoView({ block: 'center' });
       var r = svg.getBoundingClientRect();
       var vb = svg.viewBox.baseVal;
+      var plotW = vb.width - 42 - 10;
+      var plotH = vb.height - 12 - 30;
+      var x = 42 + (plotW / 2) / 2;
+      var y = 12 + plotH - (5 / 20) * plotH;
       return {
-        x: r.left + (159 / vb.width) * r.width,
-        y: r.top + (127.5 / vb.height) * r.height
+        x: r.left + (x / vb.width) * r.width,
+        y: r.top + (y / vb.height) * r.height
       };
     })()`);
     await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y, button: "none" });
@@ -307,7 +406,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       var svg = document.querySelector('.report-areagrid .report-area__chart');
       return {
         words: svg.querySelector('.report-chart__readout-text').textContent,
-        live: svg.parentNode.querySelector('[role="status"]').textContent,
+        live: svg.closest('.report-area__body').querySelector('[role="status"]').textContent,
         x1: svg.querySelector('.report-chart__rule').getAttribute('x1'),
         x2: svg.querySelector('.report-chart__rule').getAttribute('x2')
       };
@@ -321,7 +420,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     await until(browser, `(function () {
       var svg = document.querySelector('.report-areagrid .report-area__chart');
       return !svg.classList.contains('is-reading') &&
-        svg.parentNode.querySelector('[role="status"]').textContent === '';
+        svg.closest('.report-area__body').querySelector('[role="status"]').textContent === '';
     })()`, "the readout stayed after the pointer left");
 
     // The keyboard walks the buckets and states each bucket's total.
@@ -342,6 +441,82 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.equal(keys.home, keys.first);
     assert.equal(keys.hidden, true, "the keyboard focus left the readout showing");
 
+    /* --- plot type stays the app's size on a wide screen ------------------ */
+    // The charts draw at their card's measured pixel width, so tick and
+    // readout type keep the same rendered size at 1280px and at 2400px and
+    // the wide plot's ticks still clear each other.
+    async function plotType() {
+      return browser.evaluate(`(function () {
+        var svg = document.querySelector('.report-areagrid .report-area__chart');
+        var ticks = [].slice.call(svg.querySelectorAll('.report-chart__tick'));
+        svg.focus();
+        var readout = svg.querySelector('.report-chart__readout-text');
+        var legend = document.querySelector('.report-areagrid .report-area__legend');
+        var mode = document.querySelector('.report-mode__btn');
+        var sr = svg.getBoundingClientRect();
+        var box = svg.querySelector('.report-chart__readout-box').getBoundingClientRect();
+        var rects = ticks.map(function (t) {
+          var r = t.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        });
+        var overlaps = 0;
+        for (var i = 0; i < rects.length; i++) {
+          for (var j = i + 1; j < rects.length; j++) {
+            var a = rects[i], b = rects[j];
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlaps += 1;
+          }
+        }
+        var tick = ticks[0];
+        var out = {
+          width: sr.width,
+          scale: sr.width / svg.viewBox.baseVal.width,
+          tickFont: getComputedStyle(tick).fontSize,
+          tickHeight: tick.getBoundingClientRect().height,
+          readoutFont: getComputedStyle(readout).fontSize,
+          readoutHeight: readout.getBoundingClientRect().height,
+          legendFont: getComputedStyle(legend).fontSize,
+          modeFont: getComputedStyle(mode).fontSize,
+          ticks: ticks.length,
+          overlaps: overlaps,
+          readoutInside: box.left >= sr.left - 0.5 && box.right <= sr.right + 0.5 &&
+            box.top >= sr.top - 0.5 && box.bottom <= sr.bottom + 0.5
+        };
+        svg.blur();
+        return out;
+      })()`);
+    }
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, chartsFitted(), "the area charts never fitted a 1280px window");
+    const normalType = await plotType();
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 2400, height: 1200, deviceScaleFactor: 1, mobile: false });
+    await until(browser, `(function () {
+      var h = document.querySelector('.report-area__plot');
+      var svg = h && h.querySelector('.report-area__chart');
+      return !!svg && Number(svg.getAttribute('width')) === Math.round(h.clientWidth) &&
+        svg.getBoundingClientRect().width > ${Math.round(normalType.width)} + 100;
+    })()`, "the area charts never refitted a 2400px window");
+    const wideType = await plotType();
+    assert.ok(Math.abs(normalType.scale - 1) <= 0.01, "the 1280px plot is scaled from its pixels");
+    assert.ok(Math.abs(wideType.scale - 1) <= 0.01, "the 2400px plot is scaled from its pixels");
+    assert.equal(normalType.tickFont, "10px");
+    assert.equal(wideType.tickFont, "10px");
+    assert.equal(normalType.readoutFont, "10px");
+    assert.equal(wideType.readoutFont, "10px");
+    assert.ok(Math.abs(normalType.tickHeight - wideType.tickHeight) <= 0.6,
+      "tick type changed rendered height between 1280px and 2400px");
+    assert.ok(Math.abs(normalType.readoutHeight - wideType.readoutHeight) <= 0.6,
+      "readout type changed rendered height between 1280px and 2400px");
+    assert.equal(normalType.legendFont, normalType.modeFont, "legend type is not the app's compact type");
+    assert.equal(wideType.legendFont, normalType.legendFont, "legend type changed on a wide screen");
+    assert.ok(normalType.ticks > 0 && wideType.ticks > 0, "the plot drew no ticks");
+    assert.equal(normalType.overlaps, 0, "tick labels overlap at 1280px");
+    assert.equal(wideType.overlaps, 0, "tick labels overlap at 2400px");
+    assert.equal(normalType.readoutInside, true, "the readout leaves the plot at 1280px");
+    assert.equal(wideType.readoutInside, true, "the readout leaves the plot at 2400px");
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, chartsFitted(), "the area charts never refitted after the wide check");
+
     /* --- zoom still rebuckets --------------------------------------------- */
     const before = await browser.evaluate(
       "document.querySelector('.report-areagrid .report-area__band').getAttribute('d').split(' L').length");
@@ -356,54 +531,139 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       "document.querySelector('.report-areagrid .report-area__band').getAttribute('d').split(' L').length === " + before,
       "changing back to Month zoom never restored the buckets");
 
-    /* --- chips still fold a tag into the residual band and table row ----- */
+    /* --- chips list the selected tags only, in both modes ---------------- */
+    // Deselect one tag: its band and row go and the block's subtotal shrinks
+    // to the tags still selected, with no Other residual standing in for it.
     await clickChipByText(browser, ".report-tags--tags", "api:Lunar");
     await until(browser, `(function () {
-      var cards = [].slice.call(document.querySelectorAll('.report-area'));
-      return cards.some(function (c) {
-        return c.querySelector('.report-card__key').textContent === 'api' &&
-          /Other api tags/.test(c.textContent);
-      });
-    })()`, "switching off a tag never drew the residual band");
-    const folded = await browser.evaluate(`(function () {
       var api = [].slice.call(document.querySelectorAll('.report-area')).find(function (c) {
         return c.querySelector('.report-card__key').textContent === 'api';
       });
+      return !!api && api.querySelectorAll('.report-area__band').length === 1;
+    })()`, "switching off a tag never removed its band");
+    const folded = await browser.evaluate(`(function () {
+      var cards = [].slice.call(document.querySelectorAll('.report-area'));
+      var api = cards.find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'api';
+      });
       return {
+        keys: cards.map(function (c) { return c.querySelector('.report-card__key').textContent; }),
         legend: [].slice.call(api.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
         fills: [].slice.call(api.querySelectorAll('.report-area__band')).map(function (p) { return p.style.fill; }),
-        sub: api.querySelector('.report-card__sub').textContent
+        head: api.querySelector('.report-card__head').textContent.trim(),
+        residual: /Other api tags/.test(document.querySelector('.report-areagrid').textContent)
       };
     })()`);
-    assert.deepEqual(folded.legend, ["Solar 21.0", "Other api tags 10.5"]);
-    assert.deepEqual(folded.fills, ["var(--proj-3)", "var(--rule-strong)"]);
-    assert.equal(folded.sub, "api total 31.5 FTE-days", "the key subtotal changed with its bands");
+    assert.deepEqual(folded.keys, ["api", "skill", "No key"]);
+    assert.deepEqual(folded.legend, ["Solar 21.0"]);
+    assert.deepEqual(folded.fills, ["var(--proj-3)"]);
+    assert.equal(folded.head, "api", "the area card head should name the key alone");
+    assert.equal(folded.residual, false, "the area cards still draw an Other residual band");
 
     await clickPage(browser, '.report-mode__btn[data-mode="table"]');
     await until(browser, "!!document.querySelector('.report-tagcards')", "switching back to Table never drew its cards");
-    const residualRow = await browser.evaluate(`(function () {
+    const shrunk = await browser.evaluate(`(function () {
       var api = [].slice.call(document.querySelectorAll('.report-tagcard')).find(function (c) {
         return c.querySelector('.report-card__key').textContent === 'api';
       });
       var rows = [].slice.call(api.querySelectorAll('tbody tr'));
-      var row = rows.find(function (tr) { return /Other api tags/.test(tr.textContent); });
-      return row ? {
+      var subtotal = rows[rows.length - 1];
+      return {
         names: rows.map(function (tr) { return tr.querySelector('td').textContent; }),
-        title: row.querySelector('.report-name').title
-      } : null;
+        subtotalCells: [].slice.call(subtotal.querySelectorAll('td')).map(function (td) { return td.textContent; }),
+        residual: /Other api tags/.test(document.querySelector('.report-tagcards').textContent)
+      };
     })()`);
-    assert.ok(residualRow, "the table card draws no residual row for the folded tag");
-    assert.deepEqual(residualRow.names, ["Solar", "Other api tags", "api total"]);
-    assert.match(residualRow.title, /^Switched off: Lunar 10\.5/);
+    assert.deepEqual(shrunk.names, ["Solar", "api total"]);
+    assert.equal(shrunk.subtotalCells[3], "21.0", "the api subtotal did not shrink to the selected tag");
+    assert.equal(shrunk.residual, false, "the table cards still draw an Other residual row");
 
-    /* --- the empty selection still says so in both modes ------------------ */
-    await clickChipByText(browser, ".report-tags--tags", "All");
+    // A whole key off: pressing api turns its partly-off tags back on, and the
+    // second press turns every api tag off, removing the api card entirely in
+    // both modes.
+    await clickChipByText(browser, ".report-tags--keys", "api");
     await until(browser, `(function () {
       var api = [].slice.call(document.querySelectorAll('.report-tagcard')).find(function (c) {
         return c.querySelector('.report-card__key').textContent === 'api';
       });
-      return !!api && !/Other api tags/.test(api.textContent);
-    })()`, "the Tags All chip never restored the folded tag");
+      return !!api && api.querySelectorAll('tbody tr').length === 3;
+    })()`, "the api key chip never restored its tags");
+    await clickChipByText(browser, ".report-tags--keys", "api");
+    await until(browser, `(function () {
+      var cards = [].slice.call(document.querySelectorAll('.report-tagcard'));
+      return cards.length === 2 && !cards.some(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'api';
+      });
+    })()`, "deselecting a whole key never removed its table card");
+    const noApiTable = await browser.evaluate(`[].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    })`);
+    assert.deepEqual(noApiTable, ["skill", "No key"]);
+    await clickPage(browser, '.report-mode__btn[data-mode="area"]');
+    await until(browser, chartsFitted(), "the area charts never refitted after filtering a key out");
+    const noApiArea = await browser.evaluate(`[].slice.call(document.querySelectorAll('.report-area')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    })`);
+    assert.deepEqual(noApiArea, ["skill", "No key"]);
+
+    // Selecting api again brings all its tags back, and its area card with them.
+    await clickChipByText(browser, ".report-tags--keys", "api");
+    await until(browser, `[].slice.call(document.querySelectorAll('.report-area')).map(function (c) {
+      return c.querySelector('.report-card__key').textContent;
+    }).join(',') === 'api,skill,No key'`, "selecting the api key never brought its card back");
+
+    // A keyless tag off: No key disappears even though the untagged Project has
+    // days; ticking a keyless tag brings No key back with it and Untagged.
+    await clickChipByText(browser, ".report-tags--tags", "Review");
+    await until(browser, `(function () {
+      var keys = [].slice.call(document.querySelectorAll('.report-area')).map(function (c) {
+        return c.querySelector('.report-card__key').textContent;
+      });
+      return keys.join(',') === 'api,skill';
+    })()`, "deselecting the only keyless tag never hid the No key area card");
+    await clickPage(browser, '.report-mode__btn[data-mode="table"]');
+    await until(browser, `(function () {
+      var keys = [].slice.call(document.querySelectorAll('.report-tagcard')).map(function (c) {
+        return c.querySelector('.report-card__key').textContent;
+      });
+      return keys.join(',') === 'api,skill';
+    })()`, "deselecting the only keyless tag never hid the No key table card");
+    const noKeyGone = await browser.evaluate(`(function () {
+      return /No key|Untagged/.test(document.querySelector('.report-tagcards').textContent);
+    })()`);
+    assert.equal(noKeyGone, false, "the hidden No key block still draws a row");
+    await clickChipByText(browser, ".report-tags--tags", "Review");
+    await until(browser, `(function () {
+      var noKey = [].slice.call(document.querySelectorAll('.report-tagcard')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'No key';
+      });
+      if (!noKey) return false;
+      return [].slice.call(noKey.querySelectorAll('tbody tr')).map(function (tr) {
+        return tr.querySelector('td').textContent;
+      }).join(',') === 'Review,Untagged,No key total';
+    })()`, "ticking a keyless tag never brought the No key card back with Untagged");
+    const noKeyBack = await browser.evaluate(`(function () {
+      var noKey = [].slice.call(document.querySelectorAll('.report-tagcard')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'No key';
+      });
+      var rows = [].slice.call(noKey.querySelectorAll('tbody tr'));
+      var subtotal = rows[rows.length - 1];
+      return [].slice.call(subtotal.querySelectorAll('td')).map(function (td) { return td.textContent; });
+    })()`);
+    assert.deepEqual(noKeyBack, ["No key total", "16.5", "15.0", "31.5", ""]);
+    await clickPage(browser, '.report-mode__btn[data-mode="area"]');
+    await until(browser, chartsFitted(), "the area charts never refitted after restoring the keyless tag");
+    const noKeyArea = await browser.evaluate(`(function () {
+      var noKey = [].slice.call(document.querySelectorAll('.report-area')).find(function (c) {
+        return c.querySelector('.report-card__key').textContent === 'No key';
+      });
+      return [].slice.call(noKey.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); });
+    })()`);
+    assert.deepEqual(noKeyArea, ["Review 21.0", "Untagged 10.5"]);
+    await clickPage(browser, '.report-mode__btn[data-mode="table"]');
+    await until(browser, "!!document.querySelector('.report-tagcards')", "switching back to Table never drew its cards");
+
+    /* --- the empty selection still says so in both modes ------------------ */
     await clickChipByText(browser, ".report-tags--tags", "All");
     await until(browser, `(function () {
       var notes = [].slice.call(document.querySelectorAll('.report__note'));

@@ -1436,12 +1436,13 @@ test("the FTE-days by tag view alone carries the Table / Area switch, pressed fr
   assert.match(APP, /reportTagMode: reportTagMode,/);
   assert.match(APP, /reportTagMode = v\.reportTagMode;/);
   // The switch's shape follows Plan/Report, its type the chip row's compact
-  // scale, and it sits at the top right of the chooser bar.
+  // scale, and it sits at the right of the chooser bar with its bottom on the
+  // chooser's last row.
   const bar = STYLE.match(/\.report-tagbar\s*\{([^}]*)\}/);
   assert.ok(bar, "the chooser bar has no rule");
   assert.match(bar[1], /display:\s*flex;/);
   assert.match(bar[1], /flex-wrap:\s*wrap;/);
-  assert.match(bar[1], /align-items:\s*flex-start;/);
+  assert.match(bar[1], /align-items:\s*flex-end;/);
   const mode = STYLE.match(/\.report-mode\s*\{([^}]*)\}/);
   assert.ok(mode, "the mode switch has no rule");
   assert.match(mode[1], /display:\s*inline-grid;/);
@@ -1509,16 +1510,32 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);
   assert.match(card, /swatch\.style\.background = areaFill\(band\);/);
   assert.match(card, /total\.textContent = reportFigure\(band\.total\);/);
-  // The shared card head names the key and its subtotal in FTE-days.
+  // The shared card head names the key alone: the table's own Total column
+  // and subtotal row carry the figures, and the card head carries none.
   const head = functionSource(APP, "reportTagCardHead");
   assert.match(head, /key\.textContent = block\.label;/);
-  assert.match(head, /figure\.textContent = reportFigure\(block\.total\.total\) \+ " FTE-days";/);
+  assert.doesNotMatch(head, /reportFigure|FTE-days/);
   assert.match(functionSource(APP, "reportTagTableCards"), /card\.appendChild\(reportTagCardHead\(block\)\);/);
+  // Every tag table card shares one column plan through a colgroup and fixed
+  // layout, so their columns line up across the stack.
+  assert.match(functionSource(APP, "reportTable"), /table\.classList\.add\("report-table--cols"\);/);
+  assert.match(functionSource(APP, "reportTable"), /group\.appendChild\(el\("col", cls\)\);/);
+  assert.match(functionSource(APP, "reportTagTableCards"), /return h\.cls === "report-table__name" \? "report-col--name" : "report-col--num";/);
+  assert.match(functionSource(APP, "reportTagTableCards"), /reportTable\(headers, rows, null, cols\)/);
+  assert.match(functionSource(APP, "reportTagTableCards"), /reportTable\(headers, \[\{ cells: totalCells, cls: "report-row--total" \}\], "tagtotal", cols\)/);
+  assert.match(STYLE, /\.report-table--cols \{[^}]*table-layout:\s*fixed;/);
+  assert.match(STYLE, /\.report-col--name \{[^}]*width:/);
+  assert.match(STYLE, /\.report-col--num \{[^}]*width:/);
   // The chart stacks the bands bottom-up against the friendly ceiling, paints
   // each in its palette slot, and carries the report chart's focusable ruler.
   const chart = functionSource(APP, "buildAreaChart");
   assert.match(chart, /var max = areaCeiling\(block\);/);
   assert.match(chart, /var stacked = areaStack\(bands, geom\);/);
+  // The chart is drawn at its card's measured CSS width with a matching
+  // viewBox, so plot type keeps the app's pixel size on a wide screen.
+  assert.match(chart, /var width = Math\.round\(host\.clientWidth\);/);
+  assert.match(chart, /viewBox: "0 0 " \+ width \+ " " \+ height,/);
+  assert.match(functionSource(APP, "reportAreaAxis"), /areaXTickIndices\(labels\.length, geom\.plotW, areaXTickGap\(labels\)\)/);
   assert.match(chart, /path\.style\.fill = areaFill\(entry\.band\);/);
   assert.match(chart, /tabindex: "0"/);
   assert.match(chart, /role: "group"/);

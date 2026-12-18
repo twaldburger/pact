@@ -2397,24 +2397,35 @@ the project. A keyless tag belongs to a `No key` dimension of its own.
 The two by-tag views draw those dimensions as blocks: one block per key, in
 alphabetical order by key and case-insensitively with `No key` last, a block's
 tags in the view's size order and a subtotal line closing it. Because every key
-counts the same days, the blocks do not add up; each block's subtotal is the
-FTE-days of the projects carrying a tag of that key, which is the plan's own
-days when every project carries it, and the table's Total row is the plan's own
-days. A row inside a keyed block prints its tag's value alone under the heading
+counts the same days, the blocks do not add up; `Allocation by tag`'s block
+subtotal is the FTE-days of the projects carrying a tag of that key, which is
+the plan's own days when every project carries it, and the table's Total row is
+the plan's own days. A row inside a keyed block prints its tag's value alone under the heading
 that already names its key - `Terra` under `api` - while a row of the `No key`
 block prints its whole keyless tag, and a project carrying no tag at all takes
 part in no key's dimension, so it is one `Untagged` row drawn last in the `No
-key` block, beside the keyless tags. Within a block the
-tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
-in the `No key` block), which is what makes each block reconcile with its own
-subtotal. Hovering that residual row's label says what it folds away, as the
-label's own title: `Switched off:` then each folded tag with its own FTE-days,
-one decimal like the cells beside it, in the block's size order and
-comma-separated, with the same value-alone spelling inside a keyed block - so a
-residual reads `Switched off: Testing 175.9, QA 157.7`.
-A folded tag with no FTE-days is left out of the list, and a residual with
-nothing left to list keeps no title. The figures are the folded tags' own
-totals, never the residual's sum.
+key` block, beside the keyless tags.
+
+`FTE-days by tag` lists the selected tags only. A block appears only when at
+least one of its own tags is selected, and it carries only those selected rows,
+no residual row and no hidden-tag days: its subtotal is the sum of the shown
+rows. A key with every tag left out draws no block at all, and the `No key`
+block appears only when a keyless tag is selected - when it does, `Untagged` is
+shown beside the selected keyless tags, and with no keyless tag selected the
+block disappears even though an untagged project has days. The plan's own Total
+stays the plan's total.
+
+`Allocation by tag` keeps its residual rows over the same selection: within a
+block the tags the chips leave out are gathered in one `Other <key> tags` row
+(`Other tags` in the `No key` block), which makes each block reconcile with its
+own dimension's subtotal. Hovering that residual row's label says what it folds
+away, as the label's own title: `Switched off:` then each folded tag with its
+own FTE-days, one decimal like the cells beside it, in the block's size order
+and comma-separated, with the same value-alone spelling inside a keyed block -
+so a residual reads `Switched off: Testing 175.9, QA 157.7`. A folded tag with
+no FTE-days is left out of the list, and a residual with nothing left to list
+keeps no title. The figures are the folded tags' own totals, never the
+residual's sum.
 
 A tag row's own name explains the weights behind its figure the same way: the
 weights its projects gave it, largest first, each with the number of projects
@@ -2434,43 +2445,52 @@ tags added beside it - reads as the same rows it selected before, and is never
 written back in that shape.
 
 `FTE-days by tag` has two display modes, chosen by a lean `Table` / `Area`
-switch at the top right of the tag chooser, aligned with the Keys row. The
-switch follows the shape of the `Plan` / `Report` switch at the chip row's own
-compact type, and is drawn only by this view: `Allocation by tag` stays its
-table. The choice is a view setting stored in the config beside the report's
-zoom and view, so returning to the report resumes it; an unknown stored value
-falls back to `Table`, and Table stays the default while the area plots are a
-proof of concept. Both modes answer the chips above and the report's zoom
-below.
+switch at the right of the tag chooser, its bottom aligned with the chooser's
+last chip row. The switch follows the shape of the `Plan` / `Report` switch at
+the chip row's own compact type, and is drawn only by this view: `Allocation by
+tag` stays its table. The choice is a view setting stored in the config beside
+the report's zoom and view, so returning to the report resumes it; an unknown
+stored value falls back to `Table`, and Table stays the default while the area
+plots are a proof of concept. Both modes answer the chips above and the
+report's zoom below.
 
-In `Table` mode the view draws one bordered table card per key block, stacked
-vertically in the split's own block order. Each card's head names the key and
-its subtotal in FTE-days, and the card repeats the bucket column headings so it
-stands alone, holding its tag rows (including the `Other <key> tags` residual,
-the keyless rows and `Untagged`) and its subtotal row, with the `Total` and
-`Of plan` columns as before. The plan's own `Total` row stays below the key
-cards as a quiet closing table card, because the keys are dimensions that do
-not add up; the chooser stays above and the absences note below.
+In `Table` mode the view draws one bordered table card per shown key block,
+stacked vertically in the split's own block order. Each card's head names the
+key alone, with no subtotal, and the card repeats the bucket column headings so
+it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
+when the `No key` block has a selected keyless tag), with no `Other` residual
+row, and its subtotal row, with the `Total` and `Of plan` columns as before.
+Every card shares one column plan: the name, bucket, `Total` and `Of plan`
+columns are the same widths in every card, so their edges line up across the
+stack, and when many buckets overflow the card width the whole stack scrolls
+together under its sticky name column rather than one card scrolling out of
+step. The plan's own `Total` row stays below the key cards as a quiet closing
+table card in the same column plan, because the keys are dimensions that do not
+add up; the chooser stays above and the absences note below.
 
-In `Area` mode the same key blocks become one stacked area chart card per key,
-in the same order and wearing the same card head, laid out as a responsive
-two-column grid that drops to one column on narrow screens. Each chart stacks
-absolute FTE-days per bucket bottom-up in the table's own row order, so the top
-edge is the block's subtotal and the bands reconcile with the table beside it.
-The vertical scale is an absolute stacked figure rounded by the report chart's
-friendly ceiling, not a 100% share. Bands take their configured tag colour slots
-where there is one; tags without one take distinct palette slots
-deterministically per key in band order, and `Other <key> tags` and `Untagged`
-draw as neutral bands. A compact legend under each chart names each band with
-its own period total. Hovering a chart, or focusing it and using the arrow keys
-or `Home` and `End`, snaps a ruler to the nearest bucket and states the bucket
-label and the key's total FTE-days in that bucket, adding the band under the
-pointer and that band's own FTE-days while hovering a band; the readout goes
-away when the pointer leaves or focus is lost. The table stays the default and
-the reference for exact figures while the POC is evaluated.
+In `Area` mode the same shown key blocks become one stacked area chart card per
+key, in the same order and wearing the same card head naming the key alone,
+laid out as a responsive two-column grid that drops to one column on narrow
+screens. Each chart stacks the block's selected bands only, absolute FTE-days
+per bucket bottom-up in the table's own row order, with no `Other` residual
+band, so the top edge is the shown rows' subtotal and the bands reconcile with
+the table beside it. The vertical scale is an absolute stacked figure rounded by
+the report chart's friendly ceiling, not a 100% share. Bands take their
+configured tag colour slots where there is one; tags without one take distinct
+palette slots deterministically per key in band order, and `Untagged` draws as
+a neutral band. A compact legend under each chart names each band with its own
+period total. Each chart is drawn at its card's measured width in CSS pixels
+rather than scaled from a fixed frame, so its tick and readout type keep the
+app's own size however wide the screen is, and the ticks keep enough gap not to
+overlap. Hovering a chart, or focusing it and using the arrow keys or `Home`
+and `End`, snaps a ruler to the nearest bucket and states the bucket label and
+the key's total FTE-days in that bucket, adding the band under the pointer and
+that band's own FTE-days while hovering a band; the readout goes away when the
+pointer leaves or focus is lost. The table stays the default and the reference
+for exact figures while the POC is evaluated.
 
 **Where the controls are.** The report's rail lists the nine views; the chips in
-the tag views are the choice; the `Table` / `Area` switch at the top right of
+the tag views are the choice; the `Table` / `Area` switch at the right of
 `FTE-days by tag`'s chooser chooses that view's table cards or area cards.
 
 ## The report's time buckets

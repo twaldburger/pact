@@ -332,9 +332,10 @@ test("the count in a row's title is the Projects the pivot summed into it", () =
   assert.equal(drawn.title, row.title);
   const allocated = plan.allocationByTag.blocks[0].rows.find(function (entry) { return entry.tag === "api:Lunar"; });
   assert.equal(allocated.title, row.title);
-  // The residual rows keep their own explanation, and the Untagged row - no tag
-  // of a key - carries none.
-  assert.match(plan.byTagSplit.blocks[0].other.title, /^Switched off: HPLS /);
+  // The FTE-days view drops the residual row altogether; the Allocation view's
+  // residual keeps its own explanation.
+  assert.equal(plan.byTagSplit.blocks[0].other, null);
+  assert.match(plan.allocationByTag.blocks[0].other.title, /^Switched off: HPLS /);
   assert.equal(weighted(plan, "api:HPLS").title, "20 on 1 project");
 });
 
@@ -1058,49 +1059,53 @@ test("each row's All writes only the levels its own view offers", () => {
     nextTagOff(projectsOff, TAG_CATALOG_LEVELS, tagToggled(tagSelection(projectsOff, TAG_CATALOG_LEVELS), offered)), []);
 });
 
-test("the selected tags are the rows, and each key's left-out tags are its Other row", () => {
+test("the selected tags are the rows, and a block carries no residual", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "QA"] };
   const f = report(plan);
   const split = f.byTagSplit;
-  // One block per key the plan carries: the ticked tags in the view's own size
-  // order, and each key's own unticked tags gathered in that block's residual.
+  // One block per key with a selected tag: only the ticked rows, no residual,
+  // and each block's subtotal is the sum of those rows alone.
   assert.deepEqual(split.blocks.map((b) => b.label), ["api", "No key"]);
   assert.deepEqual(split.blocks[0].rows.map((r) => r.tag), ["api:Solar"]);
   near(split.blocks[0].rows[0].total, 17);
-  assert.equal(split.blocks[0].other.label, "Other api tags");
-  near(split.blocks[0].other.total, 2.5);
-  // The No key block holds the keyless tag ticked, the untagged Project, and
-  // the keyless tags left out.
+  assert.equal(split.blocks[0].other, null);
+  near(split.blocks[0].total.total, 17);
+  // The No key block holds the keyless tag ticked and the untagged Project,
+  // with no hidden-tag days in its subtotal.
   assert.deepEqual(split.blocks[1].rows.map((r) => r.tag), ["QA", ""]);
   near(split.blocks[1].rows[0].total, 2.5);
   near(split.blocks[1].rows[1].total, 5);
-  assert.equal(split.blocks[1].other.label, "Other tags");
-  near(split.blocks[1].other.total, 17);
+  assert.equal(split.blocks[1].other, null);
+  near(split.blocks[1].total.total, 7.5);
   // The label each row wears is the tag's value alone under its key heading,
   // while a No key row keeps its whole keyless tag and the untagged label.
   assert.deepEqual(split.blocks[0].rows.map((r) => r.label), ["Solar"]);
   assert.deepEqual(split.blocks[1].rows.map((r) => r.label), ["QA", "Untagged"]);
+  // The Allocation view keeps its residual rows over the same selection.
+  assert.equal(f.allocationByTag.blocks[0].other.label, "Other api tags");
+  near(f.allocationByTag.blocks[0].other.total, 2.5 / f.offeredTotal);
+  assert.equal(f.allocationByTag.blocks[1].other.label, "Other tags");
+  near(f.allocationByTag.blocks[1].other.total, 17 / f.offeredTotal);
 });
 
-test("each key's residual is what that block's subtotal needs to close", () => {
+test("a block's subtotal closes on its selected rows alone", () => {
   const plan = splitFixture();
   plan.tagSplit = { tags: ["api:Solar", "api:Terra", "QA"] };
   const f = report(plan);
   const split = f.byTagSplit;
   near(f.planTotal, 24.5);
-  // Testing is the keyless dimension's left-out tag: it takes Solar's whole 17
-  // days, and the untagged Project's 5 days are a row of their own, so the No
-  // key block closes on the record's days.
-  near(split.blocks[1].other.total, 17);
-  // The residual carries the Of plan share the rows around it do.
-  near(split.blocks[1].other.share, 17 / 24.5);
-  near(split.blocks[1].total.total, 24.5);
+  // The No key block is the keyless tag ticked plus the untagged Project; the
+  // left-out keyless Testing takes none of its subtotal.
+  near(split.blocks[1].total.total, 7.5);
   near(split.blocks[0].total.total, 19.5);
   split.blocks.forEach((block) => {
-    const shown = block.rows.reduce((s, r) => s + r.total, 0) + (block.other ? block.other.total : 0);
+    const shown = block.rows.reduce((s, r) => s + r.total, 0);
     near(shown, block.total.total);
   });
+  // The Allocation view still reconciles its subtotal with the residual.
+  near(f.allocationByTag.blocks[1].other.total, 17 / f.offeredTotal);
+  near(f.allocationByTag.blocks[1].total.total, 24.5 / f.offeredTotal);
   // With every tag ticked there is no residual row at all, and the untagged
   // Project is still a row of the No key block.
   plan.tagSplit = { tags: ["api:Solar", "api:Terra", "QA", "Testing"] };
@@ -1116,33 +1121,64 @@ test("each key's residual is what that block's subtotal needs to close", () => {
   without.blocks.forEach((block) => near(block.total.total, 19.5));
 });
 
-test("a residual row names the tags it folds away, each with its own figure", () => {
+test("the FTE-days split lists selected tags only: a key with none selected draws no card", () => {
+  const plan = splitFixture();
+  // Leave out api:Terra: the api card keeps api:Solar alone and its subtotal
+  // shrinks to Solar's 17 days, with no residual row carrying Terra's 2.5.
+  plan.tagSplit = { off: ["api:Terra"] };
+  const api = report(plan).byTagSplit.blocks.find((b) => b.key === "api");
+  assert.deepEqual(api.rows.map((r) => r.tag), ["api:Solar"]);
+  near(api.total.total, 17);
+  assert.equal(api.other, null);
+  // Leave out every api tag: the api card disappears entirely, while No key
+  // keeps its selected keyless tags and the untagged Project.
+  plan.tagSplit = { off: ["api:Solar", "api:Terra"] };
+  const noApi = report(plan).byTagSplit;
+  assert.deepEqual(noApi.blocks.map((b) => b.key), [""]);
+  assert.deepEqual(noApi.blocks[0].rows.map((r) => r.tag), ["Testing", "QA", ""]);
+  near(noApi.blocks[0].total.total, 24.5);
+  // Leave out every keyless tag: No key disappears even though the untagged
+  // Project still has 5 days; no block and no residual stand in for it.
+  plan.tagSplit = { off: ["Testing", "QA"] };
+  const keyedOnly = report(plan).byTagSplit;
+  assert.deepEqual(keyedOnly.blocks.map((b) => b.key), ["api"]);
+  // Tick one keyless tag back: No key returns with the selected keyless tag
+  // beside the untagged Project, its subtotal the sum of those shown rows.
+  plan.tagSplit = { off: ["Testing"] };
+  const withKeyless = report(plan).byTagSplit;
+  const noKey = withKeyless.blocks.find((b) => b.key === "");
+  assert.deepEqual(noKey.rows.map((r) => r.tag), ["QA", ""]);
+  near(noKey.total.total, 7.5);
+  assert.equal(noKey.other, null);
+  // With nothing ticked at all there is still no split to draw.
+  plan.tagSplit = { off: ["api:Solar", "api:Terra", "Testing", "QA"] };
+  assert.equal(report(plan).byTagSplit, null);
+});
+
+test("the Allocation view's residual names the tags it folds away, and the FTE-days view drops it", () => {
   const plan = splitFixture();
   // A Project carrying a tag and no work is a tag with no days: it is folded
   // away with the rest, and left out of the list because it explains nothing.
   plan.projects.push({ id: "idle", name: "Idle", colour: 2, tags: ["api:Terra"] });
   plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
-  const split = report(plan).byTagSplit;
-  // The api block folds api:Terra's 2.5 days into its residual, and says so in
-  // the label's own title, in the block's size order and at the cells' one
-  // decimal. The Idle Project's copy of the same tag adds no days and is not
-  // listed twice.
-  assert.equal(split.blocks[0].other.label, "Other api tags");
-  assert.equal(split.blocks[0].other.title, "Switched off: Terra 2.5");
-  // The No key block folds the keyless tags under its own spelling of the label.
-  assert.equal(split.blocks[1].other.label, "Other tags");
-  assert.equal(split.blocks[1].other.title, "Switched off: Testing 17.0, QA 2.5");
+  const model = report(plan);
+  // The FTE-days view lists only the one selected tag, api:Solar, and drops
+  // every key without a selected tag.
+  const split = model.byTagSplit;
+  assert.deepEqual(split.blocks.map((b) => b.key), ["api"]);
+  assert.deepEqual(split.blocks[0].rows.map((r) => r.tag), ["api:Solar"]);
+  assert.equal(split.blocks[0].other, null);
+  near(split.blocks[0].total.total, 17);
+  // The Allocation view keeps the residuals, each naming what it folds away in
+  // the block's size order and at the cells' one decimal.
+  const allocation = model.allocationByTag;
+  assert.equal(allocation.blocks[0].other.label, "Other api tags");
+  assert.equal(allocation.blocks[0].other.title, "Switched off: Terra 2.5");
+  assert.equal(allocation.blocks[1].other.label, "Other tags");
+  assert.equal(allocation.blocks[1].other.title, "Switched off: Testing 17.0, QA 2.5");
   // The title lists the folded tags' own totals, never the residual's sum.
-  near(split.blocks[1].other.total, 19.5);
-  // The allocation view draws the same residual rows, so it carries the same
-  // explanations.
-  plan.tagSplit = { off: ["api:Terra", "Testing", "QA"] };
-  const allocation = report(plan).allocationByTag;
-  assert.deepEqual(
-    allocation.blocks.map((block) => block.other && block.other.title),
-    report(plan).byTagSplit.blocks.map((block) => block.other && block.other.title));
-  // Every listed figure is one decimal, as the cells beside it are.
-  assert.match(split.blocks[1].other.title, /Testing 17\.0, QA 2\.5$/);
+  near(allocation.blocks[1].other.total, 19.5 / model.offeredTotal);
+  assert.match(allocation.blocks[1].other.title, /Testing 17\.0, QA 2\.5$/);
 });
 
 test("a residual with nothing folded into it keeps no title", () => {
@@ -1265,10 +1301,15 @@ test("a keyed block's rows print the value alone, while No key keeps the whole t
   // Keyless tags have no key to take off, and the untagged row keeps its label.
   assert.deepEqual(keyless.rows.map((r) => r.label), ["Testing", "QA", "Untagged"]);
   assert.deepEqual(keyless.rows.map((r) => r.tag), ["Testing", "QA", ""]);
-  // A keyed block's residual lists the folded tags the same way, value alone.
+  // The FTE-days view drops the folded tag's residual row; the Allocation view's
+  // residual still lists it, value alone.
   plan.tagSplit = { off: ["api:Terra"] };
-  const folded = report(plan).byTagSplit.blocks.find((b) => b.key === "api");
-  assert.match(folded.other.title, /^Switched off: Terra /);
+  const model = report(plan);
+  const folded = model.byTagSplit.blocks.find((b) => b.key === "api");
+  assert.equal(folded.other, null);
+  assert.deepEqual(folded.rows.map((r) => r.tag), ["api:Solar"]);
+  const allocated = model.allocationByTag.blocks.find((b) => b.key === "api");
+  assert.match(allocated.other.title, /^Switched off: Terra /);
 });
 
 /* --- allocation by tag: the same rows over the plan's whole capacity ------ */
@@ -1354,14 +1395,18 @@ test("each key's block adds up to its own share of the plan's utilisation", () =
   f.buckets.forEach((_, i) => near(split.total.cells[i], f.chart[i].alloc / f.chart[i].capacity));
   // A key's subtotal is that dimension's share, so its rows and residual add up
   // to it bucket by bucket rather than to 100%.
-  split.blocks.forEach((block, b) => {
+  split.blocks.forEach((block) => {
     const drawn = block.rows.concat(block.other ? [block.other] : []);
     f.buckets.forEach((_, i) => {
       near(drawn.reduce((s, r) => s + r.cells[i], 0), block.total.cells[i]);
     });
     near(drawn.reduce((s, r) => s + r.total, 0), block.total.total);
-    near(block.total.total, f.byTagSplit.blocks[b].total.total / f.offeredTotal);
+    // The FTE-days view lists the same selected rows where it has that key;
+    // its No key block is absent because no keyless tag is selected.
+    const days = f.byTagSplit.blocks.find((b) => b.key === block.key);
+    if (days) near(block.total.total, days.total.total / f.offeredTotal);
   });
+  assert.deepEqual(f.byTagSplit.blocks.map((b) => b.key), ["api"]);
   // The api block is Atlas's own days; the No key block is Atlas's and
   // Borealis's, both read over the same capacity.
   near(split.blocks[0].total.total, 22 / f.offeredTotal);
@@ -1420,13 +1465,15 @@ test("a bucket the plan offers nothing in shows no share rather than Infinity", 
 test("one stored choice draws both tag views, and nothing listed draws neither", () => {
   const plan = tagCapacityFixture();
   const f = report(plan);
-  // The very blocks and rows the FTE-days view draws, in its own order.
-  assert.deepEqual(f.allocationByTag.blocks.map((b) => b.label),
-    f.byTagSplit.blocks.map((b) => b.label));
+  // The FTE-days view lists the selected tag's block alone; the Allocation view
+  // keeps the No key residual over the same selection.
+  assert.deepEqual(f.byTagSplit.blocks.map((b) => b.label), ["api"]);
+  assert.deepEqual(f.allocationByTag.blocks.map((b) => b.label), ["api", "No key"]);
   assert.deepEqual(
-    f.allocationByTag.blocks.map((b) => b.rows.map((r) => r.tag)),
-    f.byTagSplit.blocks.map((b) => b.rows.map((r) => r.tag)));
-  assert.equal(f.allocationByTag.blocks[1].other.tag, f.byTagSplit.blocks[1].other.tag);
+    f.allocationByTag.blocks[0].rows.map((r) => r.tag),
+    f.byTagSplit.blocks[0].rows.map((r) => r.tag));
+  assert.equal(f.allocationByTag.blocks[1].other.tag, "");
+  assert.equal(f.byTagSplit.blocks[0].other, null);
   // The same plan with every Project tag left out: no split, and no shares to
   // read off it.
   plan.tagSplit = { off: ["api:Atlas", "QA"] };
