@@ -2273,32 +2273,69 @@ the report's own rail for its views; the zoom group for its buckets.
 
 ## The report's views
 
-There are nine, drawn one at a time, grouped in the rail by what they measure.
-All figures are [FTE-days](../GLOSSARY.md#fte-day) computed with the grid's own
-working-day rule, so a project's total in the report is the same arithmetic
-behind the number the rail shows for it - clipped to the buckets, where the rail
-counts the whole assignment.
+There are eight, drawn one at a time, grouped in the rail by subject and
+measure. All figures are [FTE-days](../GLOSSARY.md#fte-day) computed with the
+grid's own working-day rule, so a project's total in the report is the same
+arithmetic behind the number the rail shows for it - clipped to the buckets,
+where the rail counts the whole assignment.
 
-- `FTE-days by project`, `FTE-days by person`, `FTE-days by tag` - matrices of
-  one row per thing and one column per
-  [time bucket](#the-reports-time-buckets), plus a Total column, an `Of plan`
-  share and a Total row. The by-person view adds `Of offer`: a Person's FTE-days
-  against the FTE-days they offer over the period, so someone at 80% can reach
-  100%. The by-tag view's rows are one block per key - see the split below -
-  each block closing on its own subtotal, and its Total row is the plan's own
-  days. The by-project view's `Tags` column prints each project's own tags as
-  the record stores them, weight and all (`api:Lunar:80`), each wearing the
-  colour of the identity it groups under: the weight is shown where the record's
-  field holds it, while every figure and every chip that groups a tag still
-  reads the identity.
-- `Allocation by project`, `Allocation by person`, `Allocation by tag` - the
-  same rows read as shares. By project and by tag, every row divides by the
-  capacity the whole plan offers in the same stretch, so the rows add up to the
-  plan's own utilisation rather than to 100%. By person, each row divides by what
-  that Person offers in the same stretch, so 100% is that Person's own
-  Availability.
-  A bucket offering no capacity has no share to state and reads as a dash, never
-  as 0% or an infinity. Above 100% is over-allocation and is marked.
+Every view's heading carries a one-line subtitle defining what its rows and
+columns mean - what `Total` and `Of plan` are in that view. `By tag`'s subtitle
+follows both its switches: in `Table` mode it describes the table cards' rows,
+their `Total` and `Of plan`, and the active measure, while in `Area` mode it
+describes the per-key chart cards, their bands and the ruler under that mode's
+measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
+native title tooltips saying the same: under FTE-days `Total` is the total
+FTE-days over the period, under Allocation it is the share of the capacity the
+plan offers over the period (100% is full capacity and above 100% is
+over-allocation), and `Of plan` is the share of the plan's total FTE-days in
+both measures.
+
+- `FTE-days by project`, `FTE-days by person` - matrices of one row per thing
+  and one column per [time bucket](#the-reports-time-buckets), plus a Total
+  column, an `Of plan` share and a Total row. The by-person view adds `Of
+  offer`: a Person's FTE-days against the FTE-days they offer over the period,
+  so someone at 80% can reach 100%. The by-project view's `Tags` column prints
+  each project's own tags as the record stores them, weight and all
+  (`api:Lunar:80`), each wearing the colour of the identity it groups under: the
+  weight is shown where the record's field holds it, while every figure and
+  every chip that groups a tag still reads the identity.
+- `By tag` - one merged page for the plan's tag split, with the rail entry
+  named `By tag` and the view heading naming the active measure: `FTE-days by
+  tag` or `Allocation by tag`. A compact `FTE-days` / `Allocation` segmented
+  switch sits beside the `Table` / `Area` switch in one right-aligned control
+  group, both bottom-aligned with the chooser's Tags row, with the measure
+  first and both using the chip-row type scale and the Plan/Report segmented
+  shape; on narrow widths they wrap together rather than overlapping the chips.
+  The measure is a view setting stored in the config beside the display mode,
+  defaulting to `FTE-days`; switching it keeps the Table/Area mode and switching
+  Table/Area keeps the measure. Both measures draw the same selected tag rows,
+  in the same key order, as one block per key with a subtotal closing each, in
+  bordered table cards or stacked area chart cards bearing the same key-only
+  card head. Both measures have the same columns - `Tag`, the buckets, `Total`
+  and `Of plan` - so switching measure moves no column edge. Under `FTE-days`
+  the rows show each tag's FTE-days and the `Of plan` share; under `Allocation`
+  each bucket and `Total` cell is that tag's share of the capacity the plan
+  offers in the same bucket and over the period, with over-allocation marked
+  above 100% and a bucket offering no capacity reading as a dash, never 0% or
+  an infinity. In both measures `Of plan` is the row's share of the plan's
+  total FTE-days - the same figure under either measure - and each key's
+  subtotal takes its `Of plan` share from its selected rows alone. The closing
+  plan Total row shows 100% `Of plan` and, under Allocation, plan utilisation
+  in `Total`. Switching the measure remounts the headers and cells with that
+  measure's formatting and hover text, leaving every column in the same place.
+  In the Allocation measure's `Area` mode the same selected bands stack their
+  allocation shares per bucket, the y ticks are percentages over the report
+  chart's friendly ceiling applied to the share maximum, values past 100% stay
+  unclipped, and a no-capacity bucket draws zero-height shares whose readout
+  says `no capacity` rather than 0%.
+- `Allocation by project`, `Allocation by person` - the same rows read as
+  shares. By project, every row divides by the capacity the whole plan offers in
+  the same stretch, so the rows add up to the plan's own utilisation rather than
+  to 100%. By person, each row divides by what that Person offers in the same
+  stretch, so 100% is that Person's own Availability. A bucket offering no
+  capacity has no share to state and reads as a dash, never as 0% or an
+  infinity. Above 100% is over-allocation and is marked.
 - `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
 - `Tags Catalog` - the first view that is not a time series: one row per tag in
@@ -2314,7 +2351,7 @@ counts the whole assignment.
   that cap is cut with an ellipsis, and every tag cell carries its whole tag as
   its title, so hovering reads a cut name out in full; the Total row's first
   cell states a count of tags rather than a tag and carries no title. The
-  Filter narrows it as it narrows the by-tag views: a tag no record in the
+  Filter narrows it as it narrows the by-tag view: a tag no record in the
   filtered view carries draws no row, while the unfiltered view is where every
   tag in the plan appears. The rows are one flat list ordered by the whole tag
   text, case-insensitively, the way the chips read, with no key blocks: a tag
@@ -2364,25 +2401,25 @@ counts the whole assignment.
 
 The tag views share two rows of chips, one for the keys their tags carry and one
 for every tag they can list. The catalogue offers the keys and tags of all three
-levels; `FTE-days by tag` and `Allocation by tag` offer Project tags only,
-because a people or Assignments tag carries no FTE-days and a row with nothing
-under it is not a view of anything; `Tags by person` offers Person tags only,
-because a Person is the only thing its rows are. Everything is ticked to begin
-with, so a view lists everything unless a tag is left out, and a tag added later
-is listed without being ticked again. A key's chip ticks all of its tags or
-clears all of them; leaving out every chip leaves that view with nothing to list
-rather than falling back to every tag. The chips narrow which tags are listed and
-never a listed tag's counts.
+levels; `By tag` offers Project tags only, because a people or Assignments tag
+carries no FTE-days and a row with nothing under it is not a view of anything;
+`Tags by person` offers Person tags only, because a Person is the only thing its
+rows are. Everything is ticked to begin with, so a view lists everything unless
+a tag is left out, and a tag added later is listed without being ticked again. A
+key's chip ticks all of its tags or clears all of them; leaving out every chip
+leaves that view with nothing to list rather than falling back to every tag. The
+chips narrow which tags are listed and never a listed tag's counts.
 
 Each row opens with an `All` chip, scoped to the whole of what that row can
-express, so a whole row is switched without scrolling past every chip first. The Keys row's `All` turns every keyed tag on or off and leaves a tag
-carrying no key exactly as it is, because a tag with no key is not a key; the
-Tags row's `All` turns every tag the view offers on or off, keyless ones
-included. Each reads pressed when nothing in its own row is off and unpressed
-when anything is. Pressing a wholly on row turns it off; pressing a row with
-anything off - one tag or every one of them - turns the whole row back on, so a
-press never leaves a row half cleared. Like every chip beside them, an `All`
-writes only the levels its own view offers.
+express, so a whole row is switched without scrolling past every chip first. The
+Keys row's `All` turns every keyed tag on or off and leaves a tag carrying no key
+exactly as it is, because a tag with no key is not a key; the Tags row's `All`
+turns every tag the view offers on or off, keyless ones included. Each reads
+pressed when nothing in its own row is off and unpressed when anything is.
+Pressing a wholly on row turns it off; pressing a row with anything off - one
+tag or every one of them - turns the whole row back on, so a press never leaves
+a row half cleared. Like every chip beside them, an `All` writes only the levels
+its own view offers.
 
 A key on a project is a dimension of its own, and each key divides all of that
 project's FTE-days across that key's own tags: by their weights where the key is
@@ -2393,27 +2430,26 @@ silently the whole of it. A weighted key's weights are the shares of the
 project's days under that key, so weights totalling 100 read as percentages of
 the project. A keyless tag belongs to a `No key` dimension of its own.
 
-The two by-tag views draw those dimensions as blocks: one block per key, in
+The `By tag` view draws those dimensions as blocks: one block per key, in
 alphabetical order by key and case-insensitively with `No key` last, a block's
 tags in the view's size order and a subtotal line closing it. Because every key
-counts the same days, the blocks do not add up; each block's subtotal is the
-FTE-days of the projects carrying a tag of that key, which is the plan's own
-days when every project carries it, and the table's Total row is the plan's own
-days. A row inside a keyed block prints its tag's value alone under the heading
-that already names its key - `Terra` under `api` - while a row of the `No key`
-block prints its whole keyless tag, and a project carrying no tag at all takes
-part in no key's dimension, so it is one `Untagged` row drawn last in the `No
-key` block, beside the keyless tags. Within a block the
-tags the chips leave out are gathered in one `Other <key> tags` row (`Other tags`
-in the `No key` block), which is what makes each block reconcile with its own
-subtotal. Hovering that residual row's label says what it folds away, as the
-label's own title: `Switched off:` then each folded tag with its own FTE-days,
-one decimal like the cells beside it, in the block's size order and
-comma-separated, with the same value-alone spelling inside a keyed block - so a
-residual reads `Switched off: Testing 175.9, QA 157.7`.
-A folded tag with no FTE-days is left out of the list, and a residual with
-nothing left to list keeps no title. The figures are the folded tags' own
-totals, never the residual's sum.
+counts the same days, the blocks do not add up; the table's Total row is the
+plan's own figure, the plan's days under FTE-days or its utilisation under
+Allocation. A row inside a keyed block prints its tag's value alone under the
+heading that already names its key - `Terra` under `api` - while a row of the
+`No key` block prints its whole keyless tag, and a project carrying no tag at
+all takes part in no key's dimension, so it is one `Untagged` row drawn last in
+the `No key` block, beside the keyless tags.
+
+Both measures list the selected tags only. A block appears only when at least
+one of its own tags is selected, and it carries only those selected rows, no
+residual row and no hidden-tag days: its subtotal is the sum of the shown rows
+on that measure's own denominator. A key with every tag left out draws no block
+at all, and the `No key` block appears only when a keyless tag is selected -
+when it does, `Untagged` is shown beside the selected keyless tags, and with no
+keyless tag selected the block disappears even though an untagged project has
+days. The plan's own Total row stays below the key cards (the plan's days under
+FTE-days, plan utilisation under Allocation).
 
 A tag row's own name explains the weights behind its figure the same way: the
 weights its projects gave it, largest first, each with the number of projects
@@ -2423,17 +2459,83 @@ evenly - `80 on 1 project, even split on 4 projects`, or `80 on 3 projects,
 percent sign; two projects giving one weight are one clause; the count is the
 projects the pivot summed into that row, so it reconciles with its block. A row
 every project split evenly has no weight to explain and keeps no title, and the
-`Untagged` and residual rows are left alone.
+`Untagged` row is left alone.
 
 The choice is one setting stored in the plan, and it records the tags that are
 **off**; everything else is listed. Each view writes only the part of it that
-its own levels can offer, so a tick in the catalogue leaves the by-tag views'
+its own levels can offer, so a tick in the catalogue leaves the `By tag` view's
 own choice standing. A plan stored in the shape this replaced - a key plus the
 tags added beside it - reads as the same rows it selected before, and is never
 written back in that shape.
 
-**Where the controls are.** The report's rail lists the nine views; the chips in
-the tag views are the choice.
+`By tag` has two display modes, chosen by a lean `Table` / `Area` switch at the
+right of the tag chooser beside the measure switch, its bottom aligned with the
+chooser's last chip row. The switch follows the shape of the `Plan` / `Report`
+switch at the chip row's own compact type, and serves both measures; `Allocation`
+uses the same cards as `FTE-days`. The mode is a view setting stored in the
+config beside the report's zoom, view and measure, so returning to the report
+resumes it; an unknown stored value falls back to `Table`, and Table stays the
+default while the area plots are a proof of concept. Both modes answer the chips
+above and the report's zoom below.
+
+In `Table` mode the view draws one bordered table card per shown key block,
+stacked vertically in the split's own block order. Each card's head names the
+key alone, with no subtotal, and the card repeats the bucket column headings so
+it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
+when the `No key` block has a selected keyless tag), with no `Other` residual
+row, and its subtotal row. Under both measures the subtotal's `Of plan` cell is
+its share of the plan's total FTE-days, computed from the shown rows alone, so
+switching tags off shrinks the subtotal and its percentage together; under
+`Allocation` the subtotal closes on its share of the capacity the plan offers in
+`Total`. Every card shares one column plan: the name, bucket, `Total` and
+`Of plan` columns are the same widths in every card and under either measure,
+so their edges line up across the stack and switching measure moves no column
+edge. Those columns and their cell padding also shrink with the report as it
+narrows, each down to a floor that still holds every heading and figure
+entire - only a long tag name may be cut with an ellipsis in the name column -
+so a twelve-month plan at Month zoom fits a laptop report width before it has
+to scroll; only when the report is too narrow for those floors does the whole
+stack scroll together under its sticky name column rather than one card
+scrolling out of step. The plan's own `Total` row stays
+below the key cards as a quiet closing table card in the same column plan,
+because the keys are dimensions that do not add up; the chooser stays above and
+the absences note below.
+
+In `Area` mode the same shown key blocks become one stacked area chart card per
+key, in the same order and wearing the same card head naming the key alone,
+laid out as a responsive two-column grid that drops to one column on narrow
+screens. Under `FTE-days` each chart stacks the block's selected bands only,
+absolute FTE-days per bucket bottom-up in the table's own row order. Under
+`Allocation` the same bands stack their allocation shares per bucket, so the
+chart shows share of offered capacity over time; the vertical scale is the
+report chart's friendly ceiling applied to the share maximum and its y ticks
+are percentages, with values above 100% unclipped, and a no-capacity bucket's
+missing shares draw as zero-height geometry while the readout says `no
+capacity`. Bands take their configured tag colour slots where there is one; tags
+without one take distinct palette slots deterministically per key in band
+order, and `Untagged` draws as a neutral band. A compact legend under each chart
+names each band with its own swatch and label alone, printing no figure. Each
+chart is drawn at its card's measured width in CSS pixels rather than scaled
+from a fixed frame, so its tick and readout type keep the app's own size however
+wide the screen is, and the ticks keep enough gap not to overlap. Hovering a
+chart, or focusing it and using the arrow keys or `Home` and `End`, snaps a
+ruler to the nearest bucket and states the bucket label and the key's total in
+that bucket - FTE-days under FTE-days, or the key's share with its percentage
+under Allocation - adding the band under the pointer and that band's own figure
+or share while hovering a band; the readout goes away when the pointer leaves
+or focus is lost. Its subtitle describes those chart cards rather than the
+table - one stacked area chart card per key for the selected tags, each band
+a selected tag's FTE-days (or under `Allocation` that tag's share of the
+capacity the plan offers) in each bucket, the stack reaching the key's
+subtotal, the ruler or hover giving exact figures or shares, and under
+`Allocation` above 100% as over-allocation and a bucket with no capacity
+reading as no capacity. The table stays the default and the reference for
+exact figures while the POC is evaluated.
+
+**Where the controls are.** The report's rail lists the eight views; the chips
+in the tag views are the choice; the `FTE-days` / `Allocation` and `Table` /
+`Area` switches at the right of `By tag`'s chooser choose that view's measure
+and its table cards or area cards.
 
 ## The report's time buckets
 
@@ -2449,7 +2551,9 @@ last buckets are short: a period starting on a Sunday gets a one-day first
 bucket, and one starting midweek gets a first bucket of the days left before its
 Sunday. Month is one bucket per calendar month. Sprint is one bucket per derived
 sprint, clipped to the period and named by the sprint; with no cadence the
-report falls back to months rather than an empty table.
+report falls back to months rather than an empty table. In `By tag` the same
+buckets are the table's columns and the x axis of each key's area chart, so
+changing the zoom rebuckets both modes and both measures together.
 
 **Where the controls are.** The `Day`, `Week`, `Sprint` and `Month` buttons in
 the top bar. On the report they set the report's level, not the grid's.
@@ -2476,6 +2580,16 @@ reading, the arrow keys walk one bucket at a time, and `Home` and `End` jump to
 the ends. When the Milestones switch is on, each visible Milestone is a vertical
 rule at its own date, in its own colour, under the data ink and under the
 readout's paper so the figure stays legible over it.
+
+The `Area` mode charts of `By tag` use the same focusable ruler and readout
+language, one chart per key, under either measure. The ruler snaps to each
+chart's nearest bucket and states that bucket's label and the key's total there
+- stacked FTE-days under FTE-days, or the key's share of offered capacity as a
+percentage under Allocation, where a bucket with no capacity says `no capacity`
+instead of 0%. While the pointer is over a band it also states that band's label
+and its own FTE-days or percentage share. The keyboard walks the buckets and
+states the key's total, and the readout is put away when the pointer leaves or
+the chart loses focus.
 
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is

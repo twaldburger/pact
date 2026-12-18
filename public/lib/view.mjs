@@ -31,7 +31,16 @@ import {
 import { PALETTE_DEFAULT, isPalette } from "./palette.mjs";
 import { BLOCK_LABEL_DEFAULT, isBlockLabel } from "./label.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "./stack.mjs";
-import { REPORT_VIEW_DEFAULT, normalizeReportView } from "./report-views.mjs";
+import {
+  REPORT_VIEW_DEFAULT,
+  REPORT_TAG_MEASURE_DEFAULT,
+  REPORT_TAG_MODE_DEFAULT,
+  isReportTagMeasure,
+  migratedReportTagMeasure,
+  normalizeReportView,
+  normalizeReportTagMeasure,
+  normalizeReportTagMode
+} from "./report-views.mjs";
 import { MINIMAP_DEFAULT } from "./minimap.mjs";
 import {
   ASCENDING,
@@ -49,6 +58,12 @@ export const VIEW_DEFAULTS = Object.freeze({
   zoom: ZOOM_DEFAULT,
   reportZoom: ZOOM_DEFAULT,
   reportView: REPORT_VIEW_DEFAULT,
+  // The by-tag view's measure: FTE-days (the default) or each tag's share of
+  // the capacity the plan offers, under the same cards and area plots.
+  reportTagMeasure: REPORT_TAG_MEASURE_DEFAULT,
+  // The by-tag view's display mode: its table (the POC default) or stacked
+  // area charts, one per key.
+  reportTagMode: REPORT_TAG_MODE_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -89,6 +104,8 @@ export const VIEW_KEYS = Object.freeze([
   "zoom",
   "reportZoom",
   "reportView",
+  "reportTagMeasure",
+  "reportTagMode",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -165,6 +182,9 @@ function normalizeGridSpacing(raw) {
  */
 export function normalizeView(raw) {
   const source = isPlainObject(raw) ? raw : {};
+  // A stored old view key migrates to the merged By tag page in the measure it
+  // used to be; an explicit stored measure still wins when there is one.
+  const migrated = migratedReportTagMeasure(source.reportView);
   return {
     zoom: isZoom(source.zoom) ? source.zoom : VIEW_DEFAULTS.zoom,
     // The report's own level, so the grid moving to Day never turns the report
@@ -174,6 +194,10 @@ export function normalizeView(raw) {
     // on its own to the first view, so a renamed view opens a report rather
     // than a blank panel.
     reportView: normalizeReportView(source.reportView),
+    reportTagMeasure: isReportTagMeasure(source.reportTagMeasure)
+      ? source.reportTagMeasure
+      : (migrated || REPORT_TAG_MEASURE_DEFAULT),
+    reportTagMode: normalizeReportTagMode(source.reportTagMode),
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

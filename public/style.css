@@ -1457,6 +1457,221 @@ h1, h2, h3, p { margin: 0; }
   border-top: 1.5px solid var(--signal);
 }
 
+/* The By tag view's head: the chooser takes the room it needs, and the two
+   lean switches - measure first, then Table / Area - sit in one right-aligned
+   control group. Both keep the Plan/Report switch's segmented shape at the
+   chip row's compact type, their bottoms aligned with the chooser's Tags row,
+   and they wrap together on narrow widths rather than overlapping the chips. */
+.report-tagbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.report-tagbar .report-taghead {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.report-tagcontrols {
+  flex: 0 1 auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+
+.report-mode {
+  flex: 0 0 auto;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  height: calc(var(--fs-axis) * 2);
+  border: var(--base) solid var(--rule-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.report-mode__btn {
+  appearance: none;
+  border: 0;
+  border-right: var(--base) solid var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  line-height: 1;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+}
+
+.report-mode__btn:last-child { border-right: 0; }
+
+.report-mode__btn:hover:not([aria-pressed="true"]) {
+  background: var(--off);
+  color: var(--ink);
+}
+
+.report-mode__btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.report-mode__btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* The by-tag view's key cards: one bordered table card per key, or one area
+   card per key in the same order, both wearing the same head naming the key.
+   The tag stack is one horizontal scrollport, so cards with many bucket
+   columns scroll together and stay lined up column for column; each card is
+   at least the stack's width and grows to its table's shared column plan.
+   It is also the size container the shared column plan measures its widths
+   against, so the columns shrink with the report before the scrollport has to
+   take over. The table inside a card drops its own frame so the card is the
+   only border, and keeps its sticky name column. */
+.report-tagcards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
+.report-tagcards > .report-card {
+  width: max-content;
+  min-width: 100%;
+}
+
+.report-card {
+  min-width: 0;
+  border: var(--base) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.report-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--base) solid var(--rule);
+  border-radius: calc(var(--radius) - var(--base)) calc(var(--radius) - var(--base)) 0 0;
+  background: var(--panel);
+}
+
+.report-card__key {
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-title);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.report-tagcard .report-tablewrap,
+.report-tagcards__total .report-tablewrap {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+
+/* One shared column plan for every tag table card: fixed layout and one width
+   per column class, so bucket, Total and Of plan edges line up across cards
+   however wide one card's own figures or tag names are. The widths and the
+   cell padding follow the tag stack's own inline size, shrinking as the report
+   narrows down to floors that still hold the longest heading (`Of plan`) and a
+   whole figure without a cut; the name column may still ellipsize a long tag.
+   Past those floors the stack's shared scrollport takes over. */
+.report-table--cols {
+  table-layout: fixed;
+  width: auto;
+  min-width: 100%;
+}
+
+.report-table--cols th,
+.report-table--cols td {
+  padding: var(--sp-2) clamp(0.25rem, 0.4cqi, 0.5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-col--name { width: clamp(5.5rem, 10cqi, 11rem); }
+.report-col--num { width: clamp(3.375rem, 4.5cqi, 4.5rem); }
+
+/* The plan's Total closing row stays a quiet table card under the key cards,
+   without a card head of its own. */
+.report-tablewrap--tagtotal {
+  background: var(--canvas);
+}
+
+/* The area mode's grid: two cards across on a wide report, one on a narrow
+   one; the chart and its compact legend sit inside the card body. */
+.report-areagrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.report-area__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  min-width: 0;
+}
+
+.report-area__plot {
+  min-width: 0;
+}
+
+.report-area__chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.report-area__band {
+  stroke: var(--canvas);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.report-area__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-axis);
+  color: var(--ink-soft);
+}
+
+.report-area__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}
+
+.report-area__swatch {
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: var(--radius-chip);
+}
+
+@media (max-width: 56rem) {
+  .report-areagrid { grid-template-columns: 1fr; }
+}
+
 /* Board --------------------------------------------------------------------- */
 
 .board {

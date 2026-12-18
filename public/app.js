@@ -33,9 +33,31 @@ import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, ente
 import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
-import { reportBucketLabel, reportFigure, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
+import { reportBucketLabel, reportFigure, reportSharePercent, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
-import { REPORT_VIEWS, REPORT_VIEW_DEFAULT, normalizeReportView, reportViewLabel } from "./lib/report-views.mjs";
+import {
+  REPORT_VIEWS,
+  REPORT_VIEW_DEFAULT,
+  REPORT_TAG_MEASURE_DEFAULT,
+  REPORT_TAG_MODE_DEFAULT,
+  normalizeReportView,
+  normalizeReportTagMeasure,
+  normalizeReportTagMode,
+  reportViewHeading,
+  reportViewLabel
+} from "./lib/report-views.mjs";
+import {
+  AREA_CHART,
+  areaBandIndexAt,
+  areaBands,
+  areaCeiling,
+  areaFill,
+  areaMeasureReadout,
+  areaMeasureTicks,
+  areaStack,
+  areaXTickGap,
+  areaXTickIndices
+} from "./lib/report-area.mjs";
 import {
   chartCeiling,
   chartGeometry,
@@ -311,6 +333,9 @@ var reportZoom = ZOOM_DEFAULT;
 // One of the view settings kept in the config and restored on load; the report
 // draws this view alone. Never written to the plan.
 var reportView = REPORT_VIEW_DEFAULT;
+var reportTagMode = REPORT_TAG_MODE_DEFAULT;
+// The By tag view's measure, chosen independently of its Table / Area mode.
+var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;
 // The row height and the geometry derived from it. One of the view settings
 // kept in the config and restored on load; never written to the plan.
 var rowHeight = ROW_HEIGHT_DEFAULT;
@@ -5276,6 +5301,12 @@ function reportCountCell(value) {
 // class, which is the class the stylesheet marks.
 var REPORT_TOTAL_COL = "report-table__num report-table__total";
 
+// The table column heads explain themselves on hover. Both By tag measures
+// share the Of plan wording; the Total column changes meaning with the measure.
+var REPORT_TOTAL_FTE_TITLE = "Total FTE-days over the period.";
+var REPORT_TOTAL_ALLOC_TITLE = "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.";
+var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days.";
+
 function reportTotalCell(value) {
   return { text: reportFigure(value), cls: REPORT_TOTAL_COL };
 }
@@ -5289,8 +5320,8 @@ function reportTotalCell(value) {
 // 0% that would claim they filled nothing.
 function reportShareCell(value, totalColumn) {
   var cls = totalColumn ? REPORT_TOTAL_COL : "report-table__num";
-  if (typeof value !== "number" || !isFinite(value)) return { text: "-", cls: cls };
-  var shown = Math.round(value * 100);
+  var shown = reportSharePercent(value);
+  if (shown === null) return { text: "-", cls: cls };
   return { text: shown + "%", cls: shown > 100 ? cls + " is-over" : cls };
 }
 
@@ -5298,9 +5329,17 @@ function reportShareCell(value, totalColumn) {
 // every numeric column is right-aligned to its own figures. A view whose table
 // is narrower than the report names a modifier: the frame wears it too, so the
 // border hugs the columns it holds rather than stretching past them.
-function reportTable(headers, rows, modifier) {
+function reportTable(headers, rows, modifier, cols) {
   var wrap = el("div", "report-tablewrap" + (modifier ? " report-tablewrap--" + modifier : ""));
   var table = el("table", "report-table" + (modifier ? " report-table--" + modifier : ""));
+  // A shared column plan: the colgroup and fixed layout pin each column to one
+  // width the tables beside it share, so their edges line up figure for figure.
+  if (Array.isArray(cols) && cols.length) {
+    table.classList.add("report-table--cols");
+    var group = el("colgroup");
+    cols.forEach(function (cls) { group.appendChild(el("col", cls)); });
+    table.appendChild(group);
+  }
   var thead = el("thead");
   var hrow = el("tr");
   headers.forEach(function (h) {
@@ -5333,11 +5372,9 @@ function reportSection(title, sub) {
   var heading = el("h2", "report__heading");
   heading.textContent = title;
   sec.appendChild(heading);
-  if (sub) {
-    var note = el("p", "report__sub");
-    note.textContent = sub;
-    sec.appendChild(note);
-  }
+  var note = el("p", "report__sub");
+  note.textContent = sub;
+  sec.appendChild(note);
   return sec;
 }
 
@@ -5546,7 +5583,7 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its nine views at a time, from the plan the
+/* The report's own content: one of its eight views at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
@@ -5641,12 +5678,83 @@ function selectReportView(key, pressedWithKeyboard) {
   persistView();
 }
 
+// The By tag view's two lean segmented switches, in one right-aligned control
+// group: the measure first (FTE-days or Allocation), then Table or Area. Both
+// wear the Plan/Report switch's shape at the chip row's compact type, sit
+// bottom-aligned with the chooser's Tags row, and wrap together on narrow
+// widths. Each is a group of native buttons carrying its pressed state.
+function reportTagMeasureSwitch() {
+  var group = el("div", "report-mode");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Measure");
+  [["fte", "FTE-days"], ["allocation", "Allocation"]].forEach(function (entry) {
+    var btn = el("button", "report-mode__btn");
+    btn.type = "button";
+    btn.setAttribute("data-measure", entry[0]);
+    btn.setAttribute("aria-pressed", reportTagMeasure === entry[0] ? "true" : "false");
+    btn.textContent = entry[1];
+    btn.addEventListener("click", function (e) { selectReportTagMeasure(entry[0], e.detail === 0); });
+    group.appendChild(btn);
+  });
+  return group;
+}
+
+function reportTagModeSwitch() {
+  var group = el("div", "report-mode");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Table or area plot");
+  [["table", "Table"], ["area", "Area"]].forEach(function (entry) {
+    var btn = el("button", "report-mode__btn");
+    btn.type = "button";
+    btn.setAttribute("data-mode", entry[0]);
+    btn.setAttribute("aria-pressed", reportTagMode === entry[0] ? "true" : "false");
+    btn.textContent = entry[1];
+    btn.addEventListener("click", function (e) { selectReportTagMode(entry[0], e.detail === 0); });
+    group.appendChild(btn);
+  });
+  return group;
+}
+
+function reportTagControls() {
+  var controls = el("div", "report-tagcontrols");
+  controls.appendChild(reportTagMeasureSwitch());
+  controls.appendChild(reportTagModeSwitch());
+  return controls;
+}
+
+// A press remembers the choice as the report's own view setting, so a reload or
+// a return from the plan resumes it. Only a keyboard press has focus put back:
+// the redraw replaces the button that was pressed.
+function selectReportTagMeasure(measure, pressedWithKeyboard) {
+  var next = normalizeReportTagMeasure(measure);
+  if (next === reportTagMeasure) return;
+  reportTagMeasure = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-measure="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
+function selectReportTagMode(mode, pressedWithKeyboard) {
+  var next = normalizeReportTagMode(mode);
+  if (next === reportTagMode) return;
+  reportTagMode = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-mode="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
 // The bucket the report draws, as the sentences below name it.
 function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the nine views ----------------------------------------------------- */
+/* --- the eight views ---------------------------------------------------- */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -5656,7 +5764,6 @@ function reportViewSection(model) {
   if (reportView === "by-tag") return reportTagSection(model);
   if (reportView === "allocation-by-project") return reportAllocationProjectSection(model);
   if (reportView === "allocation-by-person") return reportAllocationPersonSection(model);
-  if (reportView === "allocation-by-tag") return reportAllocationTagSection(model);
   if (reportView === "allocation") return reportAllocationSection(model);
   if (reportView === "tags-catalog") return reportCatalogSection(model);
   if (reportView === "tags-by-person") return reportTagsByPersonSection(model);
@@ -5680,8 +5787,8 @@ function reportProjectSection(model) {
   var headers = [{ text: "Project", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL },
-      { text: "Of plan", cls: "report-table__num" },
+      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
       { text: "Tags", cls: "report-table__tags" }
     ]);
   var rows = model.byProject.rows.map(function (r) {
@@ -5699,7 +5806,8 @@ function reportProjectSection(model) {
   totalCells.push({ text: "", cls: "report-table__tags" });
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("by-project"),
-    "A project with two tags has its FTE-days split between them.");
+    "One row per project, its FTE-days in each " + reportBucketWord() +
+    "; Total is its FTE-days over the period and Of plan is its share of the plan's total FTE-days.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5710,8 +5818,8 @@ function reportPersonSection(model) {
   var headers = [{ text: "Person", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL },
-      { text: "Of plan", cls: "report-table__num" },
+      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
       { text: "Of offer", cls: "report-table__num", title: "The person's FTE-days against the FTE-days they offer over the period" }
     ]);
   var rows = model.byPerson.rows.map(function (r) {
@@ -5732,7 +5840,8 @@ function reportPersonSection(model) {
   totalCells.push({ text: reportPercent(model.byPerson.total.pct), cls: "report-table__num" });
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("by-person"),
-    "Of offer is against each person's own availability, so someone at 80% can reach 100%.");
+    "One row per person, their FTE-days in each " + reportBucketWord() +
+    "; Total is their FTE-days over the period, Of plan is their share of the plan's total FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5750,7 +5859,7 @@ function reportPersonSection(model) {
 function reportAllocationProjectSection(model) {
   var headers = [{ text: "Project", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
+    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
   var rows = model.allocationByProject.rows.map(function (r) {
     // Marked with the project's own palette colour, as the by-project table
     // marks it, so the two readings of a project name it the same way.
@@ -5764,8 +5873,8 @@ function reportAllocationProjectSection(model) {
   totalCells.push(reportShareCell(model.allocationByProject.total.total, true));
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("allocation-by-project"),
-    "Each project's FTE-days as a share of the capacity the plan offers in the " +
-    "same stretch of time; above 100% is over-allocation.");
+    "Each project's share of the capacity the plan offers in each " + reportBucketWord() +
+    " and over the period in Total; above 100% is over-allocation.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5778,7 +5887,7 @@ function reportAllocationProjectSection(model) {
 function reportAllocationPersonSection(model) {
   var headers = [{ text: "Person", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
+    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
   var rows = model.allocationByPerson.rows.map(function (r) {
     // Marked with the Person's own colour slot, as the by-person table marks
     // them, so the two side-by-side readings name a person the same way.
@@ -5792,7 +5901,8 @@ function reportAllocationPersonSection(model) {
   totalCells.push(reportShareCell(model.allocationByPerson.total.total, true));
   rows.push({ cells: totalCells, cls: "report-row--total" });
   var section = reportSection(reportViewLabel("allocation-by-person"),
-    "Each person's FTE-days as a share of what they offer in the same stretch of time; above 100% is over-allocation.");
+    "Each person's share of what they offer in each " + reportBucketWord() +
+    " and over the period in Total; above 100% is over-allocation.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5911,73 +6021,327 @@ function reportTagSplit(levels) {
   return head;
 }
 
-// A by-tag row's name cell: the label, and - for a residual row - the tags it
-// folds away as the label's own title, so hovering the row name explains what
-// the figure beside it is made of. No title is set without one to explain.
+// A by-tag row's name cell: the label, and - when the row has a weight
+// explanation - that explanation as the label's own title, so hovering the row
+// name says what the figure beside it is made of. No title is set without one
+// to explain.
 function reportTagNameCell(r) {
   var label = reportNameCell(r.label, r.slot);
   if (r.title) label.title = r.title;
   return { node: label, cls: "report-table__name" };
 }
 
-// One block's heading in a by-tag table: the key over its rows, and no figure
-// beside it, because the block's own subtotal closes it. The heading wears the
-// head's small caps and soft ink, and its empty cells keep every row's columns
-// aligned with the head's.
-function reportTagBlockRow(label, columns) {
-  var cells = [{ text: label, cls: "report-table__name" }];
-  for (var i = 1; i < columns; i += 1) cells.push({ text: "", cls: "report-table__num" });
-  return { cells: cells, cls: "report-row--group" };
+// A key card's head, shared by the table and area cards: it names the key
+// alone, since the table's own Total column and subtotal row carry the figures.
+function reportTagCardHead(block) {
+  var head = el("div", "report-card__head");
+  var key = el("span", "report-card__key");
+  key.textContent = block.label;
+  head.appendChild(key);
+  return head;
 }
 
-// FTE-days by tag: one block per key, a subtotal closing each, and the plan's
-// own total under them all. A row under a keyed heading prints the tag's value
-// alone, since the heading already names its key. A key is a dimension of its
-// own, so every block
-// counts the same plan's days once and the blocks do not add up; the subtotal
-// says what its own dimension came to.
+// One key block's table card: the card head names the key, the table repeats
+// the bucket headings so it stands alone, and the rows are the block's own -
+// its selected tags and its subtotal. Every card shares one column plan, so the
+// bucket, Total and Of plan columns line up across the stack and switching
+// measures moves no column edge. Both measures carry Of plan, the row's share
+// of the plan's own FTE-days; the Allocation measure's bucket and Total cells
+// are percentage shares instead of FTE-days.
+function reportTagTableCards(model, split, headers, measure) {
+  var allocation = measure === "allocation";
+  var stack = el("div", "report-tagcards");
+  var cols = headers.map(function (h) {
+    return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
+  });
+  function valueCell(v) {
+    return allocation ? reportShareCell(v) : reportNumCell(v);
+  }
+  function totalCell(v) {
+    return allocation ? reportShareCell(v, true) : reportTotalCell(v);
+  }
+  function cellsFor(r) {
+    var cells = [reportTagNameCell(r)];
+    r.cells.forEach(function (v) { cells.push(valueCell(v)); });
+    cells.push(totalCell(r.total));
+    cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+    return cells;
+  }
+  split.blocks.forEach(function (block) {
+    var card = el("div", "report-card report-tagcard");
+    card.appendChild(reportTagCardHead(block));
+    var rows = [];
+    block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
+    var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
+    block.total.cells.forEach(function (v) { subtotal.push(valueCell(v)); });
+    subtotal.push(totalCell(block.total.total));
+    // The subtotal's share of the plan's own total, from the shown rows alone.
+    subtotal.push({ text: reportPercent(block.total.share), cls: "report-table__num" });
+    rows.push({ cells: subtotal, cls: "report-row--subtotal" });
+    card.appendChild(reportTable(headers, rows, null, cols));
+    stack.appendChild(card);
+  });
+  // The plan's own Total stays below the key cards as its quiet closing row:
+  // the blocks are dimensions that do not add up, so this is the one figure
+  // they are each a dimension of. It wears the same column plan as the cards.
+  var totalCells = [{ text: "Total", cls: "report-table__name" }];
+  var planTotalModel = allocation ? model.allocationByTag.total : model.byTag.total;
+  planTotalModel.cells.forEach(function (v) { totalCells.push(valueCell(v)); });
+  totalCells.push(totalCell(planTotalModel.total));
+  totalCells.push({ text: "100%", cls: "report-table__num" });
+  var totalCard = el("div", "report-card report-tagcards__total");
+  totalCard.appendChild(reportTable(headers, [{ cells: totalCells, cls: "report-row--total" }], "tagtotal", cols));
+  stack.appendChild(totalCard);
+  return stack;
+}
+
+// One area chart's grid, y ticks and sparse x labels, in the report chart's
+// own marks. Every measure here is a CSS pixel - the SVG is drawn at its
+// card's measured width, not scaled from a fixed viewBox - so the type keeps
+// the app's size and the tick gap keeps its room whatever the window is.
+function reportAreaAxis(svg, geom, ticks, labels, height) {
+  ticks.forEach(function (tick) {
+    var y = chartY(tick.value, geom);
+    svg.appendChild(svgNode("line", {
+      x1: geom.left, x2: geom.left + geom.plotW, y1: y, y2: y, class: "report-chart__grid"
+    }));
+    svg.appendChild(svgNode("text", {
+      x: geom.left - 6, y: y + 3, "text-anchor": "end", class: "report-chart__tick"
+    }, tick.label));
+  });
+  svg.appendChild(svgNode("line", {
+    x1: geom.left, x2: geom.left + geom.plotW,
+    y1: geom.top + geom.plotH, y2: geom.top + geom.plotH, class: "report-chart__axis"
+  }));
+  areaXTickIndices(labels.length, geom.plotW, areaXTickGap(labels)).forEach(function (i) {
+    svg.appendChild(svgNode("text", {
+      x: chartX(i, geom), y: height - 10, "text-anchor": "middle", class: "report-chart__tick"
+    }, labels[i]));
+  });
+}
+
+// The area charts' one resize observer: each chart fits itself to its card's
+// measured pixel width, and the report's next redraw replaces them all.
+var areaChartFits = new Map();
+var areaChartResize = typeof ResizeObserver === "function" ? new ResizeObserver(function (entries) {
+  entries.forEach(function (entry) {
+    var fit = areaChartFits.get(entry.target);
+    if (fit) fit();
+  });
+}) : null;
+
+function resetAreaCharts() {
+  if (areaChartResize) areaChartResize.disconnect();
+  areaChartFits.clear();
+}
+
+// One key block's stacked area chart: absolute stacked FTE-days or allocation
+// shares per bucket, bottom-up in the table's own row order, with the report
+// chart's ruler. The readout states the bucket's subtotal and, while the
+// pointer is over a band, that band's own figure; the keyboard walks buckets
+// and states the total. The Allocation measure formats both as percentages,
+// treats a no-capacity bucket's null share as zero height, and says `no
+// capacity` rather than 0% or NaN when reading it.
+//
+// The SVG is drawn at its host's measured width in CSS pixels with the viewBox
+// matching those pixels, so every plot font stays the app's CSS size instead of
+// growing with a wide card and the ruler's geometry is in the same units.
+function buildAreaChart(block, bands, model, live, measure) {
+  var allocation = measure === "allocation";
+  var host = el("div", "report-area__plot");
+  var buckets = model.buckets;
+  var labels = buckets.map(function (b) { return b.label; });
+  var max = areaCeiling(block);
+  var ticks = areaMeasureTicks(measure, max);
+  var drawn = 0;
+
+  function draw(width) {
+    var height = AREA_CHART.height;
+    var geom = chartGeometry(width, height, AREA_CHART.pad, buckets.length, max);
+    var svg = svgNode("svg", {
+      viewBox: "0 0 " + width + " " + height,
+      width: width,
+      height: height,
+      class: "report-chart report-area__chart",
+      role: "group",
+      tabindex: "0",
+      "aria-label": block.label + (allocation ? " allocation by " : " FTE-days by ") +
+        reportBucketWord() + ", stacked area"
+    });
+    var stacked = areaStack(bands, geom);
+    reportAreaAxis(svg, geom, ticks, labels, height);
+    stacked.forEach(function (entry) {
+      var path = svgNode("path", { d: entry.path, class: "report-area__band" });
+      path.style.fill = areaFill(entry.band);
+      svg.appendChild(path);
+    });
+
+    var rule = svgNode("line", {
+      class: "report-chart__rule", y1: geom.top, y2: geom.top + geom.plotH
+    });
+    var readout = svgNode("g", { class: "report-chart__readout" });
+    var box = svgNode("rect", { class: "report-chart__readout-box" });
+    var words = svgNode("text", { class: "report-chart__readout-text", x: 6, y: 13 });
+    readout.appendChild(box);
+    readout.appendChild(words);
+    svg.appendChild(rule);
+    svg.appendChild(readout);
+
+    var index = null;
+    function show(i, bandAt) {
+      if (i < 0 || i >= buckets.length) return hide();
+      index = i;
+      var x = chartX(i, geom);
+      rule.setAttribute("x1", x);
+      rule.setAttribute("x2", x);
+      var band = bandAt != null && bands[bandAt]
+        ? { label: bands[bandAt].label, value: bands[bandAt].cells[i] }
+        : null;
+      words.textContent = areaMeasureReadout(measure, buckets[i].label, block.total.cells[i], band);
+      svg.classList.add("is-reading");
+      var paper = chartReadoutBox(words.getBBox());
+      var at = chartReadoutAt(geom, paper);
+      box.setAttribute("x", paper.x);
+      box.setAttribute("y", paper.y);
+      box.setAttribute("width", paper.width);
+      box.setAttribute("height", paper.height);
+      readout.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
+      if (live) live.textContent = words.textContent;
+    }
+    function hide() {
+      index = null;
+      svg.classList.remove("is-reading");
+      if (live) live.textContent = "";
+    }
+
+    svg.addEventListener("pointermove", function (ev) {
+      var frame = svg.getBoundingClientRect();
+      if (!frame.width || !frame.height) return;
+      var x = (ev.clientX - frame.left) * (width / frame.width);
+      var y = (ev.clientY - frame.top) * (height / frame.height);
+      if (!chartInPlot(x, y, geom)) return hide();
+      var i = chartNearestIndex(x, geom);
+      show(i, areaBandIndexAt(stacked, i, y, geom));
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", function () { if (index === null && buckets.length) show(0, null); });
+    svg.addEventListener("keydown", function (ev) {
+      var i = chartKeyIndex(ev.key, index, buckets.length);
+      if (i === null) return;
+      ev.preventDefault();
+      show(i, null);
+    });
+    host.replaceChildren(svg);
+    drawn = width;
+  }
+
+  function fit() {
+    var width = Math.round(host.clientWidth);
+    if (width > 0 && width !== drawn) draw(width);
+  }
+
+  draw(AREA_CHART.width);
+  if (areaChartResize) {
+    areaChartFits.set(host, fit);
+    areaChartResize.observe(host);
+  } else {
+    window.requestAnimationFrame(fit);
+  }
+  return host;
+}
+
+// One key block's area card: the same head the table card wears, the chart,
+// and a compact legend naming each band with its swatch alone.
+function reportAreaCard(block, model, measure) {
+  var card = el("article", "report-card report-area");
+  card.appendChild(reportTagCardHead(block));
+  var body = el("div", "report-area__body");
+  var bands = areaBands(block);
+  var live = el("p", "report-chart__live");
+  live.setAttribute("role", "status");
+  live.setAttribute("aria-live", "polite");
+  body.appendChild(buildAreaChart(block, bands, model, live, measure));
+  body.appendChild(live);
+  var legend = el("div", "report-area__legend");
+  bands.forEach(function (band) {
+    var item = el("span", "report-area__legend-item");
+    if (band.title) item.title = band.title;
+    var swatch = el("i", "report-area__swatch");
+    swatch.style.background = areaFill(band);
+    item.appendChild(swatch);
+    item.appendChild(document.createTextNode(band.label));
+    legend.appendChild(item);
+  });
+  body.appendChild(legend);
+  card.appendChild(body);
+  return card;
+}
+
+// The area mode's responsive card grid, one card per key in the table's order.
+function reportAreaGrid(model, split, measure) {
+  var grid = el("div", "report-areagrid");
+  split.blocks.forEach(function (block) { grid.appendChild(reportAreaCard(block, model, measure)); });
+  return grid;
+}
+
+// The merged By tag view: one block per key, a subtotal closing each, and the
+// plan's own Total under them all, under either measure. The measure switch
+// chooses FTE-days or Allocation and the heading names that measure; both
+// measures draw the same selected tag rows in the same key order. The Table /
+// Area switch and the measure switch share one right-aligned group above the
+// content, aligned with the chooser's Tags row; Table stays the default.
 function reportTagSection(model) {
+  var measure = reportTagMeasure;
+  var allocation = measure === "allocation";
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL },
-      { text: "Of plan", cls: "report-table__num" }
+      {
+        text: "Total",
+        cls: REPORT_TOTAL_COL,
+        title: allocation ? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE
+      },
+      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
     ]);
-  var split = model.byTagSplit;
-  var section = reportSection(reportViewLabel("by-tag"),
-    "The rows are the tags you tick, one block per key; each key counts every " +
-    "project's days, so a block closes on its own subtotal.");
-  section.appendChild(reportTagSplit(["projects"]));
+  var split = allocation ? model.allocationByTag : model.byTagSplit;
+  // The subtitle describes what the active mode draws: the table cards' rows and
+  // columns in Table mode, the per-key chart cards and their bands in Area mode.
+  var sub;
+  if (reportTagMode === "area") {
+    sub = allocation
+      ? "One stacked area chart card per key for the selected tags, each band that tag's " +
+        "share of the capacity the plan offers in each " + reportBucketWord() + ", the stack " +
+        "reaching the key's subtotal; above 100% is over-allocation, a bucket with no " +
+        "capacity reads as no capacity, and the ruler or hover gives exact shares."
+      : "One stacked area chart card per key for the selected tags, each band a selected " +
+        "tag's FTE-days in each " + reportBucketWord() + ", the stack reaching the key's " +
+        "subtotal from the selected tags alone, and the ruler or hover gives exact figures.";
+  } else {
+    sub = allocation
+      ? "The rows are the selected tags in one block per key, showing each tag's share of " +
+        "the capacity the plan offers in each " + reportBucketWord() + "; each block closes " +
+        "on its subtotal of the selected tags, Total is the share of the capacity offered " +
+        "over the period, Of plan is the row's share of the plan's total FTE-days, and " +
+        "above 100% is over-allocation."
+      : "The rows are the selected tags in one block per key, showing each tag's FTE-days " +
+        "in each " + reportBucketWord() + "; each block closes on its subtotal of the " +
+        "selected tags, Total is the row's FTE-days over the period, Of plan is its share " +
+        "of the plan's total FTE-days, and the closing Total row is the plan's total.";
+  }
+  var section = reportSection(reportViewHeading("by-tag", measure), sub);
+  var bar = el("div", "report-tagbar");
+  bar.appendChild(reportTagSplit(["projects"]));
+  bar.appendChild(reportTagControls());
+  section.appendChild(bar);
 
   if (!split) {
     // Nothing is ticked: the view says so rather than guessing at a taxonomy.
     section.appendChild(reportNothingSelected());
+  } else if (reportTagMode === "area") {
+    section.appendChild(reportAreaGrid(model, split, measure));
   } else {
-    function cellsFor(r) {
-      var cells = [reportTagNameCell(r)];
-      r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
-      cells.push(reportTotalCell(r.total));
-      cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
-      return cells;
-    }
-
-    var rows = [];
-    split.blocks.forEach(function (block) {
-      rows.push(reportTagBlockRow(block.label, headers.length));
-      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
-      if (block.other) rows.push({ cells: cellsFor(block.other) });
-      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
-      block.total.cells.forEach(function (v) { subtotal.push(reportNumCell(v)); });
-      subtotal.push(reportTotalCell(block.total.total));
-      subtotal.push({ text: "", cls: "report-table__num" });
-      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
-    });
-    var totalCells = [{ text: "Total", cls: "report-table__name" }];
-    model.byTag.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
-    totalCells.push(reportTotalCell(model.byTag.total.total));
-    totalCells.push({ text: "100%", cls: "report-table__num" });
-    rows.push({ cells: totalCells, cls: "report-row--total" });
-    section.appendChild(reportTable(headers, rows));
+    section.appendChild(reportTagTableCards(model, split, headers, measure));
   }
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5991,59 +6355,11 @@ function reportNothingSelected() {
   return note;
 }
 
-// Allocation by tag: the FTE-days view's own blocks, row for row and subtotal
-// for subtotal, as a share of the capacity the whole plan offers in the same
-// bucket and of everything it offers over the period in the Total column. One
-// denominator throughout, so a key's subtotal is that dimension's share of the
-// plan's capacity rather than 100%, and no second percentage column sits beside
-// it. Above 100% is a tag whose projects occupy more than the whole team
-// together: the same over-allocation mark, decided on the same whole figure.
-function reportAllocationTagSection(model) {
-  var headers = [{ text: "Tag", cls: "report-table__name" }]
-    .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL }]);
-  var split = model.allocationByTag;
-  var section = reportSection(reportViewLabel("allocation-by-tag"),
-    "Each tag's FTE-days as a share of the capacity the plan offers in the same " +
-    "stretch of time; above 100% is over-allocation.");
-  // The same chooser the FTE-days view draws, from the same stored choice, so a
-  // tag ticked in either view is ticked in both.
-  section.appendChild(reportTagSplit(["projects"]));
-
-  if (!split) {
-    section.appendChild(reportNothingSelected());
-  } else {
-    function cellsFor(r) {
-      var cells = [reportTagNameCell(r)];
-      r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
-      cells.push(reportShareCell(r.total, true));
-      return cells;
-    }
-
-    var rows = [];
-    split.blocks.forEach(function (block) {
-      rows.push(reportTagBlockRow(block.label, headers.length));
-      block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
-      if (block.other) rows.push({ cells: cellsFor(block.other) });
-      var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
-      block.total.cells.forEach(function (v) { subtotal.push(reportShareCell(v)); });
-      subtotal.push(reportShareCell(block.total.total, true));
-      rows.push({ cells: subtotal, cls: "report-row--subtotal" });
-    });
-    var totalCells = [{ text: "Total", cls: "report-table__name" }];
-    split.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
-    totalCells.push(reportShareCell(split.total.total, true));
-    rows.push({ cells: totalCells, cls: "report-row--total" });
-    section.appendChild(reportTable(headers, rows));
-  }
-  section.appendChild(reportAbsencesNote());
-  return section;
-}
-
 // Allocation against capacity: the line, per bucket, in the view's one card.
 function reportAllocationSection(model) {
   var section = reportSection(reportViewLabel("allocation"),
-    "What the plan offers each " + reportBucketWord() + ", against what is allocated.");
+    "Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() +
+    ", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.");
   var card = el("div", "report-chartcard");
   // The readout is drawn in the plot's corner, out of the reading order, so the
   // same words are announced here whenever they change.
@@ -6137,7 +6453,7 @@ function reportCatalogSection(model) {
     reportCountCell(model.catalog.total.assignments)
   ] });
   var section = reportSection(reportViewLabel("tags-catalog"),
-    "Every tag in use, with the records carrying it at each level; a dash is a level the tag never appears at.");
+    "One row per tag in use, key and all, with how many people, projects and assignments carry it; a dash is a level the tag never appears at.");
   section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
   section.appendChild(reportTable(headers, rows, "catalog"));
   return section;
@@ -6158,8 +6474,8 @@ function reportCatalogSection(model) {
 function reportTagsByPersonSection(model) {
   var matrix = model.tagsByPerson;
   var section = reportSection(reportViewLabel("tags-by-person"),
-    matrix.people + " people, " + matrix.tags + " tags; a dash is a person carrying " +
-    "no tag with that key.");
+    matrix.people + " people, " + matrix.tags + " tags; one row per person, one column " +
+    "per tag key the tags carry, and a dash is a person carrying no tag with that key.");
   // Only this view's offering is written: the catalogue's wider choice and the
   // by-tag views' Project tags keep whatever they were set to.
   section.appendChild(reportTagSplit(["people"]));
@@ -6210,6 +6526,7 @@ function render(opts) {
   // follows each edit.
   if (!(opts && opts.keepPanel)) closePanel(false);
   tl.innerHTML = "";
+  resetAreaCharts();
   // The plan's rail holds Projects and is emptied before its list is redrawn.
   // A report's rail holds views rather than Projects, so it has nothing here.
   if (stackList) stackList.innerHTML = "";
@@ -6827,6 +7144,8 @@ function currentView() {
     zoom: root.getAttribute("data-zoom"),
     reportZoom: reportZoom,
     reportView: reportView,
+    reportTagMeasure: reportTagMeasure,
+    reportTagMode: reportTagMode,
     rowHeight: rowHeight,
     gridSpacing: {
       day: gridSpacing.day,
@@ -6866,6 +7185,8 @@ function adoptView(view) {
   // The report's selected view, kept beside its zoom; the grid page only
   // stores it back unchanged.
   reportView = v.reportView;
+  reportTagMeasure = v.reportTagMeasure;
+  reportTagMode = v.reportTagMode;
   rowHeight = v.rowHeight;
   gridSpacing = Object.assign({}, v.gridSpacing);
   highlightWeekends = v.weekends;

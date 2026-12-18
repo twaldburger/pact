@@ -12,7 +12,7 @@ import {
 import { PALETTE_DEFAULT } from "../public/lib/palette.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "../public/lib/stack.mjs";
 import { MINIMAP_DEFAULT } from "../public/lib/minimap.mjs";
-import { REPORT_VIEW_DEFAULT, REPORT_VIEWS } from "../public/lib/report-views.mjs";
+import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES } from "../public/lib/report-views.mjs";
 import { ASCENDING, DESCENDING } from "../public/lib/sort.mjs";
 
 /* --- the defaults --------------------------------------------------------- */
@@ -22,6 +22,8 @@ test("the defaults are exactly what the app shipped with", () => {
     zoom: "month",
     reportZoom: "month",
     reportView: "by-project",
+    reportTagMeasure: "fte",
+    reportTagMode: "table",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
     weekends: false,
@@ -46,6 +48,13 @@ test("the defaults are exactly what the app shipped with", () => {
   assert.equal(VIEW_DEFAULTS.minimap, MINIMAP_DEFAULT);
   assert.equal(VIEW_DEFAULTS.stackCollapsed, STACK_COLLAPSED_DEFAULT);
   assert.equal(VIEW_DEFAULTS.reportView, REPORT_VIEW_DEFAULT);
+  // The by-tag view opens on its table and FTE-days measure.
+  assert.equal(VIEW_DEFAULTS.reportTagMeasure, REPORT_TAG_MEASURE_DEFAULT);
+  assert.equal(REPORT_TAG_MEASURE_DEFAULT, "fte");
+  assert.deepEqual([...REPORT_TAG_MEASURES], ["fte", "allocation"]);
+  assert.equal(VIEW_DEFAULTS.reportTagMode, REPORT_TAG_MODE_DEFAULT);
+  assert.equal(REPORT_TAG_MODE_DEFAULT, "table");
+  assert.deepEqual([...REPORT_TAG_MODES], ["table", "area"]);
   // A report opens on its first view.
   assert.equal(REPORT_VIEW_DEFAULT, REPORT_VIEWS[0].key);
 });
@@ -56,6 +65,8 @@ test("an absent view, or any non-object, reads as every default", () => {
       zoom: "month",
       reportZoom: "month",
       reportView: "by-project",
+      reportTagMeasure: "fte",
+      reportTagMode: "table",
       rowHeight: 48,
       gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
       weekends: false,
@@ -94,7 +105,9 @@ test("every key survives a normalise at a non-default value", () => {
   const stored = {
     zoom: "day",
     reportZoom: "week",
-    reportView: "allocation-by-tag",
+    reportView: "by-tag",
+    reportTagMeasure: "allocation",
+    reportTagMode: "area",
     rowHeight: 120,
     gridSpacing: { day: 48, week: 30, sprint: 2, month: 7 },
     weekends: true,
@@ -116,6 +129,34 @@ test("every key survives a normalise at a non-default value", () => {
     adoStackRanks: { atlas: 1250.5, borealis: 3 }
   };
   assert.deepEqual(normalizeView(stored), stored);
+});
+
+test("the by-tag measure round-trips, and an unknown value falls back to FTE-days", () => {
+  ["fte", "allocation"].forEach((measure) => {
+    assert.equal(normalizeView({ reportTagMeasure: measure }).reportTagMeasure, measure);
+  });
+  ["percent", "", null, 0, "ALLOCATION"].forEach((bad) => {
+    assert.equal(normalizeView({ reportTagMeasure: bad }).reportTagMeasure, "fte", String(bad));
+  });
+});
+
+test("a stored old allocation-by-tag view opens the By tag page in Allocation measure", () => {
+  const migrated = normalizeView({ reportView: "allocation-by-tag" });
+  assert.equal(migrated.reportView, "by-tag");
+  assert.equal(migrated.reportTagMeasure, "allocation");
+  // An explicit new measure still wins when both are stored.
+  const explicit = normalizeView({ reportView: "allocation-by-tag", reportTagMeasure: "fte" });
+  assert.equal(explicit.reportView, "by-tag");
+  assert.equal(explicit.reportTagMeasure, "fte");
+});
+
+test("the by-tag display mode round-trips, and an unknown value falls back to Table", () => {
+  ["table", "area"].forEach((mode) => {
+    assert.equal(normalizeView({ reportTagMode: mode }).reportTagMode, mode);
+  });
+  ["chart", "", null, 0, "AREA"].forEach((bad) => {
+    assert.equal(normalizeView({ reportTagMode: bad }).reportTagMode, "table", String(bad));
+  });
 });
 
 test("every Block label setting round-trips, including No labels", () => {
@@ -185,6 +226,8 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     zoom: "month",
     reportZoom: "month",
     reportView: "by-project",
+    reportTagMeasure: "fte",
+    reportTagMode: "table",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 30, sprint: 8, month: 7 },
     weekends: false,

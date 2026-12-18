@@ -71,6 +71,8 @@ test("a changed view is stored and read back", async () => {
     zoom: "week",
     reportZoom: "week",
     reportView: "allocation",
+    reportTagMeasure: "allocation",
+    reportTagMode: "area",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
     weekends: true,
@@ -242,4 +244,21 @@ test("the view route refuses anything but GET and POST", async () => {
   const { base } = await server();
   const deleted = await api(base, "DELETE", "/api/view");
   assert.equal(deleted.status, 405);
+});
+
+test("a stored old allocation-by-tag view opens the merged By tag page in Allocation measure", async () => {
+  const { base, configFile } = await server();
+  fs.writeFileSync(configFile, JSON.stringify({ view: { reportView: "allocation-by-tag" } }, null, 2) + "\n");
+  const read = await api(base, "GET", "/api/view");
+  assert.equal(read.body.reportView, "by-tag");
+  assert.equal(read.body.reportTagMeasure, "allocation");
+});
+
+test("the by-tag measure is stored and defaulted like its display mode", async () => {
+  const { base } = await server();
+  const stored = await api(base, "POST", "/api/view", { reportTagMeasure: "allocation" });
+  assert.equal(stored.body.reportTagMeasure, "allocation");
+  const unknown = await api(base, "POST", "/api/view", { reportTagMeasure: "percent" });
+  assert.equal(unknown.body.reportTagMeasure, "fte");
+  assert.equal(unknown.body.reportTagMode, "table");
 });

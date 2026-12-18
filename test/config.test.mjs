@@ -158,6 +158,43 @@ test("a stored view round-trips through the config", () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).view, view);
 });
 
+test("the by-tag display mode round-trips through the config, and Reset view restores Table", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportTagMode: "area" });
+  assert.equal(readView(file).reportTagMode, "area");
+  // An unknown stored mode falls back to Table rather than breaking the view.
+  writeView(file, { reportTagMode: "area" });
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportTagMode = "chart";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportTagMode, "table");
+  // Reset view writes the defaults whole, putting the mode back to Table.
+  writeView(file, { reportTagMode: "area" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMode, "table");
+});
+
+test("the by-tag measure round-trips through the config, and Reset view restores FTE-days", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportTagMeasure: "allocation" });
+  assert.equal(readView(file).reportTagMeasure, "allocation");
+  // An unknown stored measure falls back to FTE-days.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportTagMeasure = "percent";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportTagMeasure, "fte");
+  // Reset view writes the defaults whole, putting the measure back to FTE-days.
+  writeView(file, { reportTagMeasure: "allocation" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMeasure, "fte");
+  // A config written with the old separate Allocation by tag view migrates to
+  // the merged page in Allocation measure.
+  fs.writeFileSync(file, JSON.stringify({ view: { reportView: "allocation-by-tag" } }, null, 2) + "\n");
+  const migrated = readView(file);
+  assert.equal(migrated.reportView, "by-tag");
+  assert.equal(migrated.reportTagMeasure, "allocation");
+});
+
 test("the Block label round-trips through the config, and Reset view restores it", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
