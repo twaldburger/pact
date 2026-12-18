@@ -2431,6 +2431,24 @@ function redoPlan() {
   api("POST", "/api/redo").then(refresh).then(loadAdoState).catch(showError);
 }
 
+// Ctrl+Z and Ctrl+Y step the same history the buttons do. They stand down where
+// the buttons do - a report, nothing to step to - and wherever a nearer control
+// owns the keyboard: a text field keeps native undo, and an open panel, the
+// Options menu or a drag in flight keeps its own keys.
+function onHistoryKey(e) {
+  if (e.defaultPrevented) return;
+  if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  var key = e.key ? e.key.toLowerCase() : "";
+  if (key !== "z" && key !== "y") return;
+  if (isTextEditing() || isReport) return;
+  if (panel || (optionsMenu && !optionsMenu.hidden)) return;
+  if (root.classList.contains("is-dragging")) return;
+  var btn = key === "z" ? undoBtn : redoBtn;
+  if (!btn || btn.disabled) return;
+  e.preventDefault();
+  if (key === "z") undoPlan(); else redoPlan();
+}
+
 function focusAssignment(id) {
   var block = tl.querySelector('[data-assignment="' + id + '"]');
   if (block) block.focus();
@@ -6314,8 +6332,8 @@ function bindChrome() {
   if (todayBtn) {
     todayBtn.addEventListener("click", function () { goToToday(); });
   }
-  // Undo and Redo step the server's history. Buttons only: no keyboard
-  // shortcut is bound for either.
+  // Undo and Redo step the server's history. Ctrl+Z and Ctrl+Y run the same
+  // path through onHistoryKey; the buttons stay as they are.
   if (undoBtn) undoBtn.addEventListener("click", undoPlan);
   if (redoBtn) redoBtn.addEventListener("click", redoPlan);
   panelLayer.addEventListener("pointerdown", function (e) {
@@ -6350,6 +6368,8 @@ function bindChrome() {
   document.addEventListener("keydown", onClipboardKey);
   // Delete removes the Assignment under the pointer, beside them.
   document.addEventListener("keydown", onDeleteKey);
+  // Ctrl+Z and Ctrl+Y step the plan's history, beside the Undo and Redo buttons.
+  document.addEventListener("keydown", onHistoryKey);
   window.addEventListener("pointermove", onClipboardPointerMove);
   // A sideways scroll moves the grid's visible left edge, and with it which
   // paper labels the sticky column would cover, so the labels are re-decided
