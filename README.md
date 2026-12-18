@@ -35,16 +35,18 @@ rank sort - never on a timer and never in the background. Opening the settings
 panel neither calls Azure DevOps nor runs Azure CLI. Azure DevOps authentication
 uses the signed-in user's Microsoft Entra access token from Azure CLI: install
 Azure CLI with `az` on `PATH` in the terminal that starts PACT, run `az login`
-there (before starting PACT if it is not signed in; `az login
---allow-no-subscriptions` works for an account with no subscriptions), then press
-`Test connection`. PACT runs `az account get-access-token --resource
+there before the first ADO press (`az login --allow-no-subscriptions` works for
+an account with no subscriptions; PACT need not be restarted after signing in),
+then press `Test connection`. PACT runs `az account get-access-token --resource
 499b84ac-1321-427f-aa17-267ca6975798 --output json` on demand, sends the access
 token as `Authorization: Bearer <token>`, and keeps it in server memory only,
 never on disk. The plan behaves exactly as it always has whether the connection
 is missing, or Azure DevOps is unreachable. Behind a TLS-inspecting proxy, trust
 the proxy's root CA through `NODE_EXTRA_CA_CERTS` for Node and
 `REQUESTS_CA_BUNDLE` for Azure CLI; the [Azure DevOps
-settings](docs/features.md#the-azure-devops-settings) give the details.
+settings](docs/features.md#the-azure-devops-settings) give the details. Sign-in
+failures and the tenant mismatch are gathered in
+[Azure CLI sign-in troubleshooting](docs/features.md#azure-cli-sign-in-troubleshooting).
 
 ## What it does
 

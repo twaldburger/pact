@@ -330,6 +330,42 @@ test("a search for the log's variable answers with the Logging section", () => {
   assert.equal(results[0].title, "Logging", "a search for the log's variable does not answer with its own section");
 });
 
+/* --- Azure CLI sign-in troubleshooting is one grouped section -------------
+ *
+ * The sign-in findings belong together in the feature reference, so the help
+ * returns them as one section and the README's pointer has a stable anchor.
+ * The examples stay generic: placeholders for the tenant, organisation and
+ * identity, never a real identifier.
+ */
+
+const AZURE_CLI_TROUBLESHOOTING = helpSections(FEATURES)
+  .filter((section) => section.title.toLowerCase() === "azure cli sign-in troubleshooting");
+
+test("the feature reference has one Azure CLI sign-in troubleshooting section, and the panel can name it", () => {
+  assert.equal(AZURE_CLI_TROUBLESHOOTING.length, 1,
+    "docs/features.md has no single ## Azure CLI sign-in troubleshooting section");
+  assert.equal(AZURE_CLI_TROUBLESHOOTING[0].anchor, "azure-cli-sign-in-troubleshooting");
+  assert.ok(AZURE_CLI_TROUBLESHOOTING[0].lines.length > 0,
+    "the troubleshooting section has no body to show");
+});
+
+test("a search for the sign-in troubleshooting answers with that one section", () => {
+  const results = searchHelp(documents(), "troubleshooting");
+  assert.ok(results.length > 0, "searching for troubleshooting finds nothing");
+  assert.equal(results[0].doc, "features");
+  assert.equal(results[0].title, "Azure CLI sign-in troubleshooting");
+  assert.equal(results[0].matched, "title");
+});
+
+test("the troubleshooting section keeps its examples generic, with placeholders and no real identifiers", () => {
+  const body = AZURE_CLI_TROUBLESHOOTING[0].lines.join("\n");
+  for (const placeholder of ["<tenant-id>", "<organization>", "<id>"]) {
+    assert.ok(body.includes(placeholder), "the troubleshooting section does not use " + placeholder);
+  }
+  assert.doesNotMatch(body, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    "the troubleshooting section carries a real identifier instead of a placeholder");
+});
+
 /* --- links between the documents ------------------------------------------ */
 
 function linksIn(markdown) {

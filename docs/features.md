@@ -1063,10 +1063,14 @@ travels with the plan and may be shared; no credential is ever stored in the
 plan, in the app's config, or on disk by PACT.
 
 **Azure CLI is the prerequisite.** Azure CLI must be installed, with `az` on
-`PATH` in the terminal that starts PACT, and the user must have run `az login` in
-that environment before starting PACT if they are not already signed in. An
-account with no Azure subscriptions can sign in with `az login
---allow-no-subscriptions`. PACT does not provide an in-app sign-in flow.
+`PATH` in the terminal that starts PACT, and the user must have signed in with
+`az login` in that environment before the first Azure DevOps press. PACT
+acquires the token on the next ADO operation, so signing in after PACT starts is
+enough and PACT need not be restarted - only `az` must have been on `PATH` when
+PACT started. An account with no Azure subscriptions can sign in with `az login
+--allow-no-subscriptions`. PACT does not provide an in-app sign-in flow. See
+[Azure CLI sign-in troubleshooting](#azure-cli-sign-in-troubleshooting) for the
+common sign-in failures.
 
 Setting the connection up and using it are two surfaces, and each door opens
 exactly one kind of thing. The settings are this one: they change rarely, they
@@ -1126,7 +1130,9 @@ needs migrating to load.
 
 **Authentication is Azure CLI's own.** PACT invokes Azure CLI without a shell:
 `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798
---output json`, using the current `az` account with no profile or tenant flags.
+--output json`, using the current `az` account with no profile or tenant flags,
+so that account's active tenant must be the organisation's tenant; see
+[Azure CLI sign-in troubleshooting](#azure-cli-sign-in-troubleshooting).
 The returned access token is sent to Azure DevOps as `Authorization: Bearer
 <token>` and never appears in a URL, a response, a log line or an error message.
 The token is cached **in server memory only** - never on disk, in the config, in
@@ -1178,7 +1184,9 @@ any other change.
 The panel draws a read-only authentication note under its rows in the panel's
 quiet note style: `PACT uses Azure CLI authentication. Run az login in the
 terminal that starts PACT (before starting PACT if it is not signed in), then
-press Test connection.` It holds no token field, no Save, Replace or Clear
+press Test connection.` The sign-in it asks for is read on the next ADO press, so
+it may happen after PACT starts and PACT need not be restarted. It holds no token
+field, no Save, Replace or Clear
 control for a token, and no token state line; the old token-file routes and settings are
 gone, and PACT neither reads nor deletes any old token file. Under the note, the
 extra certificates line appears when the server started with
@@ -1239,6 +1247,50 @@ lists, the read-only authentication note, the extra certificates line when
 `NODE_EXTRA_CA_CERTS` is set, the last connection line, and a footer with
 `Test connection` and `Save mapping`. It holds no import control at all - an operation
 is not a setting - and no token control of any kind.
+
+## Azure CLI sign-in troubleshooting
+
+These are the signs and fixes for the common Azure CLI sign-in failures. Each
+one is diagnosed from Azure CLI's own state, which is what the panel's failure
+lines point at. The `REQUESTS_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS` trust-store
+guidance for a TLS-inspecting proxy sits with the settings in
+[The Azure DevOps settings](#the-azure-devops-settings).
+
+**Install and sign in.** Azure CLI must be installed, with `az` on `PATH` in the
+terminal that starts PACT. Sign in with `az login --allow-no-subscriptions`;
+accounts with no Azure subscriptions need the flag. PACT acquires the token on
+the next ADO operation, so it need not be restarted after `az login` - only `az`
+must have been on `PATH` when PACT started. If the browser does not open,
+`az login --allow-no-subscriptions --use-device-code` signs in with a device
+code.
+
+**The tenant must be the organisation's tenant.** An Azure DevOps organisation
+belongs to one Microsoft Entra tenant. PACT asks Azure CLI for a token with the
+current `az` account and passes no `--tenant` flag, so a multi-tenant account
+whose active `az` subscription or tenant differs from the organisation's tenant
+receives a token for the wrong tenant. Azure DevOps then refuses it with a 403
+such as `Identity ... has not been materialized`, or redirects to its sign-in
+page. Check the active tenant with `az account show`, which prints its
+`tenantId`; Azure DevOps shows the organisation's directory in the profile
+**Switch directory** dialog. If the two differ, run `az login --tenant
+<tenant-id> --allow-no-subscriptions` for the organisation's tenant, or select
+the matching tenant or subscription, then retry `Test connection`. A tenant that
+requires multifactor authentication can report `AADSTS50076`; the explicit
+`--tenant <tenant-id>` sign-in handles that too.
+
+**An identity must have signed in to the organisation once.** A valid CLI token
+can still be refused until the account has signed in to
+`https://dev.azure.com/<organization>` once in a browser with that same account.
+Confirm the organisation and the correct directory or tenant are visible, then
+retry. `Identity <id> has not been materialized` is the visible sign that Azure
+DevOps has not yet materialised the identity.
+
+**A login-selector traceback on some Azure CLI versions.** On Azure CLI versions
+where `az login --allow-no-subscriptions` ends in a `'NoneType' object has no
+attribute 'get'` traceback from the subscription selector - typically when the
+account has no visible subscriptions or a tenant requires MFA - set
+`az config set core.login_experience_v2=off`, then run the tenant-explicit
+`az login --tenant <tenant-id> --allow-no-subscriptions` again.
 
 ## Importing a work item
 
