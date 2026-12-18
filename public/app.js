@@ -196,6 +196,7 @@ import {
 } from "./lib/sort.mjs";
 import { VIEW_DEFAULTS, normalizeView, normalizeAdoStackRanks } from "./lib/view.mjs";
 import { saveStatusWord, NOT_SAVED } from "./lib/save-status.mjs";
+import { stackRow } from "./lib/row-stack.mjs";
 import {
   cadenceFrom,
   sprintsFor,
@@ -802,62 +803,44 @@ function drawAxis() {
 
 /* --- drawing: rows ------------------------------------------------------- */
 
-// An Assignment under a Project marked as an absence: time off the Person
-// rather than work, so it never adds load and is drawn hatched.
-function aIsAbsence(a) {
-  return !!(a.project && a.project.absence);
+// The row's stacking rules live in ./lib/row-stack.mjs so `node --test` reads
+// the same source the grid draws with. This is the thin adapter from the
+// Person's mapped Assignments and the plan's Project order.
+function layoutPerson(person, list) {
+  var mine = (list || assignments).filter(function (a) { return a.person === person; });
+  return stackRow(mine, {
+    availability: person.availability,
+    projectOrder: data.projects.map(function (p) { return p.id; })
+  });
 }
 
-// Stack a person's assignments by start order, one rectangle per run of equal
-// offset and over-allocation, so a block only ever sits where its share does.
-// An absence takes no stacked space and no load: it is drawn at the bottom of
-// the row, and never pushes work up or triggers the over-allocation band.
-function layoutPerson(person, list) {
-  var mine = (list || assignments).filter(function (a) { return a.person === person; })
-    .sort(function (a, b) {
-      if (a.startIdx !== b.startIdx) return a.startIdx - b.startIdx;
-      if (a.endIdx !== b.endIdx) return a.endIdx - b.endIdx;
-      return a.id < b.id ? -1 : 1;
-    });
-
-  var avail = person.availability / 100;
-  var totalByDay = {};
-  mine.forEach(function (a) {
-    if (aIsAbsence(a)) return;
-    for (var d = a.startIdx; d <= a.endIdx; d++) {
-      totalByDay[d] = (totalByDay[d] || 0) + a.share / 100;
-    }
+// The base a previewed Assignment would land on in a row: the same stacking
+// rule applied to the row's drawn work plus a stand-in for the record being
+// dragged, dropped or pasted. An excluded id is the record being moved off
+// this row first, so the ghost shows where the change will put it.
+function stackBaseFor(rowEl, range, project, sharePercent, excludeId) {
+  var person = rowEl ? personById[rowEl.getAttribute("data-person")] : null;
+  if (!person || !project) return 0;
+  var list = gridAssignments.filter(function (a) {
+    return a.person === person && a.id !== excludeId;
   });
-
-  return mine.map(function (a, ai) {
-    var h = a.share / 100;
-    var segs = [];
-    if (aIsAbsence(a)) {
-      segs.push({ key: "absence", offset: 0, hatch: 0, start: a.startIdx, end: a.endIdx });
-      return { a: a, h: h, segs: segs };
-    }
-    var earlier = mine.slice(0, ai);
-    var cur = null;
-    for (var d = a.startIdx; d <= a.endIdx; d++) {
-      var offset = 0;
-      earlier.forEach(function (b) {
-        if (aIsAbsence(b)) return;
-        if (b.startIdx <= d && b.endIdx >= d) offset += b.share / 100;
-      });
-      var total = totalByDay[d] || 0;
-      var hatch = total > avail + 1e-9
-        ? Math.max(0, Math.min(offset + h, total) - Math.max(offset, avail))
-        : 0;
-      var key = r4(offset) + ":" + r4(hatch);
-      if (!cur || cur.key !== key) {
-        cur = { key: key, offset: offset, hatch: hatch, start: d, end: d };
-        segs.push(cur);
-      } else {
-        cur.end = d;
-      }
-    }
-    return { a: a, h: h, segs: segs };
+  var candidate = {
+    id: "__preview__",
+    project: project,
+    person: person,
+    startIdx: range.start,
+    endIdx: range.end,
+    share: Number(sharePercent) || 0,
+    raw: {}
+  };
+  var blocks = stackRow(list.concat([candidate]), {
+    availability: person.availability,
+    projectOrder: data.projects.map(function (p) { return p.id; })
   });
+  for (var i = 0; i < blocks.length; i++) {
+    if (blocks[i].a === candidate) return blocks[i].base;
+  }
+  return 0;
 }
 
 function drawRows() {
@@ -940,10 +923,8 @@ function drawRows() {
     // above the ceiling there is nothing for it to mark. The ceiling line is
     // its own setting and is untouched by this one.
     if (assignmentsVisible) {
-      layoutPerson(person, gridAssignments).forEach(function (group) {
-        group.segs.forEach(function (s) {
-          row.appendChild(blockFor(group, s));
-        });
+      layoutPerson(person, gridAssignments).forEach(function (entry) {
+        row.appendChild(blockFor(entry));
       });
     }
 
@@ -988,10 +969,10 @@ function adoMarkGlyph() {
   return svg;
 }
 
-function blockFor(group, s) {
-  var a = group.a;
-  var archived = !!(a.raw && a.raw.archived);
-  var absence = aIsAbsence(a);
+function blockFor(entry) {
+  var a = entry.a;
+  var archived = entry.archived;
+  var absence = entry.absence;
   var link = a.raw && a.raw.link;
   var marked = showsAdoMark(link, adoMarks);
   var workItem = marked ? workItemName(link) : "";
@@ -1006,7 +987,9 @@ function blockFor(group, s) {
   // Assignment's own name, or both. A nameless Assignment falls back to its
   // Project's name, so no block is left with a percentage alone.
   var title = blockTitle(blockLabelSetting, a.project.name, a.raw && a.raw.name);
-  var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") + (draw.hollow ? " is-hollow" : ""));
+  var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") +
+    (entry.joinLeft ? " is-join-left" : "") + (entry.joinRight ? " is-join-right" : "") +
+    (draw.hollow ? " is-hollow" : ""));
   b.setAttribute("role", "button");
   b.setAttribute("tabindex", "0");
   b.setAttribute("data-assignment", a.id);
@@ -1027,19 +1010,23 @@ function blockFor(group, s) {
   // hollow block has no fill, so its label sits on the canvas and takes the
   // deep ink the pastel fills already use.
   b.style.setProperty("--block-label", draw.ink);
-  set(b, s.start, s.end - s.start + 1);
-  b.style.setProperty("--blk-bottom", yPx(s.offset) + "px");
-  b.style.setProperty("--blk-height", (yPx(s.offset + group.h) - yPx(s.offset)) + "px");
-  b.dataset.offset = String(s.offset);
-  if (s.hatch > 0) {
-    // The over-allocation band runs from the block's top down to the ceiling;
-    // its bottom border shares the ceiling's pixel so the two lines agree.
+  set(b, a.startIdx, a.endIdx - a.startIdx + 1);
+  b.style.setProperty("--blk-bottom", yPx(entry.base) + "px");
+  b.style.setProperty("--blk-height", (yPx(entry.base + entry.h) - yPx(entry.base)) + "px");
+  b.dataset.base = String(entry.base);
+  // A record's hatch may change height across its days while the record stays
+  // one block, so each equal-height day run is its own hatch span inside it.
+  // The span runs from the block's top down to the ceiling; its bottom border
+  // shares the ceiling's pixel so the two lines agree.
+  entry.hatch.forEach(function (hs) {
+    if (!(hs.height > 0)) return;
     var hatch = el("span", "blk__hatch");
-    var hatchBottom = yPx(Math.max(s.offset, a.person.availability / 100));
+    hatch.style.setProperty("--hatch-i", hs.start - a.startIdx);
+    hatch.style.setProperty("--hatch-n", hs.end - hs.start + 1);
     hatch.style.setProperty("--hatch-px",
-      Math.max(0, yPx(s.offset + group.h) - hatchBottom) + "px");
+      Math.max(0, yPx(entry.base + entry.h) - yPx(entry.base + entry.h - hs.height)) + "px");
     b.appendChild(hatch);
-  }
+  });
   var tag = el("span", "blk__tag");
   tag.dataset.title = title;
   tag.dataset.share = String(a.share);
@@ -1563,7 +1550,9 @@ function beginStackDrag(e, project) {
     var person = personById[row.personId];
     if (project.archived || (person && person.archived)) { clearPreview(); return; }
     if (!preview) preview = makeExtentPreview();
-    placePreview(preview, row.el, dropRange(dayIndex, DAYS, DROP_DAYS), project, 1, 0);
+    var range = dropRange(dayIndex, DAYS, DROP_DAYS);
+    placePreview(preview, row.el, range, project, 1,
+      stackBaseFor(row.el, range, project, 100));
   }
 
   function onMove(ev) {
@@ -1820,9 +1809,9 @@ function updatePastePreview() {
     return;
   }
   if (!pastePreview) pastePreview = makeExtentPreview();
-  placePreview(pastePreview, row.el,
-    dropRange(indexFromClientX(clipboardPointer.x), DAYS, clipboard.days),
-    project, clipboard.share / 100, 0);
+  var pasteRange = dropRange(indexFromClientX(clipboardPointer.x), DAYS, clipboard.days);
+  placePreview(pastePreview, row.el, pasteRange, project, clipboard.share / 100,
+    stackBaseFor(row.el, pasteRange, project, clipboard.share));
 }
 
 // A paste is an ordinary new Assignment: the same create path, carrying the
@@ -2003,9 +1992,9 @@ function beginEdgeDrag(a, edge, block, e) {
       // much times step/10; a step of 10 reproduces the original arithmetic.
       var steps = Math.round(-dy / (stepPx * planStep / 10));
       curShare = shareFromDrag(origShare, steps, planStep);
-      var offset = Number(block.dataset.offset) || 0;
+      var base = Number(block.dataset.base) || 0;
       block.style.setProperty("--blk-height",
-        (yPx(offset + curShare / 100) - yPx(offset)) + "px");
+        (yPx(base + curShare / 100) - yPx(base)) + "px");
       readout.textContent = curShare + "%";
     }
     readout.style.left = (ev.clientX + 14) + "px";
@@ -2081,7 +2070,7 @@ function beginBodyDrag(a, block, e) {
     var person = personById[row.personId];
     if (person && person.archived) { if (preview) preview.node.remove(); return; }
     placePreview(preview, row.el, range, a.project, r4(a.share / 100),
-      Number(block.dataset.offset) || 0);
+      stackBaseFor(row.el, range, a.project, a.share, a.id));
   }
 
   function onUp(ev) {

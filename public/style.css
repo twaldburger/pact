@@ -2347,6 +2347,18 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 2px;
 }
 
+/* Touching live records of one Project on the same base form a stepped run:
+   each record stays its own block, but the corners on the joined side are
+   square so the silhouette reads as one piece of work. */
+.blk.is-join-left {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.blk.is-join-right {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 /* Hovering an Assignment previews that selection without drawing it: the
    coloured fill lifts one quiet step, the same spirit as the --mix-hover tint
    on a row header, read against a project ink instead of the paper. The mix
@@ -2406,10 +2418,12 @@ h1, h2, h3, p { margin: 0; }
   pointer-events: none;
 }
 
+/* One span of a record's hatch, over the days whose hatch has this height.
+   The span's horizontal day offsets are relative to its own block. */
 .blk__hatch {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: calc(var(--hatch-i) * var(--day-w));
+  width: calc(var(--hatch-n) * var(--day-w));
   top: 0;
   height: var(--hatch-px);
   background: repeating-linear-gradient(

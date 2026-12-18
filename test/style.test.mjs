@@ -194,9 +194,9 @@ test("a hidden availability line is not built, and no figure moves without it", 
   // The row's height is the view's own --row-h, set by the row height alone.
   assert.match(STYLE, /\.row \{[^}]*height: var\(--row-h\);/);
   assert.equal(/--row-h[^:]*:[^;]*availabilityLines/.test(APP), false);
-  // The over-allocation band is measured from the block's own stack offset and
-  // the Person's Availability, never from the drawn line.
-  assert.match(APP, /var hatchBottom = yPx\(Math\.max\(s\.offset, a\.person\.availability \/ 100\)\);/);
+  // The over-allocation hatch is measured from the record's constant base and
+  // the stacking rule's own daily hatch spans, never from the drawn line.
+  assert.match(APP, /entry\.hatch\.forEach\(function \(hs\) \{/);
   const hatch = APP.slice(APP.indexOf("var hatch = el(\"span\", \"blk__hatch\")"));
   assert.equal(hatch.slice(0, hatch.indexOf("b.appendChild(hatch)")).includes("availabilityLines"), false);
 });
@@ -216,7 +216,7 @@ test("hidden assignments are not built, and no figure moves without them", () =>
   // The one place a block is made and the one place the loop calls it, so the
   // guard above is the whole of what the setting controls.
   assert.equal(APP.match(/function blockFor\(/g).length, 1);
-  assert.equal(APP.match(/row\.appendChild\(blockFor\(group, s\)\);/g).length, 1);
+  assert.equal(APP.match(/row\.appendChild\(blockFor\(entry\)\);/g).length, 1);
   // The hatch is built inside its block and appended to it: with no blocks
   // built there is no band left to mark, and no second guard to fall out of
   // step with this one.
@@ -510,7 +510,8 @@ test("an absence block is hatched all over, not with the over-allocation band", 
   assert.match(OVER_HATCH[1], /var\(--signal\)/);
   // The class comes from the Project's own absence mark, and the block's label
   // is still read from the fill, so the hatch and the label agree.
-  assert.match(APP, /a\.project\.absence/);
+  const STACK = fs.readFileSync(path.join(PUBLIC, "lib", "row-stack.mjs"), "utf8");
+  assert.match(STACK, /record\.project\.absence/);
   assert.match(APP, /is-absence/);
 });
 
