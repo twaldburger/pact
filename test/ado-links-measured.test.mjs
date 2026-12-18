@@ -1,11 +1,12 @@
 /*
  * The operations panel's linked-items section measured in a browser: the
  * disclosure collapsed on every fresh open with its terse summary and badges,
- * the linked tree of aligned Project, work-item and Assignment rows, the row
- * menus with their exact labels, titles, scopes and withheld states, findings
- * opening their ancestors, the sync id sets each scope sends, batch unlink in
- * one Undo step, the bounded scroll on a large plan, and the live unlinked
- * Assignment's ADO row with its inline Link field.
+ * the flat list of aligned Project root rows and Assignment rows with their
+ * repeated work-item links and n/m ordinals, the row menus with their exact
+ * labels, titles, scopes and withheld states, findings opening their Project
+ * ancestors and sitting once per work item, the sync id sets each scope sends,
+ * batch unlink in one Undo step, the bounded scroll on a large plan, and the
+ * live unlinked Assignment's ADO row with its inline Link field.
  */
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
@@ -203,17 +204,20 @@ const MEASURE = `(function () {
   var nodes = [].slice.call(document.querySelectorAll('#ado-link-list .ado__links-node:not(.ado__links-node--extra)'));
   var describe = function (node) {
     var link = node.querySelector('.ado__links-workitem');
-    var kind = node.querySelector('.ado__links-assignment-kind');
+    var order = node.querySelector('.ado__links-order');
     var name = node.querySelector('.ado__links-name');
     var person = node.querySelector('.ado__links-person');
     var actions = node.querySelector('.ado__links-actions');
     return {
       cls: node.className,
       link: link ? link.textContent : '',
-      kind: kind ? kind.textContent : '',
+      linkTitle: link && link.querySelector('.ado__link') ? link.querySelector('.ado__link').getAttribute('title') : '',
       name: name ? name.textContent : '',
       nameTitle: name ? name.title : '',
+      order: order ? order.textContent : '',
+      orderTitle: order ? order.title : '',
       person: person ? person.textContent : '',
+      personTitle: person ? person.title : '',
       flags: [].slice.call(node.querySelectorAll('.ado__links-flags .ado__links-flag')).map(function (f) { return f.textContent; }),
       buttons: [].slice.call(node.querySelectorAll('.ado__links-menu-button')).map(function (b) {
         return { text: b.textContent, label: b.getAttribute('aria-label'), expanded: b.getAttribute('aria-expanded'), menu: b.getAttribute('aria-haspopup') };
@@ -224,12 +228,14 @@ const MEASURE = `(function () {
       }),
       linkLeft: link ? box(link).left : null,
       nameLeft: name ? box(name).left : null,
+      orderLeft: order ? box(order).left : null,
       personLeft: person ? box(person).left : null,
       actionsLeft: actions ? box(actions).left : null,
       right: box(node).right
     };
   };
   var all = nodes.map(describe);
+  var tree = document.querySelector('#ado-link-list .ado__links-tree');
   return {
     expanded: toggle.getAttribute('aria-expanded'),
     bodyHidden: body.hidden,
@@ -241,8 +247,21 @@ const MEASURE = `(function () {
     items: all.filter(function (n) { return n.cls.indexOf('ado__links-node--item') >= 0; }),
     assignments: all.filter(function (n) { return n.cls.indexOf('ado__links-node--assignment') >= 0; }),
     allNodes: nodes.length,
+    sequence: tree ? [].slice.call(tree.children).map(function (node) {
+      var link = node.querySelector('.ado__links-workitem');
+      var order = node.querySelector('.ado__links-order');
+      return {
+        cls: node.className,
+        link: link ? link.textContent : '',
+        order: order ? order.textContent : '',
+        extra: node.className.indexOf('ado__links-node--extra') >= 0,
+        conflict: !!node.querySelector('.ado__conflict'),
+        text: node.className.indexOf('ado__links-node--extra') >= 0 ? node.textContent : ''
+      };
+    }) : [],
     conflicts: document.querySelectorAll('#ado-link-list .ado__conflict').length,
     conflictText: document.querySelector('#ado-link-list .ado__conflict') ? document.querySelector('#ado-link-list .ado__conflict').textContent : '',
+    noteCount: document.querySelectorAll('#ado-link-list .ado__links-extra').length,
     listMaxHeight: list ? getComputedStyle(list).maxHeight : '',
     listOverflowY: list ? getComputedStyle(list).overflowY : '',
     listScrollHeight: list ? list.scrollHeight : 0,
@@ -257,14 +276,15 @@ const MEASURE = `(function () {
       var link = document.querySelector('#ado-link-list .ado__links-workitem .ado__link__item');
       var name = document.querySelector('#ado-link-list .ado__links-name');
       var person = document.querySelector('#ado-link-list .ado__links-person');
-      var kind = document.querySelector('#ado-link-list .ado__links-assignment-kind');
+      var order = document.querySelector('#ado-link-list .ado__links-order');
       var sectionChevron = document.querySelector('.ado__links-toggle .ado__links-chevron');
       var rowChevron = document.querySelector('#ado-link-list .ado__links-disclosure .ado__links-chevron');
       var read = function (el) {
         if (!el) return null;
         var cs = getComputedStyle(el);
         return { fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight,
-          fontStretch: cs.fontStretch, textDecoration: cs.textDecorationLine, color: cs.color };
+          fontStretch: cs.fontStretch, textDecoration: cs.textDecorationLine, color: cs.color,
+          fontVariantNumeric: cs.fontVariantNumeric };
       };
       var chevron = function (el) {
         if (!el) return null;
@@ -272,7 +292,8 @@ const MEASURE = `(function () {
         return { borderLeftWidth: cs.borderLeftWidth, borderLeftColor: cs.borderLeftColor,
           borderTopColor: cs.borderTopColor, borderBottomColor: cs.borderBottomColor, width: cs.width, height: cs.height };
       };
-      return { link: read(link), name: read(name), person: read(person), kind: read(kind), sectionChevron: chevron(sectionChevron), rowChevron: chevron(rowChevron) };
+      return { link: read(link), name: read(name), person: read(person), order: read(order),
+        sectionChevron: chevron(sectionChevron), rowChevron: chevron(rowChevron) };
     })(),
     importVisible: box(document.getElementById('ado-import')).width > 0,
     syncVisible: box(document.getElementById('ado-sync')).width > 0
@@ -353,9 +374,9 @@ function leftsOf(rows, key) {
   return rows.map((row) => Math.round(row[key]));
 }
 
-/* --- the tree, menus, alignment and inline Link control ------------------- */
+/* --- the flat list, menus, alignment and inline Link control ------------- */
 
-test("the linked tree, its aligned typography and row menus are measured in the browser", { skip: SKIP }, async () => {
+test("the flat linked list, its alignment, typography and row menus are measured in the browser", { skip: SKIP }, async () => {
   const app = await startApp(fixturePlan());
   const browser = await launch(path.join(tempDir(), "profile"));
   browsers.push(browser.kill);
@@ -377,23 +398,24 @@ test("the linked tree, its aligned typography and row menus are measured in the 
     assert.equal(closed.importVisible, true, "the collapsed section hid the Import row");
     assert.equal(closed.syncVisible, true, "the collapsed section hid Sync all");
 
-    /* --- opening draws the tree from the plan, with no ADO call ----------- */
+    /* --- opening draws the list from the plan, with no ADO call ----------- */
     const callsBefore = app.stub.calls.length;
     await expandSection(browser);
     const tree = await browser.evaluate(MEASURE);
-    assert.equal(app.stub.calls.length, callsBefore, "opening the linked tree called Azure DevOps");
+    assert.equal(app.stub.calls.length, callsBefore, "opening the linked list called Azure DevOps");
     assert.equal(tree.summary, "Linked items (5)");
     assert.equal(tree.listMaxHeight, "256px", "the list is not its 16rem bound");
     assert.equal(tree.listOverflowY, "auto");
     assert.equal(Math.round(tree.panel.width), 736, "the operations panel is not its 46rem width");
     // Default: Projects start collapsed, so only the two Project root rows draw.
     assert.equal(tree.projects.length, 2);
-    assert.equal(tree.items.length, 0, "a collapsed Project drew its work items");
+    assert.equal(tree.items.length, 0, "a work-item row was drawn");
     assert.equal(tree.assignments.length, 0, "a collapsed Project drew its Assignments");
     assert.equal(tree.allNodes, 2);
     assert.deepEqual(tree.projects.map((row) => row.link), ["Epic 39", "not linked"]);
     assert.deepEqual(tree.projects.map((row) => row.name), ["Atlas", "Invoices"]);
-    assert.deepEqual(tree.projects.map((row) => row.person), ["3 work items", "1 work item"]);
+    assert.deepEqual(tree.projects.map((row) => row.person), ["3 work items · 5 Assignments", "1 work item · 1 Assignment"]);
+    assert.deepEqual(tree.projects.map((row) => row.personTitle), tree.projects.map((row) => row.person));
     tree.projects.forEach((row) => {
       assert.equal(row.buttons.length, 1);
       assert.equal(row.buttons[0].text, "⋯");
@@ -429,63 +451,69 @@ test("the linked tree, its aligned typography and row menus are measured in the 
     assert.equal(personType.fontSize, "13px");
     assert.equal(personType.color, "rgb(92, 111, 114)");
     assert.equal(tree.svgCount, 0, "a chevron or mark was drawn as SVG");
-    assert.equal(tree.rawText.indexOf("↳"), -1, "an arrow mark is drawn in the tree");
+    assert.equal(tree.rawText.indexOf("↳"), -1, "an arrow mark is drawn in the list");
 
-    // The shared link voice on an expanded work-item row too.
+    // Expanding Atlas draws one flat Assignment row per record, each repeating
+    // its linked work item and carrying its n/m ordinal after the name.
     await click(browser, "#ado-link-list .ado__links-node--project .ado__links-disclosure");
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--item').length === 3",
-      "expanding Atlas never drew its three work items");
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length === 5",
+      "expanding Atlas never drew its five flat Assignment rows");
     const expanded = await browser.evaluate(MEASURE);
     assert.equal(app.stub.calls.length, callsBefore, "expanding a Project called Azure DevOps");
-    assert.deepEqual(expanded.items.map((row) => row.link), ["User Story 40", "User Story 41", "Feature 42"]);
-    assert.deepEqual(expanded.items.map((row) => row.person), ["3 Assignments", "Cara Nowak", "Cara Nowak"]);
-    assert.equal(expanded.items[0].disclosures[0].expanded, "false");
-    assert.equal(expanded.items[0].disclosures[0].spacer, false);
-    assert.equal(expanded.items[1].disclosures[0].spacer, true, "a single-Assignment row drew a disclosure instead of a spacer");
-    assert.equal(expanded.items[1].name, "Single work");
-    assert.equal(expanded.items[1].nameTitle, "Single work");
-    assert.deepEqual(expanded.items[2].flags, ["Archived"]);
-    // Work-item links, single-Assignment names, Person/count and actions align.
-    assert.equal(new Set(leftsOf(expanded.items, "linkLeft")).size, 1, "work-item links are not aligned");
-    const singleNames = expanded.items.filter((row) => row.name);
-    assert.equal(new Set(leftsOf(singleNames, "nameLeft")).size, 1, "single-Assignment names are not aligned");
-    assert.equal(new Set(leftsOf(expanded.items, "personLeft")).size, 1, "work-item count/Person is not aligned");
-    assert.equal(new Set(leftsOf(expanded.items, "actionsLeft")).size, 1, "work-item actions are not aligned");
-    // One indent step deeper than the Project link column.
-    assert.ok(expanded.items[0].linkLeft > expanded.projects[0].linkLeft, "work-item link did not indent under its Project");
-    expanded.items.forEach((row) => assert.ok(row.right <= expanded.panel.right + 1, "a work-item row overflowed the panel"));
+    assert.equal(expanded.items.length, 0, "a work-item row was drawn beneath the Project");
+    assert.equal(expanded.assignments.length, 5);
+    assert.deepEqual(expanded.assignments.map((row) => row.link),
+      ["User Story 40", "User Story 40", "User Story 40", "User Story 41", "Feature 42"]);
+    assert.match(expanded.assignments[0].linkTitle, /Shared with 2 other Assignments/);
+    assert.doesNotMatch(expanded.assignments[3].linkTitle, /Shared with/);
+    assert.deepEqual(expanded.assignments.map((row) => row.name),
+      ["PACT agreed", "PACT agreed", "PACT agreed", "Single work", "Old linked work"]);
+    assert.deepEqual(expanded.assignments.map((row) => row.nameTitle),
+      ["PACT agreed", "PACT agreed", "PACT agreed", "Single work", "Old linked work"]);
+    assert.deepEqual(expanded.assignments.map((row) => row.order), ["1/3", "2/3", "3/3", "1/1", "1/1"]);
+    assert.deepEqual(expanded.assignments.map((row) => row.orderTitle), [
+      "Assignment 1 of 3 on User Story 40",
+      "Assignment 2 of 3 on User Story 40",
+      "Assignment 3 of 3 on User Story 40",
+      "Assignment 1 of 1 on User Story 41",
+      "Assignment 1 of 1 on Feature 42"
+    ]);
+    assert.deepEqual(expanded.assignments.map((row) => row.person),
+      ["Anna Meier", "Ben Falk", "Cara Nowak", "Cara Nowak", "Cara Nowak"]);
+    assert.deepEqual(expanded.assignments.map((row) => row.flags), [[], [], [], [], ["Archived"]]);
+    expanded.assignments.forEach((row) => {
+      assert.equal(row.buttons.length, 1);
+      assert.equal(row.buttons[0].text, "⋯");
+      assert.equal(row.buttons[0].menu, "menu");
+      assert.equal(row.disclosures.length, 1);
+      assert.equal(row.disclosures[0].spacer, true, "an Assignment row drew a disclosure instead of a spacer");
+      assert.equal(row.disclosures[0].chevron, false);
+    });
+    // Project rows use three columns, Assignment rows four: each level's links,
+    // names and trailing columns align, and Assignment rows indent one step.
+    assert.equal(new Set(leftsOf(expanded.assignments, "linkLeft")).size, 1, "Assignment work-item links are not aligned");
+    assert.equal(new Set(leftsOf(expanded.assignments, "nameLeft")).size, 1, "Assignment names are not aligned");
+    assert.equal(new Set(leftsOf(expanded.assignments, "orderLeft")).size, 1, "n/m ordinals are not aligned");
+    assert.equal(new Set(leftsOf(expanded.assignments, "personLeft")).size, 1, "Assignment People are not aligned");
+    assert.equal(new Set(leftsOf(expanded.assignments, "actionsLeft")).size, 1, "Assignment actions are not aligned");
+    assert.ok(expanded.assignments[0].linkLeft > expanded.projects[0].linkLeft, "Assignment rows did not indent under their Project");
+    expanded.assignments.forEach((row) => {
+      assert.ok(row.orderLeft > row.nameLeft, "the n/m column is not after the Assignment name");
+      assert.ok(row.personLeft > row.orderLeft, "the Person column is not after n/m");
+      assert.ok(row.right <= expanded.panel.right + 1, "an Assignment row overflowed the panel");
+    });
     const linkType = expanded.typography.link;
     assert.match(linkType.fontFamily, /Archivo/);
     assert.equal(linkType.fontSize, "14px");
     assert.equal(linkType.fontWeight, "400");
     assert.match(linkType.fontStretch, /84%/);
     assert.match(linkType.textDecoration, /underline/);
-
-    // Expand the three-Assignment work item: default collapsed, then its rows.
-    await click(browser, "#ado-link-list .ado__links-node--item .ado__links-disclosure");
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length === 3",
-      "expanding the three-Assignment work item never drew its Assignment rows");
-    const assignments = await browser.evaluate(MEASURE);
-    assert.deepEqual(assignments.assignments.map((row) => row.name), ["PACT agreed", "PACT agreed", "PACT agreed"]);
-    assert.deepEqual(assignments.assignments.map((row) => row.person), ["Anna Meier", "Ben Falk", "Cara Nowak"]);
-    assert.deepEqual(assignments.assignments.map((row) => row.kind), ["Assignment", "Assignment", "Assignment"]);
-    assert.deepEqual(assignments.assignments.map((row) => row.flags), [[], [], []]);
-    // Single-Assignment and Project rows keep their work-item column for the
-    // link, never the Assignment tag.
-    assert.deepEqual(assignments.items.map((row) => row.kind), ["", "", ""]);
-    assert.deepEqual(assignments.projects.map((row) => row.kind), ["", ""]);
-    // The tag reads in the Person column's quiet voice: data size, soft ink,
-    // regular weight and no underline.
-    const kindType = assignments.typography.kind;
-    assert.equal(kindType.fontSize, assignments.typography.person.fontSize);
-    assert.equal(kindType.color, assignments.typography.person.color);
-    assert.equal(kindType.fontWeight, "400");
-    assert.equal(kindType.textDecoration, "none");
-    assert.equal(new Set(leftsOf(assignments.assignments, "nameLeft")).size, 1, "Assignment names are not aligned");
-    assert.equal(new Set(leftsOf(assignments.assignments, "personLeft")).size, 1, "Assignment People are not aligned");
-    assert.equal(new Set(leftsOf(assignments.assignments, "actionsLeft")).size, 1, "Assignment actions are not aligned");
-    assert.ok(assignments.assignments[0].nameLeft > assignments.items[0].linkLeft, "Assignment rows did not indent one step deeper");
-    assignments.assignments.forEach((row) => assert.ok(row.right <= assignments.panel.right + 1, "an Assignment row overflowed the panel"));
+    const orderType = expanded.typography.order;
+    assert.equal(orderType.fontSize, expanded.typography.person.fontSize);
+    assert.equal(orderType.color, expanded.typography.person.color);
+    assert.equal(orderType.fontWeight, "400");
+    assert.equal(orderType.fontVariantNumeric, "tabular-nums");
+    assert.equal(orderType.textDecoration, "none");
 
     /* --- Project row menus: labels, titles, withheld states -------------- */
     await openRowMenuByIndex(browser, "ado__links-node--project", 0);
@@ -536,43 +564,28 @@ test("the linked tree, its aligned typography and row menus are measured in the 
     assert.match(noProjectMenu.items[3].title, /Project record itself has no link and stays as it is/);
     await browser.evaluate("document.querySelector('.panel__title').dispatchEvent(new Event('pointerdown', { bubbles: true }))");
 
-    // Single-Assignment work-item row menu.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 1);
+    // Every flat Assignment row offers only Sync and Unlink, with no
+    // per-work-item bulk actions.
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 0);
+    const sharedMenu = await browser.evaluate(MENU);
+    assert.deepEqual(sharedMenu.items.map((i) => i.text), ["Sync work item #40", "Unlink this Assignment"]);
+    assert.equal(sharedMenu.separators, 1);
+    assert.deepEqual(sharedMenu.items.map((i) => i.disabled), [false, false]);
+    assert.match(sharedMenu.items[0].title, /Assignment's row: sync is per work item/);
+    assert.match(sharedMenu.items[1].title, /One Undo brings it back/);
+    await closeMenu(browser);
+
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 3);
     const singleMenu = await browser.evaluate(MENU);
     assert.deepEqual(singleMenu.items.map((i) => i.text), ["Sync work item #41", "Unlink this Assignment"]);
     assert.equal(singleMenu.separators, 1);
-    assert.equal(singleMenu.items[1].disabled, false);
+    assert.deepEqual(singleMenu.items.map((i) => i.disabled), [false, false]);
     assert.match(singleMenu.items[0].title, /title only/);
     assert.match(singleMenu.items[1].title, /One Undo brings it back/);
     await closeMenu(browser);
 
-    // Multi-Assignment work-item row menu.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 0);
-    const multiMenu = await browser.evaluate(MENU);
-    assert.deepEqual(multiMenu.items.map((i) => i.text), [
-      "Sync work item #40",
-      "Sync work item #40 and all its assignments",
-      "Unlink all 3 Assignments"
-    ]);
-    assert.equal(multiMenu.separators, 1);
-    assert.deepEqual(multiMenu.items.map((i) => i.disabled), [false, false, false]);
-    assert.match(multiMenu.items[0].title, /multi-Assignment row: PACT syncs per work item/);
-    assert.match(multiMenu.items[1].title, /sends the same unique work item id set/);
-    assert.match(multiMenu.items[1].title, /PACT syncs per work item/);
-    assert.match(multiMenu.items[2].title, /every Assignment linked to work item #40/);
-    assert.match(multiMenu.items[2].title, /one plan write and one Undo step/);
-    await closeMenu(browser);
-
-    // Opened Assignment row menu.
-    await openRowMenuByIndex(browser, "ado__links-node--assignment", 0);
-    const assignmentMenu = await browser.evaluate(MENU);
-    assert.deepEqual(assignmentMenu.items.map((i) => i.text), ["Sync work item #40", "Unlink this Assignment"]);
-    assert.match(assignmentMenu.items[0].title, /Assignment's row: sync is per work item/);
-    assert.match(assignmentMenu.items[1].title, /One Undo brings it back/);
-    await closeMenu(browser);
-
-    // An archived single row loses Sync and keeps Unlink.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 2);
+    // An archived Assignment loses Sync and keeps Unlink.
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 4);
     const archivedMenu = await browser.evaluate(MENU);
     assert.deepEqual(archivedMenu.items.map((i) => i.text), ["Unlink this Assignment"]);
     assert.equal(archivedMenu.items[0].disabled, false);
@@ -657,7 +670,7 @@ test("the linked tree, its aligned typography and row menus are measured in the 
 
 /* --- findings open ancestors, project scoped sync and batch unlink -------- */
 
-test("findings open their ancestors and each row's sync sends its exact deduped work item ids", { skip: SKIP }, async () => {
+test("findings open their Project ancestors, sit once per work item, and each row's sync sends its exact deduped ids", { skip: SKIP }, async () => {
   const app = await startApp(fixturePlan());
   const browser = await launch(path.join(tempDir(), "profile"));
   browsers.push(browser.kill);
@@ -726,22 +739,27 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
     await until(browser, "window.__syncBodies.length === 3", "the linked-children sync never posted");
     const childrenOnly = await browser.evaluate("window.__syncBodies[2]");
     assert.deepEqual(childrenOnly.workItemIds, [43]);
-    // That run found work item 43 gone: its row surfaces the result and the
-    // gone flag.
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--item').length >= 1 && document.querySelectorAll('.ado__links-badge').length >= 2",
+    // That run found work item 43 gone: its flat row surfaces the result and the
+    // gone flag, and its Project ancestor opened.
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length >= 1 && document.querySelectorAll('.ado__links-badge').length >= 2",
       "the gone finding never expanded its ancestor Project");
     const afterChildSync = await browser.evaluate(MEASURE);
     assert.equal(afterChildSync.expanded, "true");
     assert.equal(afterChildSync.projects[1].disclosures ? true : true, true);
-    const goneRow = afterChildSync.items.filter((row) => row.link.indexOf("43") >= 0)[0];
+    assert.equal(afterChildSync.items.length, 0, "a work-item row appeared for the finding");
+    const goneRow = afterChildSync.assignments.filter((row) => row.link.indexOf("43") >= 0)[0];
     assert.ok(goneRow, "the gone work item row never rendered under Invoices");
     assert.deepEqual(goneRow.flags, ["Gone"]);
     assert.equal(goneRow.nameTitle, "Gone work");
-    // Project row for Invoices has no conflict/gone flag of its own; the child
-    // row does.
+    assert.equal(goneRow.order, "1/1");
+    // Project row for Invoices has no conflict/gone flag of its own; the
+    // Assignment row does.
 
-    // A single-Assignment row's sync sends its one id.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 1);
+    // A single-Assignment row's sync sends its one id. Atlas opened with the
+    // #40 conflict finding, so its five flat rows are at indices 0..4.
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 3);
+    const singleRowMenu = await browser.evaluate(MENU);
+    assert.deepEqual(singleRowMenu.items.map((i) => i.text), ["Sync work item #41", "Unlink this Assignment"]);
     await browser.evaluate(`(function () {
       var menu = document.getElementById('ado-row-menu');
       [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
@@ -749,11 +767,15 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
       })[0].click();
       return true;
     })()`);
-    await until(browser, "window.__syncBodies.length === 4", "the single-item sync never posted");
+    await until(browser, "window.__syncBodies.length === 4", "the single-Assignment sync never posted");
     assert.deepEqual((await browser.evaluate("window.__syncBodies[3]")).workItemIds, [41]);
 
-    // A multi-Assignment row's two sync entries send the same unique id set.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 0);
+    // Any flat row of the three-Assignment work item offers only its own Sync
+    // and Unlink; the sync still covers the whole work item by id.
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 0);
+    const sharedRowMenu = await browser.evaluate(MENU);
+    assert.deepEqual(sharedRowMenu.items.map((i) => i.text), ["Sync work item #40", "Unlink this Assignment"]);
+    assert.equal(sharedRowMenu.separators, 1);
     await browser.evaluate(`(function () {
       var menu = document.getElementById('ado-row-menu');
       [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
@@ -761,20 +783,10 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
       })[0].click();
       return true;
     })()`);
-    await until(browser, "window.__syncBodies.length === 5", "the multi-Assignment sync never posted");
+    await until(browser, "window.__syncBodies.length === 5", "the shared-work-item sync never posted");
     assert.deepEqual((await browser.evaluate("window.__syncBodies[4]")).workItemIds, [40]);
-    await openRowMenuByIndex(browser, "ado__links-node--item", 0);
-    await browser.evaluate(`(function () {
-      var menu = document.getElementById('ado-row-menu');
-      [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
-        return b.textContent === 'Sync work item #40 and all its assignments';
-      })[0].click();
-      return true;
-    })()`);
-    await until(browser, "window.__syncBodies.length === 6", "the wider multi-Assignment sync never posted");
-    assert.deepEqual((await browser.evaluate("window.__syncBodies[5]")).workItemIds, [40]);
 
-    /* --- Sync all findings open the section and every ancestor row -------- */
+    /* --- Sync all findings open the section and every Project ancestor ---- */
     await browser.evaluate("document.querySelector('.panel__close').click()");
     await until(browser, "!document.querySelector('.panel')", "the operations panel never closed");
     await openOperations(browser);
@@ -786,24 +798,41 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
     const findings = await browser.evaluate(MEASURE);
     assert.equal(findings.expanded, "true");
     assert.deepEqual(findings.badges, ["1 conflict", "1 gone", "1 archived"]);
-    // Both Projects opened, Atlas's three item rows and the multi-Assignment
-    // row's Assignment rows are visible, and Invoices' gone row is visible.
+    // Both Projects opened: Atlas's five flat Assignment rows and Invoices' one
+    // are visible, with no work-item rows.
     assert.equal(findings.projects.length, 2);
     assert.equal(findings.projects[0].disclosures.length, 1);
-    assert.ok(findings.items.length >= 4, "findings did not expand the finding's Project ancestors");
-    const findingItem = findings.items.filter((row) => row.link === "User Story 40")[0];
-    assert.ok(findingItem, "the conflicted work-item row is not visible");
-    assert.deepEqual(findingItem.flags, ["Conflict"]);
-    assert.equal(findingItem.disclosures[0].expanded, "true", "the multi-Assignment ancestor did not expand");
-    assert.equal(findings.assignments.length, 3, "the multi-Assignment ancestor's Assignment rows are not visible");
+    assert.equal(findings.items.length, 0, "a work-item row appeared under findings");
+    assert.equal(findings.assignments.length, 6, "the finding's Project ancestors' Assignment rows are not all visible");
+    assert.deepEqual(findings.assignments.filter((row) => row.link === "User Story 40").map((row) => row.order),
+      ["1/3", "2/3", "3/3"]);
+    assert.deepEqual(findings.assignments.filter((row) => row.link === "User Story 40").map((row) => row.flags),
+      [[], [], []], "a conflict flag was added to the flat Assignment rows instead of the conflict box");
     assert.equal(findings.conflicts, 1);
     assert.match(findings.conflictText, /PACT has PACT agreed/);
     assert.match(findings.conflictText, /Azure DevOps has Renamed in ADO/);
-    const gone = findings.items.filter((row) => row.link === "Bug 43")[0];
-    assert.ok(gone, "the gone work item is not visible");
+    // The conflict box sits once, after the last of #40's three Assignment rows.
+    const last40 = findings.sequence.findIndex((node) => node.cls.indexOf("ado__links-node--assignment") >= 0 && node.link === "User Story 40" && node.order === "3/3");
+    const first40 = findings.sequence.findIndex((node) => node.cls.indexOf("ado__links-node--assignment") >= 0 && node.link === "User Story 40" && node.order === "1/3");
+    assert.ok(first40 >= 0 && last40 > first40, "the three Assignment rows for work item #40 are not in order");
+    assert.equal(findings.sequence[first40 + 1].extra, false, "the conflict box interrupted the work item's Assignment rows");
+    assert.ok(findings.sequence[last40 + 1] && findings.sequence[last40 + 1].extra && findings.sequence[last40 + 1].conflict,
+      "the conflict box is not placed once after the last Assignment row");
+    assert.equal(findings.sequence.filter((node) => node.extra && node.conflict).length, 1,
+      "the conflict box was drawn more than once for one work item");
+
+    const gone = findings.assignments.filter((row) => row.link === "Bug 43")[0];
+    assert.ok(gone, "the gone work item's flat row is not visible");
     assert.deepEqual(gone.flags, ["Gone"]);
+    const goneSeq = findings.sequence.findIndex((node) => node.cls.indexOf("ado__links-node--assignment") >= 0 && node.link === "Bug 43");
+    assert.ok(findings.sequence[goneSeq + 1] && findings.sequence[goneSeq + 1].extra && !findings.sequence[goneSeq + 1].conflict,
+      "the gone result line is not placed once after its Assignment row");
+    assert.match(findings.sequence[goneSeq + 1].text, /not in Azure DevOps|answered 404/);
+    assert.equal(findings.sequence.filter((node) => node.extra && /not in Azure DevOps|answered 404/.test(node.text)).length, 1,
+      "the gone result line was drawn more than once");
+
     // The gone row's menu withholds Sync with the refusal title and keeps Unlink.
-    await openRowMenuByIndex(browser, "ado__links-node--item", findings.items.indexOf(gone));
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", findings.assignments.indexOf(gone));
     const goneMenu = await browser.evaluate(MENU);
     assert.deepEqual(goneMenu.items.map((i) => i.text), ["Sync work item #43", "Unlink this Assignment"]);
     assert.deepEqual(goneMenu.items.map((i) => i.disabled), [true, false]);
@@ -816,7 +845,7 @@ test("findings open their ancestors and each row's sync sends its exact deduped 
 
 /* --- batch unlink, atomic one Undo step, and single unlink compatibility -- */
 
-test("group menus unlink their scope in one batch commit and one Undo step", { skip: SKIP }, async () => {
+test("Assignment unlink is single-record and Project-scoped unlink stays one batch commit and one Undo step", { skip: SKIP }, async () => {
   const app = await startApp(fixturePlan());
   const browser = await launch(path.join(tempDir(), "profile"));
   browsers.push(browser.kill);
@@ -828,37 +857,44 @@ test("group menus unlink their scope in one batch commit and one Undo step", { s
     await openOperations(browser);
     await expandSection(browser);
     await click(browser, "#ado-link-list .ado__links-node--project .ado__links-disclosure");
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--item').length === 3",
-      "expanding Atlas never drew its work items");
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length === 5",
+      "expanding Atlas never drew its five flat Assignment rows");
 
-    // Unlink all three Assignments on the multi-Assignment work item: one
-    // batch request, one plan commit, one Undo step.
-    await openRowMenuByIndex(browser, "ado__links-node--item", 0);
+    // Unlink one of the three Assignments on work item #40: one single-record
+    // request and one Undo step, leaving its two siblings and other work items
+    // linked.
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 0);
+    const rowMenu = await browser.evaluate(MENU);
+    assert.deepEqual(rowMenu.items.map((i) => i.text), ["Sync work item #40", "Unlink this Assignment"],
+      "a flat Assignment row offered a bulk action");
     await browser.evaluate(`(function () {
       var menu = document.getElementById('ado-row-menu');
       [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
-        return b.textContent === 'Unlink all 3 Assignments';
+        return b.textContent === 'Unlink this Assignment';
       })[0].click();
       return true;
     })()`);
-    await until(browser, "document.getElementById('pact-toast') && /Unlinked 3 records/.test(document.getElementById('pact-toast').textContent)",
-      "the batch unlink toast never appeared");
-    const afterMulti = app.store.get();
-    assert.equal(afterMulti.assignments.filter((a) => a.id.indexOf("multi-") === 0 && a.link).length, 0);
-    assert.equal(afterMulti.assignments.filter((a) => a.id === "single-c" && a.link).length, 1,
-      "unlinking the row's Assignments touched another work item");
-    const line = await browser.evaluate("document.getElementById('pact-toast').textContent");
-    assert.match(line, /^Unlinked 3 records from Azure DevOps \(3 Assignments\): every other field stays as it is, and one Undo brings them back\.$/);
-    const multiRecord = afterMulti.assignments.filter((a) => a.id === "multi-a")[0];
-    assert.equal(multiRecord.note, "");
-    assert.equal(multiRecord.share, 30);
-    assert.equal(multiRecord.name, "PACT agreed");
-    // One Undo restores all three links.
+    await until(browser, "document.getElementById('pact-toast') && /Unlinked User Story #40/.test(document.getElementById('pact-toast').textContent)",
+      "the single Assignment unlink toast never appeared");
+    const afterOne = app.store.get();
+    assert.equal(afterOne.assignments.filter((a) => a.id === "multi-a" && a.link).length, 0);
+    assert.equal(afterOne.assignments.filter((a) => a.id === "multi-b" && a.link).length, 1,
+      "unlinking one Assignment touched a sibling");
+    assert.equal(afterOne.assignments.filter((a) => a.id === "multi-c" && a.link).length, 1,
+      "unlinking one Assignment touched a sibling");
+    assert.equal(afterOne.assignments.filter((a) => a.id === "single-c" && a.link).length, 1,
+      "unlinking an Assignment touched another work item");
+    const record = afterOne.assignments.filter((a) => a.id === "multi-a")[0];
+    assert.equal(record.note, "");
+    assert.equal(record.share, 30);
+    assert.equal(record.name, "PACT agreed");
+    // One Undo restores the one link.
     const undone = await fetch(app.base + "/api/undo", { method: "POST" });
     assert.equal(undone.status, 200);
-    assert.equal(app.store.get().assignments.filter((a) => a.id.indexOf("multi-") === 0 && a.link).length, 3);
+    assert.equal(app.store.get().assignments.filter((a) => a.id === "multi-a" && a.link).length, 1);
 
-    // Reload the panel's tree and unlink the Project and all its children.
+    // Reload the panel's list and unlink the Project and all its children:
+    // one batch request, one plan commit, one Undo step.
     await browser.evaluate("document.querySelector('.panel__close').click()");
     await until(browser, "!document.querySelector('.panel')", "the operations panel never closed");
     await openOperations(browser);
@@ -889,15 +925,15 @@ test("group menus unlink their scope in one batch commit and one Undo step", { s
     assert.equal(restored.assignments.filter((a) => a.projectId === "atlas" && a.link).length, 5);
     assert.deepEqual(app.stub.calls, [], "an unlink made an Azure DevOps call");
 
-    // A single-record unlink still uses the single route and leaves siblings.
+    // A flat row's single unlink still uses the single route and leaves siblings.
     await browser.evaluate("document.querySelector('.panel__close').click()");
     await until(browser, "!document.querySelector('.panel')", "the operations panel never closed");
     await openOperations(browser);
     await expandSection(browser);
     await click(browser, "#ado-link-list .ado__links-node--project .ado__links-disclosure");
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--item').length === 3",
-      "expanding Atlas never drew its work items");
-    await openRowMenuByIndex(browser, "ado__links-node--item", 1);
+    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length === 5",
+      "expanding Atlas never drew its five flat Assignment rows");
+    await openRowMenuByIndex(browser, "ado__links-node--assignment", 3);
     await browser.evaluate(`(function () {
       var menu = document.getElementById('ado-row-menu');
       [].slice.call(menu.querySelectorAll('.ado__links-menu__item')).filter(function (b) {
@@ -945,9 +981,9 @@ test("a large plan stays short when Projects are collapsed and expands within bo
     assert.equal(tree.allNodes, 60, "collapsed Projects did not keep the first view short");
     assert.equal(tree.listMaxHeight, "256px");
     assert.equal(tree.listOverflowY, "auto");
-    assert.ok(tree.listScrollHeight > tree.listClientHeight, "the large tree did not scroll inside its bound");
-    assert.ok(tree.listClientHeight <= 256, "the tree's scroll exceeded its 16rem bound");
-    assert.ok(tree.listScrollWidth <= tree.listClientWidth + 1, "the large tree overflowed horizontally");
+    assert.ok(tree.listScrollHeight > tree.listClientHeight, "the large list did not scroll inside its bound");
+    assert.ok(tree.listClientHeight <= 256, "the list's scroll exceeded its 16rem bound");
+    assert.ok(tree.listScrollWidth <= tree.listClientWidth + 1, "the large list overflowed horizontally");
     assert.equal(Math.round(tree.panel.width), 736);
     assert.equal(app.stub.calls.length, callsBefore, "drawing the large plan called Azure DevOps");
     assert.ok(opened.ms < 1500, "drawing 60 collapsed Projects took too long: " + opened.ms + "ms");
@@ -955,10 +991,13 @@ test("a large plan stays short when Projects are collapsed and expands within bo
     assert.equal(new Set(leftsOf(tree.projects, "linkLeft")).size, 1);
     assert.equal(new Set(leftsOf(tree.projects, "personLeft")).size, 1);
     assert.equal(new Set(leftsOf(tree.projects, "actionsLeft")).size, 1);
-    tree.projects.forEach((row) => assert.ok(row.right <= tree.panel.right + 1, "a large-plan Project row overflowed"));
+    tree.projects.forEach((row) => {
+      assert.ok(row.right <= tree.panel.right + 1, "a large-plan Project row overflowed");
+      assert.match(row.person, /^10 work items · 30 Assignments$/);
+    });
 
-    // Expanding one Project draws its ten work items, its multi-Assignment
-    // rows still collapsed; expanding one of those draws three Assignments.
+    // Expanding one Project draws its ten work items as thirty flat Assignment
+    // rows, three per work item, in plan order.
     const expanded = await browser.evaluate(`(function () {
       var button = document.querySelector('#ado-link-list .ado__links-node--project .ado__links-disclosure');
       var t0 = performance.now();
@@ -967,24 +1006,24 @@ test("a large plan stays short when Projects are collapsed and expands within bo
       return { ms: t1 - t0, tree: ${MEASURE} };
     })()`);
     assert.equal(expanded.tree.projects.length, 60);
-    assert.equal(expanded.tree.items.length, 10, "expanding one Project drew the wrong work-item count");
-    assert.equal(expanded.tree.assignments.length, 0, "multi-Assignment rows started expanded");
-    assert.equal(expanded.tree.allNodes, 70);
+    assert.equal(expanded.tree.items.length, 0, "expanding one Project drew work-item rows");
+    assert.equal(expanded.tree.assignments.length, 30, "expanding one Project drew the wrong flat Assignment-row count");
+    assert.equal(expanded.tree.allNodes, 90);
     assert.ok(expanded.ms < 1500, "expanding one large-plan Project took too long: " + expanded.ms + "ms");
-    assert.equal(new Set(leftsOf(expanded.tree.items, "linkLeft")).size, 1);
-    assert.equal(new Set(leftsOf(expanded.tree.items, "personLeft")).size, 1);
-    const deeper = await browser.evaluate(`(function () {
-      var button = document.querySelector('#ado-link-list .ado__links-node--item .ado__links-disclosure');
-      var t0 = performance.now();
-      button.click();
-      var t1 = performance.now();
-      return { ms: t1 - t0, tree: ${MEASURE} };
-    })()`);
-    assert.equal(deeper.tree.assignments.length, 3);
-    assert.equal(deeper.tree.allNodes, 73);
-    assert.ok(deeper.ms < 1500, "expanding one large-plan work item took too long: " + deeper.ms + "ms");
-    deeper.tree.assignments.forEach((row) => {
-      assert.ok(row.right <= deeper.tree.panel.right + 1, "a large-plan Assignment row overflowed");
+    assert.equal(app.stub.calls.length, callsBefore, "expanding a large-plan Project called Azure DevOps");
+    assert.ok(expanded.tree.listScrollWidth <= expanded.tree.listClientWidth + 1, "the expanded list overflowed horizontally");
+    assert.equal(new Set(leftsOf(expanded.tree.assignments, "linkLeft")).size, 1);
+    assert.equal(new Set(leftsOf(expanded.tree.assignments, "nameLeft")).size, 1);
+    assert.equal(new Set(leftsOf(expanded.tree.assignments, "orderLeft")).size, 1);
+    assert.equal(new Set(leftsOf(expanded.tree.assignments, "personLeft")).size, 1);
+    assert.equal(new Set(leftsOf(expanded.tree.assignments, "actionsLeft")).size, 1);
+    for (let i = 0; i < 10; i++) {
+      const group = expanded.tree.assignments.slice(i * 3, i * 3 + 3);
+      assert.deepEqual(group.map((row) => row.order), ["1/3", "2/3", "3/3"]);
+      assert.deepEqual(group.map((row) => row.link), ["User Story " + (5001 + i), "User Story " + (5001 + i), "User Story " + (5001 + i)]);
+    }
+    expanded.tree.assignments.forEach((row) => {
+      assert.ok(row.right <= expanded.tree.panel.right + 1, "a large-plan Assignment row overflowed");
       assert.ok(row.nameTitle.length > 0, "a large-plan name lost its native title");
     });
   } finally {

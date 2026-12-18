@@ -1291,9 +1291,22 @@ test("the one optical correction in the bar is one token, on the all-caps label"
     "more than one control in the bar wears the caps correction");
 });
 
-/* --- the linked-items tree's one typographic voice and chevron ------------ */
+/* --- the linked-items list's one typographic voice, columns and chevron --- */
 
-test("the linked-items tree shares one 14px regular voice and the section's chevron", () => {
+test("the flat linked-items rows keep three Project and four Assignment columns, one 14px regular voice and the section's chevron", () => {
+  // Project rows use three columns and Assignment rows four, so the count has
+  // its own room and the Person column can stay narrow.
+  const nodeRule = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-node"));
+  assert.ok(nodeRule, "the row grid has no rule");
+  assert.equal(declared(nodeRule.body, "grid-template-columns"), null, "both levels still share one outer column template");
+  const projectRule = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-node--project"));
+  assert.ok(projectRule, "the Project row grid has no rule");
+  assert.equal(declared(projectRule.body, "grid-template-columns"), "minmax(0, 1fr) 11.5rem 2.25rem");
+  const assignmentRule = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-node--assignment"));
+  assert.ok(assignmentRule, "the Assignment row grid has no rule");
+  assert.equal(declared(assignmentRule.body, "grid-template-columns"), "minmax(0, 1fr) 2.75rem 7.5rem 2.25rem");
+  assert.equal(STYLE.includes(".ado__links-assignment-kind"), false, "the old Assignment kind label is still styled");
+  assert.equal(STYLE.includes(".ado__links-main--assignment"), false, "the nested Assignment indent is still styled");
   const voice = cssRules(STYLE).find((rule) =>
     selectorsOf(rule).includes(".ado__links-name") &&
     selectorsOf(rule).includes(".ado__links-workitem .ado__link__item"));
@@ -1321,4 +1334,15 @@ test("the linked-items tree shares one 14px regular voice and the section's chev
   assert.equal(declared(openRow.body, "transform"), declared(openToggle.body, "transform"));
   const rowButton = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".ado__links-disclosure"));
   assert.equal(declared(rowButton.body, "background"), "transparent");
+  // The quiet n/m ordinal shares the Person column's data size and soft ink,
+  // with tabular numerals of its own.
+  const quiet = cssRules(STYLE).find((rule) =>
+    selectorsOf(rule).includes(".ado__links-person") && selectorsOf(rule).includes(".ado__links-order"));
+  assert.ok(quiet, "the n/m column has no quiet voice");
+  assert.equal(declared(quiet.body, "color"), "var(--ink-soft)");
+  assert.equal(declared(quiet.body, "font-size"), "var(--fs-data)");
+  const orderRule = cssRules(STYLE).find((rule) =>
+    selectorsOf(rule).length === 1 && selectorsOf(rule)[0] === ".ado__links-order");
+  assert.ok(orderRule, "the n/m column has no rule of its own");
+  assert.equal(declared(orderRule.body, "font-variant-numeric"), "tabular-nums");
 });

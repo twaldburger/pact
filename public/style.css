@@ -3095,7 +3095,7 @@ down to the last row and no further. */
 .panel--ado { width: 24rem; }
 
 /* The operations panel alone is wider: it holds Import, `Sync all` and the
-   linked-items tree, so it opens centred over the grid at 46rem - the width
+   linked-items list, so it opens centred over the grid at 46rem - the width
    where the aligned work-item, count and actions columns leave the long-name,
    Person and Assignment names room. */
 .panel--ado-ops { width: 46rem; }
@@ -3285,7 +3285,7 @@ down to the last row and no further. */
 /* The linked-items section, a disclosure below Import and `Sync all`. It opens
    collapsed on every fresh panel open; its summary states the work item count,
    the Assignment count when several Assignments share or follow them, and the
-   terse state badges. The body holds one bounded scroll with the linked tree,
+   terse state badges. The body holds one bounded scroll with the linked list,
    so a plan with fifty links never pushes the two sections above it off the
    panel. */
 .ado__links {
@@ -3373,11 +3373,12 @@ down to the last row and no further. */
   overflow-y: auto;
 }
 
-/* The linked-items tree: one aligned row per Project, work item and Assignment.
-   The outer grid keeps the assignee/count and actions columns fixed across every
-   level, and each row's main grid aligns the disclosure, work-item link and name
-   columns per hierarchy level. The name and Person cells are what give way -
-   each truncates with an ellipsis and carries the full text on hover. */
+/* The linked-items list: an expandable Project root row and one flat row per
+   linked Assignment record beneath an open Project. Project rows use three
+   columns (name, counts, actions) and Assignment rows four (name, n/m, Person,
+   actions), and each row's main grid aligns the disclosure, work-item link and
+   name columns per level. Names, n/m and Person give way with an ellipsis and
+   carry the full text on hover. */
 .ado__links-tree {
   display: flex;
   flex-direction: column;
@@ -3386,7 +3387,6 @@ down to the last row and no further. */
 
 .ado__links-node {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem 2.25rem;
   column-gap: var(--sp-3);
   align-items: baseline;
   min-width: 0;
@@ -3394,10 +3394,13 @@ down to the last row and no further. */
   border-bottom: 1px solid var(--rule);
 }
 
-.ado__links-node--project { border-bottom: 1px solid var(--rule-strong); }
-.ado__links-node--item { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+.ado__links-node--project {
+  grid-template-columns: minmax(0, 1fr) 11.5rem 2.25rem;
+  border-bottom: 1px solid var(--rule-strong);
+}
 
 .ado__links-node--assignment {
+  grid-template-columns: minmax(0, 1fr) 2.75rem 7.5rem 2.25rem;
   padding-top: 2px;
   padding-bottom: 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
@@ -3419,7 +3422,6 @@ down to the last row and no further. */
 }
 
 .ado__links-main--child { padding-left: 0.9rem; }
-.ado__links-main--assignment { padding-left: 1.8rem; }
 
 .ado__links-label {
   display: flex;
@@ -3427,21 +3429,6 @@ down to the last row and no further. */
   gap: var(--sp-2);
   min-width: 0;
   overflow: hidden;
-}
-
-.ado__links-empty { min-width: 0; }
-
-/* Expanded Assignment rows carry a quiet `Assignment` tag in the work-item
-   column, in the Person column's voice, so they read as Assignment records
-   rather than as work items. */
-.ado__links-assignment-kind {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-soft);
-  font-size: var(--fs-data);
-  font-weight: 400;
 }
 
 .ado__links-workitem {
@@ -3498,7 +3485,8 @@ down to the last row and no further. */
 .ado__links-extra .ado__sync-field { padding-left: 0; }
 .ado__links-extra .ado__conflict { margin-top: 2px; }
 
-.ado__links-person {
+.ado__links-person,
+.ado__links-order {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3506,6 +3494,8 @@ down to the last row and no further. */
   color: var(--ink-soft);
   font-size: var(--fs-data);
 }
+
+.ado__links-order { font-variant-numeric: tabular-nums; }
 
 .ado__links-flags {
   display: inline-flex;
