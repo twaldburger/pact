@@ -257,7 +257,7 @@ test("one view is drawn at a time, and the selection decides which", () => {
   const chooser = APP.slice(APP.indexOf("function reportViewSection(model) {"),
     APP.indexOf("// The bucket headings every matrix shares"));
   assert.ok(chooser.length > 0, "reportViewSection is missing");
-  ["by-person", "by-tag", "allocation-by-project", "allocation-by-person", "allocation-by-tag",
+  ["by-person", "by-tag", "allocation-by-project", "allocation-by-person",
     "allocation", "tags-catalog", "tags-by-person"].forEach((key) => {
     assert.match(chooser, new RegExp(`reportView === "${key}"`), key + " has no section");
   });
@@ -295,12 +295,7 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
     allocationByPerson: 'reportSection(reportViewLabel("allocation-by-person"), ' +
       '"Each person\'s FTE-days as a share of what they offer in the same stretch of time; ' +
       'above 100% is over-allocation.")',
-    allocationByTag: 'reportSection(reportViewLabel("allocation-by-tag"), ' +
-      '"Each tag\'s FTE-days as a share of the capacity the plan offers in the same " + ' +
-      '"stretch of time; above 100% is over-allocation.")',
-    byTag: 'reportSection(reportViewLabel("by-tag"), ' +
-      '"The rows are the tags you tick, one block per key; each key counts every " + ' +
-      '"project\'s days, so a block closes on its own subtotal.")',
+
     // The bucket stays the report's own zoom word, not a fixed "month".
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
       '"What the plan offers each " + reportBucketWord() + ", against what is allocated.")',
@@ -318,6 +313,10 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
+  // The merged By tag page carries both measure subtitles under its dynamic
+  // heading, chosen by the measure switch.
+  assert.match(APP, /reportSection\(reportViewHeading\("by-tag", measure\), allocation \? "Each tag's FTE-days/);
+  assert.match(APP, /The rows are the tags you tick, one block per key; each key counts every " \+ "project's days, so a block closes on its own subtotal\./);
   // The dynamic bucket word is still the zoom's own label, in the sentence's case.
   assert.match(APP, /function reportBucketWord\(\) \{ return reportBucketLabel\(reportZoom\)\.toLowerCase\(\); \}/);
 });
@@ -335,8 +334,7 @@ test("the line under the content says absences are left out, on the views it is 
     reportPersonSection: "reportTable(headers, rows)",
     reportAllocationProjectSection: "reportTable(headers, rows)",
     reportAllocationPersonSection: "reportTable(headers, rows)",
-    reportTagSection: "reportTagTableCards(model, split, headers)",
-    reportAllocationTagSection: "reportTable(headers, rows)",
+    reportTagSection: "reportTagTableCards(model, split, headers, measure)",
     reportAllocationSection: "appendChild(card)"
   };
   Object.keys(figures).forEach((name) => {
@@ -354,7 +352,7 @@ test("the line under the content says absences are left out, on the views it is 
     assert.ok(source.length > 0, name + " is missing");
     assert.doesNotMatch(source, /reportAbsencesNote\(/, name + " carries the absences line");
   });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 7,
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 6,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -383,7 +381,7 @@ test("no view still carries the machinery the new lines replaced", () => {
   });
 });
 
-test("all three tables mark the column their row totals land in", () => {
+test("every table marks the column its row totals land in", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const column = APP.match(/var REPORT_TOTAL_COL = "([^"]+)";/);
   assert.ok(column, "the marked column's class is missing");
@@ -392,27 +390,33 @@ test("all three tables mark the column their row totals land in", () => {
   // column is not a plain one singled out by a stray line.
   const heads = {
     reportProjectSection: ["Total", "byProject", "reportProjectSection"],
-    reportPersonSection: ["Total", "byPerson", "reportPersonSection"],
-    reportTagSection: ["Total", "byTag", "reportTagTableCards"]
+    reportPersonSection: ["Total", "byPerson", "reportPersonSection"]
   };
   Object.keys(heads).forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
     assert.match(pivot, new RegExp('\\{ text: "' + heads[name][0] + '", cls: REPORT_TOTAL_COL \\}'),
       name + " leaves its column's header unmarked");
-    // Each row's figure and the Total row's own figure both take it. The
-    // FTE-days rows live in its table-card helper while the header stays in
-    // the section itself.
     const rows = functionSource(APP, heads[name][2]);
     assert.ok(rows.length > 0, heads[name][2] + " is missing");
     assert.equal((rows.match(/reportTotalCell\(r\.total\)/g) || []).length, 1,
       name + " does not mark its rows' totals");
     assert.match(rows, new RegExp("reportTotalCell\\(model\\." + heads[name][1] + "\\.total\\.total\\)"),
       name + " does not mark the Total row's own cell");
-    // Nothing else in the column is marked through a second class or a rule of
-    // its own: the one class is the whole mark.
     assert.doesNotMatch(rows, /report-row--total[^\n]*report-table__total/);
   });
+  // The merged By tag section marks its header, and its table-card helper marks
+  // the FTE-days totals through one totalCell rule (the Allocation measure
+  // swaps in reportShareCell for the same cells).
+  const tag = functionSource(APP, "reportTagSection");
+  assert.ok(tag.length > 0, "reportTagSection is missing");
+  assert.match(tag, /\{ text: "Total", cls: REPORT_TOTAL_COL \}/);
+  const cards = functionSource(APP, "reportTagTableCards");
+  assert.ok(cards.length > 0, "reportTagTableCards is missing");
+  assert.match(cards, /return allocation \? reportShareCell\(v, true\) : reportTotalCell\(v\);/);
+  assert.match(cards, /totalCell\(block\.total\.total\)/);
+  assert.match(cards, /totalCell\(planTotalModel\.total\)/);
+  assert.match(cards, /reportTotalCell\(/);
 });
 
 test("all three tables head their share column Of plan", () => {
@@ -444,23 +448,20 @@ test("all three tables head their share column Of plan", () => {
   assert.equal((APP.match(/"Of offer"/g) || []).length, 1, "Of offer appears outside the one head");
 });
 
-test("all six tables head their total column Total", () => {
+test("all five tables head their total column Total", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The owner's consistency pass: the by-person table named the unit where the
-  // other two name the figure, so every copy of the old head is gone.
   assert.equal(APP.includes('{ text: "FTE-days", cls: REPORT_TOTAL_COL }'), false,
     "the by-person table still heads its total column with the unit");
   const tables = ["reportProjectSection", "reportPersonSection",
-    "reportAllocationProjectSection", "reportAllocationPersonSection", "reportTagSection",
-    "reportAllocationTagSection"];
+    "reportAllocationProjectSection", "reportAllocationPersonSection", "reportTagSection"];
   tables.forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
     assert.equal((pivot.match(/\{ text: "Total", cls: REPORT_TOTAL_COL \}/g) || []).length, 1,
       name + " does not head its total column Total");
   });
-  // Six tables, six heads: no seventh table and no drift back to the unit.
-  assert.equal((APP.match(/\{ text: "Total", cls: REPORT_TOTAL_COL \}/g) || []).length, 6);
+  // Five tables, five heads: no sixth table and no drift back to the unit.
+  assert.equal((APP.match(/\{ text: "Total", cls: REPORT_TOTAL_COL \}/g) || []).length, 5);
 });
 
 /* --- the by-tag head is two rows of chips (issue #175) -------------------- */
@@ -733,7 +734,8 @@ test("a share past the person's own offer reads as over-allocation", () => {
   // The mark is decided on the same whole figure the cell prints, as the grid
   // decides it for a row head's assigned figure, so a 101% cell can never be
   // left plain and a printout can never disagree with its own colour.
-  assert.match(cell, /var shown = Math\.round\(value \* 100\);/);
+  assert.match(cell, /var shown = reportSharePercent\(value\);/);
+  assert.match(cell, /if \(shown === null\) return \{ text: "-", cls: cls \};/);
   assert.match(cell, /shown > 100 \? cls \+ " is-over" : cls/);
   // Every bucket cell, each row's Total and the Total row's own cells take it:
   // the pressure the view exists to show is marked wherever it appears.
@@ -761,14 +763,15 @@ test("a bucket a person offers nothing in reads as the report's missing figure",
   // No offer is no share: the cell takes the dash a figure with no value takes,
   // ahead of the rounding, so it can never print Infinity or a 0% that claims
   // the person was free.
-  assert.match(cell, /if \(typeof value !== "number" \|\| !isFinite\(value\)\) return \{ text: "-", cls: cls \};/);
-  assert.ok(cell.indexOf('text: "-"') < cell.indexOf("Math.round"), "the dash is decided after the rounding");
+  assert.match(cell, /var shown = reportSharePercent\(value\);/);
+  assert.match(cell, /if \(shown === null\) return \{ text: "-", cls: cls \};/);
+  assert.ok(cell.indexOf('text: "-"') < cell.indexOf("is-over"), "the dash is decided after the rounding");
   // One missing figure in the report, not a second convention beside it: the
   // rule lives in the report's own module and the app draws with it.
   const RULES = fs.readFileSync(path.join(PUBLIC, "lib", "report.mjs"), "utf8");
   assert.match(RULES, /export function reportFigure\(value\) \{\n  if \(!isFinite\(value\)\) return "-";/);
   assert.doesNotMatch(APP, /function reportFigure\(/, "the app keeps a second figure rule");
-  assert.match(APP, /reportFigure, FILTER_HANDOFF_KEY/s, "the app does not import the report's figure rule");
+  assert.match(APP, /reportFigure, reportSharePercent, FILTER_HANDOFF_KEY/, "the app does not import the report's figure and share rules");
 });
 
 /* --- the Tags Catalog (issue #345) --------------------------------------- */
@@ -978,83 +981,69 @@ test("a project's share wears the cell, the colour mark and the total its siblin
   assert.doesNotMatch(table, /reportTagSplit|reportNothingSelected/);
 });
 
-/* --- allocation by tag (issue #170) --------------------------------------- */
+/* --- the merged By tag view's Allocation measure -------------------------- */
 
-test("the allocation-by-tag table heads the buckets and Total, and no Of plan", () => {
+test("the Allocation measure heads the buckets and Total, and no Of plan", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportAllocationTagSection");
-  assert.ok(table.length > 0, "reportAllocationTagSection is missing");
-  const heads = table.slice(table.indexOf("var headers"), table.indexOf("var split"));
-  // Name, the buckets, Total: this is a share of the capacity the plan offers,
-  // so the Of plan column - a share of delivered work - stays out of it and the
-  // pair of denominators the tables were cleaned of does not come back.
+  const section = functionSource(APP, "reportTagSection");
+  assert.ok(section.length > 0, "reportTagSection is missing");
+  const heads = section.slice(section.indexOf("var headers"), section.indexOf("var split"));
+  // One header rule for both measures: Tag, the buckets, Total; Of plan is
+  // pushed only for the FTE-days measure, so Allocation never heads it.
   assert.match(heads, /\{ text: "Tag", cls: "report-table__name" \}/);
   assert.match(heads, /\.concat\(reportBucketHeaders\(model\)\)/);
   assert.match(heads, /\{ text: "Total", cls: REPORT_TOTAL_COL \}/);
-  assert.equal((heads.match(/\{ text: "([^"]*)"/g) || []).length, 2,
-    "the allocation-by-tag table heads a column the rule does not name");
-  assert.doesNotMatch(table, /Of plan|Of offer|reportPercent/);
-  // Three tables head Of plan and this view adds no fourth copy of it.
+  assert.match(heads, /if \(!allocation\) headers\.push\(\{ text: "Of plan", cls: "report-table__num" \}\);/);
+  assert.doesNotMatch(heads, /reportPercent/);
+  // Three tables still head Of plan, and the merged tag page's conditional
+  // push adds no fourth copy.
   assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num" \}/g) || []).length, 3);
 });
 
-test("a tag's share wears the person view's over-allocation and missing figure", () => {
+test("the Allocation measure's cells wear the over-allocation mark and missing-figure dash", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportAllocationTagSection");
-  assert.ok(table.length > 0, "reportAllocationTagSection is missing");
-  // The very cell the person view draws, wherever a figure lands: a key's rows,
-  // its subtotal and the view's total. The same whole-percentage rounding, the
-  // same signal mark past 100%, the same dash where the plan offers nothing. No
-  // second share style beside it.
-  assert.equal((table.match(/reportShareCell\(/g) || []).length, 6,
-    "a tag's figure is drawn by some other rule");
-  assert.match(table, /r\.cells\.forEach\(function \(v\) \{ cells\.push\(reportShareCell\(v\)\); \}\);/);
-  assert.match(table, /cells\.push\(reportShareCell\(r\.total, true\)\);/);
-  assert.match(table, /block\.total\.cells\.forEach\(function \(v\) \{ subtotal\.push\(reportShareCell\(v\)\); \}\);/);
-  assert.match(table, /subtotal\.push\(reportShareCell\(block\.total\.total, true\)\);/);
-  assert.match(table, /split\.total\.cells\.forEach\(function \(v\) \{ totalCells\.push\(reportShareCell\(v\)\); \}\);/);
-  assert.match(table, /totalCells\.push\(reportShareCell\(split\.total\.total, true\)\);/);
-  // And a tag is marked as the TAGS column and the FTE-days view mark it: the
-  // one name cell, whose colour slot is the tag's own where it has one.
-  assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/);
+  const cards = functionSource(APP, "reportTagTableCards");
+  assert.ok(cards.length > 0, "reportTagTableCards is missing");
+  // The same reportShareCell every other allocation table draws: its buckets
+  // and Total column cells, the key subtotal and the plan Total row all take
+  // it when the Allocation measure is active.
+  assert.match(cards, /return allocation \? reportShareCell\(v\) : reportNumCell\(v\);/);
+  assert.match(cards, /return allocation \? reportShareCell\(v, true\) : reportTotalCell\(v\);/);
+  assert.match(cards, /var planTotalModel = allocation \? model\.allocationByTag\.total : model\.byTag\.total;/);
+  // And a tag is marked as the TAGS column and the FTE-days measure mark it:
+  // the one name cell, whose colour slot is the tag's own where it has one.
+  assert.match(cards, /var cells = \[reportTagNameCell\(r\)\];/);
   const name = functionSource(APP, "reportTagNameCell");
   assert.ok(name.length > 0, "reportTagNameCell is missing");
   assert.match(name, /reportNameCell\(r\.label, r\.slot\)/);
 });
 
-test("both tag tables draw one block per key, a subtotal closing each", () => {
+test("the By tag page draws one block per key, a subtotal closing each, under both measures", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The allocation-by-tag table keeps its one matrix with a block heading row.
-  const allocation = functionSource(APP, "reportAllocationTagSection");
-  assert.ok(allocation.length > 0, "reportAllocationTagSection is missing");
-  assert.match(allocation, /split\.blocks\.forEach\(function \(block\) \{/, "reportAllocationTagSection draws no blocks");
-  assert.match(allocation, /reportTagBlockRow\(block\.label, headers\.length\)/, "reportAllocationTagSection heads no block");
-  assert.match(allocation, /cls: "report-row--subtotal"/, "reportAllocationTagSection closes no block");
-  assert.match(allocation, /text: block\.label \+ " total"/, "reportAllocationTagSection names no subtotal");
-  assert.match(allocation, /cls: "report-row--total"/, "reportAllocationTagSection draws no Total row");
-  assert.doesNotMatch(allocation, /split\.rows\.map/, "reportAllocationTagSection still draws one flat list");
-  // The FTE-days view draws one bordered table card per key, each with its own
-  // head, rows and subtotal, and the plan's Total stays a closing row below.
   const section = functionSource(APP, "reportTagSection");
   assert.ok(section.length > 0, "reportTagSection is missing");
-  assert.match(section, /reportTagTableCards\(model, split, headers\)/,
-    "reportTagSection draws no key table cards");
+  // One section serves both measures, choosing the split and formatting from
+  // the measure switch; the heading still names the active measure.
+  assert.match(section, /var measure = reportTagMeasure;/);
+  assert.match(section, /var allocation = measure === "allocation";/);
+  assert.match(section, /var split = allocation \? model\.allocationByTag : model\.byTagSplit;/);
+  assert.match(section, /reportSection\(reportViewHeading\("by-tag", measure\),/);
+  assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
+  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure\)\);/);
+  assert.doesNotMatch(APP, /function reportAllocationTagSection/, "the separate allocation tag section is still there");
   const cards = functionSource(APP, "reportTagTableCards");
   assert.ok(cards.length > 0, "reportTagTableCards is missing");
   assert.match(cards, /split\.blocks\.forEach\(function \(block\) \{/, "reportTagTableCards draws no blocks");
-  assert.match(cards, /reportTagCardHead\(block\)/, "reportTagTableCards heads no key card");
+  assert.match(cards, /card\.appendChild\(reportTagCardHead\(block\)\)/, "reportTagTableCards heads no key card");
   assert.match(cards, /cls: "report-row--subtotal"/, "reportTagTableCards closes no block");
   assert.match(cards, /text: block\.label \+ " total"/, "reportTagTableCards names no subtotal");
-  // The subtotal row's Of plan cell is populated from the block's subtotal over
-  // the plan's own total, guarded so a plan with no days never divides by zero.
+  // The FTE-days subtotal keeps its Of plan share; the Allocation measure has
+  // no Of plan cell and takes its plan Total row from the allocation model.
   assert.match(cards, /var share = planTotal > 0 \? block\.total\.total \/ planTotal : 0;/,
     "reportTagTableCards does not compute the subtotal's share of the plan");
   assert.match(cards, /subtotal\.push\(\{ text: reportPercent\(share\), cls: "report-table__num" \}\);/,
     "reportTagTableCards leaves its subtotal's Of plan cell empty");
-  assert.doesNotMatch(cards, /subtotal\.push\(\{ text: "", cls: "report-table__num" \}\);/,
-    "reportTagTableCards still pushes an empty subtotal Of plan cell");
   assert.match(cards, /cls: "report-row--total"/, "reportTagTableCards draws no Total row");
-  assert.match(cards, /model\.byTag\.total\.cells/, "reportTagTableCards drops the plan Total row");
   assert.doesNotMatch(cards, /split\.rows\.map/, "reportTagTableCards still draws one flat list");
   // And the stylesheet marks the rows: the key as a heading, the subtotal
   // weighted and held off the rows above by a pale rule; the cards share one
@@ -1073,31 +1062,24 @@ test("a residual row's label carries the tags it folds away as its own title", (
   const name = functionSource(APP, "reportTagNameCell");
   assert.ok(name.length > 0, "reportTagNameCell is missing");
   assert.match(name, /if \(r\.title\) label\.title = r\.title;/);
-  // Both by-tag tables draw their rows through that one name cell, so the
-  // residual reads the same in the FTE-days and the allocation views. The
-  // FTE-days rows live in its table-card helper.
-  ["reportTagTableCards", "reportAllocationTagSection"].forEach((view) => {
-    const table = functionSource(APP, view);
-    assert.ok(table.length > 0, view + " is missing");
-    assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/, view + " draws its own name cell");
-    assert.doesNotMatch(table, /reportNameCell\(/, view + " keeps a second name cell");
-  });
+  // Both measures draw their rows through that one name cell, in the table
+  // cards and the area cards from the same blocks.
+  const table = functionSource(APP, "reportTagTableCards");
+  assert.ok(table.length > 0, "reportTagTableCards is missing");
+  assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/, "reportTagTableCards draws its own name cell");
+  assert.doesNotMatch(table, /reportNameCell\(/, "reportTagTableCards keeps a second name cell");
 });
 
-test("one stored selection serves both tag views, and one line says it is empty", () => {
+test("one stored selection serves both measures, and one line says it is empty", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const tagSection = functionSource(APP, "reportTagSection");
-  const allocationSection = functionSource(APP, "reportAllocationTagSection");
-  assert.ok(tagSection.length > 0 && allocationSection.length > 0, "a by-tag view is missing");
-  // The same chooser, writing the plan's own `tagSplit`, so a tag ticked in
-  // either view is ticked in both - and both offer Project tags alone,
-  // because a people or Assignment tag carries no FTE-days. The FTE-days view
-  // puts it in the bar beside the Table / Area switch.
+  assert.ok(tagSection.length > 0, "reportTagSection is missing");
+  // One chooser, writing the plan's own `tagSplit`, offers Project tags alone
+  // and is drawn in the bar beside both switches.
   assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
-  assert.match(allocationSection, /section\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
   // And the same sentence where nothing is ticked, from one definition.
   assert.match(tagSection, /reportNothingSelected\(\)/);
-  assert.match(allocationSection, /reportNothingSelected\(\)/);
+  assert.equal((tagSection.match(/reportNothingSelected\(\)/g) || []).length, 1);
   assert.equal((APP.match(/Nothing is selected yet - tick the tags the rows should split by\./g) || []).length, 1,
     "the empty selection's line has a second copy");
 });
@@ -1279,11 +1261,11 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
 
 test("the chart is the only report view that shows a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The nine views' builders, from the section that names them to the render
+  // The eight views' builders, from the section that names them to the render
   // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the nine views");
+  const start = APP.indexOf("/* --- the eight views");
   const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the nine views are missing");
+  assert.ok(start > -1 && end > start, "the eight views are missing");
   assert.doesNotMatch(APP.slice(start, end), /milestone/i,
     "a report view other than the chart draws a milestone");
   // And no milestone reaches the figures either: the report's own content is
@@ -1417,13 +1399,20 @@ test("a report remembers which view it was on, beside the grid's fold", async ()
   const started = await startServer();
   servers.push(started.server);
   // The selection is stored like any other view setting.
-  const chosen = await post(started.base, "/api/view", { reportView: "allocation-by-tag" });
-  assert.equal(chosen.reportView, "allocation-by-tag");
+  const chosen = await post(started.base, "/api/view", { reportView: "by-tag", reportTagMeasure: "allocation" });
+  assert.equal(chosen.reportView, "by-tag");
+  assert.equal(chosen.reportTagMeasure, "allocation");
   // One collapsed key for both pages: collapsing the report's panel is the same
   // setting the grid's rail reads.
   const folded = await post(started.base, "/api/view", { stackCollapsed: true });
-  assert.equal(folded.reportView, "allocation-by-tag");
+  assert.equal(folded.reportView, "by-tag");
+  assert.equal(folded.reportTagMeasure, "allocation");
   assert.equal(folded.stackCollapsed, true);
+  // The old separate Allocation by tag view migrates to the merged page in
+  // Allocation measure rather than falling back to FTE-days.
+  const migrated = await post(started.base, "/api/view", { reportView: "allocation-by-tag" });
+  assert.equal(migrated.reportView, "by-tag");
+  assert.equal(migrated.reportTagMeasure, "allocation");
   // A view that no longer exists opens the report on its default - the view
   // removed in #171 included - and leaves the rest of the view alone.
   for (const gone of ["by-chart", "by-tag-over-time"]) {
@@ -1435,27 +1424,35 @@ test("a report remembers which view it was on, beside the grid's fold", async ()
 
 /* --- the by-tag Table / Area switch --------------------------------------- */
 
-test("the FTE-days by tag view alone carries the Table / Area switch, pressed from the stored mode", () => {
+test("the By tag view carries both lean switches, pressed from their stored settings", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
-  // The view state owns the choice, defaulting to Table while the POC is
-  // evaluated, and both the reader and the writer of the view carry it.
+  // The view state owns both choices, defaulting to FTE-days + Table while the
+  // area plots are a POC, and both the reader and the writer carry them.
   assert.match(APP, /var reportTagMode = REPORT_TAG_MODE_DEFAULT;/);
+  assert.match(APP, /var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;/);
   assert.match(APP, /reportTagMode: reportTagMode,/);
+  assert.match(APP, /reportTagMeasure: reportTagMeasure,/);
   assert.match(APP, /reportTagMode = v\.reportTagMode;/);
-  // The switch's shape follows Plan/Report, its type the chip row's compact
-  // scale, and it sits at the right of the chooser bar with its bottom on the
-  // chooser's last row.
+  assert.match(APP, /reportTagMeasure = v\.reportTagMeasure;/);
+  // The chooser bar is flex, bottom-aligned, and wraps; the two switches share
+  // one right-aligned group, so measure and Table/Area stay side by side and
+  // wrap together on narrow widths.
   const bar = STYLE.match(/\.report-tagbar\s*\{([^}]*)\}/);
   assert.ok(bar, "the chooser bar has no rule");
   assert.match(bar[1], /display:\s*flex;/);
   assert.match(bar[1], /flex-wrap:\s*wrap;/);
   assert.match(bar[1], /align-items:\s*flex-end;/);
+  const controls = STYLE.match(/\.report-tagcontrols\s*\{([^}]*)\}/);
+  assert.ok(controls, "the switch group has no rule");
+  assert.match(controls[1], /display:\s*flex;/);
+  assert.match(controls[1], /flex-wrap:\s*wrap;/);
+  assert.match(controls[1], /align-items:\s*flex-end;/);
+  assert.match(controls[1], /margin-left:\s*auto;/);
   const mode = STYLE.match(/\.report-mode\s*\{([^}]*)\}/);
   assert.ok(mode, "the mode switch has no rule");
   assert.match(mode[1], /display:\s*inline-grid;/);
   assert.match(mode[1], /grid-template-columns:\s*1fr 1fr;/);
-  assert.match(mode[1], /margin-left:\s*auto;/);
   assert.match(mode[1], /border:\s*var\(--base\) solid var\(--rule-strong\);/);
   const btn = STYLE.match(/\.report-mode__btn\s*\{([^}]*)\}/);
   assert.ok(btn, "the mode button has no rule");
@@ -1465,8 +1462,8 @@ test("the FTE-days by tag view alone carries the Table / Area switch, pressed fr
   assert.ok(pressed, "the pressed mode button has no rule");
   assert.match(pressed[1], /background:\s*var\(--ink\);/);
   assert.match(pressed[1], /color:\s*var\(--canvas\);/);
-  // The control is a group of two native buttons, each carrying its pressed
-  // state, so the mouse and the keyboard operate the same control.
+  // Each control is a group of native buttons carrying its pressed state, so
+  // mouse and keyboard operate the same controls.
   const switcher = functionSource(APP, "reportTagModeSwitch");
   assert.ok(switcher.length > 0, "reportTagModeSwitch is missing");
   assert.match(switcher, /group\.setAttribute\("role", "group"\);/);
@@ -1476,24 +1473,42 @@ test("the FTE-days by tag view alone carries the Table / Area switch, pressed fr
   assert.match(switcher, /btn\.setAttribute\("aria-pressed", reportTagMode === entry\[0\] \? "true" : "false"\);/);
   assert.match(flatSource(switcher),
     /btn\.addEventListener\("click", function \(e\) \{ selectReportTagMode\(entry\[0\], e\.detail === 0\); \}\);/);
-  const select = functionSource(APP, "selectReportTagMode");
-  assert.ok(select.length > 0, "selectReportTagMode is missing");
-  assert.match(select, /var next = normalizeReportTagMode\(mode\);/);
-  assert.match(select, /if \(next === reportTagMode\) return;/);
-  assert.match(select, /render\(\);/);
-  assert.match(select, /if \(pressedWithKeyboard\) \{/);
-  assert.match(select, /persistView\(\);/);
-  // The tag page puts the switch in the bar beside the chooser, above the
-  // content; no other view draws it, so Allocation by tag stays a plain table.
+  const measureSwitch = functionSource(APP, "reportTagMeasureSwitch");
+  assert.ok(measureSwitch.length > 0, "reportTagMeasureSwitch is missing");
+  assert.match(measureSwitch, /group\.setAttribute\("role", "group"\);/);
+  assert.match(measureSwitch, /group\.setAttribute\("aria-label", "Measure"\);/);
+  assert.match(measureSwitch, /\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\]/);
+  assert.match(measureSwitch, /btn\.setAttribute\("data-measure", entry\[0\]\);/);
+  assert.match(measureSwitch, /btn\.setAttribute\("aria-pressed", reportTagMeasure === entry\[0\] \? "true" : "false"\);/);
+  assert.match(flatSource(measureSwitch),
+    /btn\.addEventListener\("click", function \(e\) \{ selectReportTagMeasure\(entry\[0\], e\.detail === 0\); \}\);/);
+  const selectMode = functionSource(APP, "selectReportTagMode");
+  assert.ok(selectMode.length > 0, "selectReportTagMode is missing");
+  assert.match(selectMode, /var next = normalizeReportTagMode\(mode\);/);
+  assert.match(selectMode, /if \(next === reportTagMode\) return;/);
+  assert.match(selectMode, /render\(\);/);
+  assert.match(selectMode, /if \(pressedWithKeyboard\) \{/);
+  assert.match(selectMode, /persistView\(\);/);
+  const selectMeasure = functionSource(APP, "selectReportTagMeasure");
+  assert.ok(selectMeasure.length > 0, "selectReportTagMeasure is missing");
+  assert.match(selectMeasure, /var next = normalizeReportTagMeasure\(measure\);/);
+  assert.match(selectMeasure, /if \(next === reportTagMeasure\) return;/);
+  assert.match(selectMeasure, /render\(\);/);
+  assert.match(selectMeasure, /if \(pressedWithKeyboard\) \{/);
+  assert.match(selectMeasure, /persistView\(\);/);
+  // The group is Measure first, then Table/Area, and the tag page puts it in
+  // the bar beside the chooser, above the content.
+  const controlsFn = functionSource(APP, "reportTagControls");
+  assert.ok(controlsFn.length > 0, "reportTagControls is missing");
+  assert.ok(controlsFn.indexOf("reportTagMeasureSwitch()") < controlsFn.indexOf("reportTagModeSwitch()"),
+    "the measure switch is not first in the control group");
   const section = functionSource(APP, "reportTagSection");
   assert.match(section, /var bar = el\("div", "report-tagbar"\);/);
   assert.match(section, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
-  assert.match(section, /bar\.appendChild\(reportTagModeSwitch\(\)\);/);
+  assert.match(section, /bar\.appendChild\(reportTagControls\(\)\);/);
   assert.match(section, /section\.appendChild\(bar\);/);
-  assert.equal((APP.match(/reportTagModeSwitch\(\)[;)]/g) || []).length, 1,
-    "the mode switch is drawn more than once");
-  const allocationTag = functionSource(APP, "reportAllocationTagSection");
-  assert.doesNotMatch(allocationTag, /reportTagMode|report-mode|reportTagBar/);
+  assert.equal((APP.match(/reportTagControls\(\)/g) || []).length, 2,
+    "the control group is built or drawn more than once (definition + caller)");
 });
 
 test("Area mode draws one stacked chart card per key with a legend and a ruler", () => {
@@ -1504,16 +1519,16 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   const section = functionSource(APP, "reportTagSection");
   assert.match(section, /if \(!split\) \{/);
   assert.match(section, /else if \(reportTagMode === "area"\) \{/);
-  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split\)\);/);
-  assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers\)\);/);
+  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure\)\);/);
+  assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
   // One card per key, in the table's own block order, with the same head the
   // table cards wear.
   const grid = functionSource(APP, "reportAreaGrid");
-  assert.match(grid, /split\.blocks\.forEach\(function \(block\) \{ grid\.appendChild\(reportAreaCard\(block, model\)\); \}\);/);
+  assert.match(grid, /split\.blocks\.forEach\(function \(block\) \{ grid\.appendChild\(reportAreaCard\(block, model, measure\)\); \}\);/);
   const card = functionSource(APP, "reportAreaCard");
   assert.match(card, /card\.appendChild\(reportTagCardHead\(block\)\);/);
   assert.match(card, /var bands = areaBands\(block\);/);
-  assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live\)\);/);
+  assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live, measure\)\);/);
   assert.match(card, /live\.setAttribute\("role", "status"\);/);
   assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);
   assert.match(card, /swatch\.style\.background = areaFill\(band\);/);
@@ -1541,6 +1556,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   // each in its palette slot, and carries the report chart's focusable ruler.
   const chart = functionSource(APP, "buildAreaChart");
   assert.match(chart, /var max = areaCeiling\(block\);/);
+  assert.match(chart, /var ticks = areaMeasureTicks\(measure, max\);/);
   assert.match(chart, /var stacked = areaStack\(bands, geom\);/);
   // The chart is drawn at its card's measured CSS width with a matching
   // viewBox, so plot type keeps the app's pixel size on a wide screen.
@@ -1551,7 +1567,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(chart, /tabindex: "0"/);
   assert.match(chart, /role: "group"/);
   assert.match(chart, /areaBandIndexAt\(stacked, i, y, geom\)/);
-  assert.match(chart, /areaReadoutText\(buckets\[i\]\.label, block\.total\.cells\[i\], band\)/);
+  assert.match(chart, /areaMeasureReadout\(measure, buckets\[i\]\.label, block\.total\.cells\[i\], band\)/);
   assert.match(chart, /svg\.addEventListener\("pointerleave", hide\);/);
   assert.match(chart, /svg\.addEventListener\("blur", hide\);/);
   assert.match(chart, /var i = chartKeyIndex\(ev\.key, index, buckets\.length\);/);

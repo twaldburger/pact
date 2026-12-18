@@ -12,17 +12,22 @@ import { chartCeiling, chartGeometry, chartX, chartY } from "../public/lib/chart
 import {
   AREA_CHART,
   AREA_NEUTRAL_FILL,
+  areaAllocationReadoutText,
   areaBands,
   areaBandPath,
   areaBandIndexAt,
   areaCeiling,
   areaFill,
+  areaMeasureReadout,
+  areaMeasureTicks,
+  areaPercentYTicks,
   areaReadoutText,
   areaStack,
   areaXTickGap,
   areaXTickIndices,
   areaYTicks
 } from "../public/lib/report-area.mjs";
+import { reportShareFigure, reportSharePercent } from "../public/lib/report.mjs";
 
 /*
  * A hand-checkable plan: January 2026 has 22 weekdays; one full-time assignment
@@ -260,4 +265,92 @@ test("the x ticks keep their gap in the plot's own units and never overlap", () 
   });
   assert.equal(areaXTickIndices(12, plotW, gap).length, 12);
   assert.equal(areaXTickIndices(0, plotW, gap).length, 0);
+});
+
+/* --- the Allocation measure's shares ------------------------------------- */
+
+test("allocation shares format as whole percentages, with a dash where there is no capacity", () => {
+  assert.equal(reportSharePercent(0.754), 75);
+  assert.equal(reportSharePercent(1.5), 150);
+  assert.equal(reportSharePercent(null), null);
+  assert.equal(reportSharePercent(undefined), null);
+  assert.equal(reportSharePercent(Number.NaN), null);
+  assert.equal(reportShareFigure(0.754), "75%");
+  assert.equal(reportShareFigure(1.5), "150%");
+  assert.equal(reportShareFigure(null), "-");
+  assert.equal(reportShareFigure(Number.POSITIVE_INFINITY), "-");
+});
+
+test("allocation area bands stack shares and treat a no-capacity null as zero height", () => {
+  const block = {
+    key: "api",
+    label: "api",
+    rows: [
+      { tag: "api:Solar", label: "Solar", slot: 0, cells: [0.5, null, 0.75], total: 0.5 },
+      { tag: "api:Lunar", label: "Lunar", slot: null, cells: [0.25, null, 0.5], total: 0.25 }
+    ],
+    other: null,
+    total: { cells: [0.75, null, 1.25], total: 0.75 }
+  };
+  const bands = areaBands(block);
+  assert.deepEqual(bands.map((b) => b.cells), [[0.5, null, 0.75], [0.25, null, 0.5]]);
+  // The friendly ceiling applies to the share maximum, above 100% when needed.
+  assert.equal(areaCeiling(block), chartCeiling(1.25));
+  assert.equal(areaCeiling(block), 1.25);
+  assert.equal(areaCeiling({ total: { cells: [0.75, null] } }), 0.8);
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, 3, areaCeiling(block));
+  const stacked = areaStack(bands, geom);
+  // The null bucket is zero height for every band, never NaN, and the top edge
+  // still equals the block's own share subtotal where capacity exists.
+  assert.deepEqual(stacked.map((entry) => entry.upper), [[0.5, 0, 0.75], [0.75, 0, 1.25]]);
+  stacked.forEach((entry) => entry.upper.forEach((v) => assert.ok(Number.isFinite(v))));
+  assert.deepEqual(stacked[stacked.length - 1].upper, [0.75, 0, 1.25]);
+});
+
+test("allocation readout states the bucket share and hovered band percentage, and guards no capacity", () => {
+  assert.equal(areaAllocationReadoutText("Jan", 0.75, null), "Jan: 75%");
+  assert.equal(areaAllocationReadoutText("Jan", 0.75, { label: "Solar", value: 0.5 }),
+    "Jan: 75% \u00b7 Solar 50%");
+  assert.equal(areaAllocationReadoutText("Jan", 1.25, { label: "QA", value: 1.25 }),
+    "Jan: 125% \u00b7 QA 125%");
+  // A bucket the plan offers no capacity in says so instead of 0% or NaN.
+  assert.equal(areaAllocationReadoutText("Sat", null, null), "Sat: no capacity");
+  assert.equal(areaAllocationReadoutText("Sat", null, { label: "Solar", value: null }),
+    "Sat: no capacity \u00b7 Solar -");
+  assert.equal(areaAllocationReadoutText("Sat", Number.NaN, { label: "Solar", value: Number.NaN }),
+    "Sat: no capacity \u00b7 Solar -");
+  assert.doesNotMatch(areaAllocationReadoutText("Sat", null, { label: "Solar", value: null }), /NaN|0%/);
+  // The measure selector uses the right wording for each measure and leaves
+  // the FTE-days readout exactly as built.
+  assert.equal(areaMeasureReadout("fte", "Jan", 16.5, { label: "Solar", value: 11 }),
+    "Jan: 16.5 FTE-days \u00b7 Solar 11.0");
+  assert.equal(areaMeasureReadout("allocation", "Jan", 0.75, { label: "Solar", value: 0.5 }),
+    "Jan: 75% \u00b7 Solar 50%");
+});
+
+test("percentage y ticks label a friendly share ceiling and keep values over 100% unclipped", () => {
+  assert.deepEqual(areaPercentYTicks(0.8), [
+    { value: 0, label: "0%" },
+    { value: 0.4, label: "40%" },
+    { value: 0.8, label: "80%" }
+  ]);
+  assert.deepEqual(areaPercentYTicks(1), [
+    { value: 0, label: "0%" },
+    { value: 0.5, label: "50%" },
+    { value: 1, label: "100%" }
+  ]);
+  assert.deepEqual(areaPercentYTicks(1.25), [
+    { value: 0, label: "0%" },
+    { value: 0.625, label: "63%" },
+    { value: 1.25, label: "125%" }
+  ]);
+  assert.deepEqual(areaPercentYTicks(0), [
+    { value: 0, label: "0%" },
+    { value: 0.5, label: "50%" },
+    { value: 1, label: "100%" }
+  ]);
+  assert.equal(areaPercentYTicks(1.25).at(-1).value, 1.25);
+  // The FTE-days ticks are untouched by the percentage rule.
+  assert.deepEqual(areaMeasureTicks("fte", 20).map((t) => t.label), ["0", "10", "20"]);
+  assert.deepEqual(areaMeasureTicks("allocation", 0.8).map((t) => t.label), ["0%", "40%", "80%"]);
 });

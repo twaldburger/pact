@@ -1457,11 +1457,11 @@ h1, h2, h3, p { margin: 0; }
   border-top: 1.5px solid var(--signal);
 }
 
-/* The by-tag view's head, with the lean Table / Area switch at its right:
-   the chooser takes the room it needs, the switch keeps the Plan/Report
-   switch's segmented shape at the chip row's compact type, and its bottom is
-   aligned with the chooser's last row. At narrow widths the two wrap onto
-   separate lines rather than overlapping. */
+/* The By tag view's head: the chooser takes the room it needs, and the two
+   lean switches - measure first, then Table / Area - sit in one right-aligned
+   control group. Both keep the Plan/Report switch's segmented shape at the
+   chip row's compact type, their bottoms aligned with the chooser's Tags row,
+   and they wrap together on narrow widths rather than overlapping the chips. */
 .report-tagbar {
   display: flex;
   flex-wrap: wrap;
@@ -1475,13 +1475,23 @@ h1, h2, h3, p { margin: 0; }
   min-width: 0;
 }
 
+.report-tagcontrols {
+  flex: 0 1 auto;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+
 .report-mode {
   flex: 0 0 auto;
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
   align-items: stretch;
   height: calc(var(--fs-axis) * 2);
-  margin-left: auto;
   border: var(--base) solid var(--rule-strong);
   border-radius: var(--radius);
   overflow: hidden;
