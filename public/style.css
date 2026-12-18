@@ -1457,6 +1457,186 @@ h1, h2, h3, p { margin: 0; }
   border-top: 1.5px solid var(--signal);
 }
 
+/* The by-tag view's head, with the lean Table / Area switch at its top right:
+   the chooser takes the room it needs, the switch keeps the Plan/Report
+   switch's segmented shape at the chip row's compact type, and at narrow
+   widths the two wrap onto separate lines rather than overlapping. */
+.report-tagbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.report-tagbar .report-taghead {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.report-mode {
+  flex: 0 0 auto;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  height: calc(var(--fs-axis) * 2);
+  margin-left: auto;
+  border: var(--base) solid var(--rule-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.report-mode__btn {
+  appearance: none;
+  border: 0;
+  border-right: var(--base) solid var(--rule);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  line-height: 1;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+}
+
+.report-mode__btn:last-child { border-right: 0; }
+
+.report-mode__btn:hover:not([aria-pressed="true"]) {
+  background: var(--off);
+  color: var(--ink);
+}
+
+.report-mode__btn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.report-mode__btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* The by-tag view's key cards: one bordered table card per key, or one area
+   card per key in the same order, both wearing the same head with the key's
+   name and subtotal. The table inside a card drops its own frame so the card
+   is the only border, and keeps its sticky name column and header. */
+.report-tagcards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.report-card {
+  min-width: 0;
+  overflow: hidden;
+  border: var(--base) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.report-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--base) solid var(--rule);
+  background: var(--panel);
+}
+
+.report-card__key {
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-title);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.report-card__sub {
+  margin-left: auto;
+  font-size: var(--fs-data);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.report-card__sub b {
+  color: var(--ink);
+  font-weight: var(--fw-title);
+}
+
+.report-tagcard .report-tablewrap {
+  border: 0;
+  border-radius: 0;
+}
+
+/* The plan's Total closing row stays a quiet table card under the key cards,
+   without a card head of its own. */
+.report-tablewrap--tagtotal {
+  background: var(--canvas);
+}
+
+/* The area mode's grid: two cards across on a wide report, one on a narrow
+   one; the chart and its compact legend sit inside the card body. */
+.report-areagrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.report-area__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  min-width: 0;
+}
+
+.report-area__chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.report-area__band {
+  stroke: var(--canvas);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.report-area__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-axis);
+  color: var(--ink-soft);
+}
+
+.report-area__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}
+
+.report-area__legend-item b {
+  color: var(--ink);
+  font-weight: var(--fw-ui);
+}
+
+.report-area__swatch {
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: var(--radius-chip);
+}
+
+@media (max-width: 56rem) {
+  .report-areagrid { grid-template-columns: 1fr; }
+}
+
 /* Board --------------------------------------------------------------------- */
 
 .board {

@@ -247,5 +247,5 @@ One column of a report table and one point on its chart: the stretch of the Plan
 _Avoid_: interval, timeslot, slice, period
 
 **Ruler**:
-The chart's reading cursor, over the pointer or the keyboard: it snaps to the nearest bucket's centre and states that bucket's label, its allocated and capacity FTE-days and the share between them, so a reading never depends on an estimate from the picture. It is not the Marker: the Marker sets the date the plan is read at on the grid, while the ruler reads one bucket of a report's chart.
+A report chart's reading cursor, over the pointer or the keyboard: it snaps to the nearest bucket's centre and states that bucket's label and figures, so a reading never depends on an estimate from the picture. On `Allocation against capacity` it states the bucket's allocated and capacity FTE-days and the share between them; on `FTE-days by tag`'s area charts it states the key's total stacked FTE-days for the bucket and, while the pointer is over a band, that band's label and its own FTE-days. It is not the Marker: the Marker sets the date the plan is read at on the grid, while the ruler reads one bucket of a report's chart.
 _Avoid_: cursor, crosshair, tooltip, marker

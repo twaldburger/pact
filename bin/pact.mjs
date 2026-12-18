@@ -779,7 +779,7 @@ The view, and how it looks
   view set <key> <value> writes one View setting through the app's own
   POST /api/view, which stores only the keys it is sent over the stored view:
   the tool reads the current value, shows the change, and sends the one key. The
-  keys it writes are zoom, reportZoom, reportView, rowHeight, gridSpacing.day,
+  keys it writes are zoom, reportZoom, reportView, reportTagMode, rowHeight, gridSpacing.day,
   gridSpacing.week, gridSpacing.sprint, gridSpacing.month, weekends, holidays,
   milestones, availabilityLines, assignments, dividers, minimap, marker,
   adoMarks, palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
@@ -787,7 +787,7 @@ The view, and how it looks
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment, both or none for the Block
   label - an explicit value, never a cycle - a report view's key or the label it
-  wears,
+  wears, table or area for the by-tag view's display mode,
   and a sort key by its name or label with an optional direction - or none. An
   unknown key, or a value the app would refuse or silently store as something
   else, is an error naming what it does take.
@@ -3639,7 +3639,8 @@ function renderView(data) {
     ["Overlays", overlaysText(view)],
     ["Palette", view.palette],
     ["Block label", view.blockLabel],
-    ["Report", "zoom " + view.reportZoom + ", " + reportViewLabel(view.reportView)],
+    ["Report", "zoom " + view.reportZoom + ", " + reportViewLabel(view.reportView) +
+      ", by-tag " + view.reportTagMode],
     ["Sort", "projects: " + sortText("projects", view.sort.projects) + ", people: " +
       sortText("people", view.sort.people)],
     ["Rail", view.stackCollapsed ? "folded away" : "open"]

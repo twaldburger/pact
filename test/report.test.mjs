@@ -335,7 +335,7 @@ test("the line under the content says absences are left out, on the views it is 
     reportPersonSection: "reportTable(headers, rows)",
     reportAllocationProjectSection: "reportTable(headers, rows)",
     reportAllocationPersonSection: "reportTable(headers, rows)",
-    reportTagSection: "reportTable(headers, rows)",
+    reportTagSection: "reportTagTableCards(model, split, headers)",
     reportAllocationTagSection: "reportTable(headers, rows)",
     reportAllocationSection: "appendChild(card)"
   };
@@ -391,23 +391,27 @@ test("all three tables mark the column their row totals land in", () => {
   // The header over the marked column is marked too: a heading over a marked
   // column is not a plain one singled out by a stray line.
   const heads = {
-    reportProjectSection: ["Total", "byProject"],
-    reportPersonSection: ["Total", "byPerson"],
-    reportTagSection: ["Total", "byTag"]
+    reportProjectSection: ["Total", "byProject", "reportProjectSection"],
+    reportPersonSection: ["Total", "byPerson", "reportPersonSection"],
+    reportTagSection: ["Total", "byTag", "reportTagTableCards"]
   };
   Object.keys(heads).forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
     assert.match(pivot, new RegExp('\\{ text: "' + heads[name][0] + '", cls: REPORT_TOTAL_COL \\}'),
       name + " leaves its column's header unmarked");
-    // Each row's figure and the Total row's own figure both take it.
-    assert.equal((pivot.match(/reportTotalCell\(r\.total\)/g) || []).length, 1,
+    // Each row's figure and the Total row's own figure both take it. The
+    // FTE-days rows live in its table-card helper while the header stays in
+    // the section itself.
+    const rows = functionSource(APP, heads[name][2]);
+    assert.ok(rows.length > 0, heads[name][2] + " is missing");
+    assert.equal((rows.match(/reportTotalCell\(r\.total\)/g) || []).length, 1,
       name + " does not mark its rows' totals");
-    assert.match(pivot, new RegExp("reportTotalCell\\(model\\." + heads[name][1] + "\\.total\\.total\\)"),
+    assert.match(rows, new RegExp("reportTotalCell\\(model\\." + heads[name][1] + "\\.total\\.total\\)"),
       name + " does not mark the Total row's own cell");
     // Nothing else in the column is marked through a second class or a rule of
     // its own: the one class is the whole mark.
-    assert.doesNotMatch(pivot, /report-row--total[^\n]*report-table__total/);
+    assert.doesNotMatch(rows, /report-row--total[^\n]*report-table__total/);
   });
 });
 
@@ -1020,25 +1024,38 @@ test("a tag's share wears the person view's over-allocation and missing figure",
 
 test("both tag tables draw one block per key, a subtotal closing each", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  ["reportTagSection", "reportAllocationTagSection"].forEach((name) => {
-    const table = functionSource(APP, name);
-    assert.ok(table.length > 0, name + " is missing");
-    // The blocks are the pivot's own, in its own order, and the table draws each
-    // one's heading, its rows, its residual and its subtotal before the plan's
-    // own Total row: a key is a dimension of the plan's days, so the rows cannot
-    // be drawn as one flat list.
-    assert.match(table, /split\.blocks\.forEach\(function \(block\) \{/, name + " draws no blocks");
-    assert.match(table, /reportTagBlockRow\(block\.label, headers\.length\)/, name + " heads no block");
-    assert.match(table, /cls: "report-row--subtotal"/, name + " closes no block");
-    assert.match(table, /text: block\.label \+ " total"/, name + " names no subtotal");
-    assert.match(table, /cls: "report-row--total"/, name + " draws no Total row");
-    assert.doesNotMatch(table, /split\.rows\.map/, name + " still draws one flat list");
-  });
-  // And the stylesheet marks the two rows: the key as a heading, the subtotal
-  // weighted and held off the rows above by a pale rule.
+  // The allocation-by-tag table keeps its one matrix with a block heading row.
+  const allocation = functionSource(APP, "reportAllocationTagSection");
+  assert.ok(allocation.length > 0, "reportAllocationTagSection is missing");
+  assert.match(allocation, /split\.blocks\.forEach\(function \(block\) \{/, "reportAllocationTagSection draws no blocks");
+  assert.match(allocation, /reportTagBlockRow\(block\.label, headers\.length\)/, "reportAllocationTagSection heads no block");
+  assert.match(allocation, /cls: "report-row--subtotal"/, "reportAllocationTagSection closes no block");
+  assert.match(allocation, /text: block\.label \+ " total"/, "reportAllocationTagSection names no subtotal");
+  assert.match(allocation, /cls: "report-row--total"/, "reportAllocationTagSection draws no Total row");
+  assert.doesNotMatch(allocation, /split\.rows\.map/, "reportAllocationTagSection still draws one flat list");
+  // The FTE-days view draws one bordered table card per key, each with its own
+  // head, rows and subtotal, and the plan's Total stays a closing row below.
+  const section = functionSource(APP, "reportTagSection");
+  assert.ok(section.length > 0, "reportTagSection is missing");
+  assert.match(section, /reportTagTableCards\(model, split, headers\)/,
+    "reportTagSection draws no key table cards");
+  const cards = functionSource(APP, "reportTagTableCards");
+  assert.ok(cards.length > 0, "reportTagTableCards is missing");
+  assert.match(cards, /split\.blocks\.forEach\(function \(block\) \{/, "reportTagTableCards draws no blocks");
+  assert.match(cards, /reportTagCardHead\(block\)/, "reportTagTableCards heads no key card");
+  assert.match(cards, /cls: "report-row--subtotal"/, "reportTagTableCards closes no block");
+  assert.match(cards, /text: block\.label \+ " total"/, "reportTagTableCards names no subtotal");
+  assert.match(cards, /cls: "report-row--total"/, "reportTagTableCards draws no Total row");
+  assert.match(cards, /model\.byTag\.total\.cells/, "reportTagTableCards drops the plan Total row");
+  assert.doesNotMatch(cards, /split\.rows\.map/, "reportTagTableCards still draws one flat list");
+  // And the stylesheet marks the rows: the key as a heading, the subtotal
+  // weighted and held off the rows above by a pale rule; the cards share one
+  // bordered frame.
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
   assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
+  assert.match(STYLE, /\.report-tagcards\s*\{/);
+  assert.match(STYLE, /\.report-card\s*\{[^}]*border: var\(--base\) solid var\(--rule\);/);
 });
 
 test("a residual row's label carries the tags it folds away as its own title", () => {
@@ -1049,8 +1066,9 @@ test("a residual row's label carries the tags it folds away as its own title", (
   assert.ok(name.length > 0, "reportTagNameCell is missing");
   assert.match(name, /if \(r\.title\) label\.title = r\.title;/);
   // Both by-tag tables draw their rows through that one name cell, so the
-  // residual reads the same in the FTE-days and the allocation views.
-  ["reportTagSection", "reportAllocationTagSection"].forEach((view) => {
+  // residual reads the same in the FTE-days and the allocation views. The
+  // FTE-days rows live in its table-card helper.
+  ["reportTagTableCards", "reportAllocationTagSection"].forEach((view) => {
     const table = functionSource(APP, view);
     assert.ok(table.length > 0, view + " is missing");
     assert.match(table, /var cells = \[reportTagNameCell\(r\)\];/, view + " draws its own name cell");
@@ -1060,16 +1078,18 @@ test("a residual row's label carries the tags it folds away as its own title", (
 
 test("one stored selection serves both tag views, and one line says it is empty", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  ["reportTagSection", "reportAllocationTagSection"].forEach((name) => {
-    const source = functionSource(APP, name);
-    assert.ok(source.length > 0, name + " is missing");
-    // The same chooser, writing the plan's own `tagSplit`, so a tag ticked in
-    // either view is ticked in both - and both offer Project tags alone,
-    // because a people or Assignment tag carries no FTE-days.
-    assert.match(source, /section\.appendChild\(reportTagSplit\(\["projects"\]\)\);/, name);
-    // And the same sentence where nothing is ticked, from one definition.
-    assert.match(source, /reportNothingSelected\(\)/, name);
-  });
+  const tagSection = functionSource(APP, "reportTagSection");
+  const allocationSection = functionSource(APP, "reportAllocationTagSection");
+  assert.ok(tagSection.length > 0 && allocationSection.length > 0, "a by-tag view is missing");
+  // The same chooser, writing the plan's own `tagSplit`, so a tag ticked in
+  // either view is ticked in both - and both offer Project tags alone,
+  // because a people or Assignment tag carries no FTE-days. The FTE-days view
+  // puts it in the bar beside the Table / Area switch.
+  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  assert.match(allocationSection, /section\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  // And the same sentence where nothing is ticked, from one definition.
+  assert.match(tagSection, /reportNothingSelected\(\)/);
+  assert.match(allocationSection, /reportNothingSelected\(\)/);
   assert.equal((APP.match(/Nothing is selected yet - tick the tags the rows should split by\./g) || []).length, 1,
     "the empty selection's line has a second copy");
 });
@@ -1403,4 +1423,124 @@ test("a report remembers which view it was on, beside the grid's fold", async ()
     assert.equal(stale.reportView, "by-project", gone);
     assert.equal(stale.stackCollapsed, true, gone);
   }
+});
+
+/* --- the by-tag Table / Area switch --------------------------------------- */
+
+test("the FTE-days by tag view alone carries the Table / Area switch, pressed from the stored mode", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  // The view state owns the choice, defaulting to Table while the POC is
+  // evaluated, and both the reader and the writer of the view carry it.
+  assert.match(APP, /var reportTagMode = REPORT_TAG_MODE_DEFAULT;/);
+  assert.match(APP, /reportTagMode: reportTagMode,/);
+  assert.match(APP, /reportTagMode = v\.reportTagMode;/);
+  // The switch's shape follows Plan/Report, its type the chip row's compact
+  // scale, and it sits at the top right of the chooser bar.
+  const bar = STYLE.match(/\.report-tagbar\s*\{([^}]*)\}/);
+  assert.ok(bar, "the chooser bar has no rule");
+  assert.match(bar[1], /display:\s*flex;/);
+  assert.match(bar[1], /flex-wrap:\s*wrap;/);
+  assert.match(bar[1], /align-items:\s*flex-start;/);
+  const mode = STYLE.match(/\.report-mode\s*\{([^}]*)\}/);
+  assert.ok(mode, "the mode switch has no rule");
+  assert.match(mode[1], /display:\s*inline-grid;/);
+  assert.match(mode[1], /grid-template-columns:\s*1fr 1fr;/);
+  assert.match(mode[1], /margin-left:\s*auto;/);
+  assert.match(mode[1], /border:\s*var\(--base\) solid var\(--rule-strong\);/);
+  const btn = STYLE.match(/\.report-mode__btn\s*\{([^}]*)\}/);
+  assert.ok(btn, "the mode button has no rule");
+  assert.match(btn[1], /font-size:\s*var\(--fs-axis\);/);
+  assert.match(btn[1], /font-weight:\s*var\(--fw-ui\);/);
+  const pressed = STYLE.match(/\.report-mode__btn\[aria-pressed="true"\]\s*\{([^}]*)\}/);
+  assert.ok(pressed, "the pressed mode button has no rule");
+  assert.match(pressed[1], /background:\s*var\(--ink\);/);
+  assert.match(pressed[1], /color:\s*var\(--canvas\);/);
+  // The control is a group of two native buttons, each carrying its pressed
+  // state, so the mouse and the keyboard operate the same control.
+  const switcher = functionSource(APP, "reportTagModeSwitch");
+  assert.ok(switcher.length > 0, "reportTagModeSwitch is missing");
+  assert.match(switcher, /group\.setAttribute\("role", "group"\);/);
+  assert.match(switcher, /\[\["table", "Table"\], \["area", "Area"\]\]/);
+  assert.match(switcher, /btn\.type = "button";/);
+  assert.match(switcher, /btn\.setAttribute\("data-mode", entry\[0\]\);/);
+  assert.match(switcher, /btn\.setAttribute\("aria-pressed", reportTagMode === entry\[0\] \? "true" : "false"\);/);
+  assert.match(flatSource(switcher),
+    /btn\.addEventListener\("click", function \(e\) \{ selectReportTagMode\(entry\[0\], e\.detail === 0\); \}\);/);
+  const select = functionSource(APP, "selectReportTagMode");
+  assert.ok(select.length > 0, "selectReportTagMode is missing");
+  assert.match(select, /var next = normalizeReportTagMode\(mode\);/);
+  assert.match(select, /if \(next === reportTagMode\) return;/);
+  assert.match(select, /render\(\);/);
+  assert.match(select, /if \(pressedWithKeyboard\) \{/);
+  assert.match(select, /persistView\(\);/);
+  // The tag page puts the switch in the bar beside the chooser, above the
+  // content; no other view draws it, so Allocation by tag stays a plain table.
+  const section = functionSource(APP, "reportTagSection");
+  assert.match(section, /var bar = el\("div", "report-tagbar"\);/);
+  assert.match(section, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  assert.match(section, /bar\.appendChild\(reportTagModeSwitch\(\)\);/);
+  assert.match(section, /section\.appendChild\(bar\);/);
+  assert.equal((APP.match(/reportTagModeSwitch\(\)[;)]/g) || []).length, 1,
+    "the mode switch is drawn more than once");
+  const allocationTag = functionSource(APP, "reportAllocationTagSection");
+  assert.doesNotMatch(allocationTag, /reportTagMode|report-mode|reportTagBar/);
+});
+
+test("Area mode draws one stacked chart card per key with a legend and a ruler", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  // The section chooses the grid in Area and the table cards otherwise; the
+  // empty selection still short-circuits in both modes.
+  const section = functionSource(APP, "reportTagSection");
+  assert.match(section, /if \(!split\) \{/);
+  assert.match(section, /else if \(reportTagMode === "area"\) \{/);
+  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split\)\);/);
+  assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers\)\);/);
+  // One card per key, in the table's own block order, with the same head the
+  // table cards wear.
+  const grid = functionSource(APP, "reportAreaGrid");
+  assert.match(grid, /split\.blocks\.forEach\(function \(block\) \{ grid\.appendChild\(reportAreaCard\(block, model\)\); \}\);/);
+  const card = functionSource(APP, "reportAreaCard");
+  assert.match(card, /card\.appendChild\(reportTagCardHead\(block\)\);/);
+  assert.match(card, /var bands = areaBands\(block\);/);
+  assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live\)\);/);
+  assert.match(card, /live\.setAttribute\("role", "status"\);/);
+  assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);
+  assert.match(card, /swatch\.style\.background = areaFill\(band\);/);
+  assert.match(card, /total\.textContent = reportFigure\(band\.total\);/);
+  // The shared card head names the key and its subtotal in FTE-days.
+  const head = functionSource(APP, "reportTagCardHead");
+  assert.match(head, /key\.textContent = block\.label;/);
+  assert.match(head, /figure\.textContent = reportFigure\(block\.total\.total\) \+ " FTE-days";/);
+  assert.match(functionSource(APP, "reportTagTableCards"), /card\.appendChild\(reportTagCardHead\(block\)\);/);
+  // The chart stacks the bands bottom-up against the friendly ceiling, paints
+  // each in its palette slot, and carries the report chart's focusable ruler.
+  const chart = functionSource(APP, "buildAreaChart");
+  assert.match(chart, /var max = areaCeiling\(block\);/);
+  assert.match(chart, /var stacked = areaStack\(bands, geom\);/);
+  assert.match(chart, /path\.style\.fill = areaFill\(entry\.band\);/);
+  assert.match(chart, /tabindex: "0"/);
+  assert.match(chart, /role: "group"/);
+  assert.match(chart, /areaBandIndexAt\(stacked, i, y, geom\)/);
+  assert.match(chart, /areaReadoutText\(buckets\[i\]\.label, block\.total\.cells\[i\], band\)/);
+  assert.match(chart, /svg\.addEventListener\("pointerleave", hide\);/);
+  assert.match(chart, /svg\.addEventListener\("blur", hide\);/);
+  assert.match(chart, /var i = chartKeyIndex\(ev\.key, index, buckets\.length\);/);
+  // The cards form a responsive two-column grid that drops to one column.
+  const areaGrid = STYLE.match(/\.report-areagrid\s*\{([^}]*)\}/);
+  assert.ok(areaGrid, "the area grid has no rule");
+  assert.match(areaGrid[1], /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(STYLE, /@media \(max-width: 56rem\) \{\s*\.report-areagrid \{ grid-template-columns: 1fr; \}/);
+});
+
+test("the by-tag display mode is stored as a view setting, unknown falling back to Table", async () => {
+  const started = await startServer();
+  servers.push(started.server);
+  const stored = await post(started.base, "/api/view", { reportTagMode: "area" });
+  assert.equal(stored.reportTagMode, "area");
+  const table = await post(started.base, "/api/view", { reportTagMode: "table" });
+  assert.equal(table.reportTagMode, "table");
+  const unknown = await post(started.base, "/api/view", { reportTagMode: "chart" });
+  assert.equal(unknown.reportTagMode, "table");
 });

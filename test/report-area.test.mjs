@@ -1,0 +1,252 @@
+/*
+ * The by-tag area plots' pure rules: how a key block's table rows become
+ * stacked bands in the table's own order, how the bands stack, how the ceiling
+ * and the axis ticks are chosen, what the ruler says and where the colour slots
+ * fall back. Everything here reads public/lib/report-area.mjs directly; the
+ * browser measurements live beside the app.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { reportContent } from "../public/lib/report-content.mjs";
+import { chartCeiling, chartGeometry, chartX, chartY } from "../public/lib/chart.mjs";
+import {
+  AREA_CHART,
+  AREA_NEUTRAL_FILL,
+  areaBands,
+  areaBandPath,
+  areaBandIndexAt,
+  areaCeiling,
+  areaFill,
+  areaReadoutText,
+  areaStack,
+  areaXTickIndices,
+  areaYTicks
+} from "../public/lib/report-area.mjs";
+
+/*
+ * A hand-checkable plan: January 2026 has 22 weekdays; one full-time assignment
+ * is 22 FTE-days. Atlas carries api:Solar, api:Lunar and skill:Backend; Borealis
+ * carries api:Solar and skill:Frontend; Solo carries no tag at all. The api key
+ * counts all 44 FTE-days, skill the 33 of the two tagged projects, and No key
+ * only Solo's 11.
+ */
+function fixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }
+    ],
+    projects: [
+      { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend"] },
+      { id: "borealis", name: "Borealis", colour: 1, tags: ["api:Solar", "skill:Frontend"] },
+      { id: "solo", name: "Solo", colour: 2, tags: [] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "atlas", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 50, tags: [] },
+      { id: "a2", projectId: "borealis", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 25, tags: [] },
+      { id: "a3", projectId: "solo", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 25, tags: [] }
+    ]
+  };
+}
+
+function modelFor(plan, zoom) {
+  return reportContent({
+    projects: plan.projects,
+    people: plan.people,
+    assignments: plan.assignments
+  }, plan, { zoom: zoom || "month" });
+}
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " != " + b);
+
+/* --- bands and colour fallback ------------------------------------------- */
+
+test("a block's bands are its table rows in order, then the residual, and untagged and residual are neutral", () => {
+  const block = {
+    key: "api",
+    label: "api",
+    rows: [
+      { tag: "api:Solar", label: "Solar", slot: 3, cells: [2, 4], total: 6 },
+      { tag: "api:Lunar", label: "Lunar", slot: null, cells: [1, 1], total: 2 }
+    ],
+    other: { tag: "", label: "Other api tags", slot: null, cells: [1, 0], total: 1 },
+    total: { cells: [4, 5], total: 9 }
+  };
+  const bands = areaBands(block);
+  assert.deepEqual(bands.map((b) => b.label), ["Solar", "Lunar", "Other api tags"]);
+  // A configured slot is kept; a tag with none takes the first free slot in
+  // band order, not the neutral band and not the configured one again.
+  assert.equal(bands[0].slot, 3);
+  assert.equal(bands[1].slot, 0);
+  assert.equal(bands[1].neutral, false);
+  // The residual carries no tag, so it is neutral whatever the palette holds.
+  assert.equal(bands[2].neutral, true);
+  assert.equal(bands[2].slot, null);
+  assert.equal(areaFill(bands[0]), "var(--proj-3)");
+  assert.equal(areaFill(bands[1]), "var(--proj-0)");
+  assert.equal(areaFill(bands[2]), AREA_NEUTRAL_FILL);
+});
+
+test("an untagged row is a neutral band, placed where the table draws it", () => {
+  const plan = fixture();
+  const model = modelFor(plan);
+  const noKey = model.byTagSplit.blocks.find((b) => b.key === "");
+  assert.ok(noKey, "the No key block is missing");
+  assert.deepEqual(noKey.rows.map((r) => r.label), ["Untagged"]);
+  const bands = areaBands(noKey);
+  assert.deepEqual(bands.map((b) => b.label), ["Untagged"]);
+  assert.equal(bands[0].neutral, true);
+  assert.equal(areaFill(bands[0]), AREA_NEUTRAL_FILL);
+  // The untagged band still carries its own figures: Solo's 5.5 FTE-days.
+  near(bands[0].total, 5.5);
+});
+
+test("uncoloured tags take distinct deterministic slots per key, and configured slots are kept", () => {
+  const plan = fixture();
+  const model = modelFor(plan);
+  const api = model.byTagSplit.blocks.find((b) => b.key === "api");
+  // No tag colours configured: every tag falls back, in the table's own order.
+  const plain = areaBands(api);
+  assert.equal(plain.length > 1, true);
+  const slots = plain.filter((b) => !b.neutral).map((b) => b.slot);
+  assert.equal(new Set(slots).size, slots.length, "two fallback bands share a slot");
+  plain.forEach((b) => assert.equal(b.slot >= 0 && b.slot < 10, true));
+  // A second call gives the same answers: nothing depends on draw order.
+  assert.deepEqual(areaBands(api).map((b) => b.slot), plain.map((b) => b.slot));
+  // A configured slot stays put and is not handed to a fallback band in the
+  // same block.
+  const configured = Object.assign({}, api, {
+    rows: api.rows.map((row, i) => Object.assign({}, row, { slot: i === 1 ? 4 : row.slot }))
+  });
+  const withSlot = areaBands(configured);
+  assert.equal(withSlot[1].slot, 4);
+  const others = withSlot.filter((b, i) => i !== 1 && !b.neutral).map((b) => b.slot);
+  assert.equal(others.includes(4), false, "a fallback band reused a configured slot");
+});
+
+/* --- stacking and scale --------------------------------------------------- */
+
+test("the bands stack bottom-up in table order and the top edge is the block subtotal", () => {
+  const plan = fixture();
+  const model = modelFor(plan);
+  const block = model.byTagSplit.blocks.find((b) => b.key === "api");
+  const bands = areaBands(block);
+  const max = areaCeiling(block);
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, model.buckets.length, max);
+  const stacked = areaStack(bands, geom);
+  assert.equal(stacked.length, bands.length);
+  stacked.forEach((entry, i) => {
+    if (i > 0) assert.deepEqual(entry.lower, stacked[i - 1].upper, i + " does not sit on the band below");
+    entry.upper.forEach((value, bucket) => {
+      near(value, entry.lower[bucket] + bands[i].cells[bucket]);
+    });
+  });
+  // The last band's upper edge equals the block's own subtotal in every bucket.
+  assert.deepEqual(stacked[stacked.length - 1].upper, block.total.cells);
+  assert.deepEqual(stacked[0].lower, model.buckets.map(() => 0));
+  // The top edge is drawn at the subtotal's y on the friendly ceiling.
+  assert.equal(chartY(stacked[stacked.length - 1].upper[0], geom),
+    chartY(block.total.cells[0], geom));
+});
+
+test("the ceiling scales to a friendly whole number above the largest bucket subtotal", () => {
+  assert.equal(areaCeiling({ total: { cells: [0, 17] } }), chartCeiling(17));
+  assert.equal(areaCeiling({ total: { cells: [0, 17] } }), 20);
+  assert.equal(areaCeiling({ total: { cells: [148.4, 12] } }), 150);
+  assert.equal(areaCeiling({ total: { cells: [0, 0] } }), 1);
+  assert.equal(areaCeiling({ total: { cells: [372] } }), 400);
+  // The stack is drawn against that ceiling: the largest total lands at the
+  // top of the plot and zero lands on its baseline.
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, 2, 20);
+  assert.equal(chartY(20, geom), geom.top);
+  assert.equal(chartY(0, geom), geom.top + geom.plotH);
+});
+
+test("a band's path is a closed ring over the bucket centres, top then bottom", () => {
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, 3, 10);
+  const path = areaBandPath([1, 2, 3], [4, 5, 6], geom);
+  const parts = path.split(" ");
+  assert.match(path, /^M/);
+  assert.match(path, / Z$/);
+  // Three x centres forward along the top edge, then the same three back along
+  // the bottom edge: six points in one closed ring.
+  const pairs = path.slice(1, -2).trim().split(" L").map((p) => p.trim().split(" "));
+  assert.equal(pairs.length, 6);
+  assert.equal(Number(pairs[0][0]), chartX(0, geom));
+  assert.equal(Number(pairs[1][0]), chartX(1, geom));
+  assert.equal(Number(pairs[2][0]), chartX(2, geom));
+  assert.equal(Number(pairs[3][0]), chartX(2, geom));
+  assert.equal(Number(pairs[4][0]), chartX(1, geom));
+  assert.equal(Number(pairs[5][0]), chartX(0, geom));
+  assert.equal(Number(pairs[0][1]), chartY(4, geom));
+  assert.equal(Number(pairs[5][1]), chartY(1, geom));
+  // One bucket keeps a visible little column rather than a zero-width line.
+  const one = areaBandPath([0], [5], chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, 1, 10));
+  const xs = one.slice(1, -2).trim().split(" L").map((p) => Number(p.trim().split(" ")[0]));
+  assert.equal(new Set(xs).size, 2);
+  assert.equal(new Set(xs).size > 1, true);
+  assert.equal(one.includes("L"), true);
+});
+
+/* --- pointer band, readout and ticks ------------------------------------- */
+
+test("the pointer's band is the one under its y in the nearest bucket", () => {
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, 2, 100);
+  const bands = [
+    { label: "Solar", cells: [30, 20], total: 50 },
+    { label: "Lunar", cells: [20, 10], total: 30 }
+  ];
+  const stacked = areaStack(bands, geom);
+  // Bucket 0 stacks 0-30 (Solar), 30-50 (Lunar); the top starts at 50.
+  assert.equal(areaBandIndexAt(stacked, 0, chartY(10, geom), geom), 0);
+  assert.equal(areaBandIndexAt(stacked, 0, chartY(40, geom), geom), 1);
+  // Above the stack there is no band, though the bucket still has a total.
+  assert.equal(areaBandIndexAt(stacked, 0, chartY(70, geom), geom), null);
+  // Outside the plot and outside the buckets answers no band.
+  assert.equal(areaBandIndexAt(stacked, 0, geom.top - 1, geom), null);
+  assert.equal(areaBandIndexAt(stacked, 2, chartY(10, geom), geom), null);
+});
+
+test("the readout states the bucket, the key's total, and the band under the pointer", () => {
+  assert.equal(areaReadoutText("Mar", 123.44, null), "Mar: 123.4 FTE-days");
+  assert.equal(areaReadoutText("Mar", 123.44, { label: "Solar", value: 40 }),
+    "Mar: 123.4 FTE-days \u00b7 Solar 40.0");
+  assert.equal(areaReadoutText("Jan", 0, { label: "Other api tags", value: 0 }),
+    "Jan: \u00b7 FTE-days \u00b7 Other api tags \u00b7");
+  // The keyboard's reading has no band and states the total alone.
+  assert.doesNotMatch(areaReadoutText("Mar", 10, null), / \u00b7 /);
+});
+
+test("the y ticks are sparse, distinct and reach the ceiling", () => {
+  assert.deepEqual(areaYTicks(20), [
+    { value: 0, label: "0" },
+    { value: 10, label: "10" },
+    { value: 20, label: "20" }
+  ]);
+  // A small ceiling must not repeat a rounded label.
+  assert.deepEqual(areaYTicks(1), [
+    { value: 0, label: "0" },
+    { value: 1, label: "1" }
+  ]);
+  assert.deepEqual(areaYTicks(25).map((t) => t.label), ["0", "13", "25"]);
+  assert.equal(new Set(areaYTicks(25).map((t) => t.label)).size, 3);
+});
+
+test("the x ticks keep their gap in the plot's own units and never overlap", () => {
+  const plotW = 468;
+  const gap = 30;
+  [1, 2, 12, 31, 365].forEach((count) => {
+    const indices = areaXTickIndices(count, plotW, gap);
+    assert.ok(indices.length > 0, "no tick for " + count);
+    assert.equal(indices[0], 0);
+    assert.equal(indices.every((i) => i >= 0 && i < count), true);
+    const spacing = plotW / count;
+    for (let k = 1; k < indices.length; k++) {
+      assert.ok((indices[k] - indices[k - 1]) * spacing >= gap - 1e-9,
+        count + ": ticks " + indices[k - 1] + " and " + indices[k] + " collide");
+    }
+    assert.equal(new Set(indices).size, indices.length);
+  });
+  assert.equal(areaXTickIndices(12, plotW, gap).length, 12);
+  assert.equal(areaXTickIndices(0, plotW, gap).length, 0);
+});

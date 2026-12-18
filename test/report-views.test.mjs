@@ -5,7 +5,11 @@ import {
   REPORT_VIEW_DEFAULT,
   isReportViewKey,
   normalizeReportView,
-  reportViewLabel
+  reportViewLabel,
+  REPORT_TAG_MODES,
+  REPORT_TAG_MODE_DEFAULT,
+  isReportTagMode,
+  normalizeReportTagMode
 } from "../public/lib/report-views.mjs";
 
 /* --- the nine views ------------------------------------------------------ */
@@ -109,4 +113,18 @@ test("every view survives a stored selection and is named by its own label", () 
   // still has a label to draw.
   assert.equal(reportViewLabel("nonsense"), REPORT_VIEWS[0].label);
   assert.equal(reportViewLabel(undefined), REPORT_VIEWS[0].label);
+});
+
+/* --- the by-tag display mode --------------------------------------------- */
+
+test("the by-tag view has two modes, Table by default, and anything else falls back", () => {
+  assert.deepEqual([...REPORT_TAG_MODES], ["table", "area"]);
+  assert.equal(REPORT_TAG_MODE_DEFAULT, "table");
+  assert.equal(isReportTagMode("table"), true);
+  assert.equal(isReportTagMode("area"), true);
+  [undefined, null, "", "chart", "Table", "AREA", 0, 42, true, [], {}].forEach((raw) => {
+    assert.equal(isReportTagMode(raw), false, String(raw));
+    assert.equal(normalizeReportTagMode(raw), REPORT_TAG_MODE_DEFAULT, String(raw));
+  });
+  assert.equal(normalizeReportTagMode("area"), "area");
 });

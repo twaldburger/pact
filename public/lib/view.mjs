@@ -31,7 +31,12 @@ import {
 import { PALETTE_DEFAULT, isPalette } from "./palette.mjs";
 import { BLOCK_LABEL_DEFAULT, isBlockLabel } from "./label.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "./stack.mjs";
-import { REPORT_VIEW_DEFAULT, normalizeReportView } from "./report-views.mjs";
+import {
+  REPORT_VIEW_DEFAULT,
+  REPORT_TAG_MODE_DEFAULT,
+  normalizeReportView,
+  normalizeReportTagMode
+} from "./report-views.mjs";
 import { MINIMAP_DEFAULT } from "./minimap.mjs";
 import {
   ASCENDING,
@@ -49,6 +54,9 @@ export const VIEW_DEFAULTS = Object.freeze({
   zoom: ZOOM_DEFAULT,
   reportZoom: ZOOM_DEFAULT,
   reportView: REPORT_VIEW_DEFAULT,
+  // The by-tag view's display mode: its table (the POC default) or stacked
+  // area charts, one per key.
+  reportTagMode: REPORT_TAG_MODE_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -89,6 +97,7 @@ export const VIEW_KEYS = Object.freeze([
   "zoom",
   "reportZoom",
   "reportView",
+  "reportTagMode",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -174,6 +183,7 @@ export function normalizeView(raw) {
     // on its own to the first view, so a renamed view opens a report rather
     // than a blank panel.
     reportView: normalizeReportView(source.reportView),
+    reportTagMode: normalizeReportTagMode(source.reportTagMode),
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

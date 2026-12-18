@@ -228,9 +228,13 @@ test("the search finds a section by its heading, and a glossary term by its own 
   // found by their own title rather than by a mention.
   const ruler = searchHelp(documents(), "ruler");
   const titles = ruler.map((hit) => hit.doc + ": " + hit.title);
+  const byTitle = ruler.filter((hit) => hit.matched === "title").map((hit) => hit.doc + ": " + hit.title);
   assert.ok(titles.includes("features: The chart and its ruler"), titles.join(", "));
   assert.ok(titles.includes("glossary: Ruler"), titles.join(", "));
-  assert.equal(ruler.every((hit) => hit.matched === "title"), true);
+  // Both are found by their own title, while the report views section that
+  // explains the by-tag area charts mentions the ruler in prose.
+  assert.ok(byTitle.includes("features: The chart and its ruler"), byTitle.join(", "));
+  assert.ok(byTitle.includes("glossary: Ruler"), byTitle.join(", "));
 });
 
 test("a search of the command line finds its sections by the question they answer", () => {

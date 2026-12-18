@@ -65,6 +65,7 @@ const STORED_VIEW = {
   zoom: "week",
   reportZoom: "day",
   reportView: "allocation-by-tag",
+  reportTagMode: "area",
   rowHeight: 64,
   gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
   weekends: true,
@@ -193,7 +194,7 @@ test("view reads the stored View settings in plain words", async () => {
     "dividers off, minimap on, marker off, ADO marks off");
   assert.equal(row(result.stdout, "Palette"), "set3");
   assert.equal(row(result.stdout, "Block label"), "both");
-  assert.equal(row(result.stdout, "Report"), "zoom day, Allocation by tag");
+  assert.equal(row(result.stdout, "Report"), "zoom day, Allocation by tag, by-tag area");
   assert.equal(row(result.stdout, "Sort"), "projects: Total assigned FTE, ascending, people: Name, descending");
   assert.equal(row(result.stdout, "Rail"), "folded away");
 });
@@ -413,6 +414,7 @@ test("a value the app would refuse, or store as something else, names what it ta
     { key: "palette", value: "neon", says: /the palettes are paired and set3/ },
     { key: "blockLabel", value: "title", says: /they are project, assignment, both and none/ },
     { key: "reportView", value: "nope", says: /they are by-project, by-person, by-tag/ },
+    { key: "reportTagMode", value: "chart", says: /the by-tag display modes|they are table and area/ },
     { key: "sort.projects", value: "bogus", says: /they are name, start, end, fte and adoStackRank/ }
   ];
   for (const entry of cases) {

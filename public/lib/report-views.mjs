@@ -51,3 +51,17 @@ export function reportViewLabel(value) {
   const entry = REPORT_VIEWS.find(function (e) { return e.key === key; });
   return entry ? entry.label : REPORT_VIEWS[0].label;
 }
+
+// The by-tag view's display modes: the table the view has always drawn, or the
+// stacked area charts. Table stays the default while the area plots are a POC.
+export const REPORT_TAG_MODES = Object.freeze(["table", "area"]);
+export const REPORT_TAG_MODE_DEFAULT = REPORT_TAG_MODES[0];
+
+export function isReportTagMode(value) {
+  return REPORT_TAG_MODES.indexOf(value) !== -1;
+}
+
+// A stored mode as a mode: an unknown or malformed value falls back to Table.
+export function normalizeReportTagMode(value) {
+  return isReportTagMode(value) ? value : REPORT_TAG_MODE_DEFAULT;
+}

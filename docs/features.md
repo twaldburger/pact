@@ -2285,8 +2285,9 @@ counts the whole assignment.
   share and a Total row. The by-person view adds `Of offer`: a Person's FTE-days
   against the FTE-days they offer over the period, so someone at 80% can reach
   100%. The by-tag view's rows are one block per key - see the split below -
-  each block closing on its own subtotal, and its Total row is the plan's own
-  days. The by-project view's `Tags` column prints each project's own tags as
+  drawn as one bordered table card per key (or one stacked area chart per key in
+  its `Area` mode), each block closing on its own subtotal, and its Total row is
+  the plan's own days. The by-project view's `Tags` column prints each project's own tags as
   the record stores them, weight and all (`api:Lunar:80`), each wearing the
   colour of the identity it groups under: the weight is shown where the record's
   field holds it, while every figure and every chip that groups a tag still
@@ -2432,8 +2433,45 @@ own choice standing. A plan stored in the shape this replaced - a key plus the
 tags added beside it - reads as the same rows it selected before, and is never
 written back in that shape.
 
+`FTE-days by tag` has two display modes, chosen by a lean `Table` / `Area`
+switch at the top right of the tag chooser, aligned with the Keys row. The
+switch follows the shape of the `Plan` / `Report` switch at the chip row's own
+compact type, and is drawn only by this view: `Allocation by tag` stays its
+table. The choice is a view setting stored in the config beside the report's
+zoom and view, so returning to the report resumes it; an unknown stored value
+falls back to `Table`, and Table stays the default while the area plots are a
+proof of concept. Both modes answer the chips above and the report's zoom
+below.
+
+In `Table` mode the view draws one bordered table card per key block, stacked
+vertically in the split's own block order. Each card's head names the key and
+its subtotal in FTE-days, and the card repeats the bucket column headings so it
+stands alone, holding its tag rows (including the `Other <key> tags` residual,
+the keyless rows and `Untagged`) and its subtotal row, with the `Total` and
+`Of plan` columns as before. The plan's own `Total` row stays below the key
+cards as a quiet closing table card, because the keys are dimensions that do
+not add up; the chooser stays above and the absences note below.
+
+In `Area` mode the same key blocks become one stacked area chart card per key,
+in the same order and wearing the same card head, laid out as a responsive
+two-column grid that drops to one column on narrow screens. Each chart stacks
+absolute FTE-days per bucket bottom-up in the table's own row order, so the top
+edge is the block's subtotal and the bands reconcile with the table beside it.
+The vertical scale is an absolute stacked figure rounded by the report chart's
+friendly ceiling, not a 100% share. Bands take their configured tag colour slots
+where there is one; tags without one take distinct palette slots
+deterministically per key in band order, and `Other <key> tags` and `Untagged`
+draw as neutral bands. A compact legend under each chart names each band with
+its own period total. Hovering a chart, or focusing it and using the arrow keys
+or `Home` and `End`, snaps a ruler to the nearest bucket and states the bucket
+label and the key's total FTE-days in that bucket, adding the band under the
+pointer and that band's own FTE-days while hovering a band; the readout goes
+away when the pointer leaves or focus is lost. The table stays the default and
+the reference for exact figures while the POC is evaluated.
+
 **Where the controls are.** The report's rail lists the nine views; the chips in
-the tag views are the choice.
+the tag views are the choice; the `Table` / `Area` switch at the top right of
+`FTE-days by tag`'s chooser chooses that view's table cards or area cards.
 
 ## The report's time buckets
 
@@ -2449,7 +2487,9 @@ last buckets are short: a period starting on a Sunday gets a one-day first
 bucket, and one starting midweek gets a first bucket of the days left before its
 Sunday. Month is one bucket per calendar month. Sprint is one bucket per derived
 sprint, clipped to the period and named by the sprint; with no cadence the
-report falls back to months rather than an empty table.
+report falls back to months rather than an empty table. In `FTE-days by tag` the
+same buckets are the table's columns and the x axis of each key's area chart, so
+changing the zoom rebuckets both modes together.
 
 **Where the controls are.** The `Day`, `Week`, `Sprint` and `Month` buttons in
 the top bar. On the report they set the report's level, not the grid's.
@@ -2476,6 +2516,13 @@ reading, the arrow keys walk one bucket at a time, and `Home` and `End` jump to
 the ends. When the Milestones switch is on, each visible Milestone is a vertical
 rule at its own date, in its own colour, under the data ink and under the
 readout's paper so the figure stays legible over it.
+
+The `Area` mode charts of `FTE-days by tag` use the same focusable ruler and
+readout language, one chart per key. The ruler snaps to each chart's nearest
+bucket and states that bucket's label and the key's total stacked FTE-days
+there; while the pointer is over a band it also states that band's label and
+its own FTE-days. The keyboard walks the buckets and states the key's total,
+and the readout is put away when the pointer leaves or the chart loses focus.
 
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is

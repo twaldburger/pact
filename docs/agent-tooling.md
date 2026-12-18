@@ -288,7 +288,8 @@ it. Both read the running app, because the display settings live there.
 - `view` prints the View settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
   is folded, the
-  report's zoom and which of its views is showing, the two sort orders - the
+  report's zoom, which of its views is showing and whether `FTE-days by tag` is
+  in its `table` or `area` mode, the two sort orders - the
   plan period, Step and sprint cadence they rest on, and the URL the app serves
   on, so a reader knows where to open.
 - `view set <key> <value>` changes one of those settings, previews first, and
@@ -297,7 +298,8 @@ it. Both read the running app, because the display settings live there.
   Block label is written as
   `view set blockLabel <project|assignment|both|none>` - an explicit value, never
   a cycle, because a command line has room to say which one it means. `none` (or
-  the menu label `No labels`) draws no block labels at all.
+  the menu label `No labels`) draws no block labels at all. The by-tag view's
+  display mode is `view set reportTagMode <table|area>`.
 
 Neither touches a plan record, a figure, or anything that deletes.
 

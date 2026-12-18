@@ -158,6 +158,22 @@ test("a stored view round-trips through the config", () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).view, view);
 });
 
+test("the by-tag display mode round-trips through the config, and Reset view restores Table", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportTagMode: "area" });
+  assert.equal(readView(file).reportTagMode, "area");
+  // An unknown stored mode falls back to Table rather than breaking the view.
+  writeView(file, { reportTagMode: "area" });
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportTagMode = "chart";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportTagMode, "table");
+  // Reset view writes the defaults whole, putting the mode back to Table.
+  writeView(file, { reportTagMode: "area" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMode, "table");
+});
+
 test("the Block label round-trips through the config, and Reset view restores it", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
