@@ -127,7 +127,7 @@ import {
   unknownFieldHint,
   SUGGESTION_LIMIT
 } from "./lib/filter.mjs";
-import { blockTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel } from "./lib/label.mjs";
+import { blockTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
 import { copyName } from "./lib/copy.mjs";
 import { deletionNotice } from "./lib/delete.mjs";
 import {
@@ -1034,9 +1034,11 @@ function blockFor(entry) {
   tag.appendChild(document.createTextNode(labelText(title, a.share)));
   b.appendChild(tag);
   // A block too short to hold its own label carries the name on the paper just
-  // above it instead. The text and its visibility are set by drawBlockLabels,
-  // which is the only place that knows the room a block actually has. The text
-  // node is kept last so that pass can update it without touching the glyph.
+  // above it instead, unless that would overlap another block or title. The
+  // text and its visibility are set by drawBlockLabels, which is the only place
+  // that knows the room a block actually has and what else is drawn around it.
+  // The text node is kept last so that pass can update it without touching the
+  // glyph.
   var outer = el("span", "blk__outer");
   if (marked) outer.appendChild(adoMarkGlyph());
   outer.appendChild(document.createTextNode(""));
@@ -1120,27 +1122,6 @@ function readLabelMetrics(tag, block) {
   };
 }
 
-// The band one paper label needs above the block it names, in the label's own
-// pixels.
-var OUTER_LABEL_BAND = 11;
-
-// Whether the paper label a block would draw is already occupied by another
-// block in the same row. The band is the label's own footprint - a name drawn
-// above a thin block is wider than the block - so a name that would run across
-// a neighbour is skipped rather than drawn over it.
-function outerBandOccupied(r, room) {
-  var bandTop = r.top - OUTER_LABEL_BAND;
-  var bandRight = r.left + r.textWidth;
-  for (var i = 0; i < room.length; i++) {
-    var o = room[i];
-    if (o.row !== r.row) continue;
-    if (o.top >= r.top || o.top + o.boxHeight <= bandTop) continue;
-    if (o.left >= bandRight || o.left + o.boxWidth <= r.left) continue;
-    return true;
-  }
-  return false;
-}
-
 // The paper label is anchored at the block's left edge and runs right, so the
 // only edge the sticky Person column can swallow is that left one. A label
 // that would start behind the column is not drawn at all: the sliver that
@@ -1148,7 +1129,7 @@ function outerBandOccupied(r, room) {
 // visible left edge is the column's right edge while the timeline is scrolled,
 // and the grid's own edge when it is not.
 function outerLabelClipped(r, gridLeft) {
-  return r.viewportLeft < gridLeft;
+  return r.box.left < gridLeft;
 }
 
 function drawBlockLabels() {
@@ -1160,36 +1141,37 @@ function drawBlockLabels() {
   var gridLeft = heads ? heads.getBoundingClientRect().right : 0;
 
   // Read every block's box before writing any label, so the whole pass turns
-  // on one layout rather than one per block.
+  // on one layout rather than one per block. Every box is read in viewport
+  // coordinates so occupancy is shared across the whole grid, not one row.
   var room = [];
   for (var i = 0; i < blocks.length; i++) {
     var tag = blocks[i].querySelector(".blk__tag");
     if (!tag) continue;
+    var outer = blocks[i].querySelector(".blk__outer");
     var title = tag.dataset.title || "";
     var markWidth = tag.querySelector(".ado-mark") ? metrics.textHeight * ADO_MARK_EM : 0;
+    var box = blocks[i].getBoundingClientRect();
     room.push({
       tag: tag,
-      outer: blocks[i].querySelector(".blk__outer"),
-      row: blocks[i].parentElement,
+      outer: outer,
       title: title,
       share: tag.dataset.share,
       markWidth: markWidth,
       width: blocks[i].clientWidth - 2 * metrics.inset,
       height: blocks[i].clientHeight - metrics.bottom,
-      top: blocks[i].offsetTop,
-      left: blocks[i].offsetLeft,
-      // The block's left edge in the viewport, the same space as the grid's
-      // own left edge below. Captured here, with the other boxes, before any
-      // label is written.
-      viewportLeft: blocks[i].getBoundingClientRect().left,
-      boxWidth: blocks[i].offsetWidth,
-      boxHeight: blocks[i].offsetHeight,
-      textWidth: measure(title) + markWidth
+      box: box,
+      // The height one line of paper label takes above this block: the band
+      // the stylesheet reserves, or the element's own height when the glyph a
+      // linked block wears makes it taller. An empty label has no line box, so
+      // its own height can read zero on the first pass.
+      outerBand: outer ? Math.max(OUTER_LABEL_BAND, outer.getBoundingClientRect().height) : OUTER_LABEL_BAND
     });
   }
 
+  // The inside labels first: every block with room for its own title keeps it
+  // with priority, as it always has.
   room.forEach(function (r) {
-    var text = blockLabel({
+    r.inside = blockLabel({
       width: r.width,
       height: r.height,
       textHeight: metrics.textHeight,
@@ -1200,10 +1182,24 @@ function drawBlockLabels() {
     });
     // A block with no room keeps its whole label in the DOM, hidden, so the
     // next pass can still measure the tag when the block grows again.
-    r.tag.lastChild.nodeValue = text || labelText(r.title, r.share);
-    r.tag.style.visibility = text ? "" : "hidden";
+    r.tag.lastChild.nodeValue = r.inside || labelText(r.title, r.share);
+    r.tag.style.visibility = r.inside ? "" : "hidden";
+  });
+
+  // Occupancy for the paper labels: every block's box and every visible inside
+  // label in the whole grid, read once after the inside labels are written so
+  // the rectangles are the ones actually drawn. Paper labels accepted below
+  // join the list in DOM order, so the first readable paper label stays and a
+  // later one that would touch anything already drawn is withheld.
+  var occupied = [];
+  room.forEach(function (r) {
+    occupied.push(r.box);
+    if (r.inside) occupied.push(r.tag.getBoundingClientRect());
+  });
+
+  room.forEach(function (r) {
     // Only a block with no room of its own can name itself on the paper above.
-    if (text) {
+    if (r.inside) {
       r.outer.lastChild.nodeValue = "";
       r.outer.style.visibility = "hidden";
       return;
@@ -1213,18 +1209,20 @@ function drawBlockLabels() {
     // and the strings are the inside label's own, so the two agree; the cut the
     // inside label falls back to is not offered on the paper, where a fragment
     // would read as a different name. `minChars` at the title's own length is
-    // what turns that fallback off.
+    // what turns that fallback off. A label that would overlap any block's box
+    // or another visible title in any row is withheld; the block's hover title
+    // still names it.
     var full = labelText(r.title, r.share);
     var fullWidth = measure(full) + r.markWidth;
-    r.textWidth = fullWidth;
+    var bareWidth = measure(r.title) + r.markWidth;
+    var clipped = outerLabelClipped(r, gridLeft);
     var outerWidth = 0;
-    if (!outerBandOccupied(r, room)) {
+    if (!clipped && !rectCollides(paperLabelRect(r.box, fullWidth, r.outerBand), occupied)) {
       outerWidth = fullWidth;
-    } else {
-      r.textWidth = measure(r.title) + r.markWidth;
-      if (!outerBandOccupied(r, room)) outerWidth = r.textWidth;
+    } else if (!clipped && !rectCollides(paperLabelRect(r.box, bareWidth, r.outerBand), occupied)) {
+      outerWidth = bareWidth;
     }
-    r.outer.lastChild.nodeValue = blockLabel({
+    var text = blockLabel({
       width: outerWidth,
       height: OUTER_LABEL_BAND,
       textHeight: OUTER_LABEL_BAND,
@@ -1234,8 +1232,16 @@ function drawBlockLabels() {
       markWidth: r.markWidth,
       measure: measure
     });
-    r.outer.style.visibility =
-      outerWidth && !outerLabelClipped(r, gridLeft) ? "" : "hidden";
+    if (text) {
+      occupied.push(paperLabelRect(r.box, outerWidth, r.outerBand));
+      r.outer.lastChild.nodeValue = text;
+      r.outer.style.visibility = "";
+      return;
+    }
+    // A withheld paper label keeps its text in the DOM, hidden, so the next
+    // pass can decide again without rebuilding it.
+    r.outer.lastChild.nodeValue = labelText(r.title, r.share);
+    r.outer.style.visibility = "hidden";
   });
 }
 
