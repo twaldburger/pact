@@ -1209,6 +1209,43 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.deepEqual(reloaded.modePressed, ["false", "true"]);
     assert.ok(reloaded.ticks.includes("150%"), "the restored chart lost its percentage scale");
 
+    /* --- both Area subtitles fill two rows and keep the cards still -------- */
+    // The two Area subtitles wrap to the same two rows at the standard report
+    // width, so switching measure leaves the first chart card at the same top.
+    async function areaSubtitleLayout() {
+      return browser.evaluate(`(function () {
+        var sub = document.querySelector('.report__sub');
+        var range = document.createRange();
+        range.selectNodeContents(sub);
+        var tops = [];
+        [].slice.call(range.getClientRects()).forEach(function (r) {
+          if (!tops.some(function (t) { return Math.abs(t - r.top) < 2; })) tops.push(r.top);
+        });
+        var card = document.querySelector('.report-areagrid .report-area');
+        return {
+          lines: tops.length,
+          height: sub.getBoundingClientRect().height,
+          cardTop: card ? card.getBoundingClientRect().top : null
+        };
+      })()`);
+    }
+    const allocationAreaLayout = await areaSubtitleLayout();
+    assert.equal(allocationAreaLayout.lines, 2, "the Allocation Area subtitle did not fill two rows");
+    await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent === 'FTE-days by tag' && !!document.querySelector('.report-areagrid .report-area');
+    })()`, "Area mode never switched to FTE-days");
+    await until(browser, chartsFitted(), "the FTE-days area charts never fitted after switching measure");
+    const fteAreaLayout = await areaSubtitleLayout();
+    assert.equal(fteAreaLayout.lines, 2, "the FTE-days Area subtitle did not fill two rows");
+    assert.equal(fteAreaLayout.lines, allocationAreaLayout.lines,
+      "the two Area subtitles render a different number of rows");
+    assert.ok(Math.abs(fteAreaLayout.height - allocationAreaLayout.height) <= 0.5,
+      "the two Area subtitles render a different height");
+    assert.equal(fteAreaLayout.cardTop, allocationAreaLayout.cardTop,
+      "switching measure moved the first chart card's top");
+
     /* --- an old allocation-by-tag stored view opens Allocation ------------ */
     await openApp(browser, oldApp.base, 1400, 900, ".report-tagcontrols", "/report.html");
     const migrated = await browser.evaluate(`(function () {

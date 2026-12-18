@@ -324,7 +324,7 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   assert.match(tagSub, /if \(reportTagMode === "area"\) \{ sub = allocation \? "One stacked area chart card per key for the selected tags, each band that tag's " \+ "share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
   assert.match(tagSub, /"reaching the key's subtotal; above 100% is over-allocation, a bucket with no " \+ "capacity reads as no capacity, and the ruler or hover gives exact shares\."/);
   assert.match(tagSub, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days in each " \+ reportBucketWord\(\)/);
-  assert.match(tagSub, /"subtotal from the selected tags alone, and the ruler or hover gives exact figures\."/);
+  assert.match(tagSub, /"table's own order, the stack reaching the key's subtotal from the selected tags " \+ "alone, and the ruler or hover gives exact bucket and band figures\."/);
   assert.match(tagSub, /sub = allocation \? "The rows are the selected tags in one block per key, showing each tag's share of " \+ "the capacity the plan offers in each " \+ reportBucketWord\(\)/);
   assert.match(tagSub, /"over the period, Of plan is the row's share of the plan's total FTE-days, and " \+ "above 100% is over-allocation\."/);
   assert.match(tagSub, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
