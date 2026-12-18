@@ -1360,3 +1360,207 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     await browser.kill();
   }
 });
+
+/*
+ * A twelve-month plan at Month zoom is the case that used to overflow: the
+ * shared column plan's old fixed 11rem name and 4.5rem numeric columns summed
+ * to more than a laptop report width, so the cards scrolled before the window
+ * was narrow. The columns and cell padding must give way first, keeping every
+ * card and both measures on one plan and every heading and figure uncut, and
+ * only then let the shared scrollport take over.
+ */
+function yearPlan() {
+  const plan = fixturePlan();
+  plan.range = { start: "2026-01-01", end: "2026-12-31" };
+  plan.assignments = plan.assignments.map((a) => Object.assign({}, a, { end: "2026-12-31" }));
+  return plan;
+}
+
+test("By tag table columns shrink before the card stack scrolls", { skip: SKIP }, async () => {
+  const app = await startApp({ plan: yearPlan() });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1920, 900, ".report-tagcards .report-table", "/report.html");
+    await until(browser,
+      "document.querySelectorAll('.report-tagcards .report-table')[0].querySelectorAll('thead th').length === 15",
+      "the twelve-month Month table never drew its columns");
+
+    async function snapshot() {
+      return browser.evaluate(`(function () {
+        var stack = document.querySelector('.report-tagcards');
+        var tables = [].slice.call(document.querySelectorAll('.report-tagcards .report-table'));
+        function rect(el) {
+          var r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        }
+        var clipped = [];
+        tables.forEach(function (t, ti) {
+          [].slice.call(t.querySelectorAll('thead th, tbody td')).forEach(function (cell) {
+            if (cell.classList.contains('report-table__name')) return;
+            if (cell.scrollWidth > cell.clientWidth + 1) {
+              clipped.push({ card: ti, text: cell.textContent, scroll: cell.scrollWidth, client: cell.clientWidth });
+            }
+          });
+        });
+        return {
+          stack: { clientWidth: stack.clientWidth, scrollWidth: stack.scrollWidth, scrollLeft: stack.scrollLeft },
+          pad: parseFloat(getComputedStyle(tables[0].querySelector('tbody td')).paddingLeft),
+          tables: tables.map(function (t) {
+            return {
+              heads: [].slice.call(t.querySelectorAll('thead th')).map(rect),
+              rows: [].slice.call(t.querySelectorAll('tbody tr')).map(function (tr) {
+                return [].slice.call(tr.querySelectorAll('td')).map(rect);
+              })
+            };
+          }),
+          clipped: clipped
+        };
+      })()`);
+    }
+
+    function assertAligned(snap, label) {
+      assert.ok(snap.tables.length >= 4, label + ": expected three key cards and the Total card");
+      const count = snap.tables[0].heads.length;
+      snap.tables.forEach((table, t) => {
+        assert.equal(table.heads.length, count, label + ": card " + t + " has a different column count");
+        assert.ok(table.rows.length > 0, label + ": card " + t + " drew no rows");
+      });
+      for (let c = 0; c < count; c++) {
+        for (let t = 1; t < snap.tables.length; t++) {
+          assert.ok(Math.abs(snap.tables[t].heads[c].left - snap.tables[0].heads[c].left) <= 1.5,
+            label + ": column " + c + " left edge differs across cards");
+          assert.ok(Math.abs(snap.tables[t].heads[c].right - snap.tables[0].heads[c].right) <= 1.5,
+            label + ": column " + c + " right edge differs across cards");
+          assert.ok(snap.tables[0].heads[c].width > 0, label + ": column " + c + " has no width");
+        }
+      }
+      snap.tables.forEach((table, t) => {
+        table.rows.forEach((row, r) => {
+          assert.equal(row.length, snap.tables[0].rows[0].length,
+            label + ": card " + t + " row " + r + " has a different cell count");
+          row.forEach((cell, c) => {
+            assert.ok(Math.abs(cell.left - snap.tables[0].rows[0][c].left) <= 1.5,
+              label + ": card " + t + " row " + r + " cell " + c + " left edge differs");
+            assert.ok(Math.abs(cell.right - snap.tables[0].rows[0][c].right) <= 1.5,
+              label + ": card " + t + " row " + r + " cell " + c + " right edge differs");
+          });
+        });
+      });
+    }
+
+    function assertSameGeometry(a, b, label) {
+      assert.equal(a.tables.length, b.tables.length, label + ": the measure switch changed the card count");
+      a.tables.forEach((table, t) => {
+        assert.equal(table.heads.length, b.tables[t].heads.length, label + ": header column count changed");
+        table.heads.forEach((cell, c) => {
+          assert.ok(Math.abs(cell.left - b.tables[t].heads[c].left) <= 1.5, label + ": header column " + c + " left edge moved");
+          assert.ok(Math.abs(cell.right - b.tables[t].heads[c].right) <= 1.5, label + ": header column " + c + " right edge moved");
+        });
+        assert.equal(table.rows.length, b.tables[t].rows.length, label + ": row count changed");
+        table.rows.forEach((row, r) => {
+          row.forEach((cell, c) => {
+            assert.ok(Math.abs(cell.left - b.tables[t].rows[r][c].left) <= 1.5,
+              label + ": card " + t + " row " + r + " cell " + c + " left edge moved");
+            assert.ok(Math.abs(cell.right - b.tables[t].rows[r][c].right) <= 1.5,
+              label + ": card " + t + " row " + r + " cell " + c + " right edge moved");
+          });
+        });
+      });
+    }
+
+    /* --- wide: columns capped and filling, nothing overflowed --------------- */
+    const wide = await snapshot();
+    assert.deepEqual(wide.clipped, [], "a heading or figure is clipped at the wide width");
+    assertAligned(wide, "wide");
+    assert.ok(wide.stack.scrollWidth <= wide.stack.clientWidth + 1,
+      "the Month table overflows at the wide width");
+    for (let c = 1; c < wide.tables[0].heads.length; c++) {
+      assert.ok(Math.abs(wide.tables[0].heads[c].width - wide.tables[0].heads[1].width) <= 1,
+        "the numeric columns are not one shared width at the wide width");
+    }
+
+    /* --- medium: shrinks before scrolling, where the old fixed plan overflowed */
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, `(function () {
+      var stack = document.querySelector('.report-tagcards');
+      return !!stack && stack.clientWidth > 900 && stack.clientWidth < 1000;
+    })()`, "the report never settled at the medium width");
+    const medium = await snapshot();
+    const rem = await browser.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)");
+    const oldFixedWidth = 11 * rem + (medium.tables[0].heads.length - 1) * 4.5 * rem;
+    assert.ok(medium.stack.clientWidth < oldFixedWidth,
+      "the medium width is not one where the old fixed column plan overflowed");
+    assert.ok(medium.stack.scrollWidth <= medium.stack.clientWidth + 1,
+      "the Month table still overflows at the medium width, where the reduced columns should fit");
+    assert.deepEqual(medium.clipped, [], "a heading or figure is clipped at the medium width");
+    assertAligned(medium, "medium");
+    assert.ok(medium.tables[0].heads[0].width < wide.tables[0].heads[0].width - 1,
+      "the name column is not narrower at the medium width");
+    assert.ok(medium.tables[0].heads[1].width < wide.tables[0].heads[1].width * 0.85,
+      "the numeric columns are not visibly narrower at the medium width");
+    assert.ok(medium.pad < wide.pad, "the cell padding did not shrink at the medium width");
+
+    // Both measures stay on the same plan at the medium width: aligned across
+    // cards and unmoved by the measure switch.
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'Allocation by tag';
+    })()`, "Allocation never drew at the medium width");
+    const mediumAlloc = await snapshot();
+    assert.deepEqual(mediumAlloc.clipped, [], "an Allocation heading or figure is clipped at the medium width");
+    assertAligned(mediumAlloc, "medium Allocation");
+    assertSameGeometry(medium, mediumAlloc, "medium measure switch");
+    await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'FTE-days by tag';
+    })()`, "FTE-days never came back at the medium width");
+
+    /* --- narrow: the shared scrollport takes over, cards scroll together ---- */
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 640, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, `(function () {
+      var stack = document.querySelector('.report-tagcards');
+      return !!stack && stack.clientWidth < 400 && stack.scrollWidth > stack.clientWidth;
+    })()`, "the tag card stack never activated its horizontal scrollport at the narrow width");
+    const narrow = await snapshot();
+    assert.ok(narrow.stack.scrollWidth > narrow.stack.clientWidth + 1,
+      "the narrow width did not need the shared horizontal scrollport");
+    assert.deepEqual(narrow.clipped, [], "a heading or figure is clipped at the narrow width");
+    assertAligned(narrow, "narrow");
+    const scrolled = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-tagcards');
+      stack.scrollLeft = 200;
+      return stack.scrollLeft;
+    })()`);
+    assert.ok(scrolled > 0, "the tag card stack did not scroll horizontally at the narrow width");
+    const narrowScrolled = await snapshot();
+    assertAligned(narrowScrolled, "narrow scrolled");
+    narrow.tables.forEach((table, t) => {
+      const shift = table.heads[1].left - narrowScrolled.tables[t].heads[1].left;
+      assert.ok(Math.abs(shift - scrolled) <= 2,
+        "card " + t + " did not scroll by the same amount as the stack");
+    });
+    const sticky = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-tagcards');
+      var card = stack.querySelector('.report-tagcard');
+      var name = card.querySelector('tbody td.report-table__name');
+      return name.getBoundingClientRect().left - stack.getBoundingClientRect().left;
+    })()`);
+    assert.ok(Math.abs(sticky) <= 3, "the sticky name column scrolled away with the table at the narrow width");
+    await browser.evaluate("document.querySelector('.report-tagcards').scrollLeft = 0");
+
+    // And Allocation keeps the same plan at the narrow width, uncut.
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'Allocation by tag';
+    })()`, "Allocation never drew at the narrow width");
+    const narrowAlloc = await snapshot();
+    assert.deepEqual(narrowAlloc.clipped, [], "an Allocation heading or figure is clipped at the narrow width");
+    assertAligned(narrowAlloc, "narrow Allocation");
+    assertSameGeometry(narrow, narrowAlloc, "narrow measure switch");
+  } finally {
+    await browser.kill();
+  }
+});

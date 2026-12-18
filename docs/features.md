@@ -2490,9 +2490,13 @@ switching tags off shrinks the subtotal and its percentage together; under
 `Total`. Every card shares one column plan: the name, bucket, `Total` and
 `Of plan` columns are the same widths in every card and under either measure,
 so their edges line up across the stack and switching measure moves no column
-edge, and when many buckets overflow the card width the whole stack scrolls
-together under its sticky name column rather than one card scrolling out of
-step. The plan's own `Total` row stays
+edge. Those columns and their cell padding also shrink with the report as it
+narrows, each down to a floor that still holds every heading and figure
+entire - only a long tag name may be cut with an ellipsis in the name column -
+so a twelve-month plan at Month zoom fits a laptop report width before it has
+to scroll; only when the report is too narrow for those floors does the whole
+stack scroll together under its sticky name column rather than one card
+scrolling out of step. The plan's own `Total` row stays
 below the key cards as a quiet closing table card in the same column plan,
 because the keys are dimensions that do not add up; the chooser stays above and
 the absences note below.
