@@ -1,14 +1,13 @@
 /*
- * Row stacking rules: Projects are grouped and ordered by earliest start,
- * each Assignment is one whole block anchored on the largest lower stack it
- * meets, hatching follows the actual daily total, absences stay out of the
- * stack, and touching live records of one Project on a shared base join into a
- * stepped run.
+ * Row stacking rules: non-absence records are placed longest span first (ties
+ * earlier start, later end, then id), each Assignment is one whole block
+ * anchored on the largest lower stack it meets, hatching follows the actual
+ * daily total, absences stay out of the stack, and touching live records of
+ * one Project on a shared base join into a stepped run.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  projectRowOrder,
   seamlessJoin,
   stackRow
 } from "../public/lib/row-stack.mjs";
@@ -46,114 +45,133 @@ function stack(records, options) {
   return stackRow(records, Object.assign({ availability: 100 }, options || {}));
 }
 
-test("the screenshot case keeps both Exports records at base 0 and joins them; Scoping sits above", () => {
+test("the screenshot case anchors On-call at 0, keeps Exports at 0 and joins them, and stacks Scoping and September Exports at 80%", () => {
   const blocks = stack([
-    assignment("e1", "exports", 14, 41, 60),
-    assignment("e2", "exports", 42, 91, 80),
-    assignment("s1", "scoping", 42, 67, 20),
-    assignment("s2", "scoping", 68, 91, 20)
-  ], { projectOrder: ["scoping", "exports"] });
+    assignment("exp1", "exports", 17, 44, 60),
+    assignment("exp80", "exports", 45, 96, 80),
+    assignment("scop1", "scoping", 45, 70, 20),
+    assignment("scop2", "scoping", 71, 96, 20),
+    assignment("oncall", "platform", 108, 184, 80),
+    assignment("exp20", "exports", 136, 172, 20)
+  ]);
 
-  assert.equal(blocks.length, 4, "one block per Assignment record");
+  assert.equal(blocks.length, 6, "one block per Assignment record");
   const map = byId(blocks);
-  close(map.e1.base, 0, "e1 base");
-  close(map.e2.base, 0, "e2 base");
-  close(map.s1.base, 0.8, "s1 base");
-  close(map.s2.base, 0.8, "s2 base");
+  close(map.oncall.base, 0, "On-call anchors at the bottom");
+  close(map.exp20.base, 0.8, "September Exports sits above On-call");
+  close(map.exp80.base, 0, "the 80% Exports record sits at the bottom");
+  close(map.exp1.base, 0, "the 60% Exports record sits at the bottom");
+  close(map.scop1.base, 0.8, "Scoping sits above the 80% Exports record");
+  close(map.scop2.base, 0.8, "Scoping stays at the same base");
 
-  assert.equal(map.e1.joinRight, true);
-  assert.equal(map.e2.joinLeft, true);
-  assert.equal(map.s1.joinRight, true);
-  assert.equal(map.s2.joinLeft, true);
-  assert.equal(map.e1.joinLeft, false);
-  assert.equal(map.e2.joinRight, false);
+  // Joins follow each Project's own date order, not the placement order: the
+  // early Exports pair is separated by exp20 in placement order but still joins.
+  assert.equal(map.exp1.joinRight, true);
+  assert.equal(map.exp80.joinLeft, true);
+  assert.equal(map.exp80.joinRight, false);
+  assert.equal(map.exp20.joinLeft, false);
+  assert.equal(map.exp20.joinRight, false);
+  assert.equal(map.scop1.joinRight, true);
+  assert.equal(map.scop2.joinLeft, true);
+  assert.equal(map.scop1.joinLeft, false);
+  assert.equal(map.scop2.joinRight, false);
 });
 
-test("Projects order by earliest non-absence start, ties by plan order then id", () => {
+test("Scenario 2: the longer record anchors and the shorter one carries the overhang above it", () => {
+  const blocks = byId(stack([
+    assignment("short", "alpha", 0, 20, 50),
+    assignment("long", "beta", 10, 100, 50)
+  ]));
+  close(blocks.long.base, 0, "the 91-day record anchors at the bottom");
+  close(blocks.short.base, 0.5, "the 21-day record sits above the part it overlaps");
+  assert.equal(blocks.short.startIdx, 0);
+  assert.equal(blocks.short.endIdx, 20, "the short record stays one whole block");
+});
+
+test("equal spans order by earlier start, then later end, then id ascending", () => {
+  const blocks = stack([
+    assignment("b-tie", "p", 20, 29, 10),
+    assignment("a-late", "p", 5, 14, 10),
+    assignment("a-tie", "p", 20, 29, 10),
+    assignment("z-early", "p", 0, 9, 10)
+  ]);
   assert.deepEqual(
-    projectRowOrder([
-      assignment("a", "alpha", 5, 10, 20),
-      assignment("b", "beta", 1, 4, 20)
-    ], ["alpha", "beta"]),
-    ["beta", "alpha"]
+    blocks.map(function (block) { return block.id; }),
+    ["z-early", "a-late", "a-tie", "b-tie"]
   );
-
-  // Same earliest start: the plan's Project order decides, not the ids.
-  const tied = [
-    assignment("c", "charlie", 0, 5, 20),
-    assignment("d", "delta", 0, 5, 30)
-  ];
-  assert.deepEqual(projectRowOrder(tied, ["delta", "charlie"]), ["delta", "charlie"]);
-  // With no plan order at all, ids break the tie.
-  assert.deepEqual(projectRowOrder(tied, []), ["charlie", "delta"]);
-
-  const blocks = stack(tied, { projectOrder: ["delta", "charlie"] });
   const map = byId(blocks);
-  close(map.d.base, 0, "the plan-order lower Project starts at the bottom");
-  close(map.c.base, 0.3, "the higher Project stacks above it");
+  close(map["z-early"].base, 0, "first of the equal spans");
+  close(map["a-late"].base, 0.1, "later start lays over the earlier record it overlaps");
+  close(map["a-tie"].base, 0, "the tied pair starts after the earlier spans end");
+  close(map["b-tie"].base, 0.1, "an identical span and start is ordered by id");
 });
 
 test("a record stays one whole block at the largest lower stack met across its span", () => {
   const blocks = stack([
-    assignment("core", "core", 0, 5, 40),
-    assignment("exports", "exports", 0, 10, 60)
-  ], { projectOrder: ["core", "exports"] });
+    assignment("long", "long", 5, 24, 40),
+    assignment("short", "short", 0, 11, 60)
+  ]);
 
-  const exportsBlocks = blocks.filter(function (block) { return block.id === "exports"; });
-  assert.equal(exportsBlocks.length, 1, "the record must not split when the lower work ends");
-  close(exportsBlocks[0].base, 0.4, "its constant base reserves the tallest lower stack");
-  assert.equal(exportsBlocks[0].startIdx, 0);
-  assert.equal(exportsBlocks[0].endIdx, 10);
+  const shortBlocks = blocks.filter(function (block) { return block.id === "short"; });
+  assert.equal(shortBlocks.length, 1, "the record must not split when the lower work starts");
+  close(shortBlocks[0].base, 0.4, "its constant base reserves the tallest lower stack");
+  assert.equal(shortBlocks[0].startIdx, 0);
+  assert.equal(shortBlocks[0].endIdx, 11);
 });
 
 test("hatching follows the actual daily total, not the reserved empty base", () => {
   const blocks = stack([
-    assignment("core", "core", 0, 5, 40),
-    assignment("exports", "exports", 0, 10, 30)
-  ], { availability: 20, projectOrder: ["core", "exports"] });
-  const exports = byId(blocks).exports;
-  close(exports.base, 0.4, "reserved base");
-  assert.equal(exports.hatch.length, 2, "two day runs with different hatch heights");
+    assignment("long", "long", 5, 24, 40),
+    assignment("short", "short", 0, 11, 30)
+  ], { availability: 20 });
+  const short = byId(blocks).short;
+  close(short.base, 0.4, "reserved base");
+  assert.equal(short.hatch.length, 2, "two day runs with different hatch heights");
   assert.deepEqual(
-    exports.hatch.map(function (span) { return [span.start, span.end]; }),
-    [[0, 5], [6, 10]]
+    short.hatch.map(function (span) { return [span.start, span.end]; }),
+    [[0, 4], [5, 11]]
   );
-  close(exports.hatch[0].height, 0.3, "Core still under the record: the record's own 30% is over");
-  close(exports.hatch[1].height, 0.1, "Core gone: only 10% of the actual 30% total is over 20%");
+  close(short.hatch[0].height, 0.1, "no lower work yet: only 10% of the actual 30% total is over 20%");
+  close(short.hatch[1].height, 0.3, "the long record is under the record: its own 30% is over");
 });
 
-test("Example A: per-record anchoring splits touching records when lower work ends inside the run", () => {
+test("Example A: each record anchors on the largest lower stack it meets; touching records with different bases do not join", () => {
   const blocks = byId(stack([
     assignment("c1", "core", 0, 18, 40),
     assignment("e1", "exports", 7, 20, 60),
     assignment("e2", "exports", 21, 48, 60)
-  ], { projectOrder: ["core", "exports"] }));
+  ]));
+  close(blocks.e2.base, 0, "the longest record anchors at the bottom");
+  close(blocks.c1.base, 0, "the Core record does not overlap the longest records");
   close(blocks.e1.base, 0.4, "e1 lifts above Core");
-  close(blocks.e2.base, 0, "e2 drops to the bottom after Core ends");
   assert.equal(blocks.e1.joinRight, false, "different bases do not join");
   assert.equal(blocks.e2.joinLeft, false);
 });
 
-test("Example B: lower work resuming inside the run gives each record its own level", () => {
+test("Example B: the longest Exports record anchors, so the touching Exports pair shares base 0 and joins under returning Core", () => {
   const blocks = byId(stack([
     assignment("c1", "core", 0, 10, 40),
     assignment("e1", "exports", 30, 44, 60),
     assignment("e2", "exports", 45, 70, 60),
     assignment("c2", "core", 45, 60, 40)
-  ], { projectOrder: ["core", "exports"] }));
-  close(blocks.e1.base, 0, "the first Exports record sits at the bottom");
-  close(blocks.e2.base, 0.4, "the second lifts above the returning Core");
-  assert.equal(blocks.e1.joinRight, false);
-  assert.equal(blocks.e2.joinLeft, false);
+  ]));
+  close(blocks.e2.base, 0, "the longest record anchors at the bottom");
+  close(blocks.e1.base, 0, "the first Exports record also sits at the bottom");
+  close(blocks.c2.base, 0.6, "the returning Core record lays over Exports");
+  close(blocks.c1.base, 0, "the early Core record does not overlap anything placed before it");
+  assert.equal(blocks.e1.joinRight, true);
+  assert.equal(blocks.e2.joinLeft, true);
 });
 
-test("Example C: a lower share increasing inside the run steps the records upward", () => {
+test("Example C: equal-span lower shares anchor first, so the Exports records step upward", () => {
   const blocks = byId(stack([
     assignment("c1", "core", 0, 39, 20),
     assignment("c2", "core", 40, 65, 40),
     assignment("e1", "exports", 20, 39, 60),
     assignment("e2", "exports", 40, 65, 60)
-  ], { projectOrder: ["core", "exports"] }));
+  ]));
+  close(blocks.c1.base, 0, "the longest record anchors at the bottom");
+  close(blocks.c2.base, 0, "Core's second record starts after the first ends");
   close(blocks.e1.base, 0.2, "first record follows the 20% lower share");
   close(blocks.e2.base, 0.4, "second record follows the 40% lower share");
   assert.equal(blocks.e1.joinRight, false);
@@ -165,7 +183,8 @@ test("Example D: constant lower work gives one shared base and a seamless steppe
     assignment("c1", "core", 0, 50, 40),
     assignment("e1", "exports", 10, 29, 60),
     assignment("e2", "exports", 30, 50, 60)
-  ], { projectOrder: ["core", "exports"] }));
+  ]));
+  close(blocks.c1.base, 0, "the longest record anchors at the bottom");
   close(blocks.e1.base, 0.4, "e1 base");
   close(blocks.e2.base, 0.4, "e2 base");
   assert.equal(blocks.e1.joinRight, true);
@@ -178,7 +197,7 @@ test("an absence takes no stacked space, adds no load, is never hatched and neve
   const blocks = stack([
     assignment("leave", "leave", 0, 20, 100, { absence: true }),
     assignment("exports", "exports", 5, 15, 60)
-  ], { availability: 60, projectOrder: ["leave", "exports"] });
+  ], { availability: 60 });
   const map = byId(blocks);
   close(map.exports.base, 0, "the absence does not push work up");
   assert.deepEqual(map.exports.hatch, [], "the absence adds no load and triggers no hatch");
@@ -188,11 +207,11 @@ test("an absence takes no stacked space, adds no load, is never hatched and neve
   assert.equal(map.leave.joinLeft || map.leave.joinRight, false);
 });
 
-test("same-Project overlapping records stack in start, end, id order and keep whole bases", () => {
+test("same-Project overlapping records keep whole bases, equal spans ordered by earlier start", () => {
   const blocks = byId(stack([
     assignment("a", "project", 0, 10, 20),
     assignment("b", "project", 5, 15, 30)
-  ], { projectOrder: ["project"] }));
+  ]));
   close(blocks.a.base, 0, "the earlier record is at the bottom");
   close(blocks.b.base, 0.2, "the later record reserves the overlap even after day 10");
   assert.equal(blocks.b.startIdx, 5);
@@ -204,7 +223,7 @@ test("archived Assignments stay in the stack and contribute, but never join", ()
     assignment("old", "core", 0, 10, 40, { archived: true }),
     assignment("e1", "exports", 0, 9, 60),
     assignment("e2", "exports", 10, 20, 60)
-  ], { projectOrder: ["core", "exports"] });
+  ]);
   const map = byId(blocks);
   close(map.e1.base, 0.4, "archived lower work still reserves its stack");
   close(map.e2.base, 0.4, "e2 also reserves the archived lower work where they overlap");
@@ -217,7 +236,7 @@ test("archived Assignments stay in the stack and contribute, but never join", ()
   const archivedPair = byId(stack([
     assignment("a", "project", 0, 4, 60, { archived: true }),
     assignment("b", "project", 5, 9, 60)
-  ], { projectOrder: ["project"] }));
+  ]));
   assert.equal(archivedPair.a.joinRight, false, "an archived record never joins");
   assert.equal(archivedPair.b.joinLeft, false);
 });
@@ -227,7 +246,7 @@ test("a run of three touching records joins each touching pair that shares a bas
     assignment("a", "project", 0, 4, 60),
     assignment("b", "project", 5, 9, 60),
     assignment("c", "project", 10, 14, 60)
-  ], { projectOrder: ["project"] }));
+  ]));
   assert.equal(blocks.a.joinLeft, false);
   assert.equal(blocks.a.joinRight, true);
   assert.equal(blocks.b.joinLeft, true);
