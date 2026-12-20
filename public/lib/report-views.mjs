@@ -1,16 +1,16 @@
 /*
- * PACT report views: the seven views a report shows one at a time, and the rule
+ * PACT report views: the six views a report shows one at a time, and the rule
  * for which one a stored selection names.
  *
  * The list is the report's navigation panel, in its order: the merged By
- * project view, FTE-days by person, the merged By tag view, Allocation by
- * person, Allocation against capacity, and the two tag views last - the Tags
- * Catalog, then Tags by person. Each label names the view by its subject - or,
- * for By project and By tag, the subject both measures share - rather than by
- * the shape of the chart or table that draws it, which is what makes the panel
- * readable on its own. The report draws only the selected view, and the
- * selection is a view setting kept in the config, so returning to the report
- * resumes where the owner left off.
+ * project view, the merged By person view, the merged By tag view, Allocation
+ * against capacity, and the two tag views last - the Tags Catalog, then Tags by
+ * person. Each label names the view by its subject - for the three merged
+ * views, the subject both measures share - rather than by the shape of the
+ * chart or table that draws it, which is what makes the panel readable on its
+ * own. The report draws only the selected view, and the selection is a view
+ * setting kept in the config, so returning to the report resumes where the
+ * owner left off.
  *
  * A plain ES module with no imports, so the browser (public/app.js), the view
  * state (public/lib/view.mjs) and `node --test` read the same source.
@@ -18,9 +18,8 @@
 
 export const REPORT_VIEWS = Object.freeze([
   Object.freeze({ key: "by-project", label: "By project" }),
-  Object.freeze({ key: "by-person", label: "FTE-days by person" }),
+  Object.freeze({ key: "by-person", label: "By person" }),
   Object.freeze({ key: "by-tag", label: "By tag" }),
-  Object.freeze({ key: "allocation-by-person", label: "Allocation by person" }),
   Object.freeze({ key: "allocation", label: "Allocation against capacity" }),
   Object.freeze({ key: "tags-catalog", label: "Tags Catalog" }),
   Object.freeze({ key: "tags-by-person", label: "Tags by person" })
@@ -34,7 +33,8 @@ export const REPORT_VIEW_DEFAULT = REPORT_VIEWS[0].key;
 // it used to be, never silently in the other one.
 export const REPORT_VIEW_MIGRATIONS = Object.freeze({
   "allocation-by-tag": Object.freeze({ key: "by-tag", measure: "allocation" }),
-  "allocation-by-project": Object.freeze({ key: "by-project", measure: "allocation" })
+  "allocation-by-project": Object.freeze({ key: "by-project", measure: "allocation" }),
+  "allocation-by-person": Object.freeze({ key: "by-person", measure: "allocation" })
 });
 
 // Whether a stored value names one of the views at all. Anything else - a
@@ -74,6 +74,13 @@ export function migratedReportProjectMeasure(value) {
   return migration && migration.key === "by-project" ? migration.measure : null;
 }
 
+// The same for By person: an old Allocation by person selection opens the
+// merged person page in Allocation measure.
+export function migratedReportPersonMeasure(value) {
+  const migration = reportViewMigration(value);
+  return migration && migration.key === "by-person" ? migration.measure : null;
+}
+
 // The label a view's panel entry wears, from the one list, so the panel can
 // never say two different things for one view.
 export function reportViewLabel(value) {
@@ -110,6 +117,13 @@ export const REPORT_PROJECT_MEASURE_DEFAULT = REPORT_MEASURE_DEFAULT;
 export function isReportProjectMeasure(value) { return isReportMeasure(value); }
 export function normalizeReportProjectMeasure(value) { return normalizeReportMeasure(value); }
 
+// The By person view's own measure setting, independent from the other two.
+// By person is Table-only, so it has no display mode of its own.
+export const REPORT_PERSON_MEASURES = REPORT_MEASURES;
+export const REPORT_PERSON_MEASURE_DEFAULT = REPORT_MEASURE_DEFAULT;
+export function isReportPersonMeasure(value) { return isReportMeasure(value); }
+export function normalizeReportPersonMeasure(value) { return normalizeReportMeasure(value); }
+
 // The heading a view draws. A merged page names the active measure in its
 // heading while its panel entry stays the subject both measures share; every
 // other view's heading is its label.
@@ -124,6 +138,11 @@ export function reportViewHeading(value, measure) {
     return normalizeReportProjectMeasure(measure) === "allocation"
       ? "Allocation by project"
       : "FTE-days by project";
+  }
+  if (key === "by-person") {
+    return normalizeReportPersonMeasure(measure) === "allocation"
+      ? "Allocation by person"
+      : "FTE-days by person";
   }
   const entry = REPORT_VIEWS.find(function (e) { return e.key === key; });
   return entry ? entry.label : REPORT_VIEWS[0].label;

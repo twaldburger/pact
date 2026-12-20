@@ -30,9 +30,10 @@
  *     selection matching no Project the Filter leaves, is its own empty state.
  *     Filtered rows and totals cover only the matching Projects while Of plan
  *     and the Allocation denominator stay the whole plan's.
- *   - Allocation by person reads that matrix as a share of what each person
- *     offers in the same stretch, so 100% is that person's own ceiling. A
- *     bucket they offer nothing in has no share at all, and reads as null.
+ *   - The By person view's Allocation measure reads that matrix as a share of
+ *     what each person offers in the same stretch, so 100% is that person's own
+ *     ceiling. A bucket they offer nothing in has no share at all, and reads as
+ *     null.
  *   - The By tag view's Allocation measure reads the same selected tag blocks
  *     over the capacity the whole plan offers in the same stretch. One
  *     denominator for every row, so a key's subtotal is that dimension's share
@@ -848,6 +849,37 @@ function projectTagSelection(plan, projectRows) {
 }
 
 /*
+ * The By person view's tag choice: the shared People-tag selection narrows the
+ * People, as an allow-list of tag identities. Every offered tag selected is no
+ * filter at all, untagged People included; otherwise a Person matches when they
+ * carry at least one selected tag, whatever the weights, and a matching Person
+ * stays whole. Nothing ticked, or nothing matching after the Filter, is a clear
+ * state of its own.
+ */
+function personTagSelection(plan, personRows) {
+  const offered = tagChoices(plan, ["people"]);
+  const selected = tagSelection(plan, ["people"]);
+  const active = offered.length > 0 && selected.length < offered.length;
+  if (!active) {
+    return { active: false, state: "all", offered: offered.length, selected: selected.length, rows: personRows };
+  }
+  if (selected.length === 0) {
+    return { active: true, state: "none-selected", offered: offered.length, selected: 0, rows: [] };
+  }
+  const wanted = new Set(selected);
+  const rows = personRows.filter(function (row) {
+    return row.tagIdentities.some(function (tag) { return wanted.has(tag); });
+  });
+  return {
+    active: true,
+    state: rows.length > 0 ? "filtered" : "no-matches",
+    offered: offered.length,
+    selected: selected.length,
+    rows: rows
+  };
+}
+
+/*
  * The whole report: the buckets, the three pivots and the chart, from a
  * filtered view and the plan it was filtered from.
  *
@@ -965,6 +997,9 @@ export function reportContent(view, plan, options) {
       id: p.id,
       name: p.name,
       tags: sortedTags(Array.isArray(p.tags) ? p.tags : []),
+      // The identity each tag groups under, with any weight taken off, read
+      // for the shared People-tag allow-list.
+      tagIdentities: recordTagReadings(p).map(function (reading) { return reading.identity; }),
       cells: cells,
       total: sum(cells),
       offeredCells: offeredCells,
@@ -1141,35 +1176,51 @@ export function reportContent(view, plan, options) {
     }
   };
 
-  // --- allocation by person: each person's FTE-days over what they offer -----
+  // --- the By person view's own tag choice and both measures ----------------
   //
-  // The by-person matrix read as shares: one denominator throughout, the same
-  // person's offer in the same bucket, so 100% is their own ceiling whatever
-  // their Availability. A row's total is the period figure, not the sum of the
-  // cells - percentages do not add - so it is read from the offer over the
-  // period rather than accumulated bucket by bucket. A bucket a person offers
-  // nothing in (a day off, a weekend day) has no share to state, and is null
-  // rather than an Infinity or a 0% that would claim they filled nothing.
-  const allocationCells = buckets.map(function (_, i) {
-    return capacityBuckets[i] > 0 ? personBuckets[i] / capacityBuckets[i] : null;
+  // The shared People-tag choice is an allow-list over whole People: the rows
+  // and totals below cover the matching People in view order, while each row's
+  // Of plan stays its share of the whole plan's FTE-days. Under Allocation each
+  // row still divides by that person's own offer, so 100% is their own ceiling;
+  // a bucket they offer nothing in has no share to state and is null. A row's
+  // Allocation total is the period figure, not the sum of the cells. The Total
+  // row's Allocation cells and its Allocation/Of offer figure read the matching
+  // rows over the matching People's own offer, per bucket and over the period.
+  const personFilter = personTagSelection(plan, personRows);
+  const shownPersonRows = personFilter.rows;
+  const shownPersonBuckets = buckets.map(function (_, i) {
+    return shownPersonRows.reduce(function (s, r) { return s + r.cells[i]; }, 0);
   });
-  const allocationRows = personRows.map(function (r) {
-    return {
-      id: r.id,
-      name: r.name,
-      tags: r.tags,
-      cells: r.cells.map(function (value, i) {
+  const shownPersonTotal = sum(shownPersonBuckets);
+  const shownPersonOfferedCells = buckets.map(function (_, i) {
+    return shownPersonRows.reduce(function (s, r) { return s + r.offeredCells[i]; }, 0);
+  });
+  const shownPersonOffered = sum(shownPersonOfferedCells);
+  const shownPersonShare = planTotal > 0 ? shownPersonTotal / planTotal : 0;
+  const shownPersonAllocCells = shownPersonBuckets.map(function (value, i) {
+    return shownPersonOfferedCells[i] > 0 ? value / shownPersonOfferedCells[i] : null;
+  });
+  const shownPersonAllocTotal = shownPersonOffered > 0
+    ? shownPersonTotal / shownPersonOffered
+    : null;
+  function withAllocation(r) {
+    return Object.assign({}, r, {
+      allocCells: r.cells.map(function (value, i) {
         return r.offeredCells[i] > 0 ? value / r.offeredCells[i] : null;
       }),
-      total: r.offered > 0 ? r.pct : null
-    };
-  });
+      allocTotal: r.offered > 0 ? r.pct : null
+    });
+  }
+  const allocationPersonRows = shownPersonRows.map(withAllocation);
   const byPersonTotal = {
-    cells: personBuckets,
-    total: planTotal,
-    offeredCells: capacityBuckets,
-    offered: offeredTotal,
-    pct: offeredTotal > 0 ? planTotal / offeredTotal : 0
+    cells: shownPersonBuckets,
+    total: shownPersonTotal,
+    share: shownPersonShare,
+    offeredCells: shownPersonOfferedCells,
+    offered: shownPersonOffered,
+    pct: shownPersonOffered > 0 ? shownPersonTotal / shownPersonOffered : 0,
+    allocCells: shownPersonAllocCells,
+    allocTotal: shownPersonAllocTotal
   };
 
   // --- allocation by tag: the same blocks, over the plan's whole capacity ----
@@ -1247,22 +1298,36 @@ export function reportContent(view, plan, options) {
       matching: shownRows.length
     },
     byPerson: {
-      rows: personRows,
+      rows: allocationPersonRows,
+      // The plan's own all-People reading, kept beside the filtered rows for
+      // queries that still answer for every Person in the view.
+      allRows: personRows.map(withAllocation),
+      allTotal: {
+        cells: personBuckets,
+        total: planTotal,
+        share: planTotal > 0 ? 1 : 0,
+        offeredCells: capacityBuckets,
+        offered: offeredTotal,
+        pct: offeredTotal > 0 ? planTotal / offeredTotal : 0,
+        allocCells: buckets.map(function (_, i) {
+          return capacityBuckets[i] > 0 ? personBuckets[i] / capacityBuckets[i] : null;
+        }),
+        allocTotal: offeredTotal > 0 ? planTotal / offeredTotal : null
+      },
       total: byPersonTotal
     },
-    // Each project as a share of the capacity the plan offers, the same reading
-    // its person and tag counterparts carry.
-    allocationByProject: allocationByProject,
-    allocationByPerson: {
-      rows: allocationRows,
-      // Everything allocated over everything offered, per bucket and over the
-      // period: the same measure the rows carry, with the period figure the
-      // by-person total already reads.
-      total: {
-        cells: allocationCells,
-        total: offeredTotal > 0 ? byPersonTotal.pct : null
-      }
+    // The By person tag choice's state: whether the shared choice narrows the
+    // rows, whether the view has rows to draw, and how the subtitle words it.
+    personFilter: {
+      active: personFilter.active,
+      state: personFilter.state,
+      offered: personFilter.offered,
+      selected: personFilter.selected,
+      matching: shownPersonRows.length
     },
+    // Each project as a share of the capacity the plan offers, the same reading
+    // its tag counterpart carries.
+    allocationByProject: allocationByProject,
     byTag: {
       rows: tagList,
       total: { cells: projectBuckets, total: planTotal }

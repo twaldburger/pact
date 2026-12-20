@@ -979,6 +979,36 @@ h1, h2, h3, p { margin: 0; }
   font-stretch: var(--wd-title);
 }
 
+/* A merged view's header: the title top-left and the measure/mode switches
+   top-right, both starting on the same line, with the subtitle on its own row
+   across the full width so it never overlaps the switches. Non-merged views
+   keep the plain heading-then-subtitle flow in .report__section. */
+.report__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-2);
+  min-width: 0;
+}
+
+.report__header .report__heading {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.report__header .report__controls {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.report__header .report__sub {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
 /* The line under a view's heading and the one under its content wear one
    treatment: both are a quiet note beside the figures. */
 .report__sub,
@@ -1457,34 +1487,35 @@ h1, h2, h3, p { margin: 0; }
   border-top: 1.5px solid var(--signal);
 }
 
-/* The By tag and By project views' head: the chooser takes the room it needs,
-   and the two lean switches - measure first, then Table / Area - sit in one
-   right-aligned control group. Both keep the Plan/Report switch's segmented
-   shape at the chip row's compact type, their bottoms aligned with the
-   chooser's Tags row, and they wrap together on narrow widths rather than
-   overlapping the chips. */
+/* The merged views' header controls and chooser: the two lean switches -
+   measure first, then Table / Area where the view has a mode - sit in one
+   right-aligned group at the top-right of the header. Both keep the
+   Plan/Report switch's segmented shape at the chip row's compact type. */
+/* The shared Keys/Tags chooser takes its own full-width row below the view
+   header; the measure/mode switches no longer share this row. */
 .report-tagbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: var(--sp-3);
   min-width: 0;
 }
 
 .report-tagbar .report-taghead {
-  flex: 1 1 18rem;
+  flex: 1 1 100%;
   min-width: 0;
 }
 
+/* The header's right-hand switch group: top-aligned with the view title and
+   right-aligned with the content below, wrapping its own switches on narrow
+   widths. */
 .report-tagcontrols {
   flex: 0 1 auto;
   max-width: 100%;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: var(--sp-3);
-  margin-left: auto;
 }
 
 .report-mode {
@@ -1531,16 +1562,17 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* The report's table-card stacks: By tag's one bordered table card per key, or
-   one area card per key in the same order, and By project's single compact
-   table card. The stack is one horizontal scrollport, so wide tables scroll
-   together and stay lined up column for column; each card is at least the
-   stack's width and grows to its table's shared column plan. It is also the
-   size container the shared column plan measures its widths against, so the
-   columns shrink with the report before the scrollport has to take over. The
-   table inside a card drops its own frame so the card is the only border, and
-   keeps its sticky name column. */
+   one area card per key in the same order, and By project's and By person's
+   single compact table card. The stack is one horizontal scrollport, so wide
+   tables scroll together and stay lined up column for column; each card is at
+   least the stack's width and grows to its table's shared column plan. It is
+   also the size container the shared column plan measures its widths against,
+   so the columns shrink with the report before the scrollport has to take
+   over. The table inside a card drops its own frame so the card is the only
+   border, and keeps its sticky name column. */
 .report-tagcards,
-.report-projecttable {
+.report-projecttable,
+.report-persontable {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
@@ -1550,7 +1582,8 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .report-tagcards > .report-card,
-.report-projecttable > .report-card {
+.report-projecttable > .report-card,
+.report-persontable > .report-card {
   width: max-content;
   min-width: 100%;
 }
@@ -1582,7 +1615,8 @@ h1, h2, h3, p { margin: 0; }
 
 .report-tagcard .report-tablewrap,
 .report-tagcards__total .report-tablewrap,
-.report-projectcard .report-tablewrap {
+.report-projectcard .report-tablewrap,
+.report-personcard .report-tablewrap {
   overflow: visible;
   border: 0;
   border-radius: 0;
@@ -1675,6 +1709,22 @@ h1, h2, h3, p { margin: 0; }
 
 @media (max-width: 56rem) {
   .report-areagrid { grid-template-columns: 1fr; }
+
+  /* Narrow widths wrap the switch group onto its own row below the title so
+     the two never overlap and the subtitle follows them. */
+  .report__header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report__header .report__controls {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .report__header .report__sub {
+    grid-row: 3;
+  }
 }
 
 /* Board --------------------------------------------------------------------- */

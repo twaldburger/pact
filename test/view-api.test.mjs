@@ -75,6 +75,7 @@ test("a changed view is stored and read back", async () => {
     reportTagMode: "area",
     reportProjectMeasure: "allocation",
     reportProjectMode: "area",
+    reportPersonMeasure: "allocation",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
     weekends: true,
@@ -261,6 +262,14 @@ test("a stored old allocation-by-tag view opens the merged By tag page in Alloca
   assert.equal(project.body.reportView, "by-project");
   assert.equal(project.body.reportProjectMeasure, "allocation");
   assert.equal(project.body.reportTagMeasure, "fte");
+  // The old Allocation by person view opens By person in Allocation measure
+  // and leaves the other two merged views' measures alone.
+  fs.writeFileSync(configFile, JSON.stringify({ view: { reportView: "allocation-by-person" } }, null, 2) + "\n");
+  const person = await api(base, "GET", "/api/view");
+  assert.equal(person.body.reportView, "by-person");
+  assert.equal(person.body.reportPersonMeasure, "allocation");
+  assert.equal(person.body.reportProjectMeasure, "fte");
+  assert.equal(person.body.reportTagMeasure, "fte");
 });
 
 test("the by-tag measure is stored and defaulted like its display mode", async () => {
@@ -270,6 +279,19 @@ test("the by-tag measure is stored and defaulted like its display mode", async (
   const unknown = await api(base, "POST", "/api/view", { reportTagMeasure: "percent" });
   assert.equal(unknown.body.reportTagMeasure, "fte");
   assert.equal(unknown.body.reportTagMode, "table");
+});
+
+test("the By person measure is stored independently of the other merged views'", async () => {
+  const { base } = await server();
+  await api(base, "POST", "/api/view", { reportTagMeasure: "allocation", reportProjectMeasure: "allocation" });
+  const stored = await api(base, "POST", "/api/view", { reportPersonMeasure: "allocation" });
+  assert.equal(stored.body.reportPersonMeasure, "allocation");
+  assert.equal(stored.body.reportProjectMeasure, "allocation");
+  assert.equal(stored.body.reportTagMeasure, "allocation");
+  const unknown = await api(base, "POST", "/api/view", { reportPersonMeasure: "percent" });
+  assert.equal(unknown.body.reportPersonMeasure, "fte");
+  // By person is Table-only: reportPersonMode is not part of the stored view.
+  assert.equal("reportPersonMode" in unknown.body, false);
 });
 
 test("the By project measure and mode are stored independently of By tag's", async () => {

@@ -8,6 +8,7 @@ import {
   normalizeReportView,
   migratedReportTagMeasure,
   migratedReportProjectMeasure,
+  migratedReportPersonMeasure,
   reportViewLabel,
   reportViewHeading,
   REPORT_MEASURES,
@@ -29,17 +30,20 @@ import {
   REPORT_PROJECT_MODES,
   REPORT_PROJECT_MODE_DEFAULT,
   isReportProjectMode,
-  normalizeReportProjectMode
+  normalizeReportProjectMode,
+  REPORT_PERSON_MEASURES,
+  REPORT_PERSON_MEASURE_DEFAULT,
+  isReportPersonMeasure,
+  normalizeReportPersonMeasure
 } from "../public/lib/report-views.mjs";
 
-/* --- the eight views ----------------------------------------------------- */
+/* --- the six views ------------------------------------------------------ */
 
-test("a report has seven views, in the panel's order, with the names the owner chose", () => {
+test("a report has six views, in the panel's order, with the names the owner chose", () => {
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.label), [
     "By project",
-    "FTE-days by person",
+    "By person",
     "By tag",
-    "Allocation by person",
     "Allocation against capacity",
     "Tags Catalog",
     "Tags by person"
@@ -48,16 +52,15 @@ test("a report has seven views, in the panel's order, with the names the owner c
     "by-project",
     "by-person",
     "by-tag",
-    "allocation-by-person",
     "allocation",
     "tags-catalog",
     "tags-by-person"
   ]);
-  assert.equal(REPORT_VIEWS.length, 7);
+  assert.equal(REPORT_VIEWS.length, 6);
 });
 
-test("the merged By project and By tag views replace their separate Allocation entries", () => {
-  ["allocation-by-tag", "allocation-by-project"].forEach((key) => {
+test("the merged By project, By person and By tag views replace their separate Allocation entries", () => {
+  ["allocation-by-tag", "allocation-by-project", "allocation-by-person"].forEach((key) => {
     assert.equal(REPORT_VIEWS.some((entry) => entry.key === key), false, key);
     assert.equal(isReportViewKey(key), false, key);
   });
@@ -65,35 +68,42 @@ test("the merged By project and By tag views replace their separate Allocation e
   assert.equal(byTag.label, "By tag");
   const byProject = REPORT_VIEWS.find((entry) => entry.key === "by-project");
   assert.equal(byProject.label, "By project");
+  const byPerson = REPORT_VIEWS.find((entry) => entry.key === "by-person");
+  assert.equal(byPerson.label, "By person");
   // Each old view opens its merged page in the measure it used to be, and the
-  // two migrations never cross over into the other view's measure.
+  // three migrations never cross over into another view's measure.
   assert.equal(normalizeReportView("allocation-by-tag"), "by-tag");
   assert.equal(migratedReportTagMeasure("allocation-by-tag"), "allocation");
   assert.equal(migratedReportProjectMeasure("allocation-by-tag"), null);
+  assert.equal(migratedReportPersonMeasure("allocation-by-tag"), null);
   assert.equal(normalizeReportView("allocation-by-project"), "by-project");
   assert.equal(migratedReportProjectMeasure("allocation-by-project"), "allocation");
   assert.equal(migratedReportTagMeasure("allocation-by-project"), null);
-  ["by-tag", "by-project"].forEach((key) => {
+  assert.equal(migratedReportPersonMeasure("allocation-by-project"), null);
+  assert.equal(normalizeReportView("allocation-by-person"), "by-person");
+  assert.equal(migratedReportPersonMeasure("allocation-by-person"), "allocation");
+  assert.equal(migratedReportTagMeasure("allocation-by-person"), null);
+  assert.equal(migratedReportProjectMeasure("allocation-by-person"), null);
+  ["by-tag", "by-project", "by-person"].forEach((key) => {
     assert.equal(migratedReportTagMeasure(key), null, key);
     assert.equal(migratedReportProjectMeasure(key), null, key);
+    assert.equal(migratedReportPersonMeasure(key), null, key);
   });
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-tag"].key, "by-tag");
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-tag"].measure, "allocation");
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-project"].key, "by-project");
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-project"].measure, "allocation");
+  assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-person"].key, "by-person");
+  assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-person"].measure, "allocation");
 });
 
 test("the views stay grouped by subject, with each merged view among them", () => {
-  const index = (key) => REPORT_VIEWS.findIndex((entry) => entry.key === key);
   assert.equal(REPORT_VIEWS[0].key, "by-project");
   assert.equal(REPORT_VIEWS[1].key, "by-person");
   assert.equal(REPORT_VIEWS[2].key, "by-tag");
-  assert.equal(REPORT_VIEWS[3].key, "allocation-by-person");
-  assert.equal(REPORT_VIEWS[4].key, "allocation");
-  assert.deepEqual(REPORT_VIEWS.slice(5).map((entry) => entry.key),
+  assert.equal(REPORT_VIEWS[3].key, "allocation");
+  assert.deepEqual(REPORT_VIEWS.slice(4).map((entry) => entry.key),
     ["tags-catalog", "tags-by-person"]);
-  assert.ok(index("by-person") < index("allocation-by-person"));
-  assert.ok(index("by-project") < index("by-tag"));
 });
 
 test("every name says what the view shows, and no two say the same thing", () => {
@@ -158,9 +168,12 @@ test("each merged heading names the active measure, while its rail label stays i
   // A malformed measure falls back to FTE-days, like every setting.
   assert.equal(reportViewHeading("by-tag", "nope"), "FTE-days by tag");
   assert.equal(reportViewHeading("by-project", "nope"), "FTE-days by project");
+  assert.equal(reportViewLabel("by-person"), "By person");
+  assert.equal(reportViewHeading("by-person", "fte"), "FTE-days by person");
+  assert.equal(reportViewHeading("by-person", "allocation"), "Allocation by person");
+  assert.equal(reportViewHeading("by-person", "nope"), "FTE-days by person");
   // Other views' headings are their own labels, whatever the measure.
   assert.equal(reportViewHeading("allocation", "fte"), "Allocation against capacity");
-  assert.equal(reportViewHeading("by-person", "allocation"), "FTE-days by person");
 });
 
 test("the By tag view has two measures, FTE-days by default, and anything else falls back", () => {
@@ -181,6 +194,12 @@ test("the By tag view has two measures, FTE-days by default, and anything else f
   assert.equal(REPORT_PROJECT_MEASURE_DEFAULT, "fte");
   assert.equal(isReportProjectMeasure("allocation"), true);
   assert.equal(normalizeReportProjectMeasure("nope"), "fte");
+  // By person has its own measure and no display mode of its own.
+  assert.deepEqual(REPORT_PERSON_MEASURES, REPORT_TAG_MEASURES);
+  assert.equal(REPORT_PERSON_MEASURE_DEFAULT, "fte");
+  assert.equal(isReportPersonMeasure("allocation"), true);
+  assert.equal(normalizeReportPersonMeasure("allocation"), "allocation");
+  assert.equal(normalizeReportPersonMeasure("nope"), "fte");
 });
 
 /* --- the merged views' display modes ------------------------------------- */

@@ -266,6 +266,8 @@ test("the By project chooser matches By tag and shares its stored selection", { 
       var rows = [].slice.call(document.querySelectorAll('.report-taghead__row'));
       var controls = document.querySelector('.report-tagcontrols');
       var groups = [].slice.call(document.querySelectorAll('.report-mode'));
+      var heading = document.querySelector('.report__heading');
+      var sub = document.querySelector('.report__sub');
       var content = document.querySelector('.report-projecttable');
       return {
         rows: rows.map(function (r) { return r.querySelector('.report-taghead__label').textContent.trim(); }),
@@ -286,7 +288,11 @@ test("the By project chooser matches By tag and shares its stored selection", { 
         measure: rect(groups[0]),
         mode: rect(groups[1]),
         controls: rect(controls),
-        contentTop: content ? rect(content).top : null
+        heading: rect(heading),
+        sub: rect(sub),
+        barHasControls: bar.contains(controls),
+        contentTop: content ? rect(content).top : null,
+        contentRight: content ? rect(content).right : null
       };
     })()`);
     assert.deepEqual(initial.rows, ["Keys", "Tags"]);
@@ -297,10 +303,22 @@ test("the By project chooser matches By tag and shares its stored selection", { 
     assert.equal(initial.groupCount, 2, "By project draws a third switch beside measure and Table/Area");
     assert.equal(initial.chipFont, initial.modeFont, "the switches are not the chip row's type");
     assert.ok(initial.measure.right <= initial.mode.left - 1, "measure is not left of Table/Area");
-    assert.ok(initial.head.right <= initial.measure.left - 1, "the switches overlap the chooser");
-    assert.ok(Math.abs(initial.controls.right - initial.bar.right) <= 1, "the controls are not at the right of the bar");
-    assert.ok(Math.abs(initial.controls.bottom - initial.tagsRow.bottom) <= 2,
-      "the controls are not bottom-aligned with the Tags row");
+    // The switches sit top-right in the view header, top-aligned with the view
+    // title and right-aligned with the table content below; the chooser keeps
+    // its own full-width row beneath the header.
+    assert.equal(initial.barHasControls, false, "the switches still sit in the chooser bar");
+    assert.ok(Math.abs(initial.controls.top - initial.heading.top) <= 1,
+      "the switches are not top-aligned with the view title");
+    assert.ok(Math.abs(initial.controls.right - initial.contentRight) <= 2,
+      "the control group is not right-aligned with the table content");
+    assert.ok(initial.head.right <= initial.controls.right + 1);
+    assert.ok(initial.controls.left >= initial.heading.right - 1, "the switches overlap the title");
+    assert.ok(initial.controls.top <= initial.sub.bottom, "the switches are not in the header above the subtitle");
+    assert.ok(Math.abs(initial.head.left - initial.bar.left) <= 1 &&
+      Math.abs(initial.head.right - initial.bar.right) <= 1,
+      "the chooser does not take the full width below the header");
+    assert.ok(initial.head.top >= Math.max(initial.heading.bottom, initial.controls.bottom) - 1,
+      "the chooser is not below the header");
     assert.ok(initial.contentTop >= initial.head.bottom, "the content sits above the chooser");
 
     const initialStates = await chipStates(browser);
@@ -455,22 +473,29 @@ test("the By project chooser matches By tag and shares its stored selection", { 
       var bar = document.querySelector('.report-tagbar');
       var head = document.querySelector('.report-taghead');
       var controls = document.querySelector('.report-tagcontrols');
+      var heading = document.querySelector('.report__heading');
+      var sub = document.querySelector('.report__sub');
       var content = document.querySelector('.report-projecttable');
       function overlaps(a, b) {
         return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
           Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
       }
       return {
-        overlaps: overlaps(rect(head), rect(controls)),
-        headInside: rect(head).right <= rect(bar).right + 1,
-        controlsInside: rect(controls).right <= rect(bar).right + 1,
-        contentBelow: rect(content).top >= Math.max(rect(head).bottom, rect(controls).bottom)
+        titleOverlap: overlaps(rect(heading), rect(controls)),
+        subOverlap: overlaps(rect(sub), rect(controls)),
+        chooserOverlap: overlaps(rect(head), rect(controls)),
+        headInside: rect(head).right <= rect(bar).right + 1 && rect(head).left >= rect(bar).left - 1,
+        controlsInside: rect(controls).left >= rect(heading).left - 1 &&
+          rect(controls).right <= document.querySelector('.report__section').getBoundingClientRect().right + 1,
+        contentBelow: rect(content).top >= Math.max(rect(head).bottom, rect(controls).bottom, rect(sub).bottom)
       };
     })()`);
-    assert.equal(narrowBar.overlaps, false, "the switches overlap the chooser at a narrow width");
+    assert.equal(narrowBar.titleOverlap, false, "the switches overlap the title at a narrow width");
+    assert.equal(narrowBar.subOverlap, false, "the switches overlap the subtitle at a narrow width");
+    assert.equal(narrowBar.chooserOverlap, false, "the switches overlap the chooser at a narrow width");
     assert.equal(narrowBar.headInside, true);
     assert.equal(narrowBar.controlsInside, true);
-    assert.equal(narrowBar.contentBelow, true, "the narrow content sits under the chooser bar");
+    assert.equal(narrowBar.contentBelow, true, "the narrow content sits under the header and chooser");
     await browser.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   } finally {
     await browser.kill();

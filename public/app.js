@@ -42,11 +42,13 @@ import {
   REPORT_TAG_MODE_DEFAULT,
   REPORT_PROJECT_MEASURE_DEFAULT,
   REPORT_PROJECT_MODE_DEFAULT,
+  REPORT_PERSON_MEASURE_DEFAULT,
   normalizeReportView,
   normalizeReportTagMeasure,
   normalizeReportTagMode,
   normalizeReportProjectMeasure,
   normalizeReportProjectMode,
+  normalizeReportPersonMeasure,
   reportViewHeading,
   reportViewLabel
 } from "./lib/report-views.mjs";
@@ -333,7 +335,7 @@ var zoomButtons = [];
 // on load. Separate, so moving the grid to Day never turns the report into
 // 365 columns; the four levels are the report's time buckets.
 var reportZoom = ZOOM_DEFAULT;
-// Which of the report's seven views is showing, as the left panel's selection.
+// Which of the report's six views is showing, as the left panel's selection.
 // One of the view settings kept in the config and restored on load; the report
 // draws this view alone. Never written to the plan.
 var reportView = REPORT_VIEW_DEFAULT;
@@ -344,6 +346,9 @@ var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;
 // merged view remembers what the owner last chose there.
 var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;
 var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;
+// The By person view's own measure, kept apart from the other merged views'
+// so each remembers what the owner last chose there. By person is Table-only.
+var reportPersonMeasure = REPORT_PERSON_MEASURE_DEFAULT;
 // The row height and the geometry derived from it. One of the view settings
 // kept in the config and restored on load; never written to the plan.
 var rowHeight = ROW_HEIGHT_DEFAULT;
@@ -5304,7 +5309,9 @@ var REPORT_TOTAL_COL = "report-table__num report-table__total";
 // share the Of plan wording; the Total column changes meaning with the measure.
 var REPORT_TOTAL_FTE_TITLE = "Total FTE-days over the period.";
 var REPORT_TOTAL_ALLOC_TITLE = "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.";
+var REPORT_TOTAL_OFFER_TITLE = "Share of what is offered over the period; a row is the person's own offer, Total is the matching people's offer, and above 100% is over-allocation.";
 var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days.";
+var REPORT_OF_OFFER_TITLE = "The person's FTE-days against the FTE-days they offer over the period";
 
 function reportTotalCell(value) {
   return { text: reportFigure(value), cls: REPORT_TOTAL_COL };
@@ -5366,14 +5373,26 @@ function reportTable(headers, rows, modifier, cols) {
   return wrap;
 }
 
-function reportSection(title, sub) {
+function reportSection(title, sub, controls) {
   var sec = el("section", "report__section");
   var heading = el("h2", "report__heading");
   heading.textContent = title;
-  sec.appendChild(heading);
   var note = el("p", "report__sub");
   note.textContent = sub;
-  sec.appendChild(note);
+  // A merged view passes its measure/mode switches: they sit at the top-right
+  // of the view header, top-aligned with the title and right-aligned with the
+  // content below, while the title and subtitle stay left and never overlap
+  // them. Every other view keeps the plain heading-then-subtitle layout.
+  if (controls) {
+    var header = el("div", "report__header");
+    header.appendChild(heading);
+    header.appendChild(controls);
+    header.appendChild(note);
+    sec.appendChild(header);
+  } else {
+    sec.appendChild(heading);
+    sec.appendChild(note);
+  }
   return sec;
 }
 
@@ -5582,13 +5601,13 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its seven views at a time, from the plan the
+/* The report's own content: one of its six views at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
  * writes is the tags a tag view does not list - the shared chips' choice,
  * stored in the plan like the holidays. The rail is drawn beside it and lists
- * those seven views - the plan's own panel, folded by the same control and
+ * those six views - the plan's own panel, folded by the same control and
  * remembering the same collapsed state. */
 function renderReport() {
   tl.classList.add("is-report");
@@ -5710,12 +5729,14 @@ function reportTagModeSwitch() {
     reportTagMode, selectReportTagMode);
 }
 
-// The one right-aligned control group both merged views put above their
-// content, measure first and mode second.
-function reportSwitchGroup(measureSwitch, modeSwitch) {
+// The one control group each merged view puts at the top-right of its header,
+// measure first and mode second. By person is Table-only, so it passes its
+// measure switch alone.
+function reportSwitchGroup() {
   var controls = el("div", "report-tagcontrols");
-  controls.appendChild(measureSwitch);
-  controls.appendChild(modeSwitch);
+  [].slice.call(arguments).forEach(function (switcher) {
+    if (switcher) controls.appendChild(switcher);
+  });
   return controls;
 }
 
@@ -5737,6 +5758,16 @@ function reportProjectModeSwitch() {
 
 function reportProjectControls() {
   return reportSwitchGroup(reportProjectMeasureSwitch(), reportProjectModeSwitch());
+}
+
+function reportPersonMeasureSwitch() {
+  return reportModeSwitch("Measure", "data-measure",
+    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    reportPersonMeasure, selectReportPersonMeasure);
+}
+
+function reportPersonControls() {
+  return reportSwitchGroup(reportPersonMeasureSwitch());
 }
 
 // A press remembers the choice as the report's own view setting, so a reload or
@@ -5790,12 +5821,24 @@ function selectReportProjectMode(mode, pressedWithKeyboard) {
   persistView();
 }
 
+function selectReportPersonMeasure(measure, pressedWithKeyboard) {
+  var next = normalizeReportPersonMeasure(measure);
+  if (next === reportPersonMeasure) return;
+  reportPersonMeasure = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-measure="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
 // The bucket the report draws, as the sentences below name it.
 function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the seven views ---------------------------------------------------- */
+/* --- the six views ------------------------------------------------------ */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -5803,7 +5846,6 @@ function reportBucketWord() {
 function reportViewSection(model) {
   if (reportView === "by-person") return reportPersonSection(model);
   if (reportView === "by-tag") return reportTagSection(model);
-  if (reportView === "allocation-by-person") return reportAllocationPersonSection(model);
   if (reportView === "allocation") return reportAllocationSection(model);
   if (reportView === "tags-catalog") return reportCatalogSection(model);
   if (reportView === "tags-by-person") return reportTagsByPersonSection(model);
@@ -5826,10 +5868,11 @@ function reportBucketHeaders(model) {
 // delivery projects, under either measure. FTE-days reads each project's own
 // days; Allocation reads each project's share of the capacity the plan offers
 // in the same bucket and over the period, with Of plan the plan's own FTE-day
-// share in both. The shared Keys and Tags chooser sits at the left of the bar
-// with the measure and mode switches at its right; the shared Project-tag
-// choice narrows the rows to matching Projects, and nothing ticked or nothing
-// matching draws a clear empty state instead of a table or chart.
+// share in both. The measure and mode switches sit at the top-right of the view
+// header; the shared Keys and Tags chooser takes its own full-width row below
+// the header. The shared Project-tag choice narrows the rows to matching
+// Projects, and nothing ticked or nothing matching draws a clear empty state
+// instead of a table or chart.
 function reportProjectSection(model) {
   var measure = reportProjectMeasure;
   var allocation = measure === "allocation";
@@ -5860,10 +5903,9 @@ function reportProjectSection(model) {
         "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
         "total FTE-days.";
   }
-  var section = reportSection(reportViewHeading("by-project", measure), sub);
+  var section = reportSection(reportViewHeading("by-project", measure), sub, reportProjectControls());
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["projects"]));
-  bar.appendChild(reportProjectControls());
   section.appendChild(bar);
 
   if (filter.state === "none-selected" || filter.state === "no-matches") {
@@ -5915,66 +5957,110 @@ function reportProjectSection(model) {
   return section;
 }
 
-// FTE-days by person: one row per person, their FTE-days against their offer.
+// The merged By person view: one Table-only page for the plan's People, under
+// its own FTE-days or Allocation measure. Both measures head the same compact
+// columns - Person, the buckets, Total, Of plan and Of offer - and every row
+// keeps the Person's colour-slot swatch. Under FTE-days each row's buckets and
+// Total are its FTE-days and Of offer is those days over what it offers; under
+// Allocation each row's buckets and Total are its own-offer share, marked over
+// 100% and dashed where it offers nothing, Of plan is the whole-plan FTE-day
+// share in both, and Of offer repeats the own-offer share. The measure switch
+// sits at the top-right of the view header; the shared Keys and Tags chooser
+// takes its own full-width row below it, told to read People tags and sharing
+// its choice with Tags by person. With every offered People tag selected all
+// People show, untagged ones included; otherwise only matching People show,
+// and nothing ticked or nothing matching draws a clear empty state.
 function reportPersonSection(model) {
-  var headers = [{ text: "Person", cls: "report-table__name" }]
-    .concat(reportBucketHeaders(model))
-    .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
-      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
-      { text: "Of offer", cls: "report-table__num", title: "The person's FTE-days against the FTE-days they offer over the period" }
-    ]);
-  var rows = model.byPerson.rows.map(function (r) {
-    // The mark is the grid's own: the Person's slot under the people key, and
-    // no slot for a Person carrying no such tag, exactly as the row head draws
-    // it. People have no palette colour of their own.
-    var cells = [{ node: reportNameCell(r.name, personSlot(r.tags, tagKeyMap, tagSlotMap)), cls: "report-table__name" }];
-    r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
-    cells.push(reportTotalCell(r.total));
-    cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
-    cells.push({ text: reportPercent(r.pct), cls: "report-table__num" });
-    return { cells: cells };
-  });
-  var totalCells = [{ text: "Total", cls: "report-table__name" }];
-  model.byPerson.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
-  totalCells.push(reportTotalCell(model.byPerson.total.total));
-  totalCells.push({ text: "100%", cls: "report-table__num" });
-  totalCells.push({ text: reportPercent(model.byPerson.total.pct), cls: "report-table__num" });
-  rows.push({ cells: totalCells, cls: "report-row--total" });
-  var section = reportSection(reportViewLabel("by-person"),
-    "One row per person, their FTE-days in each " + reportBucketWord() +
-    "; Total is their FTE-days over the period, Of plan is their share of the plan's total FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.");
-  section.appendChild(reportTable(headers, rows));
+  var measure = reportPersonMeasure;
+  var allocation = measure === "allocation";
+  var filter = model.personFilter || { active: false, state: "all" };
+  var sub;
+  if (allocation) {
+    sub = filter.active
+      ? "One row per matching person, their share of what they offer in each " + reportBucketWord() +
+        "; Total is the matching FTE-days over the matching people's offer, Of plan is those days " +
+        "over the plan's total FTE-days, and Of offer repeats the matching own-offer share; " +
+        "above 100% is over-allocation."
+      : "One row per person, their share of what they offer in each " + reportBucketWord() +
+        "; Total is their own-offer share over the period, Of plan is their share of the plan's " +
+        "total FTE-days, and Of offer repeats their own-offer share; above 100% is over-allocation.";
+  } else {
+    sub = filter.active
+      ? "One row per matching person, their FTE-days in each " + reportBucketWord() +
+        "; Total is the matching rows' FTE-days, Of plan is those days over the plan's total " +
+        "FTE-days, and Of offer is matching FTE-days over the matching people's offered FTE-days."
+      : "One row per person, their FTE-days in each " + reportBucketWord() +
+        "; Total is their FTE-days over the period, Of plan is their share of the plan's total " +
+        "FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.";
+  }
+  var section = reportSection(reportViewHeading("by-person", measure), sub, reportPersonControls());
+  var bar = el("div", "report-tagbar");
+  bar.appendChild(reportTagSplit(["people"]));
+  section.appendChild(bar);
+
+  if (filter.state === "none-selected" || filter.state === "no-matches") {
+    section.appendChild(reportPersonEmpty(filter.state));
+  } else {
+    var headers = [{ text: "Person", cls: "report-table__name" }]
+      .concat(reportBucketHeaders(model))
+      .concat([
+        { text: "Total", cls: REPORT_TOTAL_COL, title: allocation ? REPORT_TOTAL_OFFER_TITLE : REPORT_TOTAL_FTE_TITLE },
+        { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
+        { text: "Of offer", cls: "report-table__num", title: REPORT_OF_OFFER_TITLE }
+      ]);
+    var rows = model.byPerson.rows.map(function (r) {
+      // The mark is the grid's own: the Person's slot under the people key, and
+      // no slot for a Person carrying no such tag, exactly as the row head draws
+      // it. People have no palette colour of their own.
+      var cells = [{ node: reportNameCell(r.name, personSlot(r.tags, tagKeyMap, tagSlotMap)), cls: "report-table__name" }];
+      if (allocation) {
+        r.allocCells.forEach(function (v) { cells.push(reportShareCell(v)); });
+        cells.push(reportShareCell(r.allocTotal, true));
+        cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+        cells.push(reportShareCell(r.allocTotal));
+      } else {
+        r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
+        cells.push(reportTotalCell(r.total));
+        cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+        cells.push({ text: reportPercent(r.pct), cls: "report-table__num" });
+      }
+      return { cells: cells };
+    });
+    var totalCells = [{ text: "Total", cls: "report-table__name" }];
+    if (allocation) {
+      model.byPerson.total.allocCells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
+      totalCells.push(reportShareCell(model.byPerson.total.allocTotal, true));
+      totalCells.push({ text: reportPercent(model.byPerson.total.share), cls: "report-table__num" });
+      totalCells.push(reportShareCell(model.byPerson.total.allocTotal));
+    } else {
+      model.byPerson.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
+      totalCells.push(reportTotalCell(model.byPerson.total.total));
+      totalCells.push({ text: reportPercent(model.byPerson.total.share), cls: "report-table__num" });
+      totalCells.push({ text: reportPercent(model.byPerson.total.pct), cls: "report-table__num" });
+    }
+    rows.push({ cells: totalCells, cls: "report-row--total" });
+    var cols = headers.map(function (h) {
+      return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
+    });
+    var table = el("div", "report-persontable");
+    var card = el("div", "report-card report-personcard");
+    card.appendChild(reportTable(headers, rows, null, cols));
+    table.appendChild(card);
+    section.appendChild(table);
+  }
   section.appendChild(reportAbsencesNote());
   return section;
 }
 
-// Allocation by person: each person's FTE-days as a share of what they offer in
-// the same bucket, and over the period in the Total column. One denominator
-// throughout, so no second percentage column sits beside it, and the Total
-// column is a reading of the period rather than the sum of the cells.
-function reportAllocationPersonSection(model) {
-  var headers = [{ text: "Person", cls: "report-table__name" }]
-    .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
-  var rows = model.allocationByPerson.rows.map(function (r) {
-    // Marked with the Person's own colour slot, as the by-person table marks
-    // them, so the two side-by-side readings name a person the same way.
-    var cells = [{ node: reportNameCell(r.name, personSlot(r.tags, tagKeyMap, tagSlotMap)), cls: "report-table__name" }];
-    r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
-    cells.push(reportShareCell(r.total, true));
-    return { cells: cells };
-  });
-  var totalCells = [{ text: "Total", cls: "report-table__name" }];
-  model.allocationByPerson.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
-  totalCells.push(reportShareCell(model.allocationByPerson.total.total, true));
-  rows.push({ cells: totalCells, cls: "report-row--total" });
-  var section = reportSection(reportViewLabel("allocation-by-person"),
-    "Each person's share of what they offer in each " + reportBucketWord() +
-    " and over the period in Total; above 100% is over-allocation.");
-  section.appendChild(reportTable(headers, rows));
-  section.appendChild(reportAbsencesNote());
-  return section;
+// The By person view's clear states: nothing ticked, or a selection matching
+// no Person the Filter leaves. Neither draws a table, so the line says which
+// state the view is in rather than inventing rows.
+function reportPersonEmpty(state) {
+  var note = el("p", "report__note");
+  note.textContent = state === "none-selected"
+    ? "Nothing is selected yet - tick the tags the people should match."
+    : "No people match the selected tags.";
+  return note;
 }
 
 /* A tag view's head: which tags its rows are, as two named rows of chips. The
@@ -6401,10 +6487,9 @@ function reportTagSection(model) {
         "selected tags, Total is the row's FTE-days over the period, Of plan is its share " +
         "of the plan's total FTE-days, and the closing Total row is the plan's total.";
   }
-  var section = reportSection(reportViewHeading("by-tag", measure), sub);
+  var section = reportSection(reportViewHeading("by-tag", measure), sub, reportTagControls());
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["projects"]));
-  bar.appendChild(reportTagControls());
   section.appendChild(bar);
 
   if (!split) {
@@ -7231,6 +7316,7 @@ function currentView() {
     reportTagMode: reportTagMode,
     reportProjectMeasure: reportProjectMeasure,
     reportProjectMode: reportProjectMode,
+    reportPersonMeasure: reportPersonMeasure,
     rowHeight: rowHeight,
     gridSpacing: {
       day: gridSpacing.day,
@@ -7274,6 +7360,7 @@ function adoptView(view) {
   reportTagMode = v.reportTagMode;
   reportProjectMeasure = v.reportProjectMeasure;
   reportProjectMode = v.reportProjectMode;
+  reportPersonMeasure = v.reportPersonMeasure;
   rowHeight = v.rowHeight;
   gridSpacing = Object.assign({}, v.gridSpacing);
   highlightWeekends = v.weekends;
