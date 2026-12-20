@@ -988,6 +988,15 @@ h1, h2, h3, p { margin: 0; }
   color: var(--ink-soft);
 }
 
+/* A view's subtitle is one or two rows depending on its wording and measure,
+   but always reserves the room for two so swapping in a shorter line never
+   moves the table or chart below it. The absences note closes content and
+   takes only the row it needs. */
+.report__sub {
+  line-height: 1.45;
+  min-height: 2.9em;
+}
+
 /* The pivots: one table per pivot, the name column pinned while the matrix
    scrolls under it. */
 .report-tablewrap {
