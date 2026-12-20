@@ -2273,17 +2273,17 @@ the report's own rail for its views; the zoom group for its buckets.
 
 ## The report's views
 
-There are eight, drawn one at a time, grouped in the rail by subject and
+There are seven, drawn one at a time, grouped in the rail by subject and
 measure. All figures are [FTE-days](../GLOSSARY.md#fte-day) computed with the
 grid's own working-day rule, so a project's total in the report is the same
 arithmetic behind the number the rail shows for it - clipped to the buckets,
 where the rail counts the whole assignment.
 
 Every view's heading carries a one-line subtitle defining what its rows and
-columns mean - what `Total` and `Of plan` are in that view. `By tag`'s subtitle
-follows both its switches: in `Table` mode it describes the table cards' rows,
-their `Total` and `Of plan`, and the active measure, while in `Area` mode it
-describes the per-key chart cards, their bands and the ruler under that mode's
+columns mean - what `Total` and `Of plan` are in that view. `By project` and
+`By tag` subtitles follow both their switches: in `Table` mode they describe the
+table's rows, its `Total` and `Of plan`, and the active measure, while in `Area`
+mode they describe the chart cards, their bands and the ruler under that mode's
 measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
 native title tooltips saying the same: under FTE-days `Total` is the total
 FTE-days over the period, under Allocation it is the share of the capacity the
@@ -2291,15 +2291,45 @@ plan offers over the period (100% is full capacity and above 100% is
 over-allocation), and `Of plan` is the share of the plan's total FTE-days in
 both measures.
 
-- `FTE-days by project`, `FTE-days by person` - matrices of one row per thing
-  and one column per [time bucket](#the-reports-time-buckets), plus a Total
-  column, an `Of plan` share and a Total row. The by-person view adds `Of
-  offer`: a Person's FTE-days against the FTE-days they offer over the period,
-  so someone at 80% can reach 100%. The by-project view's `Tags` column prints
-  each project's own tags as the record stores them, weight and all
-  (`api:Lunar:80`), each wearing the colour of the identity it groups under: the
-  weight is shown where the record's field holds it, while every figure and
-  every chip that groups a tag still reads the identity.
+- `By project` - one merged page for the plan's project matrix, with the rail
+  entry named `By project` and the view heading naming the active measure:
+  `FTE-days by project` or `Allocation by project`. A compact `FTE-days` /
+  `Allocation` segmented switch sits beside the `Table` / `Area` switch in one
+  right-aligned control group above the content, using the chip-row type scale
+  and the Plan/Report segmented shape; on narrow widths they wrap together. The
+  project measure is its own view setting stored in the config beside its
+  display mode, independent from `By tag`'s and defaulting to `FTE-days`;
+  switching the measure keeps the Table/Area mode and switching Table/Area keeps
+  the measure. Both measures draw the same compact table columns and column
+  edges - `Project`, one column per [time bucket](#the-reports-time-buckets),
+  `Total` and `Of plan` - with no `Tags` column, so rows stay compact and
+  switching measure moves no column edge. Under `FTE-days` the buckets and
+  `Total` are each project's FTE-days and `Of plan` is its share of the plan's
+  total FTE-days; under `Allocation` each bucket and `Total` cell is that
+  project's share of the capacity the plan offers in the same bucket and over
+  the period, with over-allocation marked above 100% and a bucket offering no
+  capacity reading as a dash, never 0% or an infinity, while `Of plan` remains
+  the share of the plan's total FTE-days. The Total row closes with the plan's
+  total FTE-days or plan utilisation in `Total` and 100% in `Of plan`. Project
+  rows keep their own palette-colour swatch, and the table uses the same shared
+  column plan and container-query shrinking as `By tag`, so a twelve-month
+  table fits before it scrolls. In `Area` mode the view draws one stacked area
+  chart card across the delivery projects in table row order: under `FTE-days`
+  each band is a project's absolute FTE-days per bucket and the stack reaches
+  the plan total; under `Allocation` each band is that project's share of the
+  capacity the plan offers and the stack reaches plan utilisation, with
+  percentage ticks, values past 100% unclipped, and a no-capacity bucket reading
+  `no capacity` rather than 0%. Bands wear the project palette colours, a
+  swatch-and-name legend names them, and the chart reuses the report's ruler,
+  hover readout, keyboard handling and responsive sizing. Stacked is the only
+  Area layout - there are no per-project small multiples and no layout switch.
+  A stored old `allocation-by-project` selection opens `By project` in
+  `Allocation` measure.
+- `FTE-days by person` - a matrix of one row per Person and one column per
+  [time bucket](#the-reports-time-buckets), plus a `Total` column, an `Of plan`
+  share, an `Of offer` column and a Total row. `Of offer` is a Person's FTE-days
+  against the FTE-days they offer over the period, so someone at 80% can reach
+  100%.
 - `By tag` - one merged page for the plan's tag split, with the rail entry
   named `By tag` and the view heading naming the active measure: `FTE-days by
   tag` or `Allocation by tag`. A compact `FTE-days` / `Allocation` segmented
@@ -2329,13 +2359,11 @@ both measures.
   chart's friendly ceiling applied to the share maximum, values past 100% stay
   unclipped, and a no-capacity bucket draws zero-height shares whose readout
   says `no capacity` rather than 0%.
-- `Allocation by project`, `Allocation by person` - the same rows read as
-  shares. By project, every row divides by the capacity the whole plan offers in
-  the same stretch, so the rows add up to the plan's own utilisation rather than
-  to 100%. By person, each row divides by what that Person offers in the same
-  stretch, so 100% is that Person's own Availability. A bucket offering no
-  capacity has no share to state and reads as a dash, never as 0% or an
-  infinity. Above 100% is over-allocation and is marked.
+- `Allocation by person` - the by-person matrix read as shares: each row divides
+  by what that Person offers in the same stretch, so 100% is that Person's own
+  Availability. A bucket offering no capacity has no share to state and reads as
+  a dash, never as 0% or an infinity. Above 100% is over-allocation and is
+  marked.
 - `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
 - `Tags Catalog` - the first view that is not a time series: one row per tag in
@@ -2532,10 +2560,11 @@ subtotal, the ruler or hover giving exact figures or shares, and under
 reading as no capacity. The table stays the default and the reference for
 exact figures while the POC is evaluated.
 
-**Where the controls are.** The report's rail lists the eight views; the chips
+**Where the controls are.** The report's rail lists the seven views; the chips
 in the tag views are the choice; the `FTE-days` / `Allocation` and `Table` /
-`Area` switches at the right of `By tag`'s chooser choose that view's measure
-and its table cards or area cards.
+`Area` switches at the right of `By project`'s content or `By tag`'s chooser
+choose that view's measure and its table or area chart, each view remembering
+its own settings.
 
 ## The report's time buckets
 
@@ -2551,8 +2580,8 @@ last buckets are short: a period starting on a Sunday gets a one-day first
 bucket, and one starting midweek gets a first bucket of the days left before its
 Sunday. Month is one bucket per calendar month. Sprint is one bucket per derived
 sprint, clipped to the period and named by the sprint; with no cadence the
-report falls back to months rather than an empty table. In `By tag` the same
-buckets are the table's columns and the x axis of each key's area chart, so
+report falls back to months rather than an empty table. In `By project` and `By tag` the same
+buckets are the table's columns and the x axis of the area chart(s), so
 changing the zoom rebuckets both modes and both measures together.
 
 **Where the controls are.** The `Day`, `Week`, `Sprint` and `Month` buttons in

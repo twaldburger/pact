@@ -40,9 +40,13 @@ import {
   REPORT_VIEW_DEFAULT,
   REPORT_TAG_MEASURE_DEFAULT,
   REPORT_TAG_MODE_DEFAULT,
+  REPORT_PROJECT_MEASURE_DEFAULT,
+  REPORT_PROJECT_MODE_DEFAULT,
   normalizeReportView,
   normalizeReportTagMeasure,
   normalizeReportTagMode,
+  normalizeReportProjectMeasure,
+  normalizeReportProjectMode,
   reportViewHeading,
   reportViewLabel
 } from "./lib/report-views.mjs";
@@ -329,13 +333,17 @@ var zoomButtons = [];
 // on load. Separate, so moving the grid to Day never turns the report into
 // 365 columns; the four levels are the report's time buckets.
 var reportZoom = ZOOM_DEFAULT;
-// Which of the report's eight views is showing, as the left panel's selection.
+// Which of the report's seven views is showing, as the left panel's selection.
 // One of the view settings kept in the config and restored on load; the report
 // draws this view alone. Never written to the plan.
 var reportView = REPORT_VIEW_DEFAULT;
 var reportTagMode = REPORT_TAG_MODE_DEFAULT;
 // The By tag view's measure, chosen independently of its Table / Area mode.
 var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;
+// The By project view's own measure and mode, kept apart from By tag's so each
+// merged view remembers what the owner last chose there.
+var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;
+var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;
 // The row height and the geometry derived from it. One of the view settings
 // kept in the config and restored on load; never written to the plan.
 var rowHeight = ROW_HEIGHT_DEFAULT;
@@ -5239,10 +5247,10 @@ function reportNameCell(name, slot) {
   return span;
 }
 
-// One tag, drawn as a chip in the project's tag list. Its own colour slot is
-// the colour-by-key feature's, and a tag without one is left plain - the swatch
-// is what names a tag's colour. The TAGS column and the by-tag view's two rows
-// draw this one chip: given a choice it is a toggle instead of a plain mark, and
+// One tag, drawn as a chip in a tag view's chooser. Its own colour slot is the
+// colour-by-key feature's, and a tag without one is left plain - the swatch is
+// what names a tag's colour. The by-tag view's two rows draw this one chip:
+// given a choice it is a toggle instead of a plain mark, and
 // its state rides on the element as a whole - `data-state` for the drawing,
 // `aria-pressed` for everything else - so selected and not selected are read
 // off the chip rather than off its colour. A selected chip's fill is the same
@@ -5264,24 +5272,6 @@ function reportTagChip(tag, slot, choice) {
   }
   chip.appendChild(document.createTextNode(tag));
   return chip;
-}
-
-// A project's tags as the TAGS column draws them: the text the record stores -
-// `api:Lunar:80` - with the colour of the identity it groups under, because the
-// slot is keyed by the tag, never by what its field happens to say.
-function reportTagList(tags, labels) {
-  if (!tags || tags.length === 0) {
-    var none = el("span", "report-tag report-tag--none");
-    none.textContent = "none";
-    return none;
-  }
-  var wrap = el("span", "report-tags");
-  tags.forEach(function (tag, i) {
-    var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
-    var text = labels && labels[i] ? labels[i] : tag;
-    wrap.appendChild(reportTagChip(text, slot));
-  });
-  return wrap;
 }
 
 function reportNumCell(value) {
@@ -5583,13 +5573,13 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its eight views at a time, from the plan the
+/* The report's own content: one of its seven views at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
  * writes is the tags a tag view does not list - the shared chips' choice,
  * stored in the plan like the holidays. The rail is drawn beside it and lists
- * those eight views - the plan's own panel, folded by the same control and
+ * those seven views - the plan's own panel, folded by the same control and
  * remembering the same collapsed state. */
 function renderReport() {
   tl.classList.add("is-report");
@@ -5678,48 +5668,66 @@ function selectReportView(key, pressedWithKeyboard) {
   persistView();
 }
 
-// The By tag view's two lean segmented switches, in one right-aligned control
-// group: the measure first (FTE-days or Allocation), then Table or Area. Both
-// wear the Plan/Report switch's shape at the chip row's compact type, sit
-// bottom-aligned with the chooser's Tags row, and wrap together on narrow
-// widths. Each is a group of native buttons carrying its pressed state.
-function reportTagMeasureSwitch() {
+// A merged report view's two lean segmented switches: the measure first
+// (FTE-days or Allocation), then Table or Area. Both wear the Plan/Report
+// switch's shape at the chip row's compact type and wrap together on narrow
+// widths. Each is a group of native buttons carrying its pressed state, so
+// mouse and keyboard operate the same controls.
+function reportModeSwitch(label, attr, entries, active, onSelect) {
   var group = el("div", "report-mode");
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", "Measure");
-  [["fte", "FTE-days"], ["allocation", "Allocation"]].forEach(function (entry) {
+  group.setAttribute("aria-label", label);
+  entries.forEach(function (entry) {
     var btn = el("button", "report-mode__btn");
     btn.type = "button";
-    btn.setAttribute("data-measure", entry[0]);
-    btn.setAttribute("aria-pressed", reportTagMeasure === entry[0] ? "true" : "false");
+    btn.setAttribute(attr, entry[0]);
+    btn.setAttribute("aria-pressed", active === entry[0] ? "true" : "false");
     btn.textContent = entry[1];
-    btn.addEventListener("click", function (e) { selectReportTagMeasure(entry[0], e.detail === 0); });
+    btn.addEventListener("click", function (e) { onSelect(entry[0], e.detail === 0); });
     group.appendChild(btn);
   });
   return group;
+}
+
+function reportTagMeasureSwitch() {
+  return reportModeSwitch("Measure", "data-measure",
+    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    reportTagMeasure, selectReportTagMeasure);
 }
 
 function reportTagModeSwitch() {
-  var group = el("div", "report-mode");
-  group.setAttribute("role", "group");
-  group.setAttribute("aria-label", "Table or area plot");
-  [["table", "Table"], ["area", "Area"]].forEach(function (entry) {
-    var btn = el("button", "report-mode__btn");
-    btn.type = "button";
-    btn.setAttribute("data-mode", entry[0]);
-    btn.setAttribute("aria-pressed", reportTagMode === entry[0] ? "true" : "false");
-    btn.textContent = entry[1];
-    btn.addEventListener("click", function (e) { selectReportTagMode(entry[0], e.detail === 0); });
-    group.appendChild(btn);
-  });
-  return group;
+  return reportModeSwitch("Table or area plot", "data-mode",
+    [["table", "Table"], ["area", "Area"]],
+    reportTagMode, selectReportTagMode);
+}
+
+// The one right-aligned control group both merged views put above their
+// content, measure first and mode second.
+function reportSwitchGroup(measureSwitch, modeSwitch) {
+  var controls = el("div", "report-tagcontrols");
+  controls.appendChild(measureSwitch);
+  controls.appendChild(modeSwitch);
+  return controls;
 }
 
 function reportTagControls() {
-  var controls = el("div", "report-tagcontrols");
-  controls.appendChild(reportTagMeasureSwitch());
-  controls.appendChild(reportTagModeSwitch());
-  return controls;
+  return reportSwitchGroup(reportTagMeasureSwitch(), reportTagModeSwitch());
+}
+
+function reportProjectMeasureSwitch() {
+  return reportModeSwitch("Measure", "data-measure",
+    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    reportProjectMeasure, selectReportProjectMeasure);
+}
+
+function reportProjectModeSwitch() {
+  return reportModeSwitch("Table or area plot", "data-mode",
+    [["table", "Table"], ["area", "Area"]],
+    reportProjectMode, selectReportProjectMode);
+}
+
+function reportProjectControls() {
+  return reportSwitchGroup(reportProjectMeasureSwitch(), reportProjectModeSwitch());
 }
 
 // A press remembers the choice as the report's own view setting, so a reload or
@@ -5749,12 +5757,36 @@ function selectReportTagMode(mode, pressedWithKeyboard) {
   persistView();
 }
 
+function selectReportProjectMeasure(measure, pressedWithKeyboard) {
+  var next = normalizeReportProjectMeasure(measure);
+  if (next === reportProjectMeasure) return;
+  reportProjectMeasure = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-measure="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
+function selectReportProjectMode(mode, pressedWithKeyboard) {
+  var next = normalizeReportProjectMode(mode);
+  if (next === reportProjectMode) return;
+  reportProjectMode = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-mode="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
 // The bucket the report draws, as the sentences below name it.
 function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the eight views ---------------------------------------------------- */
+/* --- the seven views ---------------------------------------------------- */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -5762,7 +5794,6 @@ function reportBucketWord() {
 function reportViewSection(model) {
   if (reportView === "by-person") return reportPersonSection(model);
   if (reportView === "by-tag") return reportTagSection(model);
-  if (reportView === "allocation-by-project") return reportAllocationProjectSection(model);
   if (reportView === "allocation-by-person") return reportAllocationPersonSection(model);
   if (reportView === "allocation") return reportAllocationSection(model);
   if (reportView === "tags-catalog") return reportCatalogSection(model);
@@ -5782,33 +5813,84 @@ function reportBucketHeaders(model) {
   });
 }
 
-// FTE-days by project: one row per project, its FTE-days under each bucket.
+// The merged By project view: one table or one stacked area chart across the
+// delivery projects, under either measure. FTE-days reads each project's own
+// days; Allocation reads each project's share of the capacity the plan offers
+// in the same bucket and over the period, with Of plan the plan's own FTE-day
+// share in both. The heading names the active measure, the controls sit in one
+// right-aligned group above the content, and the absences note closes it.
 function reportProjectSection(model) {
-  var headers = [{ text: "Project", cls: "report-table__name" }]
-    .concat(reportBucketHeaders(model))
-    .concat([
-      { text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_FTE_TITLE },
-      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
-      { text: "Tags", cls: "report-table__tags" }
-    ]);
-  var rows = model.byProject.rows.map(function (r) {
-    var cells = [{ node: reportNameCell(r.name, r.colour), cls: "report-table__name" }];
-    r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
-    cells.push(reportTotalCell(r.total));
-    cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
-    cells.push({ node: reportTagList(r.tags, r.tagLabels), cls: "report-table__tags" });
-    return { cells: cells };
-  });
-  var totalCells = [{ text: "Total", cls: "report-table__name" }];
-  model.byProject.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
-  totalCells.push(reportTotalCell(model.byProject.total.total));
-  totalCells.push({ text: "100%", cls: "report-table__num" });
-  totalCells.push({ text: "", cls: "report-table__tags" });
-  rows.push({ cells: totalCells, cls: "report-row--total" });
-  var section = reportSection(reportViewLabel("by-project"),
-    "One row per project, its FTE-days in each " + reportBucketWord() +
-    "; Total is its FTE-days over the period and Of plan is its share of the plan's total FTE-days.");
-  section.appendChild(reportTable(headers, rows));
+  var measure = reportProjectMeasure;
+  var allocation = measure === "allocation";
+  var source = allocation ? model.allocationByProject : model.byProject;
+  var sub;
+  if (reportProjectMode === "area") {
+    sub = allocation
+      ? "One stacked area chart of the delivery projects in table order, each band a " +
+        "project's share of the capacity the plan offers in each " + reportBucketWord() +
+        "; the stack reaches plan utilisation, above 100% is over-allocation, a bucket " +
+        "with no capacity reads as no capacity, and the ruler or hover gives exact shares."
+      : "One stacked area chart of the delivery projects in table order, each band a " +
+        "project's FTE-days in each " + reportBucketWord() + "; the stack reaches the " +
+        "plan total, and the ruler or hover gives exact bucket and project figures.";
+  } else {
+    sub = allocation
+      ? "One row per project, showing each project's share of the capacity the plan offers " +
+        "in each " + reportBucketWord() + "; Total is its share of the capacity offered over " +
+        "the period, Of plan is its share of the plan's total FTE-days, and above 100% is " +
+        "over-allocation."
+      : "One row per project, its FTE-days in each " + reportBucketWord() +
+        "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
+        "total FTE-days.";
+  }
+  var section = reportSection(reportViewHeading("by-project", measure), sub);
+  var bar = el("div", "report-projectbar");
+  bar.appendChild(reportProjectControls());
+  section.appendChild(bar);
+
+  if (reportProjectMode === "area") {
+    var block = {
+      label: "Projects",
+      rows: source.rows.map(function (r) {
+        return { tag: r.id, label: r.name, slot: r.colour, cells: r.cells, total: r.total };
+      }),
+      total: { cells: source.total.cells, total: source.total.total }
+    };
+    section.appendChild(reportAreaCard(block, model, measure));
+  } else {
+    var headers = [{ text: "Project", cls: "report-table__name" }]
+      .concat(reportBucketHeaders(model))
+      .concat([
+        {
+          text: "Total",
+          cls: REPORT_TOTAL_COL,
+          title: allocation ? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE
+        },
+        { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
+      ]);
+    var rows = source.rows.map(function (r) {
+      var cells = [{ node: reportNameCell(r.name, r.colour), cls: "report-table__name" }];
+      r.cells.forEach(function (v) { cells.push(allocation ? reportShareCell(v) : reportNumCell(v)); });
+      cells.push(allocation ? reportShareCell(r.total, true) : reportTotalCell(r.total));
+      cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+      return { cells: cells };
+    });
+    var totalCells = [{ text: "Total", cls: "report-table__name" }];
+    source.total.cells.forEach(function (v) {
+      totalCells.push(allocation ? reportShareCell(v) : reportNumCell(v));
+    });
+    totalCells.push(allocation ? reportShareCell(source.total.total, true) : reportTotalCell(source.total.total));
+    totalCells.push({ text: "100%", cls: "report-table__num" });
+    rows.push({ cells: totalCells, cls: "report-row--total" });
+    var cols = headers.map(function (h) {
+      return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
+    });
+    var table = el("div", "report-projecttable");
+    var card = el("div", "report-card report-projectcard");
+    card.appendChild(reportTable(headers, rows, null, cols));
+    table.appendChild(card);
+    section.appendChild(table);
+  }
   section.appendChild(reportAbsencesNote());
   return section;
 }
@@ -5842,39 +5924,6 @@ function reportPersonSection(model) {
   var section = reportSection(reportViewLabel("by-person"),
     "One row per person, their FTE-days in each " + reportBucketWord() +
     "; Total is their FTE-days over the period, Of plan is their share of the plan's total FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.");
-  section.appendChild(reportTable(headers, rows));
-  section.appendChild(reportAbsencesNote());
-  return section;
-}
-
-// Allocation by project: each project's FTE-days as a share of the capacity the
-// whole plan offers in the same bucket, and of everything it offers over the
-// period in the Total column. The same table as Allocation by tag with a project
-// in place of a tag: one denominator for every row, so the rows add up to the
-// plan's own utilisation - the Total row they sit under - rather than to 100%,
-// and no second percentage column sits beside it. Above 100% is a project
-// occupying more than the whole team together, marked as the person view marks
-// it; a project rarely reaches that, but the mark is the view's rule and not a
-// figure's accident.
-function reportAllocationProjectSection(model) {
-  var headers = [{ text: "Project", cls: "report-table__name" }]
-    .concat(reportBucketHeaders(model))
-    .concat([{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE }]);
-  var rows = model.allocationByProject.rows.map(function (r) {
-    // Marked with the project's own palette colour, as the by-project table
-    // marks it, so the two readings of a project name it the same way.
-    var cells = [{ node: reportNameCell(r.name, r.colour), cls: "report-table__name" }];
-    r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
-    cells.push(reportShareCell(r.total, true));
-    return { cells: cells };
-  });
-  var totalCells = [{ text: "Total", cls: "report-table__name" }];
-  model.allocationByProject.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
-  totalCells.push(reportShareCell(model.allocationByProject.total.total, true));
-  rows.push({ cells: totalCells, cls: "report-row--total" });
-  var section = reportSection(reportViewLabel("allocation-by-project"),
-    "Each project's share of the capacity the plan offers in each " + reportBucketWord() +
-    " and over the period in Total; above 100% is over-allocation.");
   section.appendChild(reportTable(headers, rows));
   section.appendChild(reportAbsencesNote());
   return section;
@@ -5957,7 +6006,7 @@ function reportTagSplit(levels) {
       });
   }
 
-  // Both rows are the TAGS column's chip, given a state and a press. A key
+  // Both rows are the chooser's chip, given a state and a press. A key
   // carries no colour of its own - the colours belong to its tags - so it shows
   // no swatch at all.
   function choice(tag, slot, on, name, onPress) {
@@ -7147,6 +7196,8 @@ function currentView() {
     reportView: reportView,
     reportTagMeasure: reportTagMeasure,
     reportTagMode: reportTagMode,
+    reportProjectMeasure: reportProjectMeasure,
+    reportProjectMode: reportProjectMode,
     rowHeight: rowHeight,
     gridSpacing: {
       day: gridSpacing.day,
@@ -7188,6 +7239,8 @@ function adoptView(view) {
   reportView = v.reportView;
   reportTagMeasure = v.reportTagMeasure;
   reportTagMode = v.reportTagMode;
+  reportProjectMeasure = v.reportProjectMeasure;
+  reportProjectMode = v.reportProjectMode;
   rowHeight = v.rowHeight;
   gridSpacing = Object.assign({}, v.gridSpacing);
   highlightWeekends = v.weekends;

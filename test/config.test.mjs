@@ -195,6 +195,38 @@ test("the by-tag measure round-trips through the config, and Reset view restores
   assert.equal(migrated.reportTagMeasure, "allocation");
 });
 
+test("the By project measure and display mode round-trip apart from By tag's", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportProjectMeasure: "allocation", reportProjectMode: "area", reportTagMeasure: "fte", reportTagMode: "table" });
+  const read = readView(file);
+  assert.equal(read.reportProjectMeasure, "allocation");
+  assert.equal(read.reportProjectMode, "area");
+  assert.equal(read.reportTagMeasure, "fte");
+  assert.equal(read.reportTagMode, "table");
+  // Unknown values fall back on their own key.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportProjectMeasure = "percent";
+  raw.view.reportProjectMode = "chart";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  const fallen = readView(file);
+  assert.equal(fallen.reportProjectMeasure, "fte");
+  assert.equal(fallen.reportProjectMode, "table");
+  assert.equal(fallen.reportTagMeasure, "fte");
+  // Reset view puts both back to their defaults.
+  writeView(file, { reportProjectMeasure: "allocation", reportProjectMode: "area" });
+  const reset = writeView(file, VIEW_DEFAULTS);
+  assert.equal(reset.reportProjectMeasure, "fte");
+  assert.equal(reset.reportProjectMode, "table");
+  // A config naming the old separate Allocation by project view opens the
+  // merged By project page in Allocation measure, leaving By tag's measure be.
+  fs.writeFileSync(file, JSON.stringify({ view: { reportView: "allocation-by-project" } }, null, 2) + "\n");
+  const migrated = readView(file);
+  assert.equal(migrated.reportView, "by-project");
+  assert.equal(migrated.reportProjectMeasure, "allocation");
+  assert.equal(migrated.reportTagMeasure, "fte");
+});
+
 test("the Block label round-trips through the config, and Reset view restores it", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);

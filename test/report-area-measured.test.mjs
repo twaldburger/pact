@@ -814,7 +814,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         })
       };
     })()`);
-    assert.equal(initial.nav.length, 8);
+    assert.equal(initial.nav.length, 7);
     assert.equal(initial.nav.filter((label) => label === "By tag").length, 1,
       "the rail should show one By tag entry");
     assert.equal(initial.nav.includes("FTE-days by tag"), false);
@@ -1283,10 +1283,9 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
   try {
     await openApp(browser, app.base, 1400, 900, ".report-nav__item", "/report.html");
     const views = [
-      ["FTE-days by project", "FTE-days by project"],
+      ["By project", "FTE-days by project"],
       ["FTE-days by person", "FTE-days by person"],
       ["By tag", "FTE-days by tag"],
-      ["Allocation by project", "Allocation by project"],
       ["Allocation by person", "Allocation by person"],
       ["Allocation against capacity", "Allocation against capacity"],
       ["Tags Catalog", "Tags Catalog"],
@@ -1597,6 +1596,521 @@ test("By tag table columns shrink before the card stack scrolls", { skip: SKIP }
     assert.deepEqual(narrowAlloc.clipped, [], "an Allocation heading or figure is clipped at the narrow width");
     assertAligned(narrowAlloc, "narrow Allocation");
     assertSameGeometry(narrow, narrowAlloc, "narrow measure switch");
+  } finally {
+    await browser.kill();
+  }
+});
+
+/*
+ * The merged By project view measured in the browser: one rail entry, its own
+ * measure and mode remembered apart from By tag's, the same compact table
+ * columns in both measures, one stacked project area chart, the ruler and its
+ * readouts, a no-capacity day, and the old allocation-by-project migration.
+ */
+test("the merged By project view measured in the browser", { skip: SKIP }, async () => {
+  const app = await startApp({
+    plan: measureFixture(),
+    view: { reportView: "by-project", reportZoom: "month", reportProjectMeasure: "fte", reportProjectMode: "table" }
+  });
+  const oldApp = await startApp({
+    plan: measureFixture(),
+    view: { reportView: "allocation-by-project", reportZoom: "month", reportProjectMode: "table" }
+  });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1400, 900, ".report-projectcard", "/report.html");
+
+    function projectTableExpression() {
+      return `(function () {
+        var table = document.querySelector('.report-projectcard .report-table');
+        if (!table) return null;
+        var rows = [].slice.call(table.querySelectorAll('tbody tr')).map(function (tr) {
+          return {
+            cells: [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.textContent; }),
+            over: [].slice.call(tr.querySelectorAll('td')).map(function (td) { return td.classList.contains('is-over'); }),
+            swatches: tr.querySelectorAll('.report-name__swatch').length
+          };
+        });
+        return {
+          heads: [].slice.call(table.querySelectorAll('thead th')).map(function (th) { return th.textContent; }),
+          titles: [].slice.call(table.querySelectorAll('thead th')).map(function (th) {
+            return { text: th.textContent, title: th.title };
+          }),
+          rows: rows
+        };
+      })()`;
+    }
+
+    async function projectGeometry() {
+      return browser.evaluate(`(function () {
+        var table = document.querySelector('.report-projectcard .report-table');
+        function rect(el) {
+          var r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        }
+        return {
+          heads: [].slice.call(table.querySelectorAll('thead th')).map(rect),
+          rows: [].slice.call(table.querySelectorAll('tbody tr')).map(function (tr) {
+            return [].slice.call(tr.querySelectorAll('td')).map(rect);
+          })
+        };
+      })()`);
+    }
+
+    const initial = await browser.evaluate(`(function () {
+      function rect(el) {
+        var r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      }
+      var nav = [].slice.call(document.querySelectorAll('.report-nav__item .stack__name'))
+        .map(function (n) { return n.textContent.trim(); });
+      var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
+      var measure = document.querySelector('.report-mode[aria-label="Measure"]');
+      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var controls = document.querySelector('.report-tagcontrols');
+      var bar = document.querySelector('.report-projectbar');
+      var card = document.querySelector('.report-projectcard');
+      var table = card.querySelector('.report-table');
+      return {
+        nav: nav,
+        current: current ? current.textContent.trim() : null,
+        heading: document.querySelector('.report__heading').textContent,
+        sub: document.querySelector('.report__sub').textContent,
+        measureLabels: [].slice.call(measure.querySelectorAll('.report-mode__btn')).map(function (b) { return b.textContent.trim(); }),
+        measurePressed: [].slice.call(measure.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(mode.querySelectorAll('.report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modeOrder: (measure.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        measureRect: rect(measure),
+        modeRect: rect(mode),
+        controlsRight: rect(controls).right,
+        barRight: rect(bar).right,
+        controlsBottom: rect(controls).bottom,
+        tableTop: rect(table).top,
+        cardCount: document.querySelectorAll('.report-projectcard').length,
+        cardClass: card.className,
+        cols: card.querySelectorAll('colgroup col').length,
+        areaCards: document.querySelectorAll('.report-area').length
+      };
+    })()`);
+    assert.equal(initial.nav.length, 7);
+    assert.equal(initial.nav.filter((label) => label === "By project").length, 1);
+    assert.equal(initial.nav.includes("FTE-days by project"), false);
+    assert.equal(initial.nav.includes("Allocation by project"), false);
+    assert.equal(initial.current, "By project");
+    assert.equal(initial.heading, "FTE-days by project");
+    assert.match(initial.sub, /One row per project/);
+    assert.match(initial.sub, /Of plan/);
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
+    assert.deepEqual(initial.measurePressed, ["true", "false"]);
+    assert.deepEqual(initial.modePressed, ["true", "false"]);
+    assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
+    assert.ok(initial.measureRect.right <= initial.modeRect.left - 1, "the two switches are not side by side");
+    assert.ok(Math.abs(initial.controlsRight - initial.barRight) <= 1,
+      "the control group is not right-aligned above the project content");
+    assert.ok(initial.controlsBottom <= initial.tableTop, "the switches sit below the project table");
+    assert.equal(initial.cardCount, 1, "the project table should be one compact card");
+    assert.match(initial.cardClass, /report-card/);
+    assert.match(initial.cardClass, /report-projectcard/);
+    assert.equal(initial.cols, 4, "the two-month project table should share a four-column plan");
+    assert.equal(initial.areaCards, 0);
+
+    const fteTable = await browser.evaluate(projectTableExpression());
+    assert.deepEqual(fteTable.heads, ["Project", "Jan", "Total", "Of plan"]);
+    assert.equal(fteTable.heads.includes("Tags"), false, "the project table still heads a Tags column");
+    fteTable.titles.forEach((head) => {
+      if (head.text === "Total") assert.equal(head.title, "Total FTE-days over the period.");
+      if (head.text === "Of plan") assert.equal(head.title, "Share of the plan's total FTE-days.");
+    });
+    assert.deepEqual(fteTable.rows.map((r) => r.cells), [
+      ["Atlas", "22.0", "22.0", "57%"],
+      ["Borealis", "11.0", "11.0", "29%"],
+      ["Solo", "5.5", "5.5", "14%"],
+      ["Total", "38.5", "38.5", "100%"]
+    ]);
+    assert.deepEqual(fteTable.rows.map((r) => r.swatches), [1, 1, 1, 0],
+      "project rows should keep their colour swatch");
+    fteTable.rows.forEach((row) => assert.equal(row.over.some(Boolean), false));
+    const fteGeometry = await projectGeometry();
+
+    /* --- switching to Allocation keeps Table and the same column edges --- */
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      var table = document.querySelector('.report-projectcard .report-table');
+      if (!h || h.textContent.trim() !== 'Allocation by project' || !table) return false;
+      var cells = [].slice.call(table.querySelectorAll('tbody tr td'));
+      return cells.length > 0 && cells[1].textContent === '100%';
+    })()`, "Allocation measure never switched the project heading and table cells");
+    const allocation = await browser.evaluate(`(function () {
+      var table = document.querySelector('.report-projectcard .report-table');
+      return {
+        heading: document.querySelector('.report__heading').textContent,
+        sub: document.querySelector('.report__sub').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        titles: [].slice.call(table.querySelectorAll('thead th')).map(function (th) {
+          return { text: th.textContent, title: th.title };
+        })
+      };
+    })()`);
+    assert.equal(allocation.heading, "Allocation by project");
+    assert.match(allocation.sub, /share of the capacity/);
+    assert.match(allocation.sub, /Of plan/);
+    assert.match(allocation.sub, /over-allocation/);
+    assert.deepEqual(allocation.measurePressed, ["false", "true"]);
+    assert.deepEqual(allocation.modePressed, ["true", "false"], "switching measure disturbed the mode");
+    allocation.titles.forEach((head) => {
+      if (head.text === "Total") {
+        assert.equal(head.title, "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.");
+      }
+      if (head.text === "Of plan") assert.equal(head.title, "Share of the plan's total FTE-days.");
+    });
+    const allocTable = await browser.evaluate(projectTableExpression());
+    assert.deepEqual(allocTable.heads, ["Project", "Jan", "Total", "Of plan"]);
+    assert.deepEqual(allocTable.rows.map((r) => r.cells), [
+      ["Atlas", "100%", "100%", "57%"],
+      ["Borealis", "50%", "50%", "29%"],
+      ["Solo", "25%", "25%", "14%"],
+      ["Total", "175%", "175%", "100%"]
+    ]);
+    assert.equal(allocTable.rows[0].over.every(Boolean), false, "100% is not over-allocation");
+    assert.equal(allocTable.rows[1].over[1], false);
+    assert.equal(allocTable.rows[3].over[1], true, "175% bucket utilisation is not marked over-allocated");
+    assert.equal(allocTable.rows[3].over[2], true, "175% period utilisation is not marked over-allocated");
+    assert.equal(allocTable.rows[3].over[3], false, "Of plan is never an over-allocation share");
+    const allocGeometry = await projectGeometry();
+    assert.equal(allocGeometry.heads.length, fteGeometry.heads.length);
+    allocGeometry.heads.forEach((cell, c) => {
+      assert.ok(Math.abs(cell.left - fteGeometry.heads[c].left) <= 1.5, "header column " + c + " left edge moved");
+      assert.ok(Math.abs(cell.right - fteGeometry.heads[c].right) <= 1.5, "header column " + c + " right edge moved");
+    });
+    allocGeometry.rows.forEach((row, r) => row.forEach((cell, c) => {
+      assert.ok(Math.abs(cell.left - fteGeometry.rows[r][c].left) <= 1.5, "row " + r + " cell " + c + " left edge moved");
+      assert.ok(Math.abs(cell.right - fteGeometry.rows[r][c].right) <= 1.5, "row " + r + " cell " + c + " right edge moved");
+    }));
+    await waitNode(async () => {
+      const raw = JSON.parse(fs.readFileSync(app.configFile, "utf8"));
+      return raw.view && raw.view.reportView === "by-project" &&
+        raw.view.reportProjectMeasure === "allocation" && raw.view.reportProjectMode === "table" &&
+        raw.view.reportTagMeasure === "fte" && raw.view.reportTagMode === "table";
+    }, "the project measure was not stored independently of By tag's");
+
+    /* --- one stacked project area chart under either measure -------------- */
+    await clickPage(browser, '.report-mode__btn[data-mode="area"]');
+    await until(browser, "!!document.querySelector('.report-area')", "Area mode never drew the project chart");
+    await until(browser, chartsFitted(), "the project area chart never fitted its card width");
+    const area = await browser.evaluate(`(function () {
+      var card = document.querySelector('.report-area');
+      var svg = card.querySelector('.report-area__chart');
+      return {
+        heading: document.querySelector('.report__heading').textContent,
+        sub: document.querySelector('.report__sub').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        cards: document.querySelectorAll('.report-area').length,
+        grids: document.querySelectorAll('.report-areagrid').length,
+        tableCards: document.querySelectorAll('.report-projectcard').length,
+        head: card.querySelector('.report-card__head').textContent.trim(),
+        legend: [].slice.call(card.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
+        legendSwatches: card.querySelectorAll('.report-area__legend-item i').length,
+        fills: [].slice.call(card.querySelectorAll('.report-area__band')).map(function (p) { return p.style.fill; }),
+        ticks: [].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; }),
+        live: !!card.querySelector('[role="status"]'),
+        tabindex: svg.getAttribute('tabindex')
+      };
+    })()`);
+    assert.equal(area.heading, "Allocation by project");
+    assert.match(area.sub, /One stacked area chart/);
+    assert.match(area.sub, /delivery projects/);
+    assert.match(area.sub, /no capacity/);
+    assert.doesNotMatch(area.sub, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
+    assert.deepEqual(area.measurePressed, ["false", "true"]);
+    assert.deepEqual(area.modePressed, ["false", "true"]);
+    assert.equal(area.cards, 1, "Area mode should draw one stacked project chart card");
+    assert.equal(area.grids, 0, "the project area mode should not draw a small-multiple grid");
+    assert.equal(area.tableCards, 0);
+    assert.equal(area.head, "Projects");
+    assert.deepEqual(area.legend, ["Atlas", "Borealis", "Solo"]);
+    assert.equal(area.legendSwatches, 3, "each project legend item should have its own swatch");
+    assert.deepEqual(area.fills, ["var(--proj-0)", "var(--proj-1)", "var(--proj-2)"]);
+    assert.equal(area.live, true);
+    assert.equal(area.tabindex, "0");
+    const pctTicks = area.ticks.filter((t) => /%$/.test(t));
+    assert.ok(pctTicks.length >= 2, "the Allocation chart has no percentage y ticks");
+    assert.equal(pctTicks[0], "0%");
+    assert.equal(pctTicks.at(-1), "200%", "the project Allocation chart did not leave room above 100%");
+
+    // Hovering the Atlas band states the plan utilisation and that project's
+    // own share, and the keyboard focus reads the bucket total alone.
+    const point = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      svg.scrollIntoView({ block: 'center' });
+      var r = svg.getBoundingClientRect();
+      var vb = svg.viewBox.baseVal;
+      var plotW = vb.width - 42 - 10;
+      var plotH = vb.height - 12 - 30;
+      var x = 42 + plotW / 2;
+      var y = 12 + plotH - (0.5 / 2) * plotH;
+      return {
+        x: r.left + (x / vb.width) * r.width,
+        y: r.top + (y / vb.height) * r.height
+      };
+    })()`);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y, button: "none" });
+    await until(browser, "document.querySelector('.report-area__chart').classList.contains('is-reading')",
+      "hovering the project chart never drew the ruler");
+    const hover = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      return {
+        words: svg.querySelector('.report-chart__readout-text').textContent,
+        live: document.querySelector('.report-area__body [role="status"]').textContent
+      };
+    })()`);
+    assert.equal(hover.words, "Jan: 175% \u00b7 Atlas 100%");
+    assert.equal(hover.live, hover.words);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2, button: "none" });
+    const keys = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      var words = svg.querySelector('.report-chart__readout-text');
+      svg.focus();
+      var first = words.textContent;
+      svg.blur();
+      return first;
+    })()`);
+    assert.equal(keys, "Jan: 175%");
+
+    /* --- switching measure preserves Area and keeps the percentage scale -- */
+    await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      var card = document.querySelector('.report-area');
+      return !!h && h.textContent.trim() === 'FTE-days by project' && !!card &&
+        [].slice.call(card.querySelectorAll('.report-chart__tick')).every(function (t) { return !/%$/.test(t.textContent); });
+    })()`, "Area mode never switched back to FTE-days");
+    await until(browser, chartsFitted(), "the FTE-days project chart never fitted its card width");
+    const fteArea = await browser.evaluate(`(function () {
+      var card = document.querySelector('.report-area');
+      var svg = card.querySelector('.report-area__chart');
+      return {
+        sub: document.querySelector('.report__sub').textContent,
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        cards: document.querySelectorAll('.report-area').length,
+        legend: [].slice.call(card.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
+        ticks: [].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; })
+      };
+    })()`);
+    assert.match(fteArea.sub, /One stacked area chart/);
+    assert.match(fteArea.sub, /FTE-days/);
+    assert.doesNotMatch(fteArea.sub, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
+    assert.deepEqual(fteArea.modePressed, ["false", "true"], "switching measure disturbed Area mode");
+    assert.equal(fteArea.cards, 1);
+    assert.deepEqual(fteArea.legend, ["Atlas", "Borealis", "Solo"]);
+    assert.ok(fteArea.ticks.includes("40"), "the FTE-days project chart should scale above the 38.5 plan total");
+
+    /* --- no-capacity days read no capacity and never 0% or NaN ------------ */
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'Allocation by project' && !!document.querySelector('.report-area__chart');
+    })()`, "Allocation Area never returned");
+    await clickPage(browser, '.zoom__btn[data-zoom="day"]');
+    await until(browser, `(function () {
+      var svg = document.querySelector('.report-area__chart');
+      return !!svg && svg.querySelectorAll('.report-chart__tick').length > 0 &&
+        /%/.test([].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; }).join(','));
+    })()`, "Day zoom never rebucketed the project Allocation chart");
+    const day = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      var words = svg.querySelector('.report-chart__readout-text');
+      svg.focus();
+      var first = words.textContent;
+      svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      var second = words.textContent;
+      svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      var saturday = words.textContent;
+      var nans = /NaN/.test(svg.textContent) ||
+        /NaN/.test([].slice.call(svg.querySelectorAll('path')).map(function (p) { return p.getAttribute('d'); }).join(' '));
+      svg.blur();
+      return { first: first, second: second, saturday: saturday, nans: nans };
+    })()`);
+    assert.match(day.first, /^1 Jan: /);
+    assert.match(day.second, /^2 Jan: /);
+    assert.equal(day.saturday, "3 Jan: no capacity");
+    assert.doesNotMatch(day.saturday, /NaN|0%/);
+    assert.equal(day.nans, false, "a no-capacity bucket produced NaN geometry");
+    await clickPage(browser, '.zoom__btn[data-zoom="month"]');
+    await until(browser, chartsFitted(), "Month zoom never restored the project chart");
+    await until(browser, `(function () {
+      var svg = document.querySelector('.report-area__chart');
+      return !!svg && svg.querySelectorAll('.report-chart__tick').length > 0;
+    })()`, "Month zoom never restored the project chart ticks");
+
+    /* --- both project settings persist and restore on reload -------------- */
+    await waitNode(async () => {
+      const raw = JSON.parse(fs.readFileSync(app.configFile, "utf8"));
+      return raw.view && raw.view.reportView === "by-project" &&
+        raw.view.reportProjectMeasure === "allocation" && raw.view.reportProjectMode === "area" &&
+        raw.view.reportTagMeasure === "fte" && raw.view.reportTagMode === "table";
+    }, "the project measure and mode were not stored as view settings");
+    await openApp(browser, app.base, 1400, 900, ".report-area", "/report.html");
+    await until(browser, chartsFitted(), "the restored project area chart never fitted");
+    const reloaded = await browser.evaluate(`(function () {
+      return {
+        current: document.querySelector('.report-nav__item[aria-current] .stack__name').textContent.trim(),
+        heading: document.querySelector('.report__heading').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        cards: document.querySelectorAll('.report-area').length
+      };
+    })()`);
+    assert.equal(reloaded.current, "By project");
+    assert.equal(reloaded.heading, "Allocation by project");
+    assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
+    assert.deepEqual(reloaded.modePressed, ["false", "true"]);
+    assert.equal(reloaded.cards, 1);
+
+    /* --- old allocation-by-project opens the merged page in Allocation ---- */
+    await openApp(browser, oldApp.base, 1400, 900, ".report-projectcard", "/report.html");
+    const migrated = await browser.evaluate(`(function () {
+      var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
+      return {
+        current: current ? current.textContent.trim() : null,
+        heading: document.querySelector('.report__heading').textContent,
+        measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        heads: [].slice.call(document.querySelectorAll('.report-projectcard thead th')).map(function (th) { return th.textContent; })
+      };
+    })()`);
+    assert.equal(migrated.current, "By project");
+    assert.equal(migrated.heading, "Allocation by project");
+    assert.deepEqual(migrated.measurePressed, ["false", "true"]);
+    assert.deepEqual(migrated.modePressed, ["true", "false"]);
+    assert.deepEqual(migrated.heads, ["Project", "Jan", "Total", "Of plan"]);
+  } finally {
+    await browser.kill();
+  }
+});
+
+/*
+ * A twelve-month By project table is fifteen compact columns - Project, the
+ * twelve months, Total and Of plan - and must shrink with the report before it
+ * scrolls, keeping the same column edges in both measures, just as By tag's
+ * shared column plan does.
+ */
+test("By project table columns shrink before the table scrolls", { skip: SKIP }, async () => {
+  const app = await startApp({
+    plan: yearPlan(),
+    view: { reportView: "by-project", reportZoom: "month", reportProjectMeasure: "fte", reportProjectMode: "table" }
+  });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1920, 900, ".report-projectcard .report-table", "/report.html");
+    await until(browser,
+      "document.querySelectorAll('.report-projectcard thead th').length === 15",
+      "the twelve-month By project table never drew its columns");
+
+    async function snapshot() {
+      return browser.evaluate(`(function () {
+        var stack = document.querySelector('.report-projecttable');
+        var table = stack.querySelector('.report-table');
+        function rect(el) {
+          var r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: r.width };
+        }
+        var clipped = [];
+        [].slice.call(table.querySelectorAll('thead th, tbody td')).forEach(function (cell) {
+          if (cell.classList.contains('report-table__name')) return;
+          if (cell.scrollWidth > cell.clientWidth + 1) {
+            clipped.push({ text: cell.textContent, scroll: cell.scrollWidth, client: cell.clientWidth });
+          }
+        });
+        return {
+          stack: { clientWidth: stack.clientWidth, scrollWidth: stack.scrollWidth, scrollLeft: stack.scrollLeft },
+          pad: parseFloat(getComputedStyle(table.querySelector('tbody td')).paddingLeft),
+          heads: [].slice.call(table.querySelectorAll('thead th')).map(rect),
+          rows: [].slice.call(table.querySelectorAll('tbody tr')).map(function (tr) {
+            return [].slice.call(tr.querySelectorAll('td')).map(rect);
+          }),
+          clipped: clipped
+        };
+      })()`);
+    }
+
+    function assertSameGeometry(a, b, label) {
+      assert.equal(a.heads.length, b.heads.length, label + ": header column count changed");
+      a.heads.forEach((cell, c) => {
+        assert.ok(Math.abs(cell.left - b.heads[c].left) <= 1.5, label + ": header column " + c + " left edge moved");
+        assert.ok(Math.abs(cell.right - b.heads[c].right) <= 1.5, label + ": header column " + c + " right edge moved");
+      });
+      assert.equal(a.rows.length, b.rows.length, label + ": row count changed");
+      a.rows.forEach((row, r) => row.forEach((cell, c) => {
+        assert.ok(Math.abs(cell.left - b.rows[r][c].left) <= 1.5,
+          label + ": row " + r + " cell " + c + " left edge moved");
+        assert.ok(Math.abs(cell.right - b.rows[r][c].right) <= 1.5,
+          label + ": row " + r + " cell " + c + " right edge moved");
+      }));
+    }
+
+    const wide = await snapshot();
+    assert.deepEqual(wide.clipped, [], "a heading or figure is clipped at the wide width");
+    assert.ok(wide.stack.scrollWidth <= wide.stack.clientWidth + 1,
+      "the twelve-month project table overflows at the wide width");
+    for (let c = 1; c < wide.heads.length; c++) {
+      assert.ok(Math.abs(wide.heads[c].width - wide.heads[1].width) <= 1,
+        "the numeric columns are not one shared width at the wide width");
+    }
+
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, `(function () {
+      var stack = document.querySelector('.report-projecttable');
+      return !!stack && stack.clientWidth > 900 && stack.clientWidth < 1000;
+    })()`, "the project report never settled at the medium width");
+    const medium = await snapshot();
+    assert.ok(medium.stack.scrollWidth <= medium.stack.clientWidth + 1,
+      "the twelve-month project table still overflows at the medium width");
+    assert.deepEqual(medium.clipped, [], "a heading or figure is clipped at the medium width");
+    assert.ok(medium.heads[0].width < wide.heads[0].width - 1,
+      "the project column is not narrower at the medium width");
+    assert.ok(medium.heads[1].width < wide.heads[1].width * 0.85,
+      "the numeric columns are not visibly narrower at the medium width");
+    assert.ok(medium.pad < wide.pad, "the project cell padding did not shrink at the medium width");
+
+    await clickPage(browser, '.report-mode__btn[data-measure="allocation"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'Allocation by project';
+    })()`, "Allocation never drew at the medium width");
+    const mediumAlloc = await snapshot();
+    assert.deepEqual(mediumAlloc.clipped, [], "an Allocation heading or figure is clipped at the medium width");
+    assertSameGeometry(medium, mediumAlloc, "medium project measure switch");
+    await clickPage(browser, '.report-mode__btn[data-measure="fte"]');
+    await until(browser, `(function () {
+      var h = document.querySelector('.report__heading');
+      return !!h && h.textContent.trim() === 'FTE-days by project';
+    })()`, "FTE-days never came back at the medium width");
+
+    await browser.send("Emulation.setDeviceMetricsOverride", { width: 640, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(browser, `(function () {
+      var stack = document.querySelector('.report-projecttable');
+      return !!stack && stack.clientWidth < 400 && stack.scrollWidth > stack.clientWidth;
+    })()`, "the project table never activated its horizontal scrollport at the narrow width");
+    const narrow = await snapshot();
+    assert.deepEqual(narrow.clipped, [], "a heading or figure is clipped at the narrow width");
+    const scrolled = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-projecttable');
+      stack.scrollLeft = 200;
+      return stack.scrollLeft;
+    })()`);
+    assert.ok(scrolled > 0, "the project table did not scroll horizontally at the narrow width");
+    const narrowScrolled = await snapshot();
+    const shift = narrow.heads[1].left - narrowScrolled.heads[1].left;
+    assert.ok(Math.abs(shift - scrolled) <= 2, "the project table did not scroll by its own offset");
+    const sticky = await browser.evaluate(`(function () {
+      var stack = document.querySelector('.report-projecttable');
+      var name = stack.querySelector('tbody td.report-table__name');
+      return name.getBoundingClientRect().left - stack.getBoundingClientRect().left;
+    })()`);
+    assert.ok(Math.abs(sticky) <= 3, "the sticky project name column scrolled away at the narrow width");
   } finally {
     await browser.kill();
   }

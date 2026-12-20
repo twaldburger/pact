@@ -73,6 +73,8 @@ test("a changed view is stored and read back", async () => {
     reportView: "allocation",
     reportTagMeasure: "allocation",
     reportTagMode: "area",
+    reportProjectMeasure: "allocation",
+    reportProjectMode: "area",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
     weekends: true,
@@ -252,6 +254,13 @@ test("a stored old allocation-by-tag view opens the merged By tag page in Alloca
   const read = await api(base, "GET", "/api/view");
   assert.equal(read.body.reportView, "by-tag");
   assert.equal(read.body.reportTagMeasure, "allocation");
+  // The old separate Allocation by project view opens By project in Allocation
+  // measure and leaves By tag's measure alone.
+  fs.writeFileSync(configFile, JSON.stringify({ view: { reportView: "allocation-by-project" } }, null, 2) + "\n");
+  const project = await api(base, "GET", "/api/view");
+  assert.equal(project.body.reportView, "by-project");
+  assert.equal(project.body.reportProjectMeasure, "allocation");
+  assert.equal(project.body.reportTagMeasure, "fte");
 });
 
 test("the by-tag measure is stored and defaulted like its display mode", async () => {
@@ -261,4 +270,19 @@ test("the by-tag measure is stored and defaulted like its display mode", async (
   const unknown = await api(base, "POST", "/api/view", { reportTagMeasure: "percent" });
   assert.equal(unknown.body.reportTagMeasure, "fte");
   assert.equal(unknown.body.reportTagMode, "table");
+});
+
+test("the By project measure and mode are stored independently of By tag's", async () => {
+  const { base } = await server();
+  await api(base, "POST", "/api/view", { reportTagMeasure: "allocation", reportTagMode: "area" });
+  const stored = await api(base, "POST", "/api/view", { reportProjectMeasure: "allocation", reportProjectMode: "area" });
+  assert.equal(stored.body.reportProjectMeasure, "allocation");
+  assert.equal(stored.body.reportProjectMode, "area");
+  // By tag's remembered choices survive the project write unchanged.
+  assert.equal(stored.body.reportTagMeasure, "allocation");
+  assert.equal(stored.body.reportTagMode, "area");
+  const unknown = await api(base, "POST", "/api/view", { reportProjectMeasure: "percent", reportProjectMode: "chart" });
+  assert.equal(unknown.body.reportProjectMeasure, "fte");
+  assert.equal(unknown.body.reportProjectMode, "table");
+  assert.equal(unknown.body.reportTagMeasure, "allocation");
 });

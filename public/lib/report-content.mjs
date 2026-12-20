@@ -16,11 +16,13 @@
  *     Total row. Each row carries its FTE-days as a share of the report total.
  *   - The by-person table carries the person's offered FTE-days beside the
  *     work, so the percentage of what they offer is readable.
- *   - Allocation by project is the same one-denominator reading of the project
- *     matrix: each project's FTE-days against the capacity the plan offers in
- *     that bucket, and its days over the plan period against the whole offer.
- *     Every row divides by the same figure, so the rows add up to the plan's
- *     own utilisation - the figure the allocation chart plots.
+ *   - The By project view's Allocation measure is the same one-denominator
+ *     reading of the project matrix: each project's FTE-days against the
+ *     capacity the plan offers in that bucket, and its days over the plan
+ *     period against the whole offer. Every row divides by the same figure, so
+ *     the rows add up to the plan's own utilisation - the figure the allocation
+ *     chart plots. Both measures keep the project's Of plan share of the plan's
+ *     total FTE-days.
  *   - Allocation by person reads that matrix as a share of what each person
  *     offers in the same stretch, so 100% is that person's own ceiling. A
  *     bucket they offer nothing in has no share at all, and reads as null.
@@ -1067,7 +1069,10 @@ export function reportContent(view, plan, options) {
         name: r.name,
         colour: r.colour,
         cells: r.cells.map(shareOfCapacity),
-        total: offeredTotal > 0 ? r.total / offeredTotal : null
+        total: offeredTotal > 0 ? r.total / offeredTotal : null,
+        // The row's share of the plan's own FTE-days, the same figure both
+        // project measures print in Of plan.
+        share: r.share
       };
     }),
     // The plan's overall utilisation: the project pivot's own total over the
@@ -1075,7 +1080,8 @@ export function reportContent(view, plan, options) {
     // the allocation chart plots.
     total: {
       cells: projectBuckets.map(shareOfCapacity),
-      total: offeredTotal > 0 ? planTotal / offeredTotal : null
+      total: offeredTotal > 0 ? planTotal / offeredTotal : null,
+      share: 1
     }
   };
 

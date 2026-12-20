@@ -184,7 +184,7 @@ function reportRenderSource() {
   return start >= 0 && end > start ? app.slice(start, end) : "";
 }
 
-test("the panel lists the eight views and marks the one showing", () => {
+test("the panel lists the seven views and marks the one showing", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const nav = APP.slice(APP.indexOf("function drawReportNav() {"),
     APP.indexOf("function selectReportView("));
@@ -257,10 +257,11 @@ test("one view is drawn at a time, and the selection decides which", () => {
   const chooser = APP.slice(APP.indexOf("function reportViewSection(model) {"),
     APP.indexOf("// The bucket headings every matrix shares"));
   assert.ok(chooser.length > 0, "reportViewSection is missing");
-  ["by-person", "by-tag", "allocation-by-project", "allocation-by-person",
+  ["by-person", "by-tag", "allocation-by-person",
     "allocation", "tags-catalog", "tags-by-person"].forEach((key) => {
     assert.match(chooser, new RegExp(`reportView === "${key}"`), key + " has no section");
   });
+  assert.doesNotMatch(chooser, /allocation-by-project/);
   assert.match(chooser, /return reportProjectSection\(model\);/);
 });
 
@@ -285,16 +286,10 @@ function flatSource(text) {
 test("each view's heading carries its own sentence, in the owner's words", () => {
   const APP = flatSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"));
   const calls = {
-    byProject: 'reportSection(reportViewLabel("by-project"), ' +
-      '"One row per project, its FTE-days in each " + reportBucketWord() + ' +
-      '"; Total is its FTE-days over the period and Of plan is its share of the plan\'s total FTE-days.")',
     byPerson: 'reportSection(reportViewLabel("by-person"), ' +
       '"One row per person, their FTE-days in each " + reportBucketWord() + ' +
       '"; Total is their FTE-days over the period, Of plan is their share of the plan\'s total FTE-days, ' +
       'and Of offer is their FTE-days against the FTE-days they offer over the period.")',
-    allocationByProject: 'reportSection(reportViewLabel("allocation-by-project"), ' +
-      '"Each project\'s share of the capacity the plan offers in each " + reportBucketWord() + ' +
-      '" and over the period in Total; above 100% is over-allocation.")',
     allocationByPerson: 'reportSection(reportViewLabel("allocation-by-person"), ' +
       '"Each person\'s share of what they offer in each " + reportBucketWord() + ' +
       '" and over the period in Total; above 100% is over-allocation.")',
@@ -317,6 +312,20 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
+  // The merged By project page carries a subtitle per mode and measure under its
+  // dynamic heading: the compact table in Table mode, the one stacked chart in
+  // Area mode, never borrowing the table's wording in Area mode.
+  const projectSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportProjectSection"));
+  assert.match(projectSub, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the delivery projects in table order, each band a " \+ "project's share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(projectSub, /"; the stack reaches plan utilisation, above 100% is over-allocation, a bucket " \+ "with no capacity reads as no capacity, and the ruler or hover gives exact shares\."/);
+  assert.match(projectSub, /: "One stacked area chart of the delivery projects in table order, each band a " \+ "project's FTE-days in each " \+ reportBucketWord\(\)/);
+  assert.match(projectSub, /"; the stack reaches the " \+ "plan total, and the ruler or hover gives exact bucket and project figures\."/);
+  assert.match(projectSub, /sub = allocation \? "One row per project, showing each project's share of the capacity the plan offers " \+ "in each " \+ reportBucketWord\(\)/);
+  assert.match(projectSub, /"the period, Of plan is its share of the plan's total FTE-days, and above 100% is " \+ "over-allocation\."/);
+  assert.match(projectSub, /: "One row per project, its FTE-days in each " \+ reportBucketWord\(\) \+ "; Total is its FTE-days over the period and Of plan is its share of the plan's " \+ "total FTE-days\."/);
+  const projectAreaBranch = projectSub.slice(projectSub.indexOf('if (reportProjectMode === "area")'), projectSub.indexOf("} else {"));
+  assert.ok(projectAreaBranch.length > 0, "the By project Area subtitle branch is missing");
+  assert.doesNotMatch(projectAreaBranch, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
   // The merged By tag page carries a subtitle per mode and measure under its
   // dynamic heading: the table cards' rows, Total and Of plan in Table mode,
   // the chart cards and their bands in Area mode.
@@ -329,8 +338,6 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   assert.match(tagSub, /"over the period, Of plan is the row's share of the plan's total FTE-days, and " \+ "above 100% is over-allocation\."/);
   assert.match(tagSub, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
   assert.match(tagSub, /"of the plan's total FTE-days, and the closing Total row is the plan's total\."/);
-  // The Area branch never borrows the table's wording: no rows, no columns, no
-  // Total and no Of plan, under either measure.
   const areaBranch = tagSub.slice(tagSub.indexOf('if (reportTagMode === "area")'), tagSub.indexOf("} else {"));
   assert.ok(areaBranch.length > 0, "the Area subtitle branch is missing");
   assert.doesNotMatch(areaBranch, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
@@ -343,13 +350,12 @@ test("the line under the content says absences are left out, on the views it is 
   // One line, defined once, so the views that carry it cannot drift apart on it.
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
-  // Appended where each figure view builds its content: the six tables whose
-  // figures are net of absences, and the chart card. Below that content, never
-  // between it and the heading.
+  // Appended where each figure view builds its content: the five views whose
+  // figures are net of absences, the project table included. Below that
+  // content, never between it and the heading.
   const figures = {
-    reportProjectSection: "reportTable(headers, rows)",
+    reportProjectSection: "section.appendChild(table)",
     reportPersonSection: "reportTable(headers, rows)",
-    reportAllocationProjectSection: "reportTable(headers, rows)",
     reportAllocationPersonSection: "reportTable(headers, rows)",
     reportTagSection: "reportTagTableCards(model, split, headers, measure)",
     reportAllocationSection: "appendChild(card)"
@@ -369,7 +375,7 @@ test("the line under the content says absences are left out, on the views it is 
     assert.ok(source.length > 0, name + " is missing");
     assert.doesNotMatch(source, /reportAbsencesNote\(/, name + " carries the absences line");
   });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 6,
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 5,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -406,7 +412,6 @@ test("every table marks the column its row totals land in", () => {
   // The header over the marked column is marked too: a heading over a marked
   // column is not a plain one singled out by a stray line.
   const heads = {
-    reportProjectSection: ["Total", "byProject", "reportProjectSection"],
     reportPersonSection: ["Total", "byPerson", "reportPersonSection"]
   };
   Object.keys(heads).forEach((name) => {
@@ -422,6 +427,13 @@ test("every table marks the column its row totals land in", () => {
       name + " does not mark the Total row's own cell");
     assert.doesNotMatch(rows, /report-row--total[^\n]*report-table__total/);
   });
+  // The merged By project section marks its header and swaps the same cell rule
+  // with the active measure.
+  const project = functionSource(APP, "reportProjectSection");
+  assert.ok(project.length > 0, "reportProjectSection is missing");
+  assert.match(project, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/);
+  assert.match(project, /cells\.push\(allocation \? reportShareCell\(r\.total, true\) : reportTotalCell\(r\.total\)\);/);
+  assert.match(project, /totalCells\.push\(allocation \? reportShareCell\(source\.total\.total, true\) : reportTotalCell\(source\.total\.total\)\);/);
   // The merged By tag section marks its header, and its table-card helper marks
   // the totals through one totalCell rule (the Allocation measure swaps in
   // reportShareCell for the same cells).
@@ -466,20 +478,20 @@ test("all three tables head their share column Of plan", () => {
   assert.equal((APP.match(/"Of offer"/g) || []).length, 1, "Of offer appears outside the one head");
 });
 
-test("all five tables head their total column Total", () => {
+test("all four tables head their total column Total", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   assert.equal(APP.includes('{ text: "FTE-days", cls: REPORT_TOTAL_COL }'), false,
     "the by-person table still heads its total column with the unit");
   const tables = ["reportProjectSection", "reportPersonSection",
-    "reportAllocationProjectSection", "reportAllocationPersonSection", "reportTagSection"];
+    "reportAllocationPersonSection", "reportTagSection"];
   tables.forEach((name) => {
     const pivot = functionSource(APP, name);
     assert.ok(pivot.length > 0, name + " is missing");
     assert.equal((pivot.match(/text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/g) || []).length, 1,
       name + " does not head its total column Total");
   });
-  // Five tables, five heads: no sixth table and no drift back to the unit.
-  assert.equal((APP.match(/text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/g) || []).length, 5);
+  // Four tables, four heads: no fifth table and no drift back to the unit.
+  assert.equal((APP.match(/text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title:/g) || []).length, 4);
 });
 
 test("table column heads explain Total and Of plan on hover", () => {
@@ -490,18 +502,22 @@ test("table column heads explain Total and Of plan on hover", () => {
   assert.match(APP, /var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days\.";/);
   // Every Total head names the denominator its measure counts, and every Of
   // plan head carries the one shared definition.
-  ["reportProjectSection", "reportPersonSection"].forEach((name) => {
+  ["reportPersonSection"].forEach((name) => {
     const table = functionSource(APP, name);
     assert.match(table, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: REPORT_TOTAL_FTE_TITLE/, name);
     assert.match(table, /text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE/, name);
   });
-  ["reportAllocationProjectSection", "reportAllocationPersonSection"].forEach((name) => {
+  ["reportAllocationPersonSection"].forEach((name) => {
     const table = functionSource(APP, name);
     assert.match(table, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: REPORT_TOTAL_ALLOC_TITLE/, name);
   });
-  const tag = functionSource(APP, "reportTagSection");
-  assert.match(tag, /title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/);
-  assert.match(tag, /text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE/);
+  // Both merged views choose their Total hover with the active measure and
+  // share the one Of plan definition.
+  ["reportProjectSection", "reportTagSection"].forEach((name) => {
+    const table = functionSource(APP, name);
+    assert.match(table, /title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/, name);
+    assert.match(table, /text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE/, name);
+  });
   // The table builder puts a head's title on the th itself, where hover finds it.
   assert.match(functionSource(APP, "reportTable"), /if \(h\.title\) th\.title = h\.title;/);
 });
@@ -517,10 +533,9 @@ test("every report view passes a defined subtitle to reportSection", () => {
   assert.match(section, /note\.textContent = sub;/);
   // Every view builder, and both By tag measure branches, passes a sentence.
   const builders = {
-    reportProjectSection: /reportSection\(reportViewLabel\("by-project"\),\s*"One row per project/,
+    reportProjectSection: /reportSection\(reportViewHeading\("by-project", measure\), sub\);/,
     reportPersonSection: /reportSection\(reportViewLabel\("by-person"\),\s*"One row per person/,
     reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub\);/,
-    reportAllocationProjectSection: /reportSection\(reportViewLabel\("allocation-by-project"\),\s*"Each project's share/,
     reportAllocationPersonSection: /reportSection\(reportViewLabel\("allocation-by-person"\),\s*"Each person's share/,
     reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
     reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\),\s*"One row per tag in use/,
@@ -531,6 +546,12 @@ test("every report view passes a defined subtitle to reportSection", () => {
     assert.ok(source.length > 0, name + " is missing");
     assert.match(source, builders[name], name + " has no defined subtitle");
   });
+  // Both By project measures carry their own full sentence in both modes.
+  const project = flatSource(functionSource(APP, "reportProjectSection"));
+  assert.match(project, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the delivery projects/);
+  assert.match(project, /: "One stacked area chart of the delivery projects in table order, each band a " \+ "project's FTE-days/);
+  assert.match(project, /sub = allocation \? "One row per project, showing each project's share of the capacity/);
+  assert.match(project, /: "One row per project, its FTE-days in each " \+ reportBucketWord\(\)/);
   // Both By tag measures carry their own full sentence in both modes, not only
   // the FTE-days Table one.
   const tag = flatSource(functionSource(APP, "reportTagSection"));
@@ -538,8 +559,8 @@ test("every report view passes a defined subtitle to reportSection", () => {
   assert.match(tag, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days/);
   assert.match(tag, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days/);
   assert.match(tag, /above 100% is over-allocation\./);
-  // Eight view calls plus the definition itself, no call left without a subtitle.
-  assert.equal((APP.match(/var section = reportSection\(/g) || []).length, 8);
+  // Seven view calls plus the definition itself, no call left without a subtitle.
+  assert.equal((APP.match(/var section = reportSection\(/g) || []).length, 7);
 });
 
 /* --- the by-tag head is two rows of chips (issue #175) -------------------- */
@@ -691,19 +712,7 @@ test("the two rows are named inline, so the chooser gains no height", () => {
   assert.match(label[1], /letter-spacing: 0\.02em;/);
 });
 
-test("the by-project TAGS column prints the stored tag, coloured by its identity", () => {
-  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const list = functionSource(APP, "reportTagList");
-  assert.ok(list.length > 0, "reportTagList is missing");
-  // The text is the record's own tag - weight and all - while the colour is
-  // looked up by the identity the tag groups under, so no weight ever keys a
-  // slot. A list without labels falls back on the identities it was handed.
-  assert.match(list, /var slot = Object\.prototype\.hasOwnProperty\.call\(tagSlotMap, tag\) \? tagSlotMap\[tag\] : null;/);
-  assert.match(list, /var text = labels && labels\[i\] \? labels\[i\] : tag;/);
-  assert.match(list, /reportTagChip\(text, slot\)/);
-});
-
-test("the TAGS column and the two chip rows are one chip, not two drawings", () => {
+test("the two chip rows draw one chip, not two drawings", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const chip = functionSource(APP, "reportTagChip");
   assert.ok(chip.length > 0, "reportTagChip is missing");
@@ -721,35 +730,26 @@ test("the TAGS column and the two chip rows are one chip, not two drawings", () 
   assert.match(chip, /swatch\.style\.background = activeColour\(slot\);/);
   assert.equal(/--tag-fill|--tag-ink/.test(chip), false, "a chip still sets a fill per tag");
   assert.equal(/setProperty\(/.test(chip), false, "the chip still sets a colour of its own");
-  // One drawing, two callers: the TAGS column and the head both build the chip
-  // through this function, and nothing else builds a `.report-tag`.
-  // The list hands the chip the text it draws - the stored tag, weight and all -
-  // with the colour of the identity behind it.
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
+  // One drawing, one caller: the chip rows build every chip through this
+  // function, and nothing else builds a `.report-tag`.
   assert.match(functionSource(APP, "reportTagSplit"), /return reportTagChip\(tag, slot, \{/);
   assert.equal((APP.match(/el\("span", "report-tag"\)/g) || []).length, 1,
     "a second chip drawing is built beside reportTagChip");
 });
 
-test("the chip takes its width from its text in both places", () => {
+test("the chip takes its width from its text in the chooser", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   const tag = STYLE.match(/\.report-tag\s*\{([^}]*)\}/);
   assert.ok(tag, "the chip has no rule of its own");
-  // A chip that cannot shrink keeps its own width: in the TAGS column it was
-  // being squeezed to the column and wrapping its label.
+  // A chip that cannot shrink keeps its own width rather than being squeezed
+  // to a column and wrapping its label.
   assert.match(tag[1], /flex: none;/);
   assert.match(tag[1], /white-space: nowrap;/);
-  // One rule for the list of chips, which the TAGS column and both chip rows
-  // share. A second rule for the same class was what imposed the by-tag head's
-  // own layout on the column's chips and squeezed them; the head has a class of
-  // its own so the two cannot reach into each other.
+  // One rule for the list of chips, which both chip rows share.
   assert.equal((STYLE.match(/^\.report-tags\s*\{/gm) || []).length, 1,
     "the list of chips is styled more than once");
   assert.match(STYLE, /\.report-taghead\s*\{/);
-  // The list hands the chip the text it draws - the stored tag, weight and all -
-  // with the colour of the identity behind it.
-  assert.match(functionSource(APP, "reportTagList"), /reportTagChip\(text, slot\)/);
   assert.match(functionSource(APP, "reportTagSplit"), /el\("div", "report-taghead"\)/);
 });
 
@@ -1017,46 +1017,57 @@ test("the matrix is the catalogue's table, wearing a modifier of its own", () =>
   assert.match(STYLE, /\.report-tablewrap--coverage\s*\{[^}]*width:\s*fit-content;/);
 });
 
-/* --- allocation by project (issue #169) ---------------------------------- */
+/* --- the merged By project view (issues #169, #398) ----------------------- */
 
-test("the allocation-by-project table heads the buckets and Total, and no Of plan", () => {
+test("both By project measures head the same compact columns, with Of plan in both and no Tags", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportAllocationProjectSection");
-  assert.ok(table.length > 0, "reportAllocationProjectSection is missing");
-  const heads = table.match(/var headers = \[[\s\S]*?\n  var rows/);
-  assert.ok(heads, "the allocation-by-project table has no headers");
-  const head = heads[0];
-  // Project, the buckets, Total: the same table as the tag view with a project
-  // where a tag was, so Of plan - a share of delivered work - stays out of it.
-  assert.match(head, /\{ text: "Project", cls: "report-table__name" \}/);
-  assert.match(head, /\.concat\(reportBucketHeaders\(model\)\)/);
-  assert.match(head, /\{ text: "Total", cls: REPORT_TOTAL_COL, title: REPORT_TOTAL_ALLOC_TITLE \}/);
-  assert.equal((head.match(/\{ text: "([^"]*)"/g) || []).length, 2,
-    "the allocation-by-project table heads a column the rule does not name");
-  assert.doesNotMatch(table, /Of plan|Of offer|reportPercent/);
-  // Three tables head Of plan, unchanged: this view adds no fourth copy.
+  const table = functionSource(APP, "reportProjectSection");
+  assert.ok(table.length > 0, "reportProjectSection is missing");
+  const heads = table.slice(table.indexOf("var headers"), table.indexOf("var rows"));
+  // Project, the buckets, Total and Of plan - one header rule for both measures,
+  // with no Tags column, so switching measure moves no column edge.
+  assert.match(heads, /\{ text: "Project", cls: "report-table__name" \}/);
+  assert.match(heads, /\.concat\(reportBucketHeaders\(model\)\)/);
+  assert.match(heads, /text: "Total",\s*cls: REPORT_TOTAL_COL,\s*title: allocation \? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE/);
+  assert.match(heads, /\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/);
+  assert.doesNotMatch(heads, /"Tags"|report-table__tags/);
+  assert.doesNotMatch(table, /if \(!allocation\)/);
+  assert.doesNotMatch(APP, /function reportAllocationProjectSection/, "the separate allocation project section is still there");
+  // Three tables head Of plan: By project, FTE-days by person and By tag.
   assert.equal((APP.match(/\{ text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE \}/g) || []).length, 3);
 });
 
-test("a project's share wears the cell, the colour mark and the total its siblings do", () => {
+test("a project's Allocation cells wear the share cell, colour mark and Of plan", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportAllocationProjectSection");
-  assert.ok(table.length > 0, "reportAllocationProjectSection is missing");
-  // The very cell the person and tag views draw, in all four places a figure
-  // lands: the same whole-percentage rounding, the same signal mark past 100%,
-  // the same dash where the plan offers nothing. No second share style.
-  assert.equal((table.match(/reportShareCell\(/g) || []).length, 4,
-    "a project's figure is drawn by some other rule");
-  assert.match(table, /r\.cells\.forEach\(function \(v\) \{ cells\.push\(reportShareCell\(v\)\); \}\);/);
-  assert.match(table, /cells\.push\(reportShareCell\(r\.total, true\)\);/);
-  assert.match(table,
-    /model\.allocationByProject\.total\.cells\.forEach\(function \(v\) \{ totalCells\.push\(reportShareCell\(v\)\); \}\);/);
-  assert.match(table, /totalCells\.push\(reportShareCell\(model\.allocationByProject\.total\.total, true\)\);/);
-  // A project is marked as the by-project table marks it: its own palette
-  // colour, not a tag slot and not a person's resolved one.
+  const table = functionSource(APP, "reportProjectSection");
+  assert.ok(table.length > 0, "reportProjectSection is missing");
+  // The same share cell every other allocation view draws, in every bucket,
+  // the Total column and the plan Total row, with Of plan always a plan share.
+  assert.match(table, /var allocation = measure === "allocation";/);
+  assert.match(table, /r\.cells\.forEach\(function \(v\) \{ cells\.push\(allocation \? reportShareCell\(v\) : reportNumCell\(v\)\); \}\);/);
+  assert.match(table, /cells\.push\(allocation \? reportShareCell\(r\.total, true\) : reportTotalCell\(r\.total\)\);/);
+  assert.match(table, /totalCells\.push\(allocation \? reportShareCell\(source\.total\.total, true\) : reportTotalCell\(source\.total\.total\)\);/);
+  assert.match(table, /cells\.push\(\{ text: reportPercent\(r\.share\), cls: "report-table__num" \}\);/);
+  assert.match(table, /totalCells\.push\(\{ text: "100%", cls: "report-table__num" \}\);/);
+  // A project keeps its own palette-colour swatch.
   assert.match(table, /reportNameCell\(r\.name, r\.colour\)/);
   // And it draws no tag chooser: the rows are the projects, not a selection.
   assert.doesNotMatch(table, /reportTagSplit|reportNothingSelected/);
+});
+
+test("By project Area mode reuses the shared area card for one stacked project chart", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const project = functionSource(APP, "reportProjectSection");
+  assert.ok(project.length > 0, "reportProjectSection is missing");
+  // One block across the delivery projects in table row order, carrying each
+  // project's palette colour slot and the plan's total as the stack's top edge.
+  assert.match(project, /rows: source\.rows\.map\(function \(r\) \{/);
+  assert.match(project, /return \{ tag: r\.id, label: r\.name, slot: r\.colour, cells: r\.cells, total: r\.total \};/);
+  assert.match(project, /total: \{ cells: source\.total\.cells, total: source\.total\.total \}/);
+  // It appends the shared area card directly: no grid of small multiples and
+  // no second chart builder or layout switch.
+  assert.match(project, /section\.appendChild\(reportAreaCard\(block, model, measure\)\);/);
+  assert.doesNotMatch(project, /reportAreaGrid|reportProjectArea|layout/i);
 });
 
 /* --- the merged By tag view's Allocation measure -------------------------- */
@@ -1132,7 +1143,7 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
   assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
-  assert.match(STYLE, /\.report-tagcards\s*\{/);
+  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable\s*\{/);
   assert.match(STYLE, /\.report-card\s*\{[^}]*border: var\(--base\) solid var\(--rule\);/);
 });
 
@@ -1165,25 +1176,24 @@ test("one stored selection serves both measures, and one line says it is empty",
     "the empty selection's line has a second copy");
 });
 
-test("the by-project table carries the project's tags, and the by-person table has none", () => {
+test("the By project table drops the Tags column and the by-person table has none", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const person = functionSource(APP, "reportPersonSection");
   const project = functionSource(APP, "reportProjectSection");
   assert.ok(person.length > 0 && project.length > 0, "a table is missing");
-  // The by-project table keeps the tags column: the head class, the list helper,
-  // and the empty cell on the Total row.
-  assert.match(project, /\{ text: "Tags", cls: "report-table__tags" \}/);
-  assert.match(project, /cells\.push\(\{ node: reportTagList\(r\.tags, r\.tagLabels\), cls: "report-table__tags" \}\);/);
-  assert.match(project, /totalCells\.push\(\{ text: "", cls: "report-table__tags" \}\);/);
+  // Both merged project measures keep compact rows: no Tags head, no chip list
+  // and no Total-row placeholder remain in the view.
+  assert.equal((project.match(/report-table__tags/g) || []).length, 0,
+    "the by-project table still carries a tags column");
+  assert.doesNotMatch(project, /reportTagList|"Tags"/);
   // The by-person table ends at Of offer: the owner asked for the column back
   // out (#166), so no head, no row cell and no Total-row placeholder remain.
   assert.equal((person.match(/report-table__tags/g) || []).length, 0,
     "the by-person table still carries the tags column");
   assert.doesNotMatch(person, /reportTagList/);
   assert.doesNotMatch(person, /"Tags"/);
-  // Both tables keep their tags list: the one helper still describes a Person's
-  // tags too, which the by-person table's colour mark reads.
-  assert.match(functionSource(APP, "reportTagList"), /none/);
+  assert.equal(APP.includes("function reportTagList("), false,
+    "the obsolete TAGS column helper is still defined");
 });
 
 test("each person table marks a person with the colour the grid marks them with", () => {
@@ -1208,7 +1218,7 @@ test("each person table marks a person with the colour the grid marks them with"
     "a caller resolves a person's colour some other way");
 });
 
-test("all three tables order their columns the same way", () => {
+test("the project, person and tag tables order their columns the same way", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   // Name, the buckets, Total, Of plan, then the extras each view adds.
   const COMMON = [
@@ -1218,7 +1228,7 @@ test("all three tables order their columns the same way", () => {
     '{ text: "Of plan"'
   ];
   const EXTRAS = {
-    reportProjectSection: ['{ text: "Tags", cls: "report-table__tags" }'],
+    reportProjectSection: [],
     reportPersonSection: ['{ text: "Of offer"'],
     reportTagSection: []
   };
@@ -1233,16 +1243,16 @@ test("all three tables order their columns the same way", () => {
     assert.deepEqual(marks.slice().sort((a, b) => a - b), marks,
       name + " orders its columns against the rule");
   });
-  // The by-person table ends at Of offer: no column follows it there, while the
-  // by-project table's tags column remains its last one.
+  // The compact By project table ends at Of plan - no Tags column follows it -
+  // and the by-person table ends at Of offer.
   const person = functionSource(APP, "reportPersonSection");
   const personHeads = person.slice(person.indexOf("var headers"), person.indexOf("var rows"));
   const named = (personHeads.match(/\{ text: "([^"]+)"/g) || []);
   assert.equal(named.length, 4, "the by-person table heads a column the rule does not name");
   assert.match(named[3], /Of offer/, "a column follows Of offer in the by-person table");
   const project = functionSource(APP, "reportProjectSection");
-  assert.ok(project.lastIndexOf('cls: "report-table__tags"') > project.indexOf('{ text: "Of plan"'),
-    "the tags column follows Of plan in the by-project table");
+  assert.doesNotMatch(project, /"Tags"|report-table__tags/,
+    "the by-project table still heads a column after Of plan");
 });
 
 test("the report's outline closes up: the rail's h1, then the view's h2", () => {
@@ -1342,11 +1352,11 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
 
 test("the chart is the only report view that shows a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The eight views' builders, from the section that names them to the render
+  // The seven views' builders, from the section that names them to the render
   // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the eight views");
+  const start = APP.indexOf("/* --- the seven views");
   const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the eight views are missing");
+  assert.ok(start > -1 && end > start, "the seven views are missing");
   assert.doesNotMatch(APP.slice(start, end), /milestone/i,
     "a report view other than the chart draws a milestone");
   // And no milestone reaches the figures either: the report's own content is
@@ -1505,25 +1515,28 @@ test("a report remembers which view it was on, beside the grid's fold", async ()
 
 /* --- the by-tag Table / Area switch --------------------------------------- */
 
-test("the By tag view carries both lean switches, pressed from their stored settings", () => {
+test("both merged views carry the lean switches, pressed from their stored settings", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
-  // The view state owns both choices, defaulting to FTE-days + Table while the
-  // area plots are a POC, and both the reader and the writer carry them.
+  // Each merged view owns its own measure and mode, both defaulting to FTE-days
+  // + Table, and both the reader and the writer carry them.
   assert.match(APP, /var reportTagMode = REPORT_TAG_MODE_DEFAULT;/);
   assert.match(APP, /var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;/);
-  assert.match(APP, /reportTagMode: reportTagMode,/);
-  assert.match(APP, /reportTagMeasure: reportTagMeasure,/);
-  assert.match(APP, /reportTagMode = v\.reportTagMode;/);
-  assert.match(APP, /reportTagMeasure = v\.reportTagMeasure;/);
-  // The chooser bar is flex, bottom-aligned, and wraps; the two switches share
-  // one right-aligned group, so measure and Table/Area stay side by side and
-  // wrap together on narrow widths.
-  const bar = STYLE.match(/\.report-tagbar\s*\{([^}]*)\}/);
-  assert.ok(bar, "the chooser bar has no rule");
+  assert.match(APP, /var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;/);
+  assert.match(APP, /var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;/);
+  ["reportTagMode", "reportTagMeasure", "reportProjectMode", "reportProjectMeasure"].forEach((key) => {
+    assert.match(APP, new RegExp(key + ": " + key + ","), key + " is not written");
+    assert.match(APP, new RegExp(key + " = v\\." + key + ";"), key + " is not adopted");
+  });
+  // The chooser bar and the project bar are flex, bottom-aligned, and wrap; the
+  // two switches share one right-aligned group, so measure and Table/Area stay
+  // side by side and wrap together on narrow widths.
+  const bar = STYLE.match(/\.report-tagbar,\s*\.report-projectbar\s*\{([^}]*)\}/);
+  assert.ok(bar, "the chooser and project bars have no rule");
   assert.match(bar[1], /display:\s*flex;/);
   assert.match(bar[1], /flex-wrap:\s*wrap;/);
   assert.match(bar[1], /align-items:\s*flex-end;/);
+  assert.match(STYLE, /\.report-projectbar \{ justify-content:\s*flex-end; \}/);
   const controls = STYLE.match(/\.report-tagcontrols\s*\{([^}]*)\}/);
   assert.ok(controls, "the switch group has no rule");
   assert.match(controls[1], /display:\s*flex;/);
@@ -1543,53 +1556,69 @@ test("the By tag view carries both lean switches, pressed from their stored sett
   assert.ok(pressed, "the pressed mode button has no rule");
   assert.match(pressed[1], /background:\s*var\(--ink\);/);
   assert.match(pressed[1], /color:\s*var\(--canvas\);/);
-  // Each control is a group of native buttons carrying its pressed state, so
-  // mouse and keyboard operate the same controls.
-  const switcher = functionSource(APP, "reportTagModeSwitch");
-  assert.ok(switcher.length > 0, "reportTagModeSwitch is missing");
-  assert.match(switcher, /group\.setAttribute\("role", "group"\);/);
-  assert.match(switcher, /\[\["table", "Table"\], \["area", "Area"\]\]/);
-  assert.match(switcher, /btn\.type = "button";/);
-  assert.match(switcher, /btn\.setAttribute\("data-mode", entry\[0\]\);/);
-  assert.match(switcher, /btn\.setAttribute\("aria-pressed", reportTagMode === entry\[0\] \? "true" : "false"\);/);
-  assert.match(flatSource(switcher),
-    /btn\.addEventListener\("click", function \(e\) \{ selectReportTagMode\(entry\[0\], e\.detail === 0\); \}\);/);
-  const measureSwitch = functionSource(APP, "reportTagMeasureSwitch");
-  assert.ok(measureSwitch.length > 0, "reportTagMeasureSwitch is missing");
-  assert.match(measureSwitch, /group\.setAttribute\("role", "group"\);/);
-  assert.match(measureSwitch, /group\.setAttribute\("aria-label", "Measure"\);/);
-  assert.match(measureSwitch, /\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\]/);
-  assert.match(measureSwitch, /btn\.setAttribute\("data-measure", entry\[0\]\);/);
-  assert.match(measureSwitch, /btn\.setAttribute\("aria-pressed", reportTagMeasure === entry\[0\] \? "true" : "false"\);/);
-  assert.match(flatSource(measureSwitch),
-    /btn\.addEventListener\("click", function \(e\) \{ selectReportTagMeasure\(entry\[0\], e\.detail === 0\); \}\);/);
-  const selectMode = functionSource(APP, "selectReportTagMode");
-  assert.ok(selectMode.length > 0, "selectReportTagMode is missing");
-  assert.match(selectMode, /var next = normalizeReportTagMode\(mode\);/);
-  assert.match(selectMode, /if \(next === reportTagMode\) return;/);
-  assert.match(selectMode, /render\(\);/);
-  assert.match(selectMode, /if \(pressedWithKeyboard\) \{/);
-  assert.match(selectMode, /persistView\(\);/);
-  const selectMeasure = functionSource(APP, "selectReportTagMeasure");
-  assert.ok(selectMeasure.length > 0, "selectReportTagMeasure is missing");
-  assert.match(selectMeasure, /var next = normalizeReportTagMeasure\(measure\);/);
-  assert.match(selectMeasure, /if \(next === reportTagMeasure\) return;/);
-  assert.match(selectMeasure, /render\(\);/);
-  assert.match(selectMeasure, /if \(pressedWithKeyboard\) \{/);
-  assert.match(selectMeasure, /persistView\(\);/);
-  // The group is Measure first, then Table/Area, and the tag page puts it in
-  // the bar beside the chooser, above the content.
-  const controlsFn = functionSource(APP, "reportTagControls");
-  assert.ok(controlsFn.length > 0, "reportTagControls is missing");
-  assert.ok(controlsFn.indexOf("reportTagMeasureSwitch()") < controlsFn.indexOf("reportTagModeSwitch()"),
+  // One segmented-switch builder serves both views: a group of native buttons
+  // carrying its pressed state, so mouse and keyboard operate the same controls.
+  const builder = functionSource(APP, "reportModeSwitch");
+  assert.ok(builder.length > 0, "reportModeSwitch is missing");
+  assert.match(builder, /group\.setAttribute\("role", "group"\);/);
+  assert.match(builder, /group\.setAttribute\("aria-label", label\);/);
+  assert.match(builder, /btn\.type = "button";/);
+  assert.match(builder, /btn\.setAttribute\(attr, entry\[0\]\);/);
+  assert.match(builder, /btn\.setAttribute\("aria-pressed", active === entry\[0\] \? "true" : "false"\);/);
+  assert.match(flatSource(builder),
+    /btn\.addEventListener\("click", function \(e\) \{ onSelect\(entry\[0\], e\.detail === 0\); \}\);/);
+  const tagMeasureSwitch = functionSource(APP, "reportTagMeasureSwitch");
+  assert.ok(tagMeasureSwitch.length > 0, "reportTagMeasureSwitch is missing");
+  assert.match(tagMeasureSwitch, /"Measure", "data-measure",\s*\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\],\s*reportTagMeasure, selectReportTagMeasure/);
+  const tagModeSwitch = functionSource(APP, "reportTagModeSwitch");
+  assert.ok(tagModeSwitch.length > 0, "reportTagModeSwitch is missing");
+  assert.match(tagModeSwitch, /"Table or area plot", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportTagMode, selectReportTagMode/);
+  const projectMeasureSwitch = functionSource(APP, "reportProjectMeasureSwitch");
+  assert.ok(projectMeasureSwitch.length > 0, "reportProjectMeasureSwitch is missing");
+  assert.match(projectMeasureSwitch, /"Measure", "data-measure",\s*\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\],\s*reportProjectMeasure, selectReportProjectMeasure/);
+  const projectModeSwitch = functionSource(APP, "reportProjectModeSwitch");
+  assert.ok(projectModeSwitch.length > 0, "reportProjectModeSwitch is missing");
+  assert.match(projectModeSwitch, /"Table or area plot", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportProjectMode, selectReportProjectMode/);
+  ["Tag", "Project"].forEach((kind) => {
+    const selectMode = functionSource(APP, "selectReport" + kind + "Mode");
+    assert.ok(selectMode.length > 0, "selectReport" + kind + "Mode is missing");
+    assert.match(selectMode, new RegExp("var next = normalizeReport" + kind + "Mode\\(mode\\);"));
+    assert.match(selectMode, new RegExp("if \\(next === report" + kind + "Mode\\) return;"));
+    assert.match(selectMode, /render\(\);/);
+    assert.match(selectMode, /if \(pressedWithKeyboard\) \{/);
+    assert.match(selectMode, /persistView\(\);/);
+    const selectMeasure = functionSource(APP, "selectReport" + kind + "Measure");
+    assert.ok(selectMeasure.length > 0, "selectReport" + kind + "Measure is missing");
+    assert.match(selectMeasure, new RegExp("var next = normalizeReport" + kind + "Measure\\(measure\\);"));
+    assert.match(selectMeasure, new RegExp("if \\(next === report" + kind + "Measure\\) return;"));
+    assert.match(selectMeasure, /render\(\);/);
+    assert.match(selectMeasure, /if \(pressedWithKeyboard\) \{/);
+    assert.match(selectMeasure, /persistView\(\);/);
+  });
+  // The group is Measure first, then Table/Area; the tag page puts it in the
+  // bar beside the chooser and the project page above its content, both right-
+  // aligned.
+  const group = functionSource(APP, "reportSwitchGroup");
+  assert.ok(group.length > 0, "reportSwitchGroup is missing");
+  assert.ok(group.indexOf("controls.appendChild(measureSwitch)") < group.indexOf("controls.appendChild(modeSwitch)"),
     "the measure switch is not first in the control group");
-  const section = functionSource(APP, "reportTagSection");
-  assert.match(section, /var bar = el\("div", "report-tagbar"\);/);
-  assert.match(section, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
-  assert.match(section, /bar\.appendChild\(reportTagControls\(\)\);/);
-  assert.match(section, /section\.appendChild\(bar\);/);
+  assert.match(functionSource(APP, "reportTagControls"),
+    /return reportSwitchGroup\(reportTagMeasureSwitch\(\), reportTagModeSwitch\(\)\);/);
+  assert.match(functionSource(APP, "reportProjectControls"),
+    /return reportSwitchGroup\(reportProjectMeasureSwitch\(\), reportProjectModeSwitch\(\)\);/);
+  const tagSection = functionSource(APP, "reportTagSection");
+  assert.match(tagSection, /var bar = el\("div", "report-tagbar"\);/);
+  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  assert.match(tagSection, /bar\.appendChild\(reportTagControls\(\)\);/);
+  assert.match(tagSection, /section\.appendChild\(bar\);/);
+  const projectSection = functionSource(APP, "reportProjectSection");
+  assert.match(projectSection, /var bar = el\("div", "report-projectbar"\);/);
+  assert.match(projectSection, /bar\.appendChild\(reportProjectControls\(\)\);/);
+  assert.match(projectSection, /section\.appendChild\(bar\);/);
   assert.equal((APP.match(/reportTagControls\(\)/g) || []).length, 2,
-    "the control group is built or drawn more than once (definition + caller)");
+    "the By tag control group is built or drawn more than once");
+  assert.equal((APP.match(/reportProjectControls\(\)/g) || []).length, 2,
+    "the By project control group is built or drawn more than once");
 });
 
 test("Area mode draws one stacked chart card per key with a legend and a ruler", () => {
@@ -1633,7 +1662,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(STYLE, /\.report-table--cols \{[^}]*table-layout:\s*fixed;/);
   // The stack is the size container that plan measures its shrinking column
   // widths and cell padding against, so the columns give way before scrolling.
-  assert.match(STYLE, /\.report-tagcards \{[^}]*container-type:\s*inline-size;/);
+  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable \{[^}]*container-type:\s*inline-size;/);
   assert.match(STYLE, /\.report-table--cols th,\s*\.report-table--cols td \{[^}]*padding:[^;]*clamp\(/);
   assert.match(STYLE, /\.report-col--name \{[^}]*width:\s*clamp\(/);
   assert.match(STYLE, /\.report-col--num \{[^}]*width:\s*clamp\(/);
