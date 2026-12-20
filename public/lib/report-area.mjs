@@ -15,12 +15,15 @@ import { SLOT_COUNT } from "./palette.mjs";
 import { chartCeiling, chartX, chartY } from "./chart.mjs";
 import { reportFigure, reportShareFigure } from "./report.mjs";
 
-// The chart frame in CSS pixels: the height and padding are fixed, and the
-// width is the fallback the browser replaces with the card's measured width so
-// a viewBox unit is one CSS pixel and the plot's type keeps the app's size.
+// The chart frame in CSS pixels: the width is the fallback the browser replaces
+// with the card's measured width so a viewBox unit is one CSS pixel and the
+// plot's type keeps the app's size. By project draws one taller frame so a
+// single stack carrying many projects stays readable; By tag's key cards keep
+// their shorter frame.
 export const AREA_CHART = Object.freeze({
   width: 520,
   height: 196,
+  projectHeight: 320,
   pad: Object.freeze({ l: 42, r: 10, t: 12, b: 30 })
 });
 

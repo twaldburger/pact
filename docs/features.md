@@ -2345,9 +2345,13 @@ both measures.
   unclipped, and a no-capacity bucket reading `no capacity` rather than 0%.
   Bands wear the project palette colours, a swatch-and-name legend names the
   matching Projects, and the chart reuses the report's ruler, hover readout,
-  keyboard handling and responsive sizing; the ruler and readout name only
-  matching Projects and state the matching total. Stacked is the only Area
-  layout - there are no per-project small multiples and no layout switch. A
+  keyboard handling and responsive sizing; the chart frame is 320 CSS pixels
+  tall - taller than `By tag`'s 196-pixel key charts - so one stack carrying
+  many Projects stays readable, and the card, legend and ruler still fit a
+  standard laptop viewport without the report scrolling vertically. The ruler
+  and readout name only matching Projects and state the matching total. Stacked
+  is the only Area layout - there are no per-project small multiples and no
+  layout switch. A
   stored old `allocation-by-project` selection opens `By project` in
   `Allocation` measure.
 - `FTE-days by person` - a matrix of one row per Person and one column per

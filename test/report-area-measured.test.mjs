@@ -2115,3 +2115,262 @@ test("By project table columns shrink before the table scrolls", { skip: SKIP },
     await browser.kill();
   }
 });
+
+/*
+ * The By project area chart's taller frame: one stacked chart carrying many
+ * Projects gets 320 CSS pixels to stay readable, while By tag's key-card area
+ * charts keep their 196-pixel frame. The taller chart, its legend, ticks and
+ * readout stay inside the card, and the By project Area report fits without
+ * vertical or horizontal scrolling at the two standard laptop viewports under
+ * both measures and with the shared Keys and Tags filter active.
+ */
+function laptopPlan() {
+  const plan = measureFixture();
+  ["Cedar", "Dune", "Elm", "Fir", "Gorse", "Heath"].forEach(function (name, i) {
+    const id = name.toLowerCase();
+    plan.projects.push({
+      id: id, name: name, colour: i + 3,
+      tags: i % 2 === 0 ? ["skill:Backend"] : ["api:Solar"], notes: ""
+    });
+    plan.assignments.push({
+      id: "a-" + id, projectId: id, personId: "anna",
+      start: "2026-01-01", end: "2026-01-31", share: 10 + i, tags: [], note: ""
+    });
+  });
+  return plan;
+}
+
+test("the By project area chart is taller and still fits a laptop viewport", { skip: SKIP }, async () => {
+  const app = await startApp({
+    plan: laptopPlan(),
+    view: {
+      reportView: "by-project",
+      reportZoom: "month",
+      reportProjectMeasure: "fte",
+      reportProjectMode: "area",
+      reportTagMeasure: "fte",
+      reportTagMode: "area"
+    }
+  });
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    async function clickNav(label) {
+      const clicked = await browser.evaluate(`(function () {
+        var item = [].slice.call(document.querySelectorAll('.report-nav__item')).find(function (entry) {
+          return entry.querySelector('.stack__name').textContent.trim() === ${JSON.stringify(label)};
+        });
+        if (!item) return false;
+        item.click();
+        return true;
+      })()`);
+      assert.equal(clicked, true, "no report rail entry " + label);
+    }
+
+    async function setProjectMeasure(measure) {
+      await clickPage(browser, '.report-mode__btn[data-measure="' + measure + '"]');
+      const heading = measure === "fte" ? "FTE-days by project" : "Allocation by project";
+      await until(browser, `(function () {
+        var h = document.querySelector('.report__heading');
+        return !!h && h.textContent.trim() === ${JSON.stringify(heading)} &&
+          !!document.querySelector('.report-area__chart');
+      })()`, heading + " never drew in Area mode");
+      await until(browser, chartsFitted(), heading + " chart never fitted its card width");
+    }
+
+    async function setProjectFilter(active) {
+      const state = await browser.evaluate(`(function () {
+        var chip = [].slice.call(document.querySelectorAll('.report-tags--keys .report-tag--choice')).find(function (c) {
+          return c.textContent.trim() === 'api';
+        });
+        return chip ? chip.getAttribute('data-state') : null;
+      })()`);
+      assert.ok(state === "on" || state === "off", "the API key chip is missing");
+      if ((state === "off") !== active) {
+        await clickChipByText(browser, ".report-tags--keys", "api");
+      }
+      await until(browser, `(function () {
+        var sub = document.querySelector('.report__sub');
+        return !!sub && ${active ? "/matching projects/.test(sub.textContent)" : "/delivery projects/.test(sub.textContent)"};
+      })()`, (active ? "the matching-projects" : "the delivery-projects") + " subtitle never drew");
+      await until(browser, chartsFitted(), "the project chart never refitted after filtering");
+    }
+
+    for (const [width, height] of [[1280, 720], [1366, 768]]) {
+      await openApp(browser, app.base, width, height, ".report-area", "/report.html");
+      await until(browser, chartsFitted(), "the project chart never fitted at " + width + "x" + height);
+
+      for (const measure of ["fte", "allocation"]) {
+        await setProjectMeasure(measure);
+        for (const filtered of [false, true]) {
+          await setProjectFilter(filtered);
+          const where = width + "x" + height + " " + measure + (filtered ? " filtered" : "");
+          const measured = await browser.evaluate(`(function () {
+            var scroller = document.getElementById('scroller');
+            var card = document.querySelector('.report-area');
+            var plot = card.querySelector('.report-area__plot');
+            var svg = card.querySelector('.report-area__chart');
+            var legend = card.querySelector('.report-area__legend');
+            var note = document.querySelector('.report__note');
+            var live = card.querySelector('.report-area__body [role="status"]');
+            function box(el) {
+              var r = el.getBoundingClientRect();
+              return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+            }
+            return {
+              innerWidth: window.innerWidth,
+              innerHeight: window.innerHeight,
+              docScrollHeight: document.documentElement.scrollHeight,
+              docScrollWidth: document.documentElement.scrollWidth,
+              scroller: {
+                scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight,
+                scrollWidth: scroller.scrollWidth, clientWidth: scroller.clientWidth,
+                bottom: scroller.getBoundingClientRect().bottom
+              },
+              card: box(card),
+              svg: box(svg),
+              legend: box(legend),
+              legendItems: [].slice.call(legend.querySelectorAll('.report-area__legend-item')).map(function (i) {
+                return i.textContent.trim();
+              }),
+              noteBottom: note ? note.getBoundingClientRect().bottom : null,
+              hostWidth: Math.round(plot.clientWidth),
+              svgWidthAttr: Number(svg.getAttribute('width')),
+              svgHeightAttr: Number(svg.getAttribute('height')),
+              viewBox: svg.getAttribute('viewBox'),
+              ticks: [].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) {
+                return { text: t.textContent, rect: box(t) };
+              }),
+              bands: [].slice.call(svg.querySelectorAll('.report-area__band')).map(function (p) {
+                return box(p);
+              }),
+              live: !!live
+            };
+          })()`);
+
+          assert.ok(measured.docScrollHeight <= measured.innerHeight,
+            where + ": the page scrolls vertically (" + measured.docScrollHeight + " > " + measured.innerHeight + ")");
+          assert.ok(measured.docScrollWidth <= measured.innerWidth,
+            where + ": the page overflows horizontally (" + measured.docScrollWidth + " > " + measured.innerWidth + ")");
+          assert.ok(measured.scroller.scrollHeight <= measured.scroller.clientHeight + 1,
+            where + ": the report scroller scrolls vertically (" + measured.scroller.scrollHeight + " > " + measured.scroller.clientHeight + ")");
+          assert.ok(measured.scroller.scrollWidth <= measured.scroller.clientWidth + 1,
+            where + ": the report scroller overflows horizontally");
+          assert.ok(measured.card.bottom <= measured.scroller.bottom + 0.5,
+            where + ": the chart card falls below the viewport");
+          if (measured.noteBottom !== null) {
+            assert.ok(measured.noteBottom <= measured.scroller.bottom + 0.5,
+              where + ": the absences note falls below the viewport");
+          }
+
+          assert.equal(measured.svgHeightAttr, 320, where + ": By project chart height attribute");
+          assert.equal(measured.viewBox, "0 0 " + measured.hostWidth + " 320",
+            where + ": By project viewBox does not match the measured CSS-pixel frame");
+          assert.equal(measured.svgWidthAttr, measured.hostWidth,
+            where + ": By project chart is not drawn at the measured card width");
+          assert.ok(Math.abs(measured.svg.height - 320) <= 0.5,
+            where + ": By project chart rendered " + measured.svg.height + "px tall");
+          assert.ok(measured.svg.width > 0, where + ": By project chart has no width");
+
+          assert.ok(measured.legendItems.length > 0, where + ": the legend names no bands");
+          assert.equal(measured.legendItems.includes("Solo"), !filtered,
+            where + ": the legend does not follow the active filter");
+          assert.equal(measured.live, true, where + ": the live region is missing");
+
+          function inside(outer, inner, label) {
+            assert.ok(inner.left >= outer.left - 0.5,
+              label + ": left edge " + inner.left + " is left of " + outer.left);
+            assert.ok(inner.right <= outer.right + 0.5,
+              label + ": right edge " + inner.right + " exceeds " + outer.right);
+            assert.ok(inner.top >= outer.top - 0.5,
+              label + ": top edge " + inner.top + " is above " + outer.top);
+            assert.ok(inner.bottom <= outer.bottom + 0.5,
+              label + ": bottom edge " + inner.bottom + " exceeds " + outer.bottom);
+          }
+          inside(measured.card, measured.svg, where + " chart");
+          inside(measured.card, measured.legend, where + " legend");
+          assert.ok(measured.legend.top >= measured.svg.bottom - 0.5,
+            where + ": the legend overlaps the chart");
+          measured.ticks.forEach(function (tick) {
+            inside(measured.svg, tick.rect, where + " tick " + tick.text);
+          });
+          measured.bands.forEach(function (band, i) {
+            inside(measured.svg, band, where + " band " + i);
+          });
+
+          await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1, button: "none" });
+          await browser.evaluate(`(function () {
+            document.querySelector('.report-area__chart').focus();
+            return true;
+          })()`);
+          await until(browser, "document.querySelector('.report-area__chart').classList.contains('is-reading')",
+            where + ": focusing the chart never drew the readout");
+          const reading = await browser.evaluate(`(function () {
+            var card = document.querySelector('.report-area');
+            var svg = card.querySelector('.report-area__chart');
+            var box = svg.querySelector('.report-chart__readout-box');
+            var text = svg.querySelector('.report-chart__readout-text');
+            function rect(el) {
+              var r = el.getBoundingClientRect();
+              return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+            }
+            return {
+              svg: rect(svg),
+              box: rect(box),
+              text: rect(text),
+              words: text.textContent,
+              live: card.querySelector('.report-area__body [role="status"]').textContent
+            };
+          })()`);
+          assert.ok(reading.words.length > 0, where + ": the readout is empty");
+          assert.equal(reading.live, reading.words, where + ": the live region does not state the readout");
+          inside(reading.svg, reading.box, where + " readout box");
+          inside(reading.box, reading.text, where + " readout text");
+          await browser.evaluate(`(function () {
+            document.querySelector('.report-area__chart').blur();
+            return true;
+          })()`);
+          await until(browser, `(function () {
+            var card = document.querySelector('.report-area');
+            return !card.querySelector('.report-area__chart').classList.contains('is-reading') &&
+              card.querySelector('.report-area__body [role="status"]').textContent === '';
+          })()`, where + ": the readout stayed after blur");
+        }
+      }
+    }
+
+    /* --- By tag's key-card area charts keep the shorter frame ------------- */
+    await openApp(browser, app.base, 1280, 720, ".report-area", "/report.html");
+    await until(browser, chartsFitted(), "the By project chart never returned before checking By tag");
+    await setProjectFilter(false);
+    await clickNav("By tag");
+    for (const measure of ["fte", "allocation"]) {
+      await clickPage(browser, '.report-mode__btn[data-measure="' + measure + '"]');
+      const heading = measure === "fte" ? "FTE-days by tag" : "Allocation by tag";
+      await until(browser, `(function () {
+        var h = document.querySelector('.report__heading');
+        return !!h && h.textContent.trim() === ${JSON.stringify(heading)} &&
+          document.querySelectorAll('.report-areagrid .report-area__chart').length > 0;
+      })()`, heading + " never drew its area cards");
+      await until(browser, chartsFitted(), heading + " area charts never fitted their cards");
+      const tagCharts = await browser.evaluate(`(function () {
+        return [].slice.call(document.querySelectorAll('.report-areagrid .report-area__chart')).map(function (svg) {
+          var r = svg.getBoundingClientRect();
+          return {
+            heightAttr: Number(svg.getAttribute('height')),
+            viewBoxHeight: svg.viewBox.baseVal.height,
+            renderedHeight: r.height
+          };
+        });
+      })()`);
+      assert.ok(tagCharts.length > 0, heading + " drew no area charts");
+      tagCharts.forEach(function (chart, i) {
+        assert.equal(chart.heightAttr, 196, heading + " card " + i + " height attribute changed");
+        assert.equal(chart.viewBoxHeight, 196, heading + " card " + i + " viewBox height changed");
+        assert.ok(Math.abs(chart.renderedHeight - 196) <= 0.5,
+          heading + " card " + i + " rendered " + chart.renderedHeight + "px tall");
+      });
+    }
+  } finally {
+    await browser.kill();
+  }
+});

@@ -5867,7 +5867,7 @@ function reportProjectSection(model) {
       }),
       total: { cells: source.total.cells, total: source.total.total }
     };
-    section.appendChild(reportAreaCard(block, model, measure));
+    section.appendChild(reportAreaCard(block, model, measure, AREA_CHART.projectHeight));
   } else {
     var headers = [{ text: "Project", cls: "report-table__name" }]
       .concat(reportBucketHeaders(model))
@@ -6205,23 +6205,25 @@ function resetAreaCharts() {
 //
 // The SVG is drawn at its host's measured width in CSS pixels with the viewBox
 // matching those pixels, so every plot font stays the app's CSS size instead of
-// growing with a wide card and the ruler's geometry is in the same units.
-function buildAreaChart(block, bands, model, live, measure) {
+// growing with a wide card and the ruler's geometry is in the same units. The
+// optional height lets By project draw its single chart in the taller frame
+// while By tag's key cards keep the default one.
+function buildAreaChart(block, bands, model, live, measure, height) {
   var allocation = measure === "allocation";
   var host = el("div", "report-area__plot");
   var buckets = model.buckets;
   var labels = buckets.map(function (b) { return b.label; });
   var max = areaCeiling(block);
   var ticks = areaMeasureTicks(measure, max);
+  var chartHeight = height || AREA_CHART.height;
   var drawn = 0;
 
   function draw(width) {
-    var height = AREA_CHART.height;
-    var geom = chartGeometry(width, height, AREA_CHART.pad, buckets.length, max);
+    var geom = chartGeometry(width, chartHeight, AREA_CHART.pad, buckets.length, max);
     var svg = svgNode("svg", {
-      viewBox: "0 0 " + width + " " + height,
+      viewBox: "0 0 " + width + " " + chartHeight,
       width: width,
-      height: height,
+      height: chartHeight,
       class: "report-chart report-area__chart",
       role: "group",
       tabindex: "0",
@@ -6229,7 +6231,7 @@ function buildAreaChart(block, bands, model, live, measure) {
         reportBucketWord() + ", stacked area"
     });
     var stacked = areaStack(bands, geom);
-    reportAreaAxis(svg, geom, ticks, labels, height);
+    reportAreaAxis(svg, geom, ticks, labels, chartHeight);
     stacked.forEach(function (entry) {
       var path = svgNode("path", { d: entry.path, class: "report-area__band" });
       path.style.fill = areaFill(entry.band);
@@ -6278,7 +6280,7 @@ function buildAreaChart(block, bands, model, live, measure) {
       var frame = svg.getBoundingClientRect();
       if (!frame.width || !frame.height) return;
       var x = (ev.clientX - frame.left) * (width / frame.width);
-      var y = (ev.clientY - frame.top) * (height / frame.height);
+      var y = (ev.clientY - frame.top) * (chartHeight / frame.height);
       if (!chartInPlot(x, y, geom)) return hide();
       var i = chartNearestIndex(x, geom);
       show(i, areaBandIndexAt(stacked, i, y, geom));
@@ -6313,7 +6315,7 @@ function buildAreaChart(block, bands, model, live, measure) {
 
 // One key block's area card: the same head the table card wears, the chart,
 // and a compact legend naming each band with its swatch alone.
-function reportAreaCard(block, model, measure) {
+function reportAreaCard(block, model, measure, height) {
   var card = el("article", "report-card report-area");
   card.appendChild(reportTagCardHead(block));
   var body = el("div", "report-area__body");
@@ -6321,7 +6323,7 @@ function reportAreaCard(block, model, measure) {
   var live = el("p", "report-chart__live");
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
-  body.appendChild(buildAreaChart(block, bands, model, live, measure));
+  body.appendChild(buildAreaChart(block, bands, model, live, measure, height));
   body.appendChild(live);
   var legend = el("div", "report-area__legend");
   bands.forEach(function (band) {
