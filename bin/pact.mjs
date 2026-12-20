@@ -764,8 +764,9 @@ The view, and how it looks
   the assignment blocks, the Grid dividers, the Minimap, whether the Marker is
   drawn, whether the ADO marks are drawn, the Colour palette, whether the Stack
   rail is folded, the report's own
-  zoom, which of its eight views is showing, and the by-tag measure and display
-  mode - and the two sort orders - and
+  zoom, which of its seven views is showing, and each merged view's measure and
+  display mode - By project's stored separately from By tag's - and the two sort
+  orders - and
   the plan-level settings a display rests on: the plan's period, its Step and
   its sprint cadence. It also prints the URL the app serves on, so an agent that
   is about to check appearance knows where to open, and the house rule that
@@ -781,17 +782,18 @@ The view, and how it looks
   POST /api/view, which stores only the keys it is sent over the stored view:
   the tool reads the current value, shows the change, and sends the one key. The
   keys it writes are zoom, reportZoom, reportView, reportTagMeasure,
-  reportTagMode, rowHeight, gridSpacing.day, gridSpacing.week, gridSpacing.sprint,
-  gridSpacing.month, weekends, holidays,
+  reportTagMode, reportProjectMeasure, reportProjectMode, rowHeight,
+  gridSpacing.day, gridSpacing.week, gridSpacing.sprint, gridSpacing.month,
+  weekends, holidays,
   milestones, availabilityLines, assignments, dividers, minimap, marker,
   adoMarks, palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
   what you would type there: day, week, sprint or month for a zoom, on or off
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment, both or none for the Block
   label - an explicit value, never a cycle - a report view's key or the label it
-  wears, fte or allocation for the By tag view's measure, table or area for
-  its display mode, and a sort key by its name or label with an optional
-  direction - or none. An
+  wears, fte or allocation for the By tag or By project measure, table or area
+  for either view's display mode, and a sort key by its name or label with an
+  optional direction - or none. An
   unknown key, or a value the app would refuse or silently store as something
   else, is an error naming what it does take.
 
@@ -3643,6 +3645,7 @@ function renderView(data) {
     ["Palette", view.palette],
     ["Block label", view.blockLabel],
     ["Report", "zoom " + view.reportZoom + ", " + reportViewLabel(view.reportView) +
+      ", by-project " + view.reportProjectMeasure + ", " + view.reportProjectMode +
       ", by-tag " + view.reportTagMeasure + ", " + view.reportTagMode],
     ["Sort", "projects: " + sortText("projects", view.sort.projects) + ", people: " +
       sortText("people", view.sort.people)],

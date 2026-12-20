@@ -372,3 +372,43 @@ test("percentage y ticks label a friendly share ceiling and keep values over 100
   assert.deepEqual(areaMeasureTicks("fte", 20).map((t) => t.label), ["0", "10", "20"]);
   assert.deepEqual(areaMeasureTicks("allocation", 0.8).map((t) => t.label), ["0%", "40%", "80%"]);
 });
+
+/* --- the By project stacked chart's bands -------------------------------- */
+
+test("the project chart stacks project rows in table order with their palette colours", () => {
+  const plan = fixture();
+  const model = modelFor(plan);
+  // The single project block is the table's rows in the same order, carrying
+  // each project's own colour slot and the plan total as the stack's top edge.
+  const block = {
+    label: "Projects",
+    rows: model.byProject.rows.map((r) => ({
+      tag: r.id, label: r.name, slot: r.colour, cells: r.cells, total: r.total
+    })),
+    total: { cells: model.byProject.total.cells, total: model.byProject.total.total }
+  };
+  const bands = areaBands(block);
+  assert.deepEqual(bands.map((b) => b.label), ["Atlas", "Borealis", "Solo"]);
+  assert.deepEqual(bands.map((b) => b.slot), [0, 1, 2]);
+  assert.deepEqual(bands.map((b) => b.neutral), [false, false, false]);
+  assert.equal(areaFill(bands[0]), "var(--proj-0)");
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, model.buckets.length, areaCeiling(block));
+  const stacked = areaStack(bands, geom);
+  // The top edge is the plan total, so the stack reaches it exactly.
+  assert.deepEqual(stacked[stacked.length - 1].upper, block.total.cells);
+  near(stacked[stacked.length - 1].upper[0], model.planTotal);
+  // Under Allocation the same bands are the projects' shares of plan capacity:
+  // the stack reaches plan utilisation and a no-capacity bucket is zero height.
+  const allocationBlock = {
+    label: "Projects",
+    rows: model.allocationByProject.rows.map((r) => ({
+      tag: r.id, label: r.name, slot: r.colour, cells: r.cells, total: r.total
+    })),
+    total: { cells: model.allocationByProject.total.cells, total: model.allocationByProject.total.total }
+  };
+  assert.equal(areaCeiling(allocationBlock), chartCeiling(22 / 22));
+  const allocationBands = areaBands(allocationBlock);
+  const allocationGeom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, model.buckets.length, areaCeiling(allocationBlock));
+  const allocationStacked = areaStack(allocationBands, allocationGeom);
+  near(allocationStacked[allocationStacked.length - 1].upper[0], 1);
+});

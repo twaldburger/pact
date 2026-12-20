@@ -35,11 +35,15 @@ import {
   REPORT_VIEW_DEFAULT,
   REPORT_TAG_MEASURE_DEFAULT,
   REPORT_TAG_MODE_DEFAULT,
+  REPORT_PROJECT_MEASURE_DEFAULT,
+  REPORT_PROJECT_MODE_DEFAULT,
   isReportTagMeasure,
+  isReportProjectMeasure,
   migratedReportTagMeasure,
+  migratedReportProjectMeasure,
   normalizeReportView,
-  normalizeReportTagMeasure,
-  normalizeReportTagMode
+  normalizeReportTagMode,
+  normalizeReportProjectMode
 } from "./report-views.mjs";
 import { MINIMAP_DEFAULT } from "./minimap.mjs";
 import {
@@ -61,9 +65,15 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-tag view's measure: FTE-days (the default) or each tag's share of
   // the capacity the plan offers, under the same cards and area plots.
   reportTagMeasure: REPORT_TAG_MEASURE_DEFAULT,
-  // The by-tag view's display mode: its table (the POC default) or stacked
-  // area charts, one per key.
+  // The by-tag view's display mode: its table (the default) or stacked area
+  // charts, one per key.
   reportTagMode: REPORT_TAG_MODE_DEFAULT,
+  // The by-project view's own measure, stored apart from By tag's so each
+  // merged view remembers what the owner last chose there.
+  reportProjectMeasure: REPORT_PROJECT_MEASURE_DEFAULT,
+  // The by-project view's display mode: its table (the default) or one stacked
+  // project area chart.
+  reportProjectMode: REPORT_PROJECT_MODE_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -106,6 +116,8 @@ export const VIEW_KEYS = Object.freeze([
   "reportView",
   "reportTagMeasure",
   "reportTagMode",
+  "reportProjectMeasure",
+  "reportProjectMode",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -182,22 +194,28 @@ function normalizeGridSpacing(raw) {
  */
 export function normalizeView(raw) {
   const source = isPlainObject(raw) ? raw : {};
-  // A stored old view key migrates to the merged By tag page in the measure it
-  // used to be; an explicit stored measure still wins when there is one.
-  const migrated = migratedReportTagMeasure(source.reportView);
+  // A stored old view key migrates to its merged page in the measure it used to
+  // be; an explicit stored measure still wins when there is one. The two merged
+  // pages migrate their own measures apart.
+  const migratedTag = migratedReportTagMeasure(source.reportView);
+  const migratedProject = migratedReportProjectMeasure(source.reportView);
   return {
     zoom: isZoom(source.zoom) ? source.zoom : VIEW_DEFAULTS.zoom,
     // The report's own level, so the grid moving to Day never turns the report
     // into 365 columns. A separate key, falling back on its own like the rest.
     reportZoom: isZoom(source.reportZoom) ? source.reportZoom : VIEW_DEFAULTS.reportZoom,
-    // Which of the report's eight views is showing. Its own key, falling back
+    // Which of the report's seven views is showing. Its own key, falling back
     // on its own to the first view, so a renamed view opens a report rather
     // than a blank panel.
     reportView: normalizeReportView(source.reportView),
     reportTagMeasure: isReportTagMeasure(source.reportTagMeasure)
       ? source.reportTagMeasure
-      : (migrated || REPORT_TAG_MEASURE_DEFAULT),
+      : (migratedTag || REPORT_TAG_MEASURE_DEFAULT),
     reportTagMode: normalizeReportTagMode(source.reportTagMode),
+    reportProjectMeasure: isReportProjectMeasure(source.reportProjectMeasure)
+      ? source.reportProjectMeasure
+      : (migratedProject || REPORT_PROJECT_MEASURE_DEFAULT),
+    reportProjectMode: normalizeReportProjectMode(source.reportProjectMode),
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

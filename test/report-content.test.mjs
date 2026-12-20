@@ -808,6 +808,17 @@ test("the project rows add up to the plan's own utilisation, as the chart plots 
   near(total.total, f.byPerson.total.pct);
 });
 
+test("each project's Allocation row carries the same Of plan share as its FTE-days row", () => {
+  const plan = tagCapacityFixture();
+  const f = spread(plan);
+  f.allocationByProject.rows.forEach((row, i) => {
+    assert.equal(row.share, f.byProject.rows[i].share);
+    near(row.share, f.byProject.rows[i].total / f.planTotal);
+  });
+  near(f.allocationByProject.total.share, 1);
+  assert.equal(f.allocationByProject.total.share, 1);
+});
+
 test("a project carrying more than the whole plan offers reads over 100%", () => {
   const plan = {
     range: { start: "2026-01-01", end: "2026-01-31" },

@@ -1090,8 +1090,6 @@ h1, h2, h3, p { margin: 0; }
   color: var(--signal);
 }
 
-.report-table__tags { color: var(--ink-soft); }
-
 /* The Tags Catalog's table is four narrow columns of counts, not a matrix: 24rem
    of content beside a report far wider than it, left-aligned like the rest of
    the page, so each count sits near the tag it counts instead of being flung to
@@ -1183,8 +1181,8 @@ h1, h2, h3, p { margin: 0; }
   flex: none;
 }
 
-/* A list of chips: the TAGS column's and either row of the by-tag chooser's.
-   It wraps at the box it is given and each chip keeps its own text's width. */
+/* A list of chips: either row of the by-tag chooser's. It wraps at the box it
+   is given and each chip keeps its own text's width. */
 .report-tags {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1202,17 +1200,10 @@ h1, h2, h3, p { margin: 0; }
   border-radius: var(--radius-chip);
   background: var(--panel);
   font-size: var(--fs-axis);
-  /* A chip is its text's width. In the TAGS column it used to be squeezed to
-     the column's width and wrap its label; a chip that cannot shrink keeps its
-     own width there, and the by-tag view's chips are drawn at the same one. */
+  /* A chip is its text's width: a chip that cannot shrink keeps its own width
+     rather than being squeezed and wrapping its label. */
   flex: none;
   white-space: nowrap;
-}
-
-.report-tag--none {
-  border-color: transparent;
-  background: none;
-  color: var(--ink-soft);
 }
 
 .report-tag__swatch {
@@ -1222,7 +1213,7 @@ h1, h2, h3, p { margin: 0; }
   flex: none;
 }
 
-/* A chip that can be ticked: the TAGS column's chip as a toggle. Its state is
+/* A chip that can be ticked: the chooser's chip as a toggle. Its state is
    on the element, as data-state for the drawing and aria-pressed for everything
    else, so selected and not selected are read from the chip rather than from its
    colour. There are two states and no third: a key's chip is selected exactly
@@ -1461,14 +1452,19 @@ h1, h2, h3, p { margin: 0; }
    lean switches - measure first, then Table / Area - sit in one right-aligned
    control group. Both keep the Plan/Report switch's segmented shape at the
    chip row's compact type, their bottoms aligned with the chooser's Tags row,
-   and they wrap together on narrow widths rather than overlapping the chips. */
-.report-tagbar {
+   and they wrap together on narrow widths rather than overlapping the chips.
+   By project reuses the same group in its own right-aligned bar above its
+   content. */
+.report-tagbar,
+.report-projectbar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--sp-3);
   min-width: 0;
 }
+
+.report-projectbar { justify-content: flex-end; }
 
 .report-tagbar .report-taghead {
   flex: 1 1 18rem;
@@ -1529,16 +1525,17 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 1px;
 }
 
-/* The by-tag view's key cards: one bordered table card per key, or one area
-   card per key in the same order, both wearing the same head naming the key.
-   The tag stack is one horizontal scrollport, so cards with many bucket
-   columns scroll together and stay lined up column for column; each card is
-   at least the stack's width and grows to its table's shared column plan.
-   It is also the size container the shared column plan measures its widths
-   against, so the columns shrink with the report before the scrollport has to
-   take over. The table inside a card drops its own frame so the card is the
-   only border, and keeps its sticky name column. */
-.report-tagcards {
+/* The report's table-card stacks: By tag's one bordered table card per key, or
+   one area card per key in the same order, and By project's single compact
+   table card. The stack is one horizontal scrollport, so wide tables scroll
+   together and stay lined up column for column; each card is at least the
+   stack's width and grows to its table's shared column plan. It is also the
+   size container the shared column plan measures its widths against, so the
+   columns shrink with the report before the scrollport has to take over. The
+   table inside a card drops its own frame so the card is the only border, and
+   keeps its sticky name column. */
+.report-tagcards,
+.report-projecttable {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
@@ -1547,7 +1544,8 @@ h1, h2, h3, p { margin: 0; }
   container-type: inline-size;
 }
 
-.report-tagcards > .report-card {
+.report-tagcards > .report-card,
+.report-projecttable > .report-card {
   width: max-content;
   min-width: 100%;
 }
@@ -1578,19 +1576,21 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .report-tagcard .report-tablewrap,
-.report-tagcards__total .report-tablewrap {
+.report-tagcards__total .report-tablewrap,
+.report-projectcard .report-tablewrap {
   overflow: visible;
   border: 0;
   border-radius: 0;
 }
 
-/* One shared column plan for every tag table card: fixed layout and one width
-   per column class, so bucket, Total and Of plan edges line up across cards
-   however wide one card's own figures or tag names are. The widths and the
-   cell padding follow the tag stack's own inline size, shrinking as the report
-   narrows down to floors that still hold the longest heading (`Of plan`) and a
-   whole figure without a cut; the name column may still ellipsize a long tag.
-   Past those floors the stack's shared scrollport takes over. */
+/* One shared column plan for every report table card: fixed layout and one
+   width per column class, so bucket, Total and Of plan edges line up across
+   cards - and across By project's measures - however wide one card's own
+   figures or names are. The widths and the cell padding follow the card
+   stack's own inline size, shrinking as the report narrows down to floors that
+   still hold the longest heading (`Of plan`) and a whole figure without a cut;
+   the name column may still ellipsize a long name. Past those floors the
+   stack's shared scrollport takes over. */
 .report-table--cols {
   table-layout: fixed;
   width: auto;

@@ -287,9 +287,10 @@ it. Both read the running app, because the display settings live there.
 
 - `view` prints the View settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
-  is folded, the report's zoom, which of its eight views is showing, and the
-  `By tag` view's measure (`fte` or `allocation`) and display mode (`table` or
-  `area`), the two sort orders - the
+  is folded, the report's zoom, which of its seven views is showing, and each
+  merged view's own measure (`fte` or `allocation`) and display mode (`table` or
+  `area`) - `By project`'s stored separately from `By tag`'s - the two sort
+  orders - the
   plan period, Step and sprint cadence they rest on, and the URL the app serves
   on, so a reader knows where to open. A config still naming the old separate
   `allocation-by-tag` view reads as `By tag` in `allocation` measure.
@@ -301,7 +302,10 @@ it. Both read the running app, because the display settings live there.
   a cycle, because a command line has room to say which one it means. `none` (or
   the menu label `No labels`) draws no block labels at all. The `By tag` view's
   measure is `view set reportTagMeasure <fte|allocation>` and its display mode
-  is `view set reportTagMode <table|area>`; the two settings are independent.
+  is `view set reportTagMode <table|area>`; the `By project` view's are
+  `view set reportProjectMeasure <fte|allocation>` and
+  `view set reportProjectMode <table|area>`. Each view's two settings are
+  independent, and the two views' measures are independent of each other.
 
 Neither touches a plan record, a figure, or anything that deletes.
 
