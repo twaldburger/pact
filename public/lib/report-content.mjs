@@ -23,6 +23,13 @@
  *     the rows add up to the plan's own utilisation - the figure the allocation
  *     chart plots. Both measures keep the project's Of plan share of the plan's
  *     total FTE-days.
+ *   - The By project view's rows are the delivery Projects the shared Project
+ *     tag choice keeps: every offered Project tag selected means every delivery
+ *     Project, untagged ones included; otherwise only Projects carrying at least
+ *     one selected tag identity, each such Project whole. No selected tag, or a
+ *     selection matching no Project the Filter leaves, is its own empty state.
+ *     Filtered rows and totals cover only the matching Projects while Of plan
+ *     and the Allocation denominator stay the whole plan's.
  *   - Allocation by person reads that matrix as a share of what each person
  *     offers in the same stretch, so 100% is that person's own ceiling. A
  *     bucket they offer nothing in has no share at all, and reads as null.
@@ -810,6 +817,37 @@ export function tagsByPerson(view, plan) {
 }
 
 /*
+ * The By project view's tag choice: the shared Project-tag selection narrows the
+ * delivery Projects, as an allow-list of tag identities. Every offered tag
+ * selected is no filter at all, untagged Projects included; otherwise a Project
+ * matches when it carries at least one selected tag, whatever the weights, and
+ * a matching Project stays whole. A selection with nothing ticked, or one that
+ * matches no Project left by the Filter, is a clear state of its own.
+ */
+function projectTagSelection(plan, projectRows) {
+  const offered = tagChoices(plan, ["projects"]);
+  const selected = tagSelection(plan, ["projects"]);
+  const active = offered.length > 0 && selected.length < offered.length;
+  if (!active) {
+    return { active: false, state: "all", offered: offered.length, selected: selected.length, rows: projectRows };
+  }
+  if (selected.length === 0) {
+    return { active: true, state: "none-selected", offered: offered.length, selected: 0, rows: [] };
+  }
+  const wanted = new Set(selected);
+  const rows = projectRows.filter(function (row) {
+    return row.tags.some(function (tag) { return wanted.has(tag); });
+  });
+  return {
+    active: true,
+    state: rows.length > 0 ? "filtered" : "no-matches",
+    offered: offered.length,
+    selected: selected.length,
+    rows: rows
+  };
+}
+
+/*
  * The whole report: the buckets, the three pivots and the chart, from a
  * filtered view and the plan it was filtered from.
  *
@@ -1053,6 +1091,21 @@ export function reportContent(view, plan, options) {
     return capacityBuckets[i] > 0 ? value / capacityBuckets[i] : null;
   }
 
+  // --- the By project view's own tag choice -----------------------------------
+  //
+  // The shared Project-tag choice is an allow-list over the delivery Projects,
+  // and its rows and totals are the ones both measures draw. The whole-plan
+  // figures above stay the denominators: a row's Of plan is always its share of
+  // the whole plan's days, and Allocation always divides by the capacity the
+  // whole plan offers, so the filtered rows add to the matching share rather
+  // than to 100%.
+  const projectFilter = projectTagSelection(plan, projectRows);
+  const shownRows = projectFilter.rows;
+  const shownBuckets = buckets.map(function (_, i) {
+    return shownRows.reduce(function (s, r) { return s + r.cells[i]; }, 0);
+  });
+  const shownTotal = sum(shownBuckets);
+
   // --- allocation by project: each project over the plan's whole capacity ----
   //
   // Each project's own FTE-days read as a share of what the whole plan offers in
@@ -1061,9 +1114,11 @@ export function reportContent(view, plan, options) {
   // add up to the plan's own utilisation rather than to 100%. The over-100%
   // mark is carried even though a single project only reaches it by occupying
   // more than the whole team together. A bucket the plan offers nothing in has
-  // no share to state, and is null.
+  // no share to state, and is null. Under an active tag selection the rows and the
+  // Total row are the matching Projects alone, on those same whole-plan
+  // denominators.
   const allocationByProject = {
-    rows: projectRows.map(function (r) {
+    rows: shownRows.map(function (r) {
       return {
         id: r.id,
         name: r.name,
@@ -1077,11 +1132,12 @@ export function reportContent(view, plan, options) {
     }),
     // The plan's overall utilisation: the project pivot's own total over the
     // capacity the plan offers, which is what the rows add up to and the figure
-    // the allocation chart plots.
+    // the allocation chart plots. Under a filter this is the matching
+    // Projects' share of that capacity.
     total: {
-      cells: projectBuckets.map(shareOfCapacity),
-      total: offeredTotal > 0 ? planTotal / offeredTotal : null,
-      share: 1
+      cells: shownBuckets.map(shareOfCapacity),
+      total: offeredTotal > 0 ? shownTotal / offeredTotal : null,
+      share: planTotal > 0 ? shownTotal / planTotal : 0
     }
   };
 
@@ -1174,8 +1230,21 @@ export function reportContent(view, plan, options) {
     planTotal: planTotal,
     offeredTotal: offeredTotal,
     byProject: {
-      rows: projectRows,
-      total: { cells: projectBuckets, total: planTotal }
+      rows: shownRows,
+      total: {
+        cells: shownBuckets,
+        total: shownTotal,
+        share: planTotal > 0 ? shownTotal / planTotal : 0
+      }
+    },
+    // The By project tag choice's state: whether the shared choice narrows the
+    // rows, whether the view has rows to draw, and how the subtitle words it.
+    projectFilter: {
+      active: projectFilter.active,
+      state: projectFilter.state,
+      offered: projectFilter.offered,
+      selected: projectFilter.selected,
+      matching: shownRows.length
     },
     byPerson: {
       rows: personRows,

@@ -316,13 +316,14 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   // dynamic heading: the compact table in Table mode, the one stacked chart in
   // Area mode, never borrowing the table's wording in Area mode.
   const projectSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportProjectSection"));
-  assert.match(projectSub, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the delivery projects in table order, each band a " \+ "project's share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
-  assert.match(projectSub, /"; the stack reaches plan utilisation, above 100% is over-allocation, a bucket " \+ "with no capacity reads as no capacity, and the ruler or hover gives exact shares\."/);
-  assert.match(projectSub, /: "One stacked area chart of the delivery projects in table order, each band a " \+ "project's FTE-days in each " \+ reportBucketWord\(\)/);
-  assert.match(projectSub, /"; the stack reaches the " \+ "plan total, and the ruler or hover gives exact bucket and project figures\."/);
-  assert.match(projectSub, /sub = allocation \? "One row per project, showing each project's share of the capacity the plan offers " \+ "in each " \+ reportBucketWord\(\)/);
-  assert.match(projectSub, /"the period, Of plan is its share of the plan's total FTE-days, and above 100% is " \+ "over-allocation\."/);
-  assert.match(projectSub, /: "One row per project, its FTE-days in each " \+ reportBucketWord\(\) \+ "; Total is its FTE-days over the period and Of plan is its share of the plan's " \+ "total FTE-days\."/);
+  assert.match(projectSub, /var subject = filter\.active \? "matching projects" : "delivery projects";/);
+  assert.match(projectSub, /var rowSubject = filter\.active \? "matching project" : "project";/);
+  assert.match(projectSub, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the " \+ subject \+ " in table order, each band a " \+ "project's share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(projectSub, /"; the stack reaches " \+ \(filter\.active \? "the matching projects' share of offered capacity" : "plan utilisation"\) \+ ", above 100% is over-allocation, a bucket with no capacity reads as no " \+ "capacity, and the ruler or hover gives exact shares\."/);
+  assert.match(projectSub, /: "One stacked area chart of the " \+ subject \+ " in table order, each band a " \+ "project's FTE-days in each " \+ reportBucketWord\(\) \+ "; the stack reaches " \+ \(filter\.active \? "the matching projects' total" : "the plan total"\) \+ ", and the ruler or hover gives exact bucket and project figures\."/);
+  assert.match(projectSub, /sub = allocation \? "One row per " \+ rowSubject \+ ", showing each project's share of the capacity the " \+ "plan offers in each " \+ reportBucketWord\(\)/);
+  assert.match(projectSub, /"offered over the period, Of plan is its share of the plan's total FTE-days, and " \+ "above 100% is over-allocation\."/);
+  assert.match(projectSub, /: "One row per " \+ rowSubject \+ ", its FTE-days in each " \+ reportBucketWord\(\) \+ "; Total is its FTE-days over the period and Of plan is its share of the plan's " \+ "total FTE-days\."/);
   const projectAreaBranch = projectSub.slice(projectSub.indexOf('if (reportProjectMode === "area")'), projectSub.indexOf("} else {"));
   assert.ok(projectAreaBranch.length > 0, "the By project Area subtitle branch is missing");
   assert.doesNotMatch(projectAreaBranch, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
@@ -564,10 +565,10 @@ test("every report view passes a defined subtitle to reportSection", () => {
   });
   // Both By project measures carry their own full sentence in both modes.
   const project = flatSource(functionSource(APP, "reportProjectSection"));
-  assert.match(project, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the delivery projects/);
-  assert.match(project, /: "One stacked area chart of the delivery projects in table order, each band a " \+ "project's FTE-days/);
-  assert.match(project, /sub = allocation \? "One row per project, showing each project's share of the capacity/);
-  assert.match(project, /: "One row per project, its FTE-days in each " \+ reportBucketWord\(\)/);
+  assert.match(project, /if \(reportProjectMode === "area"\) \{ sub = allocation \? "One stacked area chart of the " \+ subject/);
+  assert.match(project, /: "One stacked area chart of the " \+ subject \+ " in table order, each band a " \+ "project's FTE-days/);
+  assert.match(project, /sub = allocation \? "One row per " \+ rowSubject \+ ", showing each project's share of the capacity/);
+  assert.match(project, /: "One row per " \+ rowSubject \+ ", its FTE-days in each " \+ reportBucketWord\(\)/);
   // Both By tag measures carry their own full sentence in both modes, not only
   // the FTE-days Table one.
   const tag = flatSource(functionSource(APP, "reportTagSection"));
@@ -1064,11 +1065,16 @@ test("a project's Allocation cells wear the share cell, colour mark and Of plan"
   assert.match(table, /cells\.push\(allocation \? reportShareCell\(r\.total, true\) : reportTotalCell\(r\.total\)\);/);
   assert.match(table, /totalCells\.push\(allocation \? reportShareCell\(source\.total\.total, true\) : reportTotalCell\(source\.total\.total\)\);/);
   assert.match(table, /cells\.push\(\{ text: reportPercent\(r\.share\), cls: "report-table__num" \}\);/);
-  assert.match(table, /totalCells\.push\(\{ text: "100%", cls: "report-table__num" \}\);/);
+  // The Total row's Of plan is its share of the whole plan's days: 100% only
+  // while every Project is shown.
+  assert.match(table, /totalCells\.push\(\{ text: reportPercent\(source\.total\.share\), cls: "report-table__num" \}\);/);
   // A project keeps its own palette-colour swatch.
   assert.match(table, /reportNameCell\(r\.name, r\.colour\)/);
-  // And it draws no tag chooser: the rows are the projects, not a selection.
-  assert.doesNotMatch(table, /reportTagSplit|reportNothingSelected/);
+  // It draws the one shared Keys/Tags chooser, never a second chooser or the
+  // By tag empty note.
+  assert.equal((table.match(/reportTagSplit\(/g) || []).length, 1, "the project view draws no single shared chooser");
+  assert.match(table, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  assert.doesNotMatch(table, /reportNothingSelected|reportTagChooser/);
 });
 
 test("By project Area mode reuses the shared area card for one stacked project chart", () => {
@@ -1547,12 +1553,13 @@ test("both merged views carry the lean switches, pressed from their stored setti
   // The chooser bar and the project bar are flex, bottom-aligned, and wrap; the
   // two switches share one right-aligned group, so measure and Table/Area stay
   // side by side and wrap together on narrow widths.
-  const bar = STYLE.match(/\.report-tagbar,\s*\.report-projectbar\s*\{([^}]*)\}/);
-  assert.ok(bar, "the chooser and project bars have no rule");
+  const bar = STYLE.match(/(?:^|\n)\.report-tagbar\s*\{([^}]*)\}/);
+  assert.ok(bar, "the chooser bar has no rule");
   assert.match(bar[1], /display:\s*flex;/);
   assert.match(bar[1], /flex-wrap:\s*wrap;/);
   assert.match(bar[1], /align-items:\s*flex-end;/);
-  assert.match(STYLE, /\.report-projectbar \{ justify-content:\s*flex-end; \}/);
+  // One bar rule serves both merged views; no parallel project-only bar is left.
+  assert.doesNotMatch(STYLE, /\.report-projectbar/, "the obsolete project-only bar rule is still there");
   const controls = STYLE.match(/\.report-tagcontrols\s*\{([^}]*)\}/);
   assert.ok(controls, "the switch group has no rule");
   assert.match(controls[1], /display:\s*flex;/);
@@ -1628,7 +1635,8 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.match(tagSection, /bar\.appendChild\(reportTagControls\(\)\);/);
   assert.match(tagSection, /section\.appendChild\(bar\);/);
   const projectSection = functionSource(APP, "reportProjectSection");
-  assert.match(projectSection, /var bar = el\("div", "report-projectbar"\);/);
+  assert.match(projectSection, /var bar = el\("div", "report-tagbar"\);/);
+  assert.match(projectSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
   assert.match(projectSection, /bar\.appendChild\(reportProjectControls\(\)\);/);
   assert.match(projectSection, /section\.appendChild\(bar\);/);
   assert.equal((APP.match(/reportTagControls\(\)/g) || []).length, 2,

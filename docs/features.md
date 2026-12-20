@@ -2286,8 +2286,12 @@ the table or chart underneath when the measure or `Table` / `Area` mode is
 switched. `By project` and `By tag` subtitles follow both their switches: in
 `Table` mode they describe the table's rows, its `Total` and `Of plan`, and the
 active measure, while in `Area` mode they describe the chart cards, their bands
-and the ruler under that mode's measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
-native title tooltips saying the same: under FTE-days `Total` is the total
+and the ruler under that mode's measure, never table rows or columns. When the
+`By project` tag choice narrows the rows its subtitles name the matching
+Projects and the matching stack target instead of all delivery Projects and the
+plan total or plan utilisation, still within the same reserved two-row height so
+filtering never moves the table or chart. The table column heads for `Total` and
+`Of plan` carry native title tooltips saying the same: under FTE-days `Total` is the total
 FTE-days over the period, under Allocation it is the share of the capacity the
 plan offers over the period (100% is full capacity and above 100% is
 over-allocation), and `Of plan` is the share of the plan's total FTE-days in
@@ -2295,37 +2299,56 @@ both measures.
 
 - `By project` - one merged page for the plan's project matrix, with the rail
   entry named `By project` and the view heading naming the active measure:
-  `FTE-days by project` or `Allocation by project`. A compact `FTE-days` /
-  `Allocation` segmented switch sits beside the `Table` / `Area` switch in one
-  right-aligned control group above the content, using the chip-row type scale
-  and the Plan/Report segmented shape; on narrow widths they wrap together. The
-  project measure is its own view setting stored in the config beside its
-  display mode, independent from `By tag`'s and defaulting to `FTE-days`;
-  switching the measure keeps the Table/Area mode and switching Table/Area keeps
-  the measure. Both measures draw the same compact table columns and column
-  edges - `Project`, one column per [time bucket](#the-reports-time-buckets),
-  `Total` and `Of plan` - with no `Tags` column, so rows stay compact and
-  switching measure moves no column edge. Under `FTE-days` the buckets and
-  `Total` are each project's FTE-days and `Of plan` is its share of the plan's
-  total FTE-days; under `Allocation` each bucket and `Total` cell is that
-  project's share of the capacity the plan offers in the same bucket and over
-  the period, with over-allocation marked above 100% and a bucket offering no
-  capacity reading as a dash, never 0% or an infinity, while `Of plan` remains
-  the share of the plan's total FTE-days. The Total row closes with the plan's
-  total FTE-days or plan utilisation in `Total` and 100% in `Of plan`. Project
-  rows keep their own palette-colour swatch, and the table uses the same shared
-  column plan and container-query shrinking as `By tag`, so a twelve-month
-  table fits before it scrolls. In `Area` mode the view draws one stacked area
-  chart card across the delivery projects in table row order: under `FTE-days`
-  each band is a project's absolute FTE-days per bucket and the stack reaches
-  the plan total; under `Allocation` each band is that project's share of the
-  capacity the plan offers and the stack reaches plan utilisation, with
-  percentage ticks, values past 100% unclipped, and a no-capacity bucket reading
-  `no capacity` rather than 0%. Bands wear the project palette colours, a
-  swatch-and-name legend names them, and the chart reuses the report's ruler,
-  hover readout, keyboard handling and responsive sizing. Stacked is the only
-  Area layout - there are no per-project small multiples and no layout switch.
-  A stored old `allocation-by-project` selection opens `By project` in
+  `FTE-days by project` or `Allocation by project`. The shared Keys and Tags
+  chooser sits at the left of the bar above the content, with the compact
+  `FTE-days` / `Allocation` segmented switch beside the `Table` / `Area` switch
+  in one right-aligned control group, using the chip-row type scale and the
+  Plan/Report segmented shape; on narrow widths they wrap together. The chooser
+  is the same one `By tag` draws and writes the same stored Project-tag choice,
+  so both views show the same selection; selected tags are an allow-list over
+  delivery Projects. With every offered Project tag selected, every delivery
+  Project shows including any untagged one, and no filter is active; otherwise
+  only Projects carrying at least one selected tag identity show, each matching
+  Project whole and ignoring tag weights, in the existing row order. With no tag
+  selected, or a selection matching no Project the Filter leaves, the view draws
+  a clear empty-state line instead of a table or chart. The project measure is
+  its own view setting stored in the config beside its display mode, independent
+  from `By tag`'s and defaulting to `FTE-days`; switching the measure keeps the
+  Table/Area mode and switching Table/Area keeps the measure. Both measures draw
+  the same compact table columns and column edges - `Project`, one column per
+  [time bucket](#the-reports-time-buckets), `Total` and `Of plan` - with no
+  `Tags` column, so rows stay compact and switching measure moves no column
+  edge. Under `FTE-days` the buckets and `Total` are each project's FTE-days and
+  `Of plan` is its share of the plan's total FTE-days; under `Allocation` each
+  bucket and `Total` cell is that project's share of the capacity the plan
+  offers in the same bucket and over the period, with over-allocation marked
+  above 100% and a bucket offering no capacity reading as a dash, never 0% or an
+  infinity, while `Of plan` remains the share of the plan's total FTE-days.
+  Filtered rows and the Total row cover the matching Projects: under `FTE-days`
+  the Total row cells and total are the sum of the matching rows, and under
+  `Allocation` each bucket and total is the matching Projects' share of the
+  capacity the whole plan offers, so they add to the matching share rather than
+  plan utilisation; each row's `Of plan` stays its share of the whole plan's
+  total FTE-days and the Total row's `Of plan` is the matching total over the
+  whole-plan total. Over-allocation marks and no-capacity dashes are kept. With
+  every Project shown the Total row closes with the plan's total FTE-days or
+  plan utilisation in `Total` and 100% in `Of plan`. Project rows keep their
+  own palette-colour swatch, and the table uses the same shared column plan and
+  container-query shrinking as `By tag`, so a twelve-month table fits before it
+  scrolls. In `Area` mode the view draws one stacked area chart card across the
+  matching (or all delivery) Projects in table row order: under `FTE-days` each
+  band is a project's absolute FTE-days per bucket and the stack reaches the
+  matching projects' total, or the plan total when unfiltered; under
+  `Allocation` each band is that project's share of the capacity the plan offers
+  and the stack reaches the matching projects' share of offered capacity, or
+  plan utilisation when unfiltered, with percentage ticks, values past 100%
+  unclipped, and a no-capacity bucket reading `no capacity` rather than 0%.
+  Bands wear the project palette colours, a swatch-and-name legend names the
+  matching Projects, and the chart reuses the report's ruler, hover readout,
+  keyboard handling and responsive sizing; the ruler and readout name only
+  matching Projects and state the matching total. Stacked is the only Area
+  layout - there are no per-project small multiples and no layout switch. A
+  stored old `allocation-by-project` selection opens `By project` in
   `Allocation` measure.
 - `FTE-days by person` - a matrix of one row per Person and one column per
   [time bucket](#the-reports-time-buckets), plus a `Total` column, an `Of plan`
@@ -2429,16 +2452,18 @@ both measures.
   Assignment's tag is no column here. Like the catalogue it carries no absences
   line: its numbers are counts of carriers, not figures net of absences.
 
-The tag views share two rows of chips, one for the keys their tags carry and one
-for every tag they can list. The catalogue offers the keys and tags of all three
-levels; `By tag` offers Project tags only, because a people or Assignments tag
-carries no FTE-days and a row with nothing under it is not a view of anything;
-`Tags by person` offers Person tags only, because a Person is the only thing its
-rows are. Everything is ticked to begin with, so a view lists everything unless
-a tag is left out, and a tag added later is listed without being ticked again. A
-key's chip ticks all of its tags or clears all of them; leaving out every chip
-leaves that view with nothing to list rather than falling back to every tag. The
-chips narrow which tags are listed and never a listed tag's counts.
+The tag chooser views share two rows of chips, one for the keys their tags
+carry and one for every tag they can list. The catalogue offers the keys and
+tags of all three levels; `By tag` and `By project` offer Project tags only,
+because a people or Assignments tag carries no FTE-days and a row with nothing
+under it is not a view of anything; `Tags by person` offers Person tags only,
+because a Person is the only thing its rows are. Everything is ticked to begin
+with, so a view lists everything unless a tag is left out, and a tag added later
+is listed without being ticked again. A key's chip ticks all of its tags or
+clears all of them; leaving out every chip leaves that view with nothing to list
+rather than falling back to every tag. The chips narrow which tags are listed
+and never a listed tag's counts; in `By project` the same choice filters the
+rows to the matching Projects, as an allow-list, rather than drawing tag blocks.
 
 Each row opens with an `All` chip, scoped to the whole of what that row can
 express, so a whole row is switched without scrolling past every chip first. The
@@ -2492,11 +2517,12 @@ every project split evenly has no weight to explain and keeps no title, and the
 `Untagged` row is left alone.
 
 The choice is one setting stored in the plan, and it records the tags that are
-**off**; everything else is listed. Each view writes only the part of it that
-its own levels can offer, so a tick in the catalogue leaves the `By tag` view's
-own choice standing. A plan stored in the shape this replaced - a key plus the
-tags added beside it - reads as the same rows it selected before, and is never
-written back in that shape.
+**off**; everything else is listed. `By tag` and `By project` read and write the
+same Project-tag part of it, and each other view writes only the part its own
+levels can offer, so a tick in the catalogue leaves the `By tag` and `By
+project` choice standing. A plan stored in the shape this replaced - a key plus
+the tags added beside it - reads as the same rows it selected before, and is
+never written back in that shape.
 
 `By tag` has two display modes, chosen by a lean `Table` / `Area` switch at the
 right of the tag chooser beside the measure switch, its bottom aligned with the
@@ -2563,10 +2589,10 @@ reading as no capacity. The table stays the default and the reference for
 exact figures while the POC is evaluated.
 
 **Where the controls are.** The report's rail lists the seven views; the chips
-in the tag views are the choice; the `FTE-days` / `Allocation` and `Table` /
-`Area` switches at the right of `By project`'s content or `By tag`'s chooser
-choose that view's measure and its table or area chart, each view remembering
-its own settings.
+in the tag views and in `By project`'s bar are the choice; the `FTE-days` /
+`Allocation` and `Table` / `Area` switches at the right of `By project`'s
+chooser or `By tag`'s chooser choose that view's measure and its table or area
+chart, each view remembering its own settings.
 
 ## The report's time buckets
 

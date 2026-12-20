@@ -1668,7 +1668,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
       var measure = document.querySelector('.report-mode[aria-label="Measure"]');
       var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
       var controls = document.querySelector('.report-tagcontrols');
-      var bar = document.querySelector('.report-projectbar');
+      var bar = document.querySelector('.report-tagbar');
       var card = document.querySelector('.report-projectcard');
       var table = card.querySelector('.report-table');
       return {
