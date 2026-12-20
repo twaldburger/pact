@@ -759,6 +759,7 @@ test("the view keeps the rail's order and the Filter's narrowing", () => {
  */
 test("a project's cell is its FTE-days over the capacity the plan offers in that bucket", () => {
   const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
   const f = spread(plan);
   assert.equal(f.buckets.map((b) => b.key).join(","), "2026-01,2026-02");
   near(f.offeredTotal, 63);
@@ -785,6 +786,7 @@ test("a project's cell is its FTE-days over the capacity the plan offers in that
 
 test("the project rows add up to the plan's own utilisation, as the chart plots it", () => {
   const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
   const f = spread(plan);
   const total = f.allocationByProject.total;
   // January: 22 FTE-days over the 33 offered. February: 20 over 30. Over the
@@ -810,6 +812,7 @@ test("the project rows add up to the plan's own utilisation, as the chart plots 
 
 test("each project's Allocation row carries the same Of plan share as its FTE-days row", () => {
   const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
   const f = spread(plan);
   f.allocationByProject.rows.forEach((row, i) => {
     assert.equal(row.share, f.byProject.rows[i].share);
@@ -843,6 +846,7 @@ test("a project carrying more than the whole plan offers reads over 100%", () =>
 
 test("a bucket the plan offers nothing in shows a project no share", () => {
   const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
   // At Day zoom a Saturday offers no working day at all, so there is nothing to
   // divide by: every project cell there is null, which the report draws as its
   // missing figure.
@@ -860,6 +864,7 @@ test("a bucket the plan offers nothing in shows a project no share", () => {
 
 test("the project rows keep the rail's order and the Filter's narrowing", () => {
   const plan = tagCapacityFixture();
+  plan.tagSplit = { off: [] };
   const view = wholeView(plan);
   view.projects = plan.projects.slice().reverse();
   const f = reportContent(view, plan, { zoom: "month" });
@@ -875,6 +880,145 @@ test("the project rows keep the rail's order and the Filter's narrowing", () => 
   near(narrowed.allocationByProject.total.cells[0], 22 / 33);
   near(narrowed.allocationByProject.total.cells[1], 0);
   near(narrowed.allocationByProject.rows[0].total, narrowed.planTotal / narrowed.offeredTotal);
+});
+
+/* --- the By project view's tag filter ------------------------------------- */
+
+test("the By project view filters rows by the shared Project-tag choice", () => {
+  const plan = splitFixture();
+  // Every offered Project tag selected is no filter at all: all three delivery
+  // Projects show, the untagged Ops included, under both measures.
+  const all = report(plan);
+  assert.deepEqual(all.projectFilter, { active: false, state: "all", offered: 4, selected: 4, matching: 3 });
+  assert.deepEqual(all.byProject.rows.map((r) => r.id), ["solar", "terra", "ops"]);
+  assert.deepEqual(all.allocationByProject.rows.map((r) => r.id), ["solar", "terra", "ops"]);
+  // One selected tag keeps only Projects carrying it; untagged Ops drops out.
+  plan.tagSplit = { off: ["api:Terra", "QA", "Testing"] };
+  const one = report(plan);
+  assert.deepEqual(one.projectFilter, { active: true, state: "filtered", offered: 4, selected: 1, matching: 1 });
+  assert.deepEqual(one.byProject.rows.map((r) => r.id), ["solar"]);
+  assert.deepEqual(one.allocationByProject.rows.map((r) => r.id), ["solar"]);
+  // A keyed tag and a keyless tag both match by identity: Solar carries
+  // api:Solar, Terra carries QA, so both stay and Ops does not.
+  plan.tagSplit = { off: ["api:Terra", "Testing"] };
+  const two = report(plan);
+  assert.deepEqual(two.projectFilter, { active: true, state: "filtered", offered: 4, selected: 2, matching: 2 });
+  assert.deepEqual(two.byProject.rows.map((r) => r.id), ["solar", "terra"]);
+  assert.deepEqual(two.allocationByProject.rows.map((r) => r.id), ["solar", "terra"]);
+});
+
+test("a matching Project stays whole and tag weights never narrow the match", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: ["api:EVE:30", "api:HPLS:70"] },
+      { id: "terra", name: "Terra", colour: 1, tags: ["api:EVE:10", "QA"] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a2", projectId: "terra", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 50, tags: [] }
+    ]
+  };
+  // Both Projects carry api:EVE, under different weights: both match, each
+  // stays its whole self with every day it has.
+  plan.tagSplit = { off: ["api:HPLS", "QA"] };
+  const both = report(plan);
+  assert.deepEqual(both.byProject.rows.map((r) => [r.id, r.total]), [["solar", 22], ["terra", 11]]);
+  // Only api:HPLS is selected: Terra's api:EVE is off and it does not match,
+  // while Solar keeps all 22 days under api:HPLS rather than 70% of them.
+  plan.tagSplit = { off: ["api:EVE", "QA"] };
+  const hpls = report(plan);
+  assert.deepEqual(hpls.byProject.rows.map((r) => [r.id, r.total]), [["solar", 22]]);
+});
+
+test("filtered By project totals keep the whole-plan denominators", () => {
+  const plan = splitFixture();
+  // api:Solar and QA selected: Solar's 17 days and Terra's 2.5 match; Ops is
+  // untagged and drops out. The plan's own 24.5 days stay the Of plan
+  // denominator, and the plan's 28 offered FTE-days stay the Allocation one.
+  plan.tagSplit = { off: ["api:Terra", "Testing"] };
+  const f = report(plan);
+  near(f.planTotal, 24.5);
+  near(f.offeredTotal, 28);
+  assert.deepEqual(f.byProject.rows.map((r) => r.id), ["solar", "terra"]);
+  near(f.byProject.total.total, 19.5);
+  near(f.byProject.total.cells[0], 19.5);
+  near(f.byProject.total.share, 19.5 / 24.5);
+  f.byProject.rows.forEach((row) => near(row.share, row.total / f.planTotal));
+  near(f.allocationByProject.total.cells[0], 19.5 / 28);
+  near(f.allocationByProject.total.total, 19.5 / 28);
+  near(f.allocationByProject.total.share, 19.5 / 24.5);
+  // The matching rows add to the matching share, not to plan utilisation.
+  near(f.allocationByProject.rows.reduce((s, r) => s + r.cells[0], 0), f.allocationByProject.total.cells[0]);
+  near(f.allocationByProject.rows.reduce((s, r) => s + r.total, 0), f.allocationByProject.total.total);
+  // By tag's plan Total row and denominators are untouched: its blocks list
+  // the selected tags alone, each still a share of the whole plan's days.
+  near(f.byTag.total.total, f.planTotal);
+  near(f.byTagSplit.total.total, f.planTotal);
+  near(f.allocationByTag.total.total, f.planTotal / f.offeredTotal);
+  f.byTagSplit.blocks.forEach((block) => {
+    near(block.total.share, f.planTotal > 0 ? block.total.total / f.planTotal : 0);
+  });
+});
+
+test("the By project view clears when nothing is ticked or nothing matches", () => {
+  const plan = splitFixture();
+  // Nothing ticked: no rows and no fake Total, under both measures.
+  plan.tagSplit = { off: ["api:Solar", "api:Terra", "QA", "Testing"] };
+  const none = report(plan);
+  assert.deepEqual(none.projectFilter, { active: true, state: "none-selected", offered: 4, selected: 0, matching: 0 });
+  assert.deepEqual(none.byProject.rows, []);
+  assert.deepEqual(none.allocationByProject.rows, []);
+  assert.equal(none.byProject.total.total, 0);
+  assert.equal(none.byProject.total.share, 0);
+  assert.equal(none.allocationByProject.total.total, 0);
+  assert.equal(none.allocationByProject.total.share, 0);
+  // A selected tag whose only Project the report Filter removed is no
+  // matches, not a table of nothing.
+  plan.tagSplit = { off: ["api:Solar", "Testing", "QA"] };
+  const view = wholeView(plan);
+  view.projects = plan.projects.filter((p) => p.id !== "terra");
+  view.assignments = plan.assignments.filter((a) => a.projectId !== "terra");
+  const gone = reportContent(view, plan, { zoom: "month" });
+  assert.deepEqual(gone.projectFilter, { active: true, state: "no-matches", offered: 4, selected: 1, matching: 0 });
+  assert.deepEqual(gone.byProject.rows, []);
+  assert.deepEqual(gone.allocationByProject.rows, []);
+});
+
+test("a plan with no Project tags draws every delivery Project untagged", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: [{ id: "atlas", name: "Atlas", colour: 0, tags: [] }],
+    assignments: [
+      { id: "a1", projectId: "atlas", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+  const f = report(plan);
+  assert.deepEqual(f.projectFilter, { active: false, state: "all", offered: 0, selected: 0, matching: 1 });
+  assert.deepEqual(f.byProject.rows.map((r) => r.id), ["atlas"]);
+  near(f.byProject.total.total, 22);
+  near(f.byProject.total.share, 1);
+});
+
+test("the filter still keeps no-capacity buckets and the whole-plan row shares", () => {
+  const plan = tagCapacityFixture();
+  plan.tagSplit = { off: ["QA"] };
+  // api:Atlas selected: Atlas matches and Borealis does not. Day zoom keeps a
+  // Saturday as a no-capacity dash on both the row and the Total row.
+  const f = spread(plan, { zoom: "day" });
+  assert.deepEqual(f.byProject.rows.map((r) => r.id), ["atlas"]);
+  const saturday = f.buckets.findIndex((b) => b.key === "2026-01-03");
+  assert.notEqual(saturday, -1, "the fixture has a Saturday in it");
+  assert.equal(f.allocationByProject.rows[0].cells[saturday], null);
+  assert.equal(f.allocationByProject.total.cells[saturday], null);
+  near(f.byProject.rows[0].share, 22 / f.planTotal);
+  near(f.byProject.total.share, 22 / f.planTotal);
+  near(f.allocationByProject.total.total, 22 / f.offeredTotal);
+  f.allocationByProject.total.cells.concat([f.allocationByProject.total.total]).forEach((cell) => {
+    assert.ok(cell === null || Number.isFinite(cell), String(cell));
+  });
 });
 
 /* --- the tags the by-tag view splits by (issues #168 and #173) ------------ */

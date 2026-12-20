@@ -5817,38 +5817,49 @@ function reportBucketHeaders(model) {
 // delivery projects, under either measure. FTE-days reads each project's own
 // days; Allocation reads each project's share of the capacity the plan offers
 // in the same bucket and over the period, with Of plan the plan's own FTE-day
-// share in both. The heading names the active measure, the controls sit in one
-// right-aligned group above the content, and the absences note closes it.
+// share in both. The shared Keys and Tags chooser sits at the left of the bar
+// with the measure and mode switches at its right; the shared Project-tag
+// choice narrows the rows to matching Projects, and nothing ticked or nothing
+// matching draws a clear empty state instead of a table or chart.
 function reportProjectSection(model) {
   var measure = reportProjectMeasure;
   var allocation = measure === "allocation";
   var source = allocation ? model.allocationByProject : model.byProject;
+  var filter = model.projectFilter || { active: false, state: "all" };
+  var subject = filter.active ? "matching projects" : "delivery projects";
+  var rowSubject = filter.active ? "matching project" : "project";
   var sub;
   if (reportProjectMode === "area") {
     sub = allocation
-      ? "One stacked area chart of the delivery projects in table order, each band a " +
+      ? "One stacked area chart of the " + subject + " in table order, each band a " +
         "project's share of the capacity the plan offers in each " + reportBucketWord() +
-        "; the stack reaches plan utilisation, above 100% is over-allocation, a bucket " +
-        "with no capacity reads as no capacity, and the ruler or hover gives exact shares."
-      : "One stacked area chart of the delivery projects in table order, each band a " +
-        "project's FTE-days in each " + reportBucketWord() + "; the stack reaches the " +
-        "plan total, and the ruler or hover gives exact bucket and project figures.";
+        "; the stack reaches " +
+        (filter.active ? "the matching projects' share of offered capacity" : "plan utilisation") +
+        ", above 100% is over-allocation, a bucket with no capacity reads as no " +
+        "capacity, and the ruler or hover gives exact shares."
+      : "One stacked area chart of the " + subject + " in table order, each band a " +
+        "project's FTE-days in each " + reportBucketWord() + "; the stack reaches " +
+        (filter.active ? "the matching projects' total" : "the plan total") +
+        ", and the ruler or hover gives exact bucket and project figures.";
   } else {
     sub = allocation
-      ? "One row per project, showing each project's share of the capacity the plan offers " +
-        "in each " + reportBucketWord() + "; Total is its share of the capacity offered over " +
-        "the period, Of plan is its share of the plan's total FTE-days, and above 100% is " +
-        "over-allocation."
-      : "One row per project, its FTE-days in each " + reportBucketWord() +
+      ? "One row per " + rowSubject + ", showing each project's share of the capacity the " +
+        "plan offers in each " + reportBucketWord() + "; Total is its share of the capacity " +
+        "offered over the period, Of plan is its share of the plan's total FTE-days, and " +
+        "above 100% is over-allocation."
+      : "One row per " + rowSubject + ", its FTE-days in each " + reportBucketWord() +
         "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
         "total FTE-days.";
   }
   var section = reportSection(reportViewHeading("by-project", measure), sub);
-  var bar = el("div", "report-projectbar");
+  var bar = el("div", "report-tagbar");
+  bar.appendChild(reportTagSplit(["projects"]));
   bar.appendChild(reportProjectControls());
   section.appendChild(bar);
 
-  if (reportProjectMode === "area") {
+  if (filter.state === "none-selected" || filter.state === "no-matches") {
+    section.appendChild(reportProjectEmpty(filter.state));
+  } else if (reportProjectMode === "area") {
     var block = {
       label: "Projects",
       rows: source.rows.map(function (r) {
@@ -5880,7 +5891,7 @@ function reportProjectSection(model) {
       totalCells.push(allocation ? reportShareCell(v) : reportNumCell(v));
     });
     totalCells.push(allocation ? reportShareCell(source.total.total, true) : reportTotalCell(source.total.total));
-    totalCells.push({ text: "100%", cls: "report-table__num" });
+    totalCells.push({ text: reportPercent(source.total.share), cls: "report-table__num" });
     rows.push({ cells: totalCells, cls: "report-row--total" });
     var cols = headers.map(function (h) {
       return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
@@ -6402,6 +6413,17 @@ function reportTagSection(model) {
 function reportNothingSelected() {
   var note = el("p", "report__note");
   note.textContent = "Nothing is selected yet - tick the tags the rows should split by.";
+  return note;
+}
+
+// The By project view's clear states: nothing ticked, or a selection that
+// matches no Project the Filter leaves. Neither draws a table or a chart, so
+// the line says which state the view is in rather than inventing rows.
+function reportProjectEmpty(state) {
+  var note = el("p", "report__note");
+  note.textContent = state === "none-selected"
+    ? "Nothing is selected yet - tick the tags the projects should match."
+    : "No projects match the selected tags.";
   return note;
 }
 
