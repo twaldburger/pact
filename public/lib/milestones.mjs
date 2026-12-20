@@ -9,7 +9,7 @@
  * colour slots - so the browser (public/app.js) and `node --test` read exactly
  * the same source. Every rule here is pure.
  */
-import { LABEL_SEPARATOR, MONTHS_SHORT } from "./label.mjs";
+import { ELLIPSIS, LABEL_MIN_CHARS, LABEL_SEPARATOR, MONTHS_SHORT } from "./label.mjs";
 import { slotForColour } from "./palette.mjs";
 
 /*
@@ -141,16 +141,45 @@ export function milestoneLabel(mark) {
 }
 
 /*
- * The axis band's slots, one per mark: whether the name and the date fit in the
- * room the zoom leaves between that date and the next.
+ * What a slot draws in the room it has: the whole label when it fits, else the
+ * name cut with an ellipsis to the longest prefix that still fits beside the
+ * separator and date, keeping at least LABEL_MIN_CHARS of the name. When even
+ * the shortest cut beside the date cannot fit, the name alone is preferred
+ * whole and then cut, and when no cut reaches the minimum it draws nothing so
+ * the slot keeps its bare tick. Never wider than the room, so it never reaches
+ * the next date.
+ */
+function fitMilestoneLabel(mark, fullLabel, room, widthOf) {
+  if (!(room > 0)) return "";
+  const fits = function (text) { return widthOf(text) <= room; };
+  if (fits(fullLabel)) return fullLabel;
+  const name = mark && mark.name ? String(mark.name) : "";
+  if (!name) return "";
+  const rest = mark && mark.count > 1 ? " +" + (mark.count - 1) : "";
+  const suffix = LABEL_SEPARATOR + milestoneDateLabel(mark && mark.date) + rest;
+  for (let n = name.length - 1; n >= LABEL_MIN_CHARS; n--) {
+    const cut = name.slice(0, n) + ELLIPSIS;
+    if (fits(cut + suffix)) return cut + suffix;
+  }
+  if (fits(name)) return name;
+  for (let n = name.length - 1; n >= LABEL_MIN_CHARS; n--) {
+    const cut = name.slice(0, n) + ELLIPSIS;
+    if (fits(cut)) return cut;
+  }
+  return "";
+}
+
+/*
+ * The axis band's slots, one per mark: the label each draws in the room the
+ * zoom leaves between that date and the next.
  *
  * The room is geometry, not text: a slot begins at its own date's column and
  * ends where the next date's begins, so two labels can never overlap however
  * long they are. `widthOf(text)` is the drawn width of a label in the band's
  * own pixels - the caller measures, this decides - and `inset` is how far right
- * of its date the label starts. A slot with no room for its label falls back to
- * a bare tick. The last mark's label may run to the end of the drawn period and
- * no further.
+ * of its date the label starts. `label` is what to draw (empty for a bare tick)
+ * and `fullLabel` is the untruncated name and date for the hover tooltip. The
+ * last mark's label may run to the end of the drawn period and no further.
  */
 export function milestoneAxisSlots(marks, options) {
   const list = Array.isArray(marks) ? marks : [];
@@ -164,12 +193,14 @@ export function milestoneAxisSlots(marks, options) {
     const next = list[index + 1];
     const end = next ? next.i : total;
     const room = measured ? Math.max(0, (end - mark.i) * dayWidth - inset) : 0;
-    const label = milestoneLabel(mark);
+    const fullLabel = milestoneLabel(mark);
+    const label = measured ? fitMilestoneLabel(mark, fullLabel, room, widthOf) : "";
     return {
       mark: mark,
       label: label,
+      fullLabel: fullLabel,
       room: room,
-      labelled: room > 0 && widthOf(label) <= room
+      labelled: label !== ""
     };
   });
 }
