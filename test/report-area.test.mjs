@@ -65,6 +65,12 @@ function modelFor(plan, zoom) {
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " != " + b);
 
+test("the By project frame is taller than the By tag key-card frame", () => {
+  assert.equal(AREA_CHART.height, 196);
+  assert.equal(AREA_CHART.projectHeight, 320);
+  assert.ok(AREA_CHART.projectHeight > AREA_CHART.height);
+});
+
 /* --- bands and colour fallback ------------------------------------------- */
 
 test("a block's bands are its table rows in order, then the residual, and untagged and residual are neutral", () => {
@@ -392,7 +398,7 @@ test("the project chart stacks project rows in table order with their palette co
   assert.deepEqual(bands.map((b) => b.slot), [0, 1, 2]);
   assert.deepEqual(bands.map((b) => b.neutral), [false, false, false]);
   assert.equal(areaFill(bands[0]), "var(--proj-0)");
-  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, model.buckets.length, areaCeiling(block));
+  const geom = chartGeometry(AREA_CHART.width, AREA_CHART.projectHeight, AREA_CHART.pad, model.buckets.length, areaCeiling(block));
   const stacked = areaStack(bands, geom);
   // The top edge is the plan total, so the stack reaches it exactly.
   assert.deepEqual(stacked[stacked.length - 1].upper, block.total.cells);
@@ -408,7 +414,7 @@ test("the project chart stacks project rows in table order with their palette co
   };
   assert.equal(areaCeiling(allocationBlock), chartCeiling(22 / 22));
   const allocationBands = areaBands(allocationBlock);
-  const allocationGeom = chartGeometry(AREA_CHART.width, AREA_CHART.height, AREA_CHART.pad, model.buckets.length, areaCeiling(allocationBlock));
+  const allocationGeom = chartGeometry(AREA_CHART.width, AREA_CHART.projectHeight, AREA_CHART.pad, model.buckets.length, areaCeiling(allocationBlock));
   const allocationStacked = areaStack(allocationBands, allocationGeom);
   near(allocationStacked[allocationStacked.length - 1].upper[0], 1);
 });

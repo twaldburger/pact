@@ -1086,9 +1086,9 @@ test("By project Area mode reuses the shared area card for one stacked project c
   assert.match(project, /rows: source\.rows\.map\(function \(r\) \{/);
   assert.match(project, /return \{ tag: r\.id, label: r\.name, slot: r\.colour, cells: r\.cells, total: r\.total \};/);
   assert.match(project, /total: \{ cells: source\.total\.cells, total: source\.total\.total \}/);
-  // It appends the shared area card directly: no grid of small multiples and
-  // no second chart builder or layout switch.
-  assert.match(project, /section\.appendChild\(reportAreaCard\(block, model, measure\)\);/);
+  // It appends the shared area card directly with the By project frame: no grid
+  // of small multiples and no second chart builder or layout switch.
+  assert.match(project, /section\.appendChild\(reportAreaCard\(block, model, measure, AREA_CHART\.projectHeight\)\);/);
   assert.doesNotMatch(project, /reportAreaGrid|reportProjectArea|layout/i);
 });
 
@@ -1662,7 +1662,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   const card = functionSource(APP, "reportAreaCard");
   assert.match(card, /card\.appendChild\(reportTagCardHead\(block\)\);/);
   assert.match(card, /var bands = areaBands\(block\);/);
-  assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live, measure\)\);/);
+  assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live, measure, height\)\);/);
   assert.match(card, /live\.setAttribute\("role", "status"\);/);
   assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);
   assert.match(card, /swatch\.style\.background = areaFill\(band\);/);
@@ -1699,7 +1699,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   // The chart is drawn at its card's measured CSS width with a matching
   // viewBox, so plot type keeps the app's pixel size on a wide screen.
   assert.match(chart, /var width = Math\.round\(host\.clientWidth\);/);
-  assert.match(chart, /viewBox: "0 0 " \+ width \+ " " \+ height,/);
+  assert.match(chart, /viewBox: "0 0 " \+ width \+ " " \+ chartHeight,/);
   assert.match(functionSource(APP, "reportAreaAxis"), /areaXTickIndices\(labels\.length, geom\.plotW, areaXTickGap\(labels\)\)/);
   assert.match(chart, /path\.style\.fill = areaFill\(entry\.band\);/);
   assert.match(chart, /tabindex: "0"/);
