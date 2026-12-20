@@ -100,16 +100,16 @@ async function clickControl(browser, attr, value) {
 
 async function waitCombo(browser, heading, measureName, mode, contentSelector) {
   const measureSelector = '.report-mode__btn[data-measure="' + measureName + '"]';
-  const modeSelector = '.report-mode__btn[data-mode="' + mode + '"]';
+  const modeSelector = mode ? '.report-mode__btn[data-mode="' + mode + '"]' : null;
   await until(browser, `(function () {
     var h = document.querySelector('.report__heading');
     var sub = document.querySelector('.report__sub');
     var measure = document.querySelector(${JSON.stringify(measureSelector)});
-    var modeBtn = document.querySelector(${JSON.stringify(modeSelector)});
+    var modeBtn = ${modeSelector ? "document.querySelector(" + JSON.stringify(modeSelector) + ")" : "true"};
     return !!h && h.textContent.trim() === ${JSON.stringify(heading)} &&
       !!sub && sub.textContent.trim().length > 0 &&
       !!measure && measure.getAttribute('aria-pressed') === 'true' &&
-      !!modeBtn && modeBtn.getAttribute('aria-pressed') === 'true' &&
+      ${modeSelector ? "!!modeBtn && modeBtn.getAttribute('aria-pressed') === 'true' &&" : ""}
       !!document.querySelector(${JSON.stringify(contentSelector)});
   })()`, heading + " " + measureName + "/" + mode + " never drew");
 }
@@ -170,16 +170,18 @@ async function noteLayout(browser) {
 }
 
 const SINGLE_VIEWS = [
-  ["FTE-days by person", ".report-tablewrap"],
-  ["Allocation by person", ".report-tablewrap"],
   ["Allocation against capacity", ".report-chartcard"],
   ["Tags Catalog", ".report-tablewrap"],
   ["Tags by person", ".report__note"]
 ];
 
 const MERGED_VIEWS = [
-  { label: "By project", content: { table: ".report-projecttable", area: ".report-area" } },
-  { label: "By tag", content: { table: ".report-tagcards", area: ".report-areagrid .report-area" } }
+  { label: "By project", slug: "by project", modes: ["table", "area"],
+    content: { table: ".report-projecttable", area: ".report-area" } },
+  { label: "By person", slug: "by person", modes: ["table"],
+    content: { table: ".report-persontable" } },
+  { label: "By tag", slug: "by tag", modes: ["table", "area"],
+    content: { table: ".report-tagcards", area: ".report-areagrid .report-area" } }
 ];
 
 test("report subtitles reserve two rows and keep content still across toggles", { skip: SKIP }, async () => {
@@ -203,13 +205,12 @@ test("report subtitles reserve two rows and keep content still across toggles", 
       for (const view of MERGED_VIEWS) {
         await clickNav(browser, view.label);
         for (const measureName of ["fte", "allocation"]) {
-          for (const mode of ["table", "area"]) {
+          for (const mode of view.modes) {
             await clickControl(browser, "data-measure", measureName);
-            await clickControl(browser, "data-mode", mode);
-            const heading = (measureName === "fte" ? "FTE-days " : "Allocation ") +
-              (view.label === "By project" ? "by project" : "by tag");
+            if (view.modes.length > 1) await clickControl(browser, "data-mode", mode);
+            const heading = (measureName === "fte" ? "FTE-days " : "Allocation ") + view.slug;
             const content = view.content[mode];
-            await waitCombo(browser, heading, measureName, mode, content);
+            await waitCombo(browser, heading, measureName, view.modes.length > 1 ? mode : null, content);
             measured.push(Object.assign({
               view: view.label,
               combo: measureName + "/" + mode
@@ -249,7 +250,8 @@ test("report subtitles reserve two rows and keep content still across toggles", 
 
       for (const view of MERGED_VIEWS) {
         const combos = measured.filter((row) => row.view === view.label);
-        assert.equal(combos.length, 4, view.label + " did not measure all four toggles");
+        assert.equal(combos.length, 2 * view.modes.length,
+          view.label + " did not measure every measure/mode toggle");
         const firstTop = combos[0].contentTop;
         assert.ok(firstTop != null, view.label + " drew no content to measure");
         combos.forEach((row) => {

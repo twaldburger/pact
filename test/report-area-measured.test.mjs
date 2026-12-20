@@ -146,6 +146,9 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       var measureBtns = [].slice.call(measure.querySelectorAll('.report-mode__btn'));
       var cards = [].slice.call(document.querySelectorAll('.report-tagcard'));
       var total = document.querySelector('.report-tablewrap--tagtotal');
+      var heading = document.querySelector('.report__heading');
+      var sub = document.querySelector('.report__sub');
+      var content = document.querySelector('.report-tagcards');
       function cardInfo(card) {
         return {
           key: card.querySelector('.report-card__key').textContent,
@@ -167,6 +170,10 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         measure: rect(measure),
         mode: rect(mode),
         controls: rect(controls),
+        heading: rect(heading),
+        sub: rect(sub),
+        contentRight: content ? rect(content).right : null,
+        barHasControls: bar.contains(controls),
         cardsTop: rect(cards[0]).top,
         modeRole: mode.getAttribute('role'),
         modeLabel: mode.getAttribute('aria-label'),
@@ -198,19 +205,22 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.deepEqual(table.measurePressed, ["true", "false"]);
     assert.equal(table.modeFont, table.chipFont, "the switch type is not the chip row's");
     assert.equal(table.measureFont, table.chipFont, "the measure switch type is not the chip row's");
-    // Two switches side by side in one right-aligned group, measure first,
-    // both bottom-aligned with the Tags row above the content.
+    // Two switches side by side in one group at the top-right of the view
+    // header, measure first; the chooser keeps its own full-width row below.
     assert.ok(table.measure.right <= table.mode.left - 1, "measure is not left of Table/Area");
-    assert.ok(Math.abs(table.measure.bottom - table.tagsRow.bottom) <= 2,
-      "the measure switch bottom is not aligned with the Tags row");
-    assert.ok(Math.abs(table.mode.bottom - table.tagsRow.bottom) <= 2,
-      "the Table/Area switch bottom is not aligned with the Tags row");
-    assert.ok(Math.abs(table.controls.right - table.bar.right) <= 1,
-      "the control group is not at the right of the bar");
-    // Right of the chooser, its bottom aligned with the last (Tags) chip row,
-    // above the content.
-    assert.ok(table.measure.left >= table.head.right - 1, "the switches overlap the chooser");
-    assert.ok(table.mode.bottom <= table.cardsTop, "the switches sit below the content");
+    assert.equal(table.barHasControls, false, "the switches still sit in the chooser bar");
+    assert.ok(Math.abs(table.controls.top - table.heading.top) <= 1,
+      "the switches are not top-aligned with the view title");
+    assert.ok(Math.abs(table.controls.right - table.contentRight) <= 2,
+      "the control group is not right-aligned with the tag content");
+    assert.ok(table.controls.left >= table.heading.right - 1, "the switches overlap the title");
+    assert.ok(table.controls.top <= table.sub.bottom, "the switches are not in the header above the subtitle");
+    assert.ok(Math.abs(table.head.left - table.bar.left) <= 1 &&
+      Math.abs(table.head.right - table.bar.right) <= 1,
+      "the chooser does not take the full width below the header");
+    assert.ok(table.head.top >= Math.max(table.heading.bottom, table.controls.bottom) - 1,
+      "the chooser is not below the header");
+    assert.ok(table.controls.top <= table.cardsTop, "the switches sit below the content");
 
     // Table is the default: one bordered table card per key, in block order,
     // each with the repeated bucket headings and its own rows and subtotal.
@@ -392,6 +402,8 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     const narrow = await browser.evaluate(`(function () {
       var head = document.querySelector('.report-taghead').getBoundingClientRect();
       var mode = document.querySelector('.report-tagcontrols').getBoundingClientRect();
+      var heading = document.querySelector('.report__heading').getBoundingClientRect();
+      var sub = document.querySelector('.report__sub').getBoundingClientRect();
       var cards = [].slice.call(document.querySelectorAll('.report-areagrid .report-area')).map(function (c) {
         var r = c.getBoundingClientRect();
         return { left: r.left, top: r.top, bottom: r.bottom };
@@ -402,11 +414,15 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       }
       return {
         overlaps: overlaps(head, mode),
+        titleOverlap: overlaps(heading, mode),
+        subOverlap: overlaps(sub, mode),
         oneColumn: cards.every(function (c, i) { return i === 0 || c.top >= cards[i - 1].bottom - 1; }),
         cards: cards.length
       };
     })()`);
     assert.equal(narrow.overlaps, false, "the switch group overlaps the chips at a narrow width");
+    assert.equal(narrow.titleOverlap, false, "the switch group overlaps the title at a narrow width");
+    assert.equal(narrow.subOverlap, false, "the switch group overlaps the subtitle at a narrow width");
     assert.equal(narrow.oneColumn, true, "the narrow grid is not one column");
     assert.equal(narrow.cards, 3);
     await browser.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -790,11 +806,12 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
       var measure = document.querySelector('.report-mode[aria-label="Measure"]');
       var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
-      var tagsRow = document.querySelectorAll('.report-taghead__row');
-      tagsRow = tagsRow[tagsRow.length - 1].getBoundingClientRect();
       var controls = document.querySelector('.report-tagcontrols').getBoundingClientRect();
       var mRect = measure.getBoundingClientRect();
       var pRect = mode.getBoundingClientRect();
+      var headingRect = document.querySelector('.report__heading').getBoundingClientRect();
+      var content = document.querySelector('.report-tagcards');
+      var bar = document.querySelector('.report-tagbar');
       return {
         nav: nav,
         current: current ? current.textContent.trim() : null,
@@ -805,16 +822,18 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         modeOrder: (measure.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
         measureRect: { left: mRect.left, right: mRect.right, bottom: mRect.bottom },
         modeRect: { left: pRect.left, right: pRect.right, bottom: pRect.bottom },
-        tagsBottom: tagsRow.bottom,
+        controlsTop: controls.top,
+        headingTop: headingRect.top,
         controlsRight: controls.right,
-        barRight: document.querySelector('.report-tagbar').getBoundingClientRect().right,
+        contentRight: content ? content.getBoundingClientRect().right : null,
+        barHasControls: bar.contains(document.querySelector('.report-tagcontrols')),
         headers: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) { return th.textContent; }),
         titles: [].slice.call(document.querySelectorAll('.report-tagcard thead th')).map(function (th) {
           return { text: th.textContent, title: th.title };
         })
       };
     })()`);
-    assert.equal(initial.nav.length, 7);
+    assert.equal(initial.nav.length, 6);
     assert.equal(initial.nav.filter((label) => label === "By tag").length, 1,
       "the rail should show one By tag entry");
     assert.equal(initial.nav.includes("FTE-days by tag"), false);
@@ -827,12 +846,11 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
     assert.ok(initial.measureRect.right <= initial.modeRect.left - 1,
       "the two switches are not side by side");
-    assert.ok(Math.abs(initial.measureRect.bottom - initial.tagsBottom) <= 2,
-      "the measure switch is not bottom-aligned with the Tags row");
-    assert.ok(Math.abs(initial.modeRect.bottom - initial.tagsBottom) <= 2,
-      "the Table/Area switch is not bottom-aligned with the Tags row");
-    assert.ok(Math.abs(initial.controlsRight - initial.barRight) <= 1,
-      "the control group is not right-aligned in the bar");
+    assert.equal(initial.barHasControls, false, "the switches still sit in the chooser bar");
+    assert.ok(Math.abs(initial.controlsTop - initial.headingTop) <= 1,
+      "the switches are not top-aligned with the view title");
+    assert.ok(Math.abs(initial.controlsRight - initial.contentRight) <= 2,
+      "the control group is not right-aligned with the tag content");
     assert.deepEqual(initial.headers.slice(0, 4), ["Tag", "Jan", "Total", "Of plan"]);
     initial.titles.forEach((head) => {
       if (head.text === "Total") assert.equal(head.title, "Total FTE-days over the period.");
@@ -1284,9 +1302,8 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     await openApp(browser, app.base, 1400, 900, ".report-nav__item", "/report.html");
     const views = [
       ["By project", "FTE-days by project"],
-      ["FTE-days by person", "FTE-days by person"],
+      ["By person", "FTE-days by person"],
       ["By tag", "FTE-days by tag"],
-      ["Allocation by person", "Allocation by person"],
       ["Allocation against capacity", "Allocation against capacity"],
       ["Tags Catalog", "Tags Catalog"],
       ["Tags by person", "Tags by person"]
@@ -1684,7 +1701,11 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         modeRect: rect(mode),
         controlsRight: rect(controls).right,
         barRight: rect(bar).right,
+        barHasControls: bar.contains(controls),
+        controlsTop: rect(controls).top,
+        headingRect: rect(document.querySelector('.report__heading')),
         controlsBottom: rect(controls).bottom,
+        tableRight: rect(table).right,
         tableTop: rect(table).top,
         cardCount: document.querySelectorAll('.report-projectcard').length,
         cardClass: card.className,
@@ -1692,7 +1713,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         areaCards: document.querySelectorAll('.report-area').length
       };
     })()`);
-    assert.equal(initial.nav.length, 7);
+    assert.equal(initial.nav.length, 6);
     assert.equal(initial.nav.filter((label) => label === "By project").length, 1);
     assert.equal(initial.nav.includes("FTE-days by project"), false);
     assert.equal(initial.nav.includes("Allocation by project"), false);
@@ -1705,8 +1726,11 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     assert.deepEqual(initial.modePressed, ["true", "false"]);
     assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
     assert.ok(initial.measureRect.right <= initial.modeRect.left - 1, "the two switches are not side by side");
-    assert.ok(Math.abs(initial.controlsRight - initial.barRight) <= 1,
-      "the control group is not right-aligned above the project content");
+    assert.equal(initial.barHasControls, false, "the switches still sit in the chooser bar");
+    assert.ok(Math.abs(initial.controlsTop - initial.headingRect.top) <= 1,
+      "the switches are not top-aligned with the view title");
+    assert.ok(Math.abs(initial.controlsRight - initial.tableRight) <= 2,
+      "the control group is not right-aligned with the project table");
     assert.ok(initial.controlsBottom <= initial.tableTop, "the switches sit below the project table");
     assert.equal(initial.cardCount, 1, "the project table should be one compact card");
     assert.match(initial.cardClass, /report-card/);

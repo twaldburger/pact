@@ -37,10 +37,13 @@ import {
   REPORT_TAG_MODE_DEFAULT,
   REPORT_PROJECT_MEASURE_DEFAULT,
   REPORT_PROJECT_MODE_DEFAULT,
+  REPORT_PERSON_MEASURE_DEFAULT,
   isReportTagMeasure,
   isReportProjectMeasure,
+  isReportPersonMeasure,
   migratedReportTagMeasure,
   migratedReportProjectMeasure,
+  migratedReportPersonMeasure,
   normalizeReportView,
   normalizeReportTagMode,
   normalizeReportProjectMode
@@ -74,6 +77,9 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-project view's display mode: its table (the default) or one stacked
   // project area chart.
   reportProjectMode: REPORT_PROJECT_MODE_DEFAULT,
+  // The by-person view's own measure, stored apart from the other merged views'
+  // so each remembers what the owner last chose there. By person is Table-only.
+  reportPersonMeasure: REPORT_PERSON_MEASURE_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -118,6 +124,7 @@ export const VIEW_KEYS = Object.freeze([
   "reportTagMode",
   "reportProjectMeasure",
   "reportProjectMode",
+  "reportPersonMeasure",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -199,12 +206,13 @@ export function normalizeView(raw) {
   // pages migrate their own measures apart.
   const migratedTag = migratedReportTagMeasure(source.reportView);
   const migratedProject = migratedReportProjectMeasure(source.reportView);
+  const migratedPerson = migratedReportPersonMeasure(source.reportView);
   return {
     zoom: isZoom(source.zoom) ? source.zoom : VIEW_DEFAULTS.zoom,
     // The report's own level, so the grid moving to Day never turns the report
     // into 365 columns. A separate key, falling back on its own like the rest.
     reportZoom: isZoom(source.reportZoom) ? source.reportZoom : VIEW_DEFAULTS.reportZoom,
-    // Which of the report's seven views is showing. Its own key, falling back
+    // Which of the report's six views is showing. Its own key, falling back
     // on its own to the first view, so a renamed view opens a report rather
     // than a blank panel.
     reportView: normalizeReportView(source.reportView),
@@ -216,6 +224,9 @@ export function normalizeView(raw) {
       ? source.reportProjectMeasure
       : (migratedProject || REPORT_PROJECT_MEASURE_DEFAULT),
     reportProjectMode: normalizeReportProjectMode(source.reportProjectMode),
+    reportPersonMeasure: isReportPersonMeasure(source.reportPersonMeasure)
+      ? source.reportPersonMeasure
+      : (migratedPerson || REPORT_PERSON_MEASURE_DEFAULT),
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

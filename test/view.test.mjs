@@ -12,7 +12,7 @@ import {
 import { PALETTE_DEFAULT } from "../public/lib/palette.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "../public/lib/stack.mjs";
 import { MINIMAP_DEFAULT } from "../public/lib/minimap.mjs";
-import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES } from "../public/lib/report-views.mjs";
+import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES, REPORT_PERSON_MEASURE_DEFAULT, REPORT_PERSON_MEASURES } from "../public/lib/report-views.mjs";
 import { ASCENDING, DESCENDING } from "../public/lib/sort.mjs";
 
 /* --- the defaults --------------------------------------------------------- */
@@ -26,6 +26,7 @@ test("the defaults are exactly what the app shipped with", () => {
     reportTagMode: "table",
     reportProjectMeasure: "fte",
     reportProjectMode: "table",
+    reportPersonMeasure: "fte",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
     weekends: false,
@@ -64,6 +65,11 @@ test("the defaults are exactly what the app shipped with", () => {
   assert.equal(VIEW_DEFAULTS.reportProjectMode, REPORT_PROJECT_MODE_DEFAULT);
   assert.equal(REPORT_PROJECT_MODE_DEFAULT, "table");
   assert.deepEqual([...REPORT_PROJECT_MODES], ["table", "area"]);
+  // By person has its own measure, with no display mode of its own.
+  assert.equal(VIEW_DEFAULTS.reportPersonMeasure, REPORT_PERSON_MEASURE_DEFAULT);
+  assert.equal(REPORT_PERSON_MEASURE_DEFAULT, "fte");
+  assert.deepEqual([...REPORT_PERSON_MEASURES], ["fte", "allocation"]);
+  assert.equal("reportPersonMode" in VIEW_DEFAULTS, false);
   // A report opens on its first view.
   assert.equal(REPORT_VIEW_DEFAULT, REPORT_VIEWS[0].key);
 });
@@ -78,6 +84,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       reportTagMode: "table",
       reportProjectMeasure: "fte",
       reportProjectMode: "table",
+      reportPersonMeasure: "fte",
       rowHeight: 48,
       gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
       weekends: false,
@@ -121,6 +128,7 @@ test("every key survives a normalise at a non-default value", () => {
     reportTagMode: "area",
     reportProjectMeasure: "allocation",
     reportProjectMode: "area",
+    reportPersonMeasure: "allocation",
     rowHeight: 120,
     gridSpacing: { day: 48, week: 30, sprint: 2, month: 7 },
     weekends: true,
@@ -190,6 +198,36 @@ test("a stored old allocation-by-project view opens By project in Allocation mea
   const existing = normalizeView({ reportView: "by-project" });
   assert.equal(existing.reportView, "by-project");
   assert.equal(existing.reportProjectMeasure, "fte");
+});
+
+test("the By person measure round-trips, and an unknown value falls back to FTE-days", () => {
+  ["fte", "allocation"].forEach((measure) => {
+    assert.equal(normalizeView({ reportPersonMeasure: measure }).reportPersonMeasure, measure);
+  });
+  ["percent", "", null, 0, "ALLOCATION"].forEach((bad) => {
+    assert.equal(normalizeView({ reportPersonMeasure: bad }).reportPersonMeasure, "fte", String(bad));
+  });
+  // A stored reportPersonMode is not a view key: By person is Table-only.
+  const withMode = normalizeView({ reportPersonMeasure: "allocation", reportPersonMode: "area" });
+  assert.equal(withMode.reportPersonMeasure, "allocation");
+  assert.equal("reportPersonMode" in withMode, false);
+});
+
+test("a stored old allocation-by-person view opens By person in Allocation measure", () => {
+  const migrated = normalizeView({ reportView: "allocation-by-person" });
+  assert.equal(migrated.reportView, "by-person");
+  assert.equal(migrated.reportPersonMeasure, "allocation");
+  // The other two merged views' measures are untouched by the migration.
+  assert.equal(migrated.reportProjectMeasure, "fte");
+  assert.equal(migrated.reportTagMeasure, "fte");
+  // An explicit new measure still wins when both are stored.
+  const explicit = normalizeView({ reportView: "allocation-by-person", reportPersonMeasure: "fte" });
+  assert.equal(explicit.reportView, "by-person");
+  assert.equal(explicit.reportPersonMeasure, "fte");
+  // An existing by-person selection opens under FTE-days.
+  const existing = normalizeView({ reportView: "by-person" });
+  assert.equal(existing.reportView, "by-person");
+  assert.equal(existing.reportPersonMeasure, "fte");
 });
 
 test("the By project display mode round-trips, and an unknown value falls back to Table", () => {
@@ -281,6 +319,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     reportTagMode: "table",
     reportProjectMeasure: "fte",
     reportProjectMode: "table",
+    reportPersonMeasure: "fte",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 30, sprint: 8, month: 7 },
     weekends: false,

@@ -652,30 +652,28 @@ function spread(plan, options) {
 test("a person's cell is their FTE-days over what they offer in that bucket", () => {
   const plan = spreadFixture();
   const f = spread(plan);
-  const anna = f.allocationByPerson.rows.find((r) => r.id === "anna");
-  const ben = f.allocationByPerson.rows.find((r) => r.id === "ben");
+  const anna = f.byPerson.rows.find((r) => r.id === "anna");
+  const ben = f.byPerson.rows.find((r) => r.id === "ben");
   assert.equal(f.buckets.map((b) => b.key).join(","), "2026-01,2026-02");
   // Half a full Allocation over January, then a full one over five February
   // days: the share of what each person offers, read bucket by bucket.
-  near(anna.cells[0], 0.5);
-  near(anna.cells[1], 5 / 20);
+  near(anna.allocCells[0], 0.5);
+  near(anna.allocCells[1], 5 / 20);
   // Ben offers half a week, so a full Allocation over January is 200% of him.
-  near(ben.cells[0], 2);
-  near(ben.cells[1], 0);
+  near(ben.allocCells[0], 2);
+  near(ben.allocCells[1], 0);
   // Each figure is the by-person row's own FTE-days over its own offer array,
   // not a second computation: the two tables cannot disagree.
-  const annaDays = f.byPerson.rows.find((r) => r.id === "anna");
-  anna.cells.forEach((cell, i) => near(cell, annaDays.cells[i] / annaDays.offeredCells[i]));
+  anna.allocCells.forEach((cell, i) => near(cell, anna.cells[i] / anna.offeredCells[i]));
 });
 
 test("every cell divides by the offer in the same bucket, and no other figure", () => {
   const plan = spreadFixture();
   const f = spread(plan);
-  f.allocationByPerson.rows.forEach((row) => {
-    const days = f.byPerson.rows.find((r) => r.id === row.id);
-    assert.equal(row.cells.length, f.buckets.length);
-    row.cells.forEach((cell, i) => {
-      if (days.offeredCells[i] > 0) near(cell, days.cells[i] / days.offeredCells[i]);
+  f.byPerson.rows.forEach((row) => {
+    assert.equal(row.allocCells.length, f.buckets.length);
+    row.allocCells.forEach((cell, i) => {
+      if (row.offeredCells[i] > 0) near(cell, row.cells[i] / row.offeredCells[i]);
       else assert.equal(cell, null, "a bucket with no offer carries no share");
     });
   });
@@ -689,49 +687,48 @@ test("a bucket a person offers nothing in shows no share rather than Infinity", 
   const saturday = f.buckets.findIndex((b) => b.key === "2026-01-03");
   assert.notEqual(saturday, -1, "the fixture has a Saturday in it");
   near(f.byPerson.rows.find((r) => r.id === "anna").offeredCells[saturday], 0);
-  const anna = f.allocationByPerson.rows.find((r) => r.id === "anna");
-  assert.equal(anna.cells[saturday], null);
-  // The total row divides by the whole plan's offer, which is also nothing on a
+  const anna = f.byPerson.rows.find((r) => r.id === "anna");
+  assert.equal(anna.allocCells[saturday], null);
+  // The total row divides by the matching offer, which is also nothing on a
   // Saturday.
-  assert.equal(f.allocationByPerson.total.cells[saturday], null);
+  assert.equal(f.byPerson.total.allocCells[saturday], null);
   // And nothing anywhere reads as Infinity or NaN.
-  const all = f.allocationByPerson.rows.flatMap((r) => r.cells.concat([r.total]))
-    .concat(f.allocationByPerson.total.cells, [f.allocationByPerson.total.total]);
+  const all = f.byPerson.rows.flatMap((r) => r.allocCells.concat([r.allocTotal]))
+    .concat(f.byPerson.total.allocCells, [f.byPerson.total.allocTotal]);
   all.forEach((cell) => assert.ok(cell === null || Number.isFinite(cell), String(cell)));
 });
 
 test("a row's Total is the period's share, not the sum of its cells", () => {
   const plan = spreadFixture();
   const f = spread(plan);
-  const anna = f.allocationByPerson.rows.find((r) => r.id === "anna");
-  const days = f.byPerson.rows.find((r) => r.id === "anna");
+  const anna = f.byPerson.rows.find((r) => r.id === "anna");
   // 16 FTE-days over the 42 she offers across both months, not 50% + 25%.
-  near(anna.total, 16 / 42);
-  near(anna.total, days.pct);
-  near(anna.total, days.total / days.offered);
-  near(anna.cells.reduce((s, v) => s + v, 0), 0.75);
-  assert.notEqual(Math.round(anna.total * 1000), Math.round(anna.cells.reduce((s, v) => s + v, 0) * 1000));
+  near(anna.allocTotal, 16 / 42);
+  near(anna.allocTotal, anna.pct);
+  near(anna.allocTotal, anna.total / anna.offered);
+  near(anna.allocCells.reduce((s, v) => s + v, 0), 0.75);
+  assert.notEqual(Math.round(anna.allocTotal * 1000), Math.round(anna.allocCells.reduce((s, v) => s + v, 0) * 1000));
 });
 
 test("the total row is everything allocated over everything offered", () => {
   const plan = spreadFixture();
   const f = spread(plan);
-  const total = f.allocationByPerson.total;
+  const total = f.byPerson.total;
   // January: 33 FTE-days allocated over 33 offered. February: 5 over 30.
-  near(total.cells[0], 1);
-  near(total.cells[1], 5 / 30);
+  near(total.allocCells[0], 1);
+  near(total.allocCells[1], 5 / 30);
   // Over the period that is the by-person total's own figure, not a sum of the
   // two bucket shares.
-  near(total.total, f.byPerson.total.pct);
-  near(total.total, f.planTotal / f.offeredTotal);
+  near(total.allocTotal, total.pct);
+  near(total.allocTotal, f.planTotal / f.offeredTotal);
   // 38 FTE-days allocated over the 63 the two people offer: Anna's 42 and Ben's
   // 21, half a week over the two months' 42 working days.
-  near(total.total, 38 / 63);
+  near(total.allocTotal, 38 / 63);
   // The rows reconcile with the row they sit under, per bucket and over all.
   f.buckets.forEach((_, i) => {
     const allocated = f.byPerson.rows.reduce((s, r) => s + r.cells[i], 0);
     const offered = f.byPerson.rows.reduce((s, r) => s + r.offeredCells[i], 0);
-    near(total.cells[i], allocated / offered);
+    near(total.allocCells[i], allocated / offered);
   });
 });
 
@@ -740,12 +737,12 @@ test("the view keeps the rail's order and the Filter's narrowing", () => {
   const view = wholeView(plan);
   view.people = plan.people.slice().reverse();
   const f = spread(plan);
-  assert.deepEqual(f.allocationByPerson.rows.map((r) => r.id), ["anna", "ben"]);
+  assert.deepEqual(f.byPerson.rows.map((r) => r.id), ["anna", "ben"]);
   const narrowed = reportContent(view, plan, { zoom: "month" });
-  assert.deepEqual(narrowed.allocationByPerson.rows.map((r) => r.id), ["ben", "anna"]);
+  assert.deepEqual(narrowed.byPerson.rows.map((r) => r.id), ["ben", "anna"]);
   // The filtered view still offers what the whole plan says a person offers,
   // because the offer is the Person's own.
-  near(narrowed.allocationByPerson.rows[1].cells[0], 0.5);
+  near(narrowed.byPerson.rows[1].allocCells[0], 0.5);
 });
 
 /* --- allocation by project: the project matrix over the plan's capacity ---- */
@@ -805,7 +802,7 @@ test("the project rows add up to the plan's own utilisation, as the chart plots 
   near(f.allocationByProject.rows.reduce((s, r) => s + r.total, 0), total.total);
   // One plan, one utilisation: the person and the tag readings of the same
   // figure, and the by-person total's own percentage, all agree.
-  near(total.total, f.allocationByPerson.total.total);
+  near(total.total, f.byPerson.total.allocTotal);
   near(total.total, f.allocationByTag.total.total);
   near(total.total, f.byPerson.total.pct);
 });
@@ -1548,7 +1545,7 @@ test("each key's block adds up to its own share of the plan's utilisation", () =
   near(split.total.cells[1], 20 / 30);
   near(split.total.total, 42 / 63);
   near(split.total.total, f.planTotal / f.offeredTotal);
-  near(split.total.total, f.allocationByPerson.total.total);
+  near(split.total.total, f.byPerson.total.allocTotal);
   f.buckets.forEach((_, i) => near(split.total.cells[i], f.chart[i].alloc / f.chart[i].capacity));
   // A key's subtotal is that dimension's share, so its selected rows add up to
   // it bucket by bucket rather than to 100%.
@@ -2167,4 +2164,123 @@ test("no zoom and no period changes the matrix", () => {
   month.tagsByPerson.rows.forEach((row) => {
     assert.deepEqual(Object.keys(row).sort(), ["cells", "id", "name", "tags"]);
   });
+});
+
+/* --- the By person view's shared People-tag filter ------------------------ */
+
+/*
+ * January 2026: Anna offers 22 days, Ben 11 (half time) and Cleo 22, while
+ * Dana offers none. Anna carries weighted `team:Core:60` and `skill:Python:40`,
+ * Ben carries `team:Ops` and `skill:Python`, Cleo carries no tag at all and
+ * Dana carries `team:Core`. Anna and Ben are both on Solar at a full
+ * Allocation, so the plan's 44 FTE-days are Anna's 22 and Ben's 22.
+ */
+function personTagFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, tags: ["team:Core:60", "skill:Python:40"] },
+      { id: "ben", name: "Ben", availability: 50, tags: ["team:Ops", "skill:Python"] },
+      { id: "cleo", name: "Cleo", availability: 100, tags: [] },
+      { id: "dana", name: "Dana", availability: 0, tags: ["team:Core"] }
+    ],
+    projects: [{ id: "solar", name: "Solar", colour: 0, tags: [] }],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a2", projectId: "solar", personId: "ben", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+}
+
+test("the By person view's shared People-tag choice filters whole People and totals", () => {
+  const plan = personTagFixture();
+  const all = report(plan);
+  assert.deepEqual(all.personFilter, { active: false, state: "all", offered: 3, selected: 3, matching: 4 });
+  assert.deepEqual(all.byPerson.rows.map((r) => r.id), ["anna", "ben", "cleo", "dana"]);
+  near(all.byPerson.total.total, 44);
+  near(all.byPerson.total.offered, 55);
+  near(all.byPerson.total.share, 1);
+  near(all.byPerson.total.pct, 44 / 55);
+  near(all.byPerson.total.allocTotal, 44 / 55);
+  near(all.byPerson.total.allocCells[0], 44 / 55);
+  // Each person's Allocation row keeps that person's own-offer denominator, and
+  // a person offering nothing carries a null share rather than Infinity.
+  const anna = all.byPerson.rows.find((r) => r.id === "anna");
+  const ben = all.byPerson.rows.find((r) => r.id === "ben");
+  const cleo = all.byPerson.rows.find((r) => r.id === "cleo");
+  const dana = all.byPerson.rows.find((r) => r.id === "dana");
+  near(anna.allocTotal, 1);
+  near(ben.allocTotal, 2);
+  near(cleo.allocTotal, 0);
+  assert.equal(dana.allocTotal, null);
+  assert.equal(dana.allocCells[0], null);
+
+  // skill:Python selected alone matches Anna (its weight ignored) and Ben;
+  // untagged Cleo and Dana's team:Core drop out. Of plan stays the whole
+  // plan's share while Allocation and Of offer read over the matching offer.
+  plan.tagSplit = { off: ["team:Core", "team:Ops"] };
+  const filtered = report(plan);
+  assert.deepEqual(filtered.personFilter, { active: true, state: "filtered", offered: 3, selected: 1, matching: 2 });
+  assert.deepEqual(filtered.byPerson.rows.map((r) => r.id), ["anna", "ben"]);
+  near(filtered.byPerson.total.total, 44);
+  near(filtered.byPerson.total.offered, 33);
+  near(filtered.byPerson.total.share, 1);
+  near(filtered.byPerson.total.allocTotal, 44 / 33);
+  near(filtered.byPerson.total.allocCells[0], 44 / 33);
+  near(filtered.byPerson.total.pct, 44 / 33);
+  near(filtered.byPerson.rows[0].share, 0.5);
+  near(filtered.byPerson.rows[1].share, 0.5);
+  // The rows keep their own-offer percentages even under the filter.
+  near(filtered.byPerson.rows[0].allocTotal, 1);
+  near(filtered.byPerson.rows[1].allocTotal, 2);
+  // The Allocation view carries the same filtered totals.
+  near(filtered.byPerson.total.allocTotal, 44 / 33);
+  near(filtered.byPerson.total.allocCells[0], 44 / 33);
+  near(filtered.byPerson.rows[0].allocTotal, 1);
+  near(filtered.byPerson.rows[1].allocTotal, 2);
+
+  // team:Core alone matches Anna and Dana, keeping each whole; Dana offers
+  // nothing, so her Allocation cells and Of offer are dashes.
+  plan.tagSplit = { off: ["skill:Python", "team:Ops"] };
+  const core = report(plan);
+  assert.deepEqual(core.byPerson.rows.map((r) => r.id), ["anna", "dana"]);
+  near(core.byPerson.total.offered, 22);
+  near(core.byPerson.total.allocTotal, 1);
+  assert.equal(core.byPerson.rows[1].allocCells[0], null);
+  assert.equal(core.byPerson.rows[1].allocTotal, null);
+
+  // The view keeps the order it was handed, before and after filtering.
+  const reversed = wholeView(plan);
+  reversed.people = plan.people.slice().reverse();
+  plan.tagSplit = { off: ["team:Core", "team:Ops"] };
+  const ordered = reportContent(reversed, plan, { zoom: "month" });
+  assert.deepEqual(ordered.byPerson.rows.map((r) => r.id), ["ben", "anna"]);
+});
+
+test("the By person view clears when nothing is ticked or nothing matches", () => {
+  const plan = personTagFixture();
+  plan.tagSplit = { off: ["team:Core", "team:Ops", "skill:Python"] };
+  const none = report(plan);
+  assert.deepEqual(none.personFilter, { active: true, state: "none-selected", offered: 3, selected: 0, matching: 0 });
+  assert.deepEqual(none.byPerson.rows, []);
+  assert.equal(none.byPerson.total.total, 0);
+  assert.equal(none.byPerson.total.offered, 0);
+  assert.equal(none.byPerson.total.allocTotal, null);
+  assert.equal(none.byPerson.total.allocCells[0], null);
+
+  plan.tagSplit = { off: ["team:Core", "team:Ops"] };
+  const view = wholeView(plan);
+  view.people = plan.people.filter((p) => p.id === "cleo");
+  view.assignments = plan.assignments.filter((a) => a.personId === "cleo");
+  const gone = reportContent(view, plan, { zoom: "month" });
+  assert.deepEqual(gone.personFilter, { active: true, state: "no-matches", offered: 3, selected: 1, matching: 0 });
+  assert.deepEqual(gone.byPerson.rows, []);
+});
+
+test("a plan with no People tags keeps every Person including untagged ones", () => {
+  const plan = personTagFixture();
+  plan.people.forEach((p) => { p.tags = []; });
+  const f = report(plan);
+  assert.deepEqual(f.personFilter, { active: false, state: "all", offered: 0, selected: 0, matching: 4 });
+  assert.deepEqual(f.byPerson.rows.map((r) => r.id), ["anna", "ben", "cleo", "dana"]);
 });

@@ -287,13 +287,17 @@ it. Both read the running app, because the display settings live there.
 
 - `view` prints the View settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
-  is folded, the report's zoom, which of its seven views is showing, and each
-  merged view's own measure (`fte` or `allocation`) and display mode (`table` or
-  `area`) - `By project`'s stored separately from `By tag`'s - the two sort
-  orders - the
+  is folded, the report's zoom, which of its six views is showing, and each
+  merged view's own measure (`fte` or `allocation`) and the display mode
+  (`table` or `area`) of the two merged views that have one - `By project`'s,
+  `By person`'s and `By tag`'s measures stored apart from each other, and `By
+  project`'s mode apart from `By tag`'s, with `By person` Table-only - the two
+  sort orders - the
   plan period, Step and sprint cadence they rest on, and the URL the app serves
   on, so a reader knows where to open. A config still naming the old separate
-  `allocation-by-tag` view reads as `By tag` in `allocation` measure.
+  `allocation-by-tag` view reads as `By tag` in `allocation` measure, and one
+  still naming `allocation-by-person` reads as `By person` in `allocation`
+  measure.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The

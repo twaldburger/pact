@@ -166,7 +166,7 @@ test("people, projects, tags and capacity are the report's figures for the perio
   near(people.totals.capacity, model.offeredTotal, "capacity");
   near(people.totals.allocated, model.planTotal, "allocated");
   near(people.totals.remaining, model.offeredTotal - model.planTotal, "remaining");
-  near(people.totals.ofCapacity, model.allocationByPerson.total.total, "of capacity");
+  near(people.totals.ofCapacity, model.byPerson.allTotal.allocTotal, "of capacity");
 
   model.byPerson.rows.forEach((row) => {
     const found = people.people.find((person) => person.id === row.id);
@@ -198,14 +198,14 @@ test("people, projects, tags and capacity are the report's figures for the perio
   near(capacity.capacity, model.offeredTotal, "capacity command capacity");
   near(capacity.allocated, model.planTotal, "capacity command allocated");
   near(capacity.remaining, model.offeredTotal - model.planTotal, "capacity command remaining");
-  near(capacity.ofCapacity, model.allocationByPerson.total.total, "capacity command of capacity");
+  near(capacity.ofCapacity, model.byPerson.allTotal.allocTotal, "capacity command of capacity");
   assert.equal(capacity.buckets.length, model.buckets.length);
   capacity.buckets.forEach((bucket, i) => {
     near(bucket.capacity, model.chart[i].capacity, "bucket " + i + " capacity");
     near(bucket.allocated, model.chart[i].alloc, "bucket " + i + " allocated");
     near(bucket.remaining, model.chart[i].capacity - model.chart[i].alloc, "bucket " + i + " remaining");
     near(bucket.ofCapacity === null ? 0 : bucket.ofCapacity,
-      model.allocationByPerson.total.cells[i] === null ? 0 : model.allocationByPerson.total.cells[i],
+      model.byPerson.allTotal.allocCells[i] === null ? 0 : model.byPerson.allTotal.allocCells[i],
       "bucket " + i + " of capacity");
   });
 });
