@@ -386,6 +386,22 @@ test("the line under the content says absences are left out, on the views it is 
   assert.match(note[1], /color: var\(--ink-soft\);/);
 });
 
+test("a report subtitle reserves two rows and leaves the absences note alone", () => {
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  // One row or two, the subtitle always holds the height of two rows so a
+  // shorter measure or mode cannot move the content below it.
+  const sub = STYLE.match(/(?:^|\n)\.report__sub\s*\{([^}]*)\}/);
+  assert.ok(sub, "the subtitle has no reserved-height style of its own");
+  assert.match(sub[1], /line-height: 1\.45;/);
+  assert.match(sub[1], /min-height: 2\.9em;/);
+  // The absences note keeps its own single row, sharing only the quiet colour
+  // and size treatment.
+  const shared = STYLE.match(/\.report__sub,\s*\.report__note\s*\{([^}]*)\}/);
+  assert.ok(shared, "the shared note treatment is missing");
+  assert.doesNotMatch(shared[1], /min-height/);
+  assert.doesNotMatch(shared[1], /line-height/);
+});
+
 test("no view still carries the machinery the new lines replaced", () => {
   const APP = flatSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"));
   [

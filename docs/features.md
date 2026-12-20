@@ -2279,12 +2279,14 @@ grid's own working-day rule, so a project's total in the report is the same
 arithmetic behind the number the rail shows for it - clipped to the buckets,
 where the rail counts the whole assignment.
 
-Every view's heading carries a one-line subtitle defining what its rows and
-columns mean - what `Total` and `Of plan` are in that view. `By project` and
-`By tag` subtitles follow both their switches: in `Table` mode they describe the
-table's rows, its `Total` and `Of plan`, and the active measure, while in `Area`
-mode they describe the chart cards, their bands and the ruler under that mode's
-measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
+Every view's heading carries a subtitle of one or two rows defining what its
+rows and columns mean - what `Total` and `Of plan` are in that view. The
+subtitle always reserves the height of two rows, so a shorter line never moves
+the table or chart underneath when the measure or `Table` / `Area` mode is
+switched. `By project` and `By tag` subtitles follow both their switches: in
+`Table` mode they describe the table's rows, its `Total` and `Of plan`, and the
+active measure, while in `Area` mode they describe the chart cards, their bands
+and the ruler under that mode's measure, never table rows or columns. The table column heads for `Total` and `Of plan` carry
 native title tooltips saying the same: under FTE-days `Total` is the total
 FTE-days over the period, under Allocation it is the share of the capacity the
 plan offers over the period (100% is full capacity and above 100% is
