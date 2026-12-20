@@ -156,11 +156,13 @@ test("the label names the date once, and counts the rest only when others share 
 
 // The room a slot has is geometry: it starts at its own date's column and ends
 // where the next date's starts, so two labels can never overlap however long
-// they are. A label wider than that room falls back to the bare tick.
+// they are. A label wider than that room is cut with an ellipsis to the longest
+// prefix that fits, keeping at least LABEL_MIN_CHARS of the name, and a slot
+// with no room even for that cut falls back to the bare tick.
 
-const WIDE = [
+const MARKS = [
   { date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 },
-  { date: "2026-11-02", i: 1, name: "Cutover window", colour: 0, count: 1 },
+  { date: "2026-11-08", i: 7, name: "Cutover window", colour: 0, count: 1 },
   { date: "2026-11-20", i: 19, name: "Close", colour: 0, count: 1 }
 ];
 
@@ -168,69 +170,176 @@ const WIDE = [
 // the rule its own measuring.
 const widthOf = (text) => text.length * 6;
 
-test("a crowded axis falls back to a tick rather than overlapping the next date", () => {
-  // Month zoom, five pixels a day: the room a date has is the gap to the next
-  // one, 5, 90 and 55 pixels against labels of 84, 132 and 84.
-  const tight = milestoneAxisSlots(WIDE, { dayWidth: 5, dayCount: 30, widthOf });
-  assert.deepEqual(tight.map((slot) => slot.room), [5, 90, 55]);
-  assert.deepEqual(tight.map((slot) => slot.labelled), [false, false, false]);
-  // Day zoom, forty pixels a day: the second date has room and the last has
-  // the rest of the period; the first still has one day beside it.
-  const roomy = milestoneAxisSlots(WIDE, { dayWidth: 40, dayCount: 30, widthOf });
-  assert.deepEqual(roomy.map((slot) => slot.labelled), [false, true, true]);
+function assertNoOverlap(slots, dayWidth, dayCount, inset = 0) {
+  slots.forEach((slot, k) => {
+    if (!slot.label) return;
+    const end = slots[k + 1] ? slots[k + 1].mark.i : dayCount;
+    const right = slot.mark.i * dayWidth + inset + widthOf(slot.label);
+    assert.ok(right <= end * dayWidth,
+      "the label at " + slot.mark.date + " reaches into the next date's slot");
+  });
+}
+
+test("a whole label is preferred, and a crowded one is cut with an ellipsis instead of hidden", () => {
+  const roomy = milestoneAxisSlots(MARKS, { dayWidth: 12, dayCount: 30, widthOf });
+  assert.deepEqual(roomy.map((slot) => slot.label), [
+    "Launch" + LABEL_SEPARATOR + "1 Nov",
+    "Cutover window" + LABEL_SEPARATOR + "8 Nov",
+    "Close" + LABEL_SEPARATOR + "20 Nov"
+  ]);
+  assert.deepEqual(roomy.map((slot) => slot.labelled), [true, true, true]);
+  roomy.forEach((slot) => assert.equal(slot.fullLabel, slot.label));
+
+  // Month-like five-pixel days leave 35, 60 and 55 pixels beside the dates.
+  const tight = milestoneAxisSlots(MARKS, { dayWidth: 5, dayCount: 30, widthOf });
+  assert.deepEqual(tight.map((slot) => slot.room), [35, 60, 55]);
+  assert.deepEqual(tight.map((slot) => slot.label), ["Laun\u2026", "Cutover w\u2026", "Close"]);
+  assert.deepEqual(tight.map((slot) => slot.labelled), [true, true, true]);
+  // The tooltip still carries the untruncated name and date.
+  assert.equal(tight[0].fullLabel, "Launch" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(tight[1].fullLabel, "Cutover window" + LABEL_SEPARATOR + "8 Nov");
+  assertNoOverlap(tight, 5, 30);
 });
 
-test("the count is part of what has to fit", () => {
+test("a cut keeps the date while it can, choosing the longest prefix that fits with the ellipsis", () => {
+  const mark = { date: "2026-11-19", i: 1, name: "Cutover window", colour: 0, count: 1 };
+  // 120 pixels of room: "Cutover wi" plus the ellipsis and the date is 120
+  // pixels; one more character would be 126 and reach the next date.
+  const slot = milestoneAxisSlots([mark], { dayWidth: 30, dayCount: 5, widthOf })[0];
+  assert.equal(slot.room, 120);
+  assert.equal(slot.label, "Cutover wi\u2026" + LABEL_SEPARATOR + "19 Nov");
+  assert.equal(widthOf(slot.label), 120);
+  assert.equal(slot.fullLabel, "Cutover window" + LABEL_SEPARATOR + "19 Nov");
+  assert.equal(slot.labelled, true);
+  assertNoOverlap([slot], 30, 5);
+});
+
+test("the date plus the shortest cut is preferred to the whole name alone", () => {
+  const mark = { date: "2026-11-01", i: 0, name: "Cutover window", colour: 0, count: 1 };
+  // At 84 pixels the whole name alone would fit, and the cut with the date fits
+  // at the same width: the date stays.
+  const withDate = milestoneAxisSlots([mark], { dayWidth: 84, dayCount: 1, widthOf })[0];
+  assert.equal(withDate.label, "Cutov\u2026" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(widthOf(withDate.label), 84);
+  // At 60 the date plus even the minimum cut cannot fit, so the cut name alone
+  // is drawn to its longest fit.
+  const alone = milestoneAxisSlots([mark], { dayWidth: 60, dayCount: 1, widthOf })[0];
+  assert.equal(alone.label, "Cutover w\u2026");
+  // A whole name alone is preferred to cutting it when the date cannot fit.
+  const whole = milestoneAxisSlots([{ date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 }],
+    { dayWidth: 40, dayCount: 1, widthOf })[0];
+  assert.equal(whole.label, "Launch");
+});
+
+test("a cut keeps at least LABEL_MIN_CHARS of the name and below that leaves the bare tick", () => {
+  const mark = { date: "2026-11-01", i: 0, name: "Cutover window", colour: 0, count: 1 };
+  // 18 pixels could fit two characters and an ellipsis, but three must survive.
+  const tooShort = milestoneAxisSlots([mark], { dayWidth: 18, dayCount: 1, widthOf })[0];
+  assert.equal(tooShort.label, "");
+  assert.equal(tooShort.labelled, false);
+  assert.equal(tooShort.fullLabel, "Cutover window" + LABEL_SEPARATOR + "1 Nov");
+  // 24 pixels is exactly three characters and the ellipsis.
+  const minimum = milestoneAxisSlots([mark], { dayWidth: 24, dayCount: 1, widthOf })[0];
+  assert.equal(minimum.label, "Cut\u2026");
+  assert.equal(minimum.labelled, true);
+});
+
+test("the count is part of what has to fit, and stays in the cut label", () => {
   const one = { date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 };
   // Ninety pixels of room: the name and date alone fit it, the count does not.
   const bare = milestoneAxisSlots([one], { dayWidth: 30, dayCount: 3, widthOf });
   const shared = milestoneAxisSlots([Object.assign({}, one, { count: 4 })],
     { dayWidth: 30, dayCount: 3, widthOf });
   assert.equal(bare[0].label, "Launch" + LABEL_SEPARATOR + "1 Nov");
-  assert.equal(shared[0].label, "Launch" + LABEL_SEPARATOR + "1 Nov +3");
+  assert.equal(shared[0].label, "Lau\u2026" + LABEL_SEPARATOR + "1 Nov +3");
+  assert.equal(shared[0].fullLabel, "Launch" + LABEL_SEPARATOR + "1 Nov +3");
   assert.equal(bare[0].labelled, true);
-  assert.equal(shared[0].labelled, false);
+  assert.equal(shared[0].labelled, true);
+  assert.equal(widthOf(shared[0].label), 90);
+  assertNoOverlap(shared, 30, 3);
 });
 
-test("a slot with no measuring, or no room, is a tick rather than an error", () => {
-  const marks = [{ date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 }];
-  assert.equal(milestoneAxisSlots(marks, {}).every((slot) => slot.labelled === false), true);
-  assert.equal(milestoneAxisSlots(marks, { dayWidth: 0, dayCount: 5, widthOf }).every((slot) => !slot.labelled), true);
-  assert.equal(milestoneAxisSlots(marks, { dayWidth: 40, dayCount: NaN, widthOf }).every((slot) => !slot.labelled), true);
-  // The last date of the period has one day of room and nothing beyond it.
-  const last = milestoneAxisSlots([{ date: "2026-11-05", i: 4, name: "A", colour: 0, count: 1 }],
-    { dayWidth: 40, dayCount: 5, widthOf });
-  assert.equal(last[0].room, 40);
-  assert.equal(last[0].labelled, false);
+test("the last mark may run to the end of the drawn period and no further", () => {
+  const marks = [
+    { date: "2026-11-01", i: 0, name: "Cutover", colour: 0, count: 1 },
+    { date: "2026-11-05", i: 4, name: "Cutover", colour: 0, count: 1 }
+  ];
+  const slots = milestoneAxisSlots(marks, { dayWidth: 30, dayCount: 5, widthOf });
+  assert.deepEqual(slots.map((slot) => slot.room), [120, 30]);
+  assert.equal(slots[0].label, "Cutover" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(slots[1].label, "Cuto\u2026");
+  // The last label ends exactly on the period's right edge, not past it.
+  assert.equal(4 * 30 + widthOf(slots[1].label), 5 * 30);
+  assertNoOverlap(slots, 30, 5);
+});
+
+test("a slot with no measuring, or no room, is a bare tick rather than an error", () => {
+  const marks = [{ date: "2026-11-01", i: 0, name: "Cutover window", colour: 0, count: 1 }];
+  assert.equal(milestoneAxisSlots(marks, {}).every((slot) => slot.label === "" && !slot.labelled), true);
+  assert.equal(milestoneAxisSlots(marks, {}).at(0).fullLabel,
+    "Cutover window" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(milestoneAxisSlots(marks, { dayWidth: 0, dayCount: 5, widthOf })
+    .every((slot) => slot.label === "" && !slot.labelled), true);
+  assert.equal(milestoneAxisSlots(marks, { dayWidth: 40, dayCount: NaN, widthOf })
+    .every((slot) => slot.label === "" && !slot.labelled), true);
+  assert.equal(milestoneAxisSlots(marks, { dayWidth: 40, dayCount: 0, widthOf })[0].label, "");
   // No marks at all is no slots, and a non-list is no marks.
   assert.deepEqual(milestoneAxisSlots([], { dayWidth: 40, dayCount: 5, widthOf }), []);
   assert.deepEqual(milestoneAxisSlots(null, { dayWidth: 40, dayCount: 5, widthOf }), []);
 });
 
-test("a widening day, or a shorter name, is what turns a tick back into a label", () => {
+test("a widening day, or a shorter name, changes how much of the label fits", () => {
   const mark = { date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 };
   // Four days of room, and the name's own drawing decides the rest.
   const at = (dayWidth, name) => milestoneAxisSlots([Object.assign({}, mark, { name })],
-    { dayWidth, dayCount: 4, widthOf })[0].labelled;
-  assert.equal(at(5, "Launch"), false);
-  assert.equal(at(16, "Launch"), false);
-  assert.equal(at(16, "L"), true);
-  assert.equal(at(40, "Launch"), true);
-  assert.equal(at(40, "Launch and the cutover weekend"), false);
+    { dayWidth, dayCount: 4, widthOf })[0];
+  assert.equal(at(5, "Launch").label, "");
+  assert.equal(at(16, "Launch").label, "Launch");
+  assert.equal(at(16, "L").label, "L" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(at(40, "Launch").label, "Launch" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(at(40, "Launch and the cutover weekend").label,
+    "Launch and the cu\u2026" + LABEL_SEPARATOR + "1 Nov");
+});
+
+test("no label reaches into the next date's slot at an exact room boundary", () => {
+  const marks = [
+    { date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 },
+    { date: "2026-11-03", i: 2, name: "Cutover", colour: 0, count: 1 }
+  ];
+  // Forty-two pixels a day over two days is exactly the first whole label's 84
+  // pixels; the second slot's 84 pixels fit its own cut exactly.
+  const exact = milestoneAxisSlots(marks, { dayWidth: 42, dayCount: 4, widthOf });
+  assert.deepEqual(exact.map((slot) => slot.label), [
+    "Launch" + LABEL_SEPARATOR + "1 Nov",
+    "Cutov\u2026" + LABEL_SEPARATOR + "3 Nov"
+  ]);
+  assert.deepEqual(exact.map((slot) => widthOf(slot.label)), [84, 84]);
+  assertNoOverlap(exact, 42, 4);
+  // A pixel tighter cuts the first label and draws a shorter second one.
+  const tighter = milestoneAxisSlots(marks, { dayWidth: 41.5, dayCount: 4, widthOf });
+  assert.deepEqual(tighter.map((slot) => slot.label), [
+    "Laun\u2026" + LABEL_SEPARATOR + "1 Nov",
+    "Cuto\u2026" + LABEL_SEPARATOR + "3 Nov"
+  ]);
+  tighter.forEach((slot) => assert.ok(widthOf(slot.label) <= slot.room));
+  assertNoOverlap(tighter, 41.5, 4);
 });
 
 test("the inset the label starts at is taken off the room it has", () => {
   // One date with ninety pixels beside it and a label of eighty-four: it fits
-  // while the label starts close to its own column, and stops fitting once the
-  // inset eats the difference.
+  // while the label starts close to its own column, then gets cut as the inset
+  // eats the room, and finally falls back to its tick.
   const marks = [{ date: "2026-11-01", i: 0, name: "Launch", colour: 0, count: 1 }];
   const at = (inset) => milestoneAxisSlots(marks, { dayWidth: 30, dayCount: 3, inset, widthOf })[0];
   assert.equal(at(0).room, 90);
-  assert.equal(at(0).labelled, true);
+  assert.equal(at(0).label, "Launch" + LABEL_SEPARATOR + "1 Nov");
   assert.equal(at(4).room, 86);
-  assert.equal(at(4).labelled, true);
+  assert.equal(at(4).label, "Launch" + LABEL_SEPARATOR + "1 Nov");
   assert.equal(at(10).room, 80);
-  assert.equal(at(10).labelled, false);
+  assert.equal(at(10).label, "Laun\u2026" + LABEL_SEPARATOR + "1 Nov");
+  assert.equal(at(70).room, 20);
+  assert.equal(at(70).label, "");
+  assert.equal(at(70).labelled, false);
   // No inset at all reads as none, and a malformed one never widens the room.
   assert.equal(at(undefined).room, 90);
   assert.equal(at("wide").room, 90);

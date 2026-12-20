@@ -2203,7 +2203,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* A slot: its own date's column, with the label running on from there. The text
    is never clipped to its column; the fit rule keeps it clear of the next date
-   instead, and withdraws it where it cannot be. */
+   instead, cutting the name with an ellipsis where it has to and leaving only
+   the tick where even the shortest cut cannot fit. */
 .ax-milestone {
   position: absolute;
   top: 0;
@@ -2233,10 +2234,11 @@ h1, h2, h3, p { margin: 0; }
   background: var(--milestone);
 }
 
-/* A date with no room beside it for its own name: the slot keeps the tick and
-   withdraws the text, rather than overlapping the next date's. The fit is
-   decided from the drawn widths, never here. */
-.ax-milestone.is-tick .ax-milestone__label {
+/* A date with no room beside it even for the shortest cut of its name: the slot
+   keeps the tick and hides only its empty label, rather than overlapping the
+   next date's or clipping text. A crowded slot whose name was cut keeps its
+   text. The fit is decided from the drawn widths, never here. */
+.ax-milestone.is-tick .ax-milestone__label:empty {
   display: none;
 }
 

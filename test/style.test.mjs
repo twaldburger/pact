@@ -980,7 +980,7 @@ test("the name beside a tick still starts clear of it, at every Grid spacing", (
   assert.ok(tick <= GRID_SPACING_MIN, "the tick is wider than the narrowest day: " + tick + "px");
 });
 
-test("a crowded Month zoom still withholds the name rather than overlapping it", () => {
+test("a crowded Month zoom cuts the name rather than overlapping the next date", () => {
   const slot = STYLE.match(/\.ax-milestone\s*\{([^}]*)\}/);
   assert.ok(slot, "the .ax-milestone rule is missing");
   const inset = px(declaration(slot[1], "padding-left"));
@@ -992,23 +992,29 @@ test("a crowded Month zoom still withholds the name rather than overlapping it",
   // interface draws are the stylesheet's own, so this follows a spacing change.
   const widthOf = (text) => text.length * 6;
   const slotsAt = (zoom) => milestoneAxisSlots(marks,
-    { dayWidth: dayWidthPx(zoom), dayCount: 30, inset, widthOf });  // Month's five-pixel days leave the first date a week's 31 pixels beside the
-  // tick, so its name is withdrawn and it keeps its tick. The last date has the
-  // rest of the period and is named from there, which is the same rule.
+    { dayWidth: dayWidthPx(zoom), dayCount: 30, inset, widthOf });
+  // Month's five-pixel days leave the first date a week's 31 pixels beside the
+  // tick: too narrow for the date, so the name alone is cut to fit. The last
+  // date has the rest of the period and is named in full.
   const month = slotsAt("month");
-  assert.deepEqual(month.map((s) => s.labelled), [false, true]);
+  assert.deepEqual(month.map((s) => s.labelled), [true, true]);
   assert.deepEqual(month.map((s) => s.room), [31, 111]);
+  assert.equal(month[0].label, "Laun\u2026");
+  assert.equal(month[1].label, "Cutover" + " \u00b7 " + "8 Nov");
   // Day's forty-four do fit them, and every drawn name ends inside its own slot:
   // its inset plus its text is never past the next date's left edge.
   const dayWidth = px((STYLE.match(/:root\s*\{[^}]*--day-w:\s*([^;]+);/) || [])[1]);
   assert.equal(dayWidth, 44);
   const day = milestoneAxisSlots(marks, { dayWidth, dayCount: 30, inset, widthOf });
   assert.deepEqual(day.map((s) => s.labelled), [true, true]);
-  day.forEach((s, k) => {
-    const end = day[k + 1] ? day[k + 1].mark.i : 30;
-    const right = s.mark.i * dayWidth + inset + widthOf(s.label);
-    assert.ok(right <= end * dayWidth,
-      "the name at " + s.mark.date + " reaches into the next date's slot");
+  [month, day].forEach((slots, n) => {
+    const width = n === 0 ? dayWidthPx("month") : dayWidth;
+    slots.forEach((s, k) => {
+      const end = slots[k + 1] ? slots[k + 1].mark.i : 30;
+      const right = s.mark.i * width + inset + widthOf(s.label);
+      assert.ok(right <= end * width,
+        "the name at " + s.mark.date + " reaches into the next date's slot");
+    });
   });
 });
 
@@ -1022,8 +1028,8 @@ test("a milestone slot is laid at its date rather than packed beside the last on
   assert.equal(declaration(MILESTONE_BAND[1], "width"), "calc(var(--days) * var(--day-w))");
 });
 
-test("a crowded date keeps its tick and withdraws its name", () => {
-  assert.match(STYLE, /\.ax-milestone\.is-tick\s+\.ax-milestone__label\s*\{[^}]*display:\s*none/);
+test("a date with no room even for a cut keeps its tick and hides only its empty label", () => {
+  assert.match(STYLE, /\.ax-milestone\.is-tick\s+\.ax-milestone__label:empty\s*\{[^}]*display:\s*none/);
 });
 
 test("the milestone band grows the axis rather than overhanging the rows", () => {

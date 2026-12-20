@@ -569,8 +569,12 @@ to. Its one date is not a span, so nothing is measured between two of them.
 With the Milestones switch on, each visible date draws a vertical rule through
 the rows in that Milestone's colour, with its name and date in the axis band.
 Several Milestones on one date share one rule, named by the first in the plan's
-order and counted as `+2`; when the band has no room for a label before the next
-date, the label is withdrawn and a bare tick remains.
+order and counted as `+2`. A label starts at its own date and stays clear of
+the next date: when the whole `Name · Date` label has no room, the name is cut
+with an ellipsis to the longest prefix that fits beside the separator and date,
+falling back to the cut name alone when the date plus the shortest cut cannot
+fit, and to a bare tick when even the shortest cut cannot. A cut label and a
+bare tick both carry the full name and date in the native tooltip.
 
 Which rules are drawn is a visibility rule, not a filter. A Milestone related to
 Projects is drawn while at least one of them is in the grid; one related to no

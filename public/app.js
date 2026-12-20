@@ -732,26 +732,31 @@ function buildMilestoneRules() {
 // and its date. Each slot is laid at its own date's column, the way a rule and
 // the weekend band are, and its label runs on from there, so the fit is decided
 // afterwards from the room the zoom leaves to the next date (fitMilestoneAxis)
-// rather than from the number of slots.
+// rather than from the number of slots. The slot carries the full label as its
+// native tooltip, so a cut name or a bare tick still names the date in full on
+// hover.
 function buildMilestoneBand() {
   var band = el("div", "axis__band axis__milestones");
   milestoneMarkList.forEach(function (mark) {
     var cell = el("div", "ax-milestone");
     cell.style.setProperty("--milestone", "var(--proj-" + mark.colour + ")");
+    var full = milestoneLabel(mark);
+    cell.title = full;
     var label = el("span", "ax-milestone__label");
-    label.textContent = milestoneLabel(mark);
+    label.textContent = full;
     cell.appendChild(label);
     band.appendChild(set(cell, mark.i, 1));
   });
   return band;
 }
 
-// A label wider than the room to the next date is withdrawn and its slot keeps
-// the bare tick. milestones.mjs owns that rule; this is the measuring around it,
-// in the band's own font and its own inset, so a wider day, a longer name or a
-// tighter inset moves the decision. Re-run wherever a label's room changes - a
-// draw, the zoom, the spacing, the reader's text size, the bundled font
-// arriving.
+// A label with more room than its whole text is drawn whole; a tighter slot
+// cuts the name with an ellipsis to the longest prefix that still fits, and a
+// slot with no room even for the minimum cut keeps the bare tick. milestones.mjs
+// owns that rule; this is the measuring around it, in the band's own font and
+// its own inset, so a wider day, a longer name or a tighter inset moves the
+// decision. Re-run wherever a label's room changes - a draw, the zoom, the
+// spacing, the reader's text size, the bundled font arriving.
 function fitMilestoneAxis() {
   var cells = tl.querySelectorAll(".ax-milestone");
   if (!cells.length) return;
@@ -768,7 +773,11 @@ function fitMilestoneAxis() {
     widthOf: measure
   });
   slots.forEach(function (slot, index) {
-    if (cells[index]) cells[index].classList.toggle("is-tick", !slot.labelled);
+    var cell = cells[index];
+    if (!cell) return;
+    var text = cell.querySelector(".ax-milestone__label");
+    if (text) text.textContent = slot.label;
+    cell.classList.toggle("is-tick", slot.label === "");
   });
 }
 
