@@ -489,7 +489,7 @@ export function mappingRefusal(mapping, instance) {
 /* --- the two doors -------------------------------------------------------
  *
  * The connection has two surfaces, and each holds one kind of thing: the
- * settings - the URL and the mapping's two lists - live under Options, and the
+ * settings - the URL and the mapping's two lists - live under Settings, and the
  * operations - the import and the sync - open from a button in the top bar.
  * The button is always in the bar, so it is always found, and it is withheld
  * until an operation could actually work: a mapping in the plan. Azure CLI
@@ -499,7 +499,7 @@ export function mappingRefusal(mapping, instance) {
  * The words are here rather than in the browser because a reason is a rule.
  */
 export const ADO_CONNECT_FIRST =
-  "Connect PACT to Azure DevOps first: Options then Azure DevOps\u2026";
+  "Connect PACT to Azure DevOps first: Settings then Azure DevOps\u2026";
 
 /*
  * The presses that reach Azure DevOps: the whole of the egress, as data. A call

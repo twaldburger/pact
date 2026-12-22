@@ -1551,7 +1551,7 @@ test("a report draws no Minimap, while the plan keeps its own", () => {
   assert.match(functionSource(APP, "updateMinimapWindow"), /isReport/);
 });
 
-test("a report withdraws the grid-only Options entries and no plan-facing one", () => {
+test("a report withdraws the grid-only Settings entries and no plan-facing one", () => {
   assert.deepEqual(reportDisabledOptionKeys(), [
     "weekends",
     "holidays",

@@ -67,6 +67,7 @@ test("the Plan file entry names the active file, or PACT_DATA", () => {
   assert.equal(item.key, "plan-file");
   assert.equal(item.label, "Plan file...");
   assert.equal(item.detail, "work.pact.json");
+  assert.ok(typeof item.tip === "string" && item.tip.length > 0);
   // PACT_DATA wins: the entry says so rather than naming a file that cannot be
   // chosen in this run.
   assert.equal(planFileItem({ path: "/x/y.pact.json", locked: true }).detail, "PACT_DATA");

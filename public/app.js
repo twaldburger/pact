@@ -31,7 +31,7 @@ import {
 } from "./lib/panels.mjs";
 import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
 import { planQuery } from "./lib/visibility.mjs";
-import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
+import { OPTION_TIPS, optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, reportFigure, reportSharePercent, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS, TAG_SELECTION_BY_TAG_PEOPLE } from "./lib/report-content.mjs";
@@ -2519,7 +2519,7 @@ function redoPlan() {
 // Ctrl+Z and Ctrl+Y step the same history the buttons do. They stand down where
 // the buttons do - a report, nothing to step to - and wherever a nearer control
 // owns the keyboard: a text field keeps native undo, and an open panel, the
-// Options menu or a drag in flight keeps its own keys.
+// Settings menu or a drag in flight keeps its own keys.
 function onHistoryKey(e) {
   if (e.defaultPrevented) return;
   if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -2589,7 +2589,7 @@ function closePanel(restoreFocus) {
  * Where a panel opens. Record editors stay anchored beside the trigger that
  * opened them; the settings surfaces open in the right-hand inset drawer; and
  * the Azure DevOps operations panel - opened from the bar's ADO button, not
- * from Options - is centred over the grid below the bar. The builders state
+ * from Settings - is centred over the grid below the bar. The builders state
  * their surface through a class, and this one table decides the placement;
  * operations comes before its base `panel--ado`, because the operations panel
  * carries both and must not be classified as the settings drawer. The
@@ -4639,7 +4639,7 @@ function milestoneProjectPicker(choices, chosen) {
   btn.setAttribute("aria-expanded", "false");
   var summary = el("span", "milestone-picker__summary");
   btn.appendChild(summary);
-  // The Options menu's own disclosure marker, so the row reads as the same
+  // The Settings menu's own disclosure marker, so the row reads as the same
   // kind of control as the ones in that menu.
   var chevron = el("span", "options__chevron");
   chevron.setAttribute("aria-hidden", "true");
@@ -4971,7 +4971,7 @@ function syncZoomControls() {
   var available = !!sprintCadence;
   sprintBtn.disabled = !available;
   sprintBtn.setAttribute("aria-disabled", available ? "false" : "true");
-  sprintBtn.title = available ? "" : "Define sprints in Options";
+  sprintBtn.title = available ? "" : "Define sprints in Settings";
   // The active level is the grid's on the plan and the report's own on the
   // report, so clearing the cadence steps the right one back to Week.
   var active = isReport ? reportZoom : root.getAttribute("data-zoom");
@@ -7310,7 +7310,7 @@ function bindChrome() {
   // by mistake is abandoned the same way whatever it holds - and with it the
   // row's tint and the paste's ghost. It stands down when something nearer
   // claims the key, which is why it is registered before the panel's own: a
-  // panel, the Options menu, a list inside a panel, and a drag already in flight
+  // panel, the Settings menu, a list inside a panel, and a drag already in flight
   // all keep the Escape they have, and only a second press reaches the clipboard.
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -7931,6 +7931,12 @@ function optionRowClass(key) {
   return optionGroupDividers.indexOf(key) === -1 ? "options__item" : "options__item options__item--group";
 }
 
+// A row's tooltip, with the report-only note when the row is one a report
+// disables; the copy itself lives once in options.mjs.
+function optionRowTip(key, tip) {
+  return reportTip(tip, isReport && reportDisabledOptionKeys().indexOf(key) !== -1);
+}
+
 // Every popover in the bar is fixed to the viewport and placed against its
 // trigger. The bar can scroll on its own when the window is narrow, so this
 // keeps a popover out of that scroller - it is never clipped by it and never
@@ -8158,6 +8164,7 @@ function buildOptionToggle(item) {
   btn.id = "option-" + item.key;
   btn.setAttribute("role", "menuitemcheckbox");
   btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+  btn.title = optionRowTip(item.key, item.tip);
   var tick = el("span", "options__tick");
   tick.setAttribute("aria-hidden", "true");
   btn.appendChild(tick);
@@ -8179,6 +8186,7 @@ function buildDisclosureRow(item, panel) {
   btn.id = "option-" + item.key;
   btn.setAttribute("role", "menuitem");
   btn.setAttribute("aria-expanded", "false");
+  btn.title = optionRowTip(item.key, item.tip);
   btn.appendChild(document.createTextNode(item.label));
   var detail = el("span", "options__item-detail");
   detail.textContent = item.detail;
@@ -8227,6 +8235,7 @@ function buildResetViewItem() {
   btn.type = "button";
   btn.id = "option-reset-view";
   btn.setAttribute("role", "menuitem");
+  btn.title = optionRowTip("reset-view", OPTION_TIPS["reset-view"]);
   btn.appendChild(document.createTextNode("Reset view"));
   btn.addEventListener("click", function () { resetView(); });
   return btn;
@@ -8240,6 +8249,7 @@ function buildHelpItem() {
   btn.type = "button";
   btn.id = "option-help";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   btn.addEventListener("click", function () {
     openOptions(false);
@@ -8256,6 +8266,7 @@ function buildSprintsItem() {
   btn.type = "button";
   btn.id = "option-sprints";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   sprintsOptionDetail = el("span", "options__item-detail");
   sprintsOptionDetail.textContent = item.detail;
@@ -8280,6 +8291,7 @@ function buildHolidaysItem() {
   btn.type = "button";
   btn.id = "option-holidays-panel";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   holidaysOptionDetail = el("span", "options__item-detail");
   holidaysOptionDetail.textContent = item.detail;
@@ -8305,6 +8317,7 @@ function buildTagsItem() {
   btn.type = "button";
   btn.id = "option-tags";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   tagsOptionDetail = el("span", "options__item-detail");
   tagsOptionDetail.textContent = item.detail;
@@ -8330,6 +8343,7 @@ function buildMilestonesItem() {
   btn.type = "button";
   btn.id = "option-milestones-panel";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   milestonesOptionDetail = el("span", "options__item-detail");
   milestonesOptionDetail.textContent = item.detail;
@@ -8354,6 +8368,7 @@ function buildPlanFileItem() {
   btn.type = "button";
   btn.id = "option-plan-file";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   planFileOptionDetail = el("span", "options__item-detail");
   planFileOptionDetail.textContent = item.detail;
@@ -8380,6 +8395,7 @@ function buildAdoItem() {
   btn.type = "button";
   btn.id = "option-ado";
   btn.setAttribute("role", "menuitem");
+  btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   adoOptionDetail = el("span", "options__item-detail");
   adoOptionDetail.textContent = item.detail;
@@ -8806,7 +8822,7 @@ function openAdoSettingsPanel(trigger) {
  *
  * Nothing about the URL, the authentication note or the mapping's levels is drawn here: a
  * press that needs one of them says so in this panel's own line, and changing
- * them is the settings, under Options. The bar's button says the same while it
+ * them is the settings, under Settings. The bar's button says the same while it
  * is withheld, so the first visit here meets the way in rather than a blank
  * panel.
  *
@@ -8836,7 +8852,7 @@ function openAdoSettingsPanel(trigger) {
 function openAdoOperationsPanel(trigger) {
   var node = panelShell("Azure DevOps operations",
     "Import one work item by its id or the link to it, or sync every linked item's title. " +
-    "The connection these use is set up in the Azure DevOps settings, under Options.");
+    "The connection these use is set up in the Azure DevOps settings, under Settings.");
   node.classList.add("panel--ado");
   // The operations panel is the one centred surface (panelPlacement reads
   // panel--ado-ops before the base panel--ado it shares with the settings), and
@@ -10352,7 +10368,7 @@ var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the compariso
 
 /*
  * The help: the feature reference, the glossary and the command line guide,
- * searched, opened from the first entry of the Options menu. It opens in the
+ * searched, opened from the first entry of the Settings menu. It opens in the
  * right-hand settings drawer over the board, so the grid does not move and
  * nothing about the plan is touched. Escape closes it and focus goes back to
  * the row that opened it, as every other panel's does.
@@ -10588,6 +10604,7 @@ function buildPaletteControl() {
     btn.id = "palette-" + item.key;
     btn.setAttribute("role", "menuitemradio");
     btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.title = reportTip(item.tip, false);
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
     btn.appendChild(tick);
@@ -10613,6 +10630,7 @@ function buildBlockLabelControl() {
     btn.id = "block-label-" + item.key;
     btn.setAttribute("role", "menuitemradio");
     btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.title = reportTip(item.tip, isReport);
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
     btn.appendChild(tick);
@@ -10628,19 +10646,22 @@ function buildBlockLabelControl() {
  * date, set together. The fields follow the menu's own item language, and a
  * refused pair is named in the control rather than closing it. */
 function buildRangeControl() {
+  var item = rangeControl(data && data.range);
   var wrap = el("div", "options__disclosure");
   wrap.setAttribute("role", "group");
   wrap.setAttribute("aria-label", "Plan period");
 
-  function field(label, id) {
+  function field(label, id, tip) {
     var row = el("label", "options__field");
     row.setAttribute("for", id);
+    row.title = tip;
     var span = el("span", "options__field-label");
     span.textContent = label;
     var input = document.createElement("input");
     input.type = "date";
     input.className = "options__date";
     input.id = id;
+    input.title = tip;
     input.setAttribute("placeholder", "YYYY-MM-DD");
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); applyRange(); }
@@ -10650,8 +10671,8 @@ function buildRangeControl() {
     return row;
   }
 
-  var startRow = field("Start", "range-start");
-  var endRow = field("End", "range-end");
+  var startRow = field("Start", "range-start", item.startTip);
+  var endRow = field("End", "range-end", item.endTip);
   rangeStartInput = startRow.querySelector("input");
   rangeEndInput = endRow.querySelector("input");
   wrap.appendChild(startRow);
@@ -10720,12 +10741,14 @@ function buildStepControl() {
 
   var row = el("label", "options__field");
   row.setAttribute("for", "step-input");
+  row.title = item.tip;
   var span = el("span", "options__field-label");
   span.textContent = "Step";
   var input = document.createElement("input");
   input.type = "number";
   input.className = "options__number";
   input.id = "step-input";
+  input.title = item.tip;
   input.min = String(item.min);
   input.max = String(item.max);
   input.step = "1";
@@ -10826,7 +10849,16 @@ function initOptions() {
       // panel actions that share a toggle's key are held under their own ids,
       // so this resolves to the toggle, which is the row this rule names.
       var btn = optionButtons[key] || document.getElementById("option-" + key);
-      if (btn) btn.disabled = true;
+      if (!btn) return;
+      btn.disabled = true;
+      // A disabled native button may swallow its own hover, so the same tip
+      // sits on a wrapper that can still surface it.
+      if (btn.title && !(btn.parentNode && btn.parentNode.classList && btn.parentNode.classList.contains("options__row"))) {
+        var wrap = el("span", "options__row");
+        wrap.title = btn.title;
+        btn.parentNode.insertBefore(wrap, btn);
+        wrap.appendChild(btn);
+      }
     });
   }
   optionsBtn.addEventListener("click", function () { openOptions(optionsMenu.hidden); });

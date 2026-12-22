@@ -25,7 +25,7 @@ export const PALETTES = {
   ]
 };
 
-// The colours' original scheme names, the two choices the Options menu offers.
+// The colours' original scheme names, the two choices the Settings menu offers.
 export const PALETTE_NAMES = ["paired", "set3"];
 export const PALETTE_LABELS = { paired: "Paired", set3: "Set3" };
 export const PALETTE_DEFAULT = "paired";

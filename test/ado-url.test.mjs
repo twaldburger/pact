@@ -361,7 +361,7 @@ test("the reference describes the simpler panel, not the reading line", () => {
 test("the settings section says where its controls are, and that no import is among them", () => {
   const section = adoSection();
   assert.match(section, /Where the controls are/);
-  assert.match(section, /`Options` then `Azure DevOps\.\.\.`/);
+  assert.match(section, /`Settings` then `Azure DevOps\.\.\.`/);
   assert.match(section, /`Test connection` and `Save mapping`/);
   assert.match(section, /no import control/);
 });

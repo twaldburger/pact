@@ -223,7 +223,7 @@ test("a type with no backlog level cannot sit in either list", () => {
 
 /* --- the menu's entry ---------------------------------------------------- */
 
-test("the settings are always an entry in the Options menu's last group, after Plan file", () => {
+test("the settings are always an entry in the Settings menu's last group, after Plan file", () => {
   const groups = optionGroups(optionsItems());
   const last = groups[groups.length - 1];
   assert.deepEqual(last, ["plan-file", "ado"]);
@@ -272,7 +272,7 @@ test("no mapping: the button is withheld and says where to go", () => {
   const state = adoOperationState(null);
   assert.equal(state.enabled, false);
   assert.equal(state.missing, "mapping");
-  assert.equal(state.title, "Connect PACT to Azure DevOps first: Options then Azure DevOps\u2026");
+  assert.equal(state.title, "Connect PACT to Azure DevOps first: Settings then Azure DevOps\u2026");
   assert.equal(ADO_CONNECT_FIRST, state.title);
 });
 

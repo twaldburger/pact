@@ -1,10 +1,11 @@
 /*
  * PACT plan-file rules: how a typed path is read, where a new plan's name is
- * offered, and how the Options menu and its panel describe the active file.
+ * offered, and how the Settings menu and its panel describe the active file.
  * Pure and browser-safe, so the server (server.mjs) and the interface
  * (public/app.js) resolve a path the same way, and `node --test` reads the same
  * source without a browser.
  */
+import { OPTION_TIPS } from "./options.mjs";
 
 // The suffix a plan is offered under. A plain .json may still be opened, but a
 // new plan is created with this.
@@ -71,7 +72,7 @@ export function planFileName(value) {
 }
 
 /*
- * The Plan file entry in the Options menu. Like Sprints it is an action, not a
+ * The Plan file entry in the Settings menu. Like Sprints it is an action, not a
  * checked toggle; its detail names the file, or says PACT_DATA fixes it.
  */
 export function planFileItem(state) {
@@ -79,7 +80,8 @@ export function planFileItem(state) {
   return {
     key: "plan-file",
     label: "Plan file...",
-    detail: st.locked ? "PACT_DATA" : planFileName(st.path)
+    detail: st.locked ? "PACT_DATA" : planFileName(st.path),
+    tip: OPTION_TIPS["plan-file"]
   };
 }
 

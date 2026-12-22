@@ -50,7 +50,7 @@ export function labelText(title, share) {
 }
 
 /*
- * What a block's label names, as the Options menu's Block label disclosure and
+ * What a block's label names, as the Settings menu's Block label disclosure and
  * the agent tool set it: the Project's name, the Assignment's own name, both,
  * or nothing at all. Both is the default, naming the Assignment and its Project
  * together; `project` still names only the Project, as every block did before

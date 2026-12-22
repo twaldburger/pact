@@ -1,5 +1,5 @@
 /*
- * The connection's two doors: the settings under Options and the operations in
+ * The connection's two doors: the settings under Settings and the operations in
  * the top bar.
  *
  * One panel held both kinds of thing - the URL, the mapping rows and the
@@ -267,7 +267,7 @@ test("the button's state follows the plan, on the one fetch the panel uses", () 
 
 /* --- the two doors, and the menu's row ---------------------------------- */
 
-test("the Options row opens the settings, and only the settings", () => {
+test("the Settings row opens the settings, and only the settings", () => {
   assert.match(OPTIONS_ROW, /openAdoSettingsPanel\(btn\);/);
   assert.doesNotMatch(OPTIONS_ROW, /openAdoOperationsPanel/);
   // The row is the settings' door: it is the only opener of that panel.

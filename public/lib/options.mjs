@@ -1,9 +1,10 @@
 /*
- * PACT options: the infrequent controls that live behind the Options menu
- * rather than in the bar itself. A pure rule listing the menu's items and what
- * each item's check reflects, so the browser (public/app.js) and `node --test`
- * read exactly the same source. Sharing the app's two-zone bar, this is the
- * only place a future infrequent control has to be added.
+ * PACT settings: the infrequent controls that live behind the Settings menu
+ * rather than in the bar itself. A pure rule listing the menu's items, what
+ * each item's check reflects and the tooltip copy every row wears, so the
+ * browser (public/app.js) and `node --test` read exactly the same source.
+ * Sharing the app's two-zone bar, this is the only place a future infrequent
+ * control has to be added.
  */
 import {
   PALETTE_DEFAULT,
@@ -22,6 +23,55 @@ import { cadenceFrom, sprintsFor } from "./sprints.mjs";
 import { tagKeys, tagColourSlots } from "./tags.mjs";
 
 /*
+ * The tooltip copy for every row and sub-row of the Settings menu, in the
+ * settled concise outcome wording. Keeping it here, beside the labels and
+ * checks, is what stops a row's words from drifting apart from its control.
+ * A row disabled on a report adds the suffix below, so the hover explains both
+ * what the setting does and why it is unavailable there.
+ */
+export const OPTION_TIPS = Object.freeze({
+  help: "Opens the Help panel with the feature reference, glossary and keyboard shortcuts.",
+  weekends: "Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan.",
+  holidays: "Shades dates from the Holidays list on the Timeline. Only changes the grid; edit dates under Holidays below.",
+  milestones: "Draws milestone rules on the Timeline and report charts. Switches them on or off; edit them under Milestones below.",
+  availabilityLines: "Draws each Person's Availability line inside their row, with the unavailable band above it; it does not change the stored Availability.",
+  assignments: "Shows or hides Assignment blocks on the Timeline, so the grid can be read as People and availability alone.",
+  dividers: "Draws vertical rules at the active zoom's time units - days, weeks, sprints or months - across the grid.",
+  minimap: "Shows the overview strip at the bottom-right of the Timeline; drag it or click it to scroll along the plan.",
+  marker: "Shows the draggable Marker line and its date chip; the totals are still read at the Marker's date when hidden.",
+  adoMarks: "Shows a small link glyph on records imported from Azure DevOps; it does not change any links or values.",
+  palette: "Chooses the colour scheme - Paired or Set3 - used for Projects, Milestones and tag chips; which record is which stays unchanged.",
+  paired: "Uses the Paired ColorBrewer scheme for Projects, Milestones and tag chips.",
+  set3: "Uses the Set3 ColorBrewer scheme for Projects, Milestones and tag chips.",
+  blockLabel: "Chooses what text appears inside or above an Assignment block; the share and every figure stay the same.",
+  project: "Draws only the Project name and share inside each block.",
+  assignment: "Draws only the Assignment name (or the Project name when unnamed) and share.",
+  both: "Draws the Assignment name followed by the Project name and share.",
+  none: "Draws no labels inside or above blocks; hovering still names the work in full.",
+  "reset-view": "Returns every saved view and report setting to its default: zoom, spacing, row height, overlays, palette, labels, sort and report settings. Leaves the plan, plan file, Filter, Marker date and Show archived alone.",
+  archived: "Includes archived People, Projects and Assignments in the grid and reports; session-only and left alone by Reset view.",
+  range: "Sets the Timeline's start and end dates, both inclusive; Assignments outside the period are refused.",
+  "range-start": "First date the Timeline draws and the earliest date an Assignment may use.",
+  "range-end": "Last date the Timeline draws and the latest date an Assignment may use.",
+  step: "Sets the step for Availability and Allocation changes (1-100%) used by steppers, panels and vertical drag snapping; stored values stay unchanged.",
+  sprints: "Opens Sprint settings: cadence, length, name prefix/number and per-sprint adjustments; enables the Sprint zoom when defined.",
+  "holidays-panel": "Opens the Holidays list to add or edit dates shaded as holidays and excluded from working days.",
+  tags: "Opens tag colour settings: which tag keys colour by, and the colours assigned to tag values.",
+  "milestones-panel": "Opens the Milestones list to add, edit or remove dated milestones and choose their colour and related Projects.",
+  "plan-file": "Opens the active plan file panel: current path, open another plan, or start a new empty plan.",
+  ado: "Opens Azure DevOps connection settings: organisation URL, project, mapping levels and Test connection; Azure DevOps is called only on a press."
+});
+
+export const REPORT_ONLY_TIP_SUFFIX = "; only available on the Plan page.";
+
+// A tip's base wording, plus the report-disabled note only when the row cannot
+// act on a report.
+export function reportTip(tip, reportOnly) {
+  if (!reportOnly) return tip;
+  return tip.replace(/\.$/, "") + REPORT_ONLY_TIP_SUFFIX;
+}
+
+/*
  * The menu's checkable rows, Show archived first. It is a toggle like the rest,
  * but not a view toggle: it decides which records are included rather than how
  * they are drawn, it is session-only and Reset view leaves it alone, so
@@ -29,26 +79,26 @@ import { tagKeys, tagColourSlots } from "./tags.mjs";
  */
 export function optionsItems(showArchived, highlightWeekends, gridDividers, minimap, highlightHolidays, milestoneRules, markerVisible, availabilityLines, assignmentsVisible, adoMarks) {
   return [
-    { key: "archived", label: "Show archived", checked: !!showArchived },
-    { key: "weekends", label: "Weekends", checked: !!highlightWeekends },
-    { key: "holidays", label: "Holidays", checked: !!highlightHolidays },
-    { key: "milestones", label: "Milestones", checked: !!milestoneRules },
+    { key: "archived", label: "Show archived", checked: !!showArchived, tip: OPTION_TIPS.archived },
+    { key: "weekends", label: "Weekends", checked: !!highlightWeekends, tip: OPTION_TIPS.weekends },
+    { key: "holidays", label: "Holidays", checked: !!highlightHolidays, tip: OPTION_TIPS.holidays },
+    { key: "milestones", label: "Milestones", checked: !!milestoneRules, tip: OPTION_TIPS.milestones },
     // The dashed line each row draws at its Availability. Named for what a
     // reader sees rather than the code's "ceiling", and plural like Grid
     // dividers beside it, since every row draws one.
-    { key: "availabilityLines", label: "Availability lines", checked: !!availabilityLines },
+    { key: "availabilityLines", label: "Availability lines", checked: !!availabilityLines, tip: OPTION_TIPS.availabilityLines },
     // The blocks each row draws its work as. A noun beside Availability lines,
     // named for what is drawn rather than for the Assignment it draws.
-    { key: "assignments", label: "Assignments", checked: !!assignmentsVisible },
-    { key: "dividers", label: "Grid dividers", checked: !!gridDividers },
-    { key: "minimap", label: "Minimap", checked: !!minimap },
-    { key: "marker", label: "Marker", checked: !!markerVisible },
-    { key: "adoMarks", label: "ADO marks", checked: !!adoMarks }
+    { key: "assignments", label: "Assignments", checked: !!assignmentsVisible, tip: OPTION_TIPS.assignments },
+    { key: "dividers", label: "Grid dividers", checked: !!gridDividers, tip: OPTION_TIPS.dividers },
+    { key: "minimap", label: "Minimap", checked: !!minimap, tip: OPTION_TIPS.minimap },
+    { key: "marker", label: "Marker", checked: !!markerVisible, tip: OPTION_TIPS.marker },
+    { key: "adoMarks", label: "ADO marks", checked: !!adoMarks, tip: OPTION_TIPS.adoMarks }
   ];
 }
 
 /*
- * The Options menu, group by group, top to bottom: the help, what is drawn,
+ * The Settings menu, group by group, top to bottom: the help, what is drawn,
  * what is included, the plan and the app. `items` is optionsItems' own list
  * minus Show archived, so a future view toggle joins the view group without a
  * second edit; the palette, the Block label and Reset view follow them. Show
@@ -132,23 +182,24 @@ export function paletteItems(active) {
   return PALETTE_NAMES.map((key) => ({
     key: key,
     label: PALETTE_LABELS[key],
-    checked: key === name
+    checked: key === name,
+    tip: OPTION_TIPS[key]
   }));
 }
 
 /*
- * The Help entry in the Options menu: like the Sprints entry below it, an
+ * The Help entry in the Settings menu: like the Sprints entry below it, an
  * action rather than a checked state, opening the help panel over the board.
  * It states no detail, because there is nothing to count: the panel always
  * holds the documents it holds. Its label carries the ellipsis every
  * panel-opener here carries, which is what makes it read as one.
  */
 export function helpItem() {
-  return { key: "help", label: "Help..." };
+  return { key: "help", label: "Help...", tip: OPTION_TIPS.help };
 }
 
 /*
- * The Sprints entry in the Options menu. Unlike the toggles it is an action,
+ * The Sprints entry in the Settings menu. Unlike the toggles it is an action,
  * not a checked state: opening it opens the Sprints panel. The detail counts
  * the sprints that panel lists, by the panel's own rule (sprintsFor over the
  * cadence, the adjustments and the plan period), so the entry states the count
@@ -162,12 +213,13 @@ export function sprintsItem(cadence, adjustments, period) {
     label: "Sprints...",
     detail: cadenceFrom({ cadence: cadence }) === null
       ? "Not defined yet"
-      : count + (count === 1 ? " sprint" : " sprints")
+      : count + (count === 1 ? " sprint" : " sprints"),
+    tip: OPTION_TIPS.sprints
   };
 }
 
 /*
- * The Holidays entry in the Options menu. Like the Sprints entry it is an
+ * The Holidays entry in the Settings menu. Like the Sprints entry it is an
  * action, not a checked state: opening it opens the Holidays panel. The detail
  * counts the dates configured, so the menu says what opening it will find.
  */
@@ -179,12 +231,13 @@ export function holidaysItem(holidays) {
   return {
     key: "holidays",
     label: "Holidays...",
-    detail: count === 0 ? "None yet" : count + (count === 1 ? " date" : " dates")
+    detail: count === 0 ? "None yet" : count + (count === 1 ? " date" : " dates"),
+    tip: OPTION_TIPS["holidays-panel"]
   };
 }
 
 /*
- * The Tags entry in the Options menu. Like the Sprints and Holidays entries it
+ * The Tags entry in the Settings menu. Like the Sprints and Holidays entries it
  * is an action, not a checked state: opening it opens the Tags panel. The
  * detail states what the panel holds - the colour-by-key choices and the values
  * given a colour - so the menu says what opening it will find.
@@ -193,16 +246,16 @@ export function tagsItem(tagColours) {
   const keyCount = Object.keys(tagKeys(tagColours)).length;
   const colourCount = Object.keys(tagColourSlots(tagColours)).length;
   if (keyCount === 0 && colourCount === 0) {
-    return { key: "tags", label: "Tags...", detail: "None yet" };
+    return { key: "tags", label: "Tags...", detail: "None yet", tip: OPTION_TIPS.tags };
   }
   const parts = [];
   if (keyCount) parts.push(keyCount + (keyCount === 1 ? " key" : " keys"));
   if (colourCount) parts.push(colourCount + (colourCount === 1 ? " colour" : " colours"));
-  return { key: "tags", label: "Tags...", detail: parts.join(", ") };
+  return { key: "tags", label: "Tags...", detail: parts.join(", "), tip: OPTION_TIPS.tags };
 }
 
 /*
- * The Milestones entry in the Options menu. Like the Sprints, Holidays and Tags
+ * The Milestones entry in the Settings menu. Like the Sprints, Holidays and Tags
  * entries it is an action, not a checked state: opening it opens the Milestones
  * panel. The detail counts them, so a plan carrying Milestones is not silent
  * about them while their drawing is switched off.
@@ -212,12 +265,13 @@ export function milestonesItem(milestones) {
   return {
     key: "milestones",
     label: "Milestones...",
-    detail: count === 0 ? "None yet" : count + (count === 1 ? " milestone" : " milestones")
+    detail: count === 0 ? "None yet" : count + (count === 1 ? " milestone" : " milestones"),
+    tip: OPTION_TIPS["milestones-panel"]
   };
 }
 
 /*
- * The Azure DevOps entry in the Options menu: the settings door. Like the panel
+ * The Azure DevOps entry in the Settings menu: the settings door. Like the panel
  * entries above it an action, not a checked state: opening it opens the
  * Azure DevOps settings, where a connection is set up - the URL and the
  * mapping's two lists - so the row is always there rather than appearing
@@ -234,7 +288,8 @@ export function adoItem(mapping) {
   return {
     key: "ado",
     label: "Azure DevOps...",
-    detail: project === "" ? "Not configured" : project
+    detail: project === "" ? "Not configured" : project,
+    tip: OPTION_TIPS.ado
   };
 }
 
@@ -248,7 +303,8 @@ export function paletteControl(active) {
   return {
     key: "palette",
     label: "Colour palette",
-    detail: PALETTE_LABELS[name]
+    detail: PALETTE_LABELS[name],
+    tip: OPTION_TIPS.palette
   };
 }
 
@@ -262,7 +318,8 @@ export function blockLabelItems(active) {
   return BLOCK_LABEL_SETTINGS.map((key) => ({
     key: key,
     label: BLOCK_LABEL_LABELS[key],
-    checked: key === name
+    checked: key === name,
+    tip: OPTION_TIPS[key]
   }));
 }
 
@@ -279,7 +336,8 @@ export function blockLabelControl(active) {
   return {
     key: "blockLabel",
     label: "Block label",
-    detail: BLOCK_LABEL_LABELS[name]
+    detail: BLOCK_LABEL_LABELS[name],
+    tip: OPTION_TIPS.blockLabel
   };
 }
 
@@ -307,7 +365,10 @@ export function rangeControl(range) {
     label: "Plan period",
     detail: from && to ? from + " - " + to : "Not set",
     start: start,
-    end: end
+    end: end,
+    tip: OPTION_TIPS.range,
+    startTip: OPTION_TIPS["range-start"],
+    endTip: OPTION_TIPS["range-end"]
   };
 }
 
@@ -326,6 +387,7 @@ export function stepControl(step) {
     value: value,
     min: STEP_MIN,
     max: STEP_MAX,
-    defaultValue: DEFAULT_STEP
+    defaultValue: DEFAULT_STEP,
+    tip: OPTION_TIPS.step
   };
 }

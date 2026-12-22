@@ -296,6 +296,14 @@ test("the search finds a section by its heading, and a glossary term by its own 
   assert.ok(byTitle.includes("glossary: Ruler"), byTitle.join(", "));
 });
 
+test("a search for settings finds the Settings menu and the Settings drawer", () => {
+  const results = searchHelp(documents(), "settings");
+  assert.ok(results.some((hit) => hit.doc === "features" && hit.title === "The Settings menu" && hit.matched === "title"),
+    "searching for settings does not find the Settings menu section");
+  assert.ok(results.some((hit) => hit.doc === "glossary" && hit.title === "Settings drawer" && hit.matched === "title"),
+    "searching for settings does not find the Settings drawer term");
+});
+
 test("a search of the command line finds its sections by the question they answer", () => {
   // The page is ordered by task, so its headings are what a reader searches
   // for. `capacity` is the plan's own question, and the page names a section
@@ -637,7 +645,7 @@ test("the bar carries no help control: the glyph is gone from both pages", () =>
   assert.doesNotMatch(APP, /help-btn/);
 });
 
-test("Help is the Options menu's first entry, one divider below it and none above", () => {
+test("Help is the Settings menu's first entry, one divider below it and none above", () => {
   const items = optionsItems(false, false, true, false, false);
   const groups = optionGroups(items);
   assert.deepEqual(groups[0], ["help"]);
