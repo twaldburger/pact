@@ -40,12 +40,14 @@ import {
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
   REPORT_CATALOG_MODE_DEFAULT,
+  REPORT_CATALOG_LEVEL_DEFAULT,
   REPORT_MATRIX_LEVEL_DEFAULT,
   isReportTagMeasure,
   isReportTagLevel,
   isReportProjectMeasure,
   isReportPersonMeasure,
   isReportCatalogMode,
+  isReportCatalogLevel,
   isReportMatrixLevel,
   migratedReportTagMeasure,
   migratedReportProjectMeasure,
@@ -89,10 +91,12 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-person view's own measure, stored apart from the other merged views'
   // so each remembers what the owner last chose there. By person is Table-only.
   reportPersonMeasure: REPORT_PERSON_MEASURE_DEFAULT,
-  // The Tag catalog's mode: its per-tag counts table (the default) or the
-  // People, Projects and Assignments record tables. Independent of every other
-  // saved setting.
+  // The Tag catalog's mode: its per-tag counts table (the default) or its
+  // active level's record table. Independent of every other saved setting.
   reportCatalogMode: REPORT_CATALOG_MODE_DEFAULT,
+  // The Tag catalog's own level: People (the default), Projects or Assignments.
+  // Independent of every other report setting.
+  reportCatalogLevel: REPORT_CATALOG_LEVEL_DEFAULT,
   // The Tag matrix's own level: People (the default), Projects or Assignments.
   // Independent of every other report setting.
   reportMatrixLevel: REPORT_MATRIX_LEVEL_DEFAULT,
@@ -145,6 +149,7 @@ export const VIEW_KEYS = Object.freeze([
   "reportProjectMode",
   "reportPersonMeasure",
   "reportCatalogMode",
+  "reportCatalogLevel",
   "reportMatrixLevel",
   "rowHeight",
   "gridSpacing",
@@ -264,6 +269,9 @@ export function normalizeView(raw) {
     reportCatalogMode: isReportCatalogMode(source.reportCatalogMode)
       ? source.reportCatalogMode
       : REPORT_CATALOG_MODE_DEFAULT,
+    reportCatalogLevel: isReportCatalogLevel(source.reportCatalogLevel)
+      ? source.reportCatalogLevel
+      : REPORT_CATALOG_LEVEL_DEFAULT,
     reportMatrixLevel: isReportMatrixLevel(source.reportMatrixLevel)
       ? source.reportMatrixLevel
       : REPORT_MATRIX_LEVEL_DEFAULT,

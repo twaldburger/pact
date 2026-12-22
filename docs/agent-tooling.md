@@ -295,9 +295,10 @@ it. Both read the running app, because the display settings live there.
   `By tag report`'s Measure settings stored apart from each other, and `By
   project report`'s Display apart from `By tag report`'s, with `By person
   report` Table-only - `By tag report`'s Level (`projects` or `people`), the
-  Tag catalog report's Rows (`tag` or `record`), the
-  Tag matrix report's Level (`people`, `projects` or `assignments`), the plan
-  period, Step and sprint cadence they rest on, and the URL the app serves on,
+  Tag catalog report's Rows (`tag` or `record`) and Level (`people`, `projects`
+  or `assignments`), the Tag matrix report's Level (`people`, `projects` or
+  `assignments`), the plan period, Step and sprint cadence they rest on, and
+  the URL the app serves on,
   so a reader knows where to open. A config still naming the old separate
   `allocation-by-tag` view reads as the By tag report in `allocation` Measure, one
   still naming `allocation-by-person` reads as the By person report in `allocation`
@@ -321,12 +322,15 @@ it. Both read the running app, because the display settings live there.
   `view set reportProjectMeasure <fte|allocation>` and
   `view set reportProjectMode <table|area>`; the Tag catalog report's Rows is
   `view set reportCatalogMode <tag|record>`, defaulting to `tag` and falling
-  back to it for an unknown stored value; and the Tag matrix report's Level is
-  `view set reportMatrixLevel <people|projects|assignments>`, defaulting to
-  `people` and falling back to it for an unknown stored value. Each report's
-  settings are independent, the two merged reports' Measures are independent of
-  each other, and the By tag Level, the Tag catalog report's Rows and the Tag
-  matrix report's Level are independent of every other setting. The old `Tags by person` report
+  back to it for an unknown stored value, and its Level is
+  `view set reportCatalogLevel <people|projects|assignments>`, defaulting to
+  `people` and falling back to it for an unknown stored value; and the Tag
+  matrix report's Level is `view set reportMatrixLevel <people|projects|assignments>`,
+  defaulting to `people` and falling back to it for an unknown stored value.
+  Each report's settings are independent, the two merged reports' Measures are
+  independent of each other, and the By tag Level, the Tag catalog report's Rows
+  and Level and the Tag matrix report's Level are independent of every other
+  setting. The old `Tags by person` report
   key and label are accepted where a report is chosen and read as the Tag
   matrix report, the `Utilisation` report is chosen by its key `allocation` or
   its label `Utilisation` as well as its earlier `Allocation against capacity`

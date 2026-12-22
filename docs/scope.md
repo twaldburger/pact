@@ -70,6 +70,11 @@ since, so a reader is not told in the past tense about work they can use.
   setting and separate People-tag selection, splitting each Person's planned
   FTE-days across People tags with the same measures, display modes and whole-plan
   Allocation denominator - see [the reports](features.md#the-reports).
+- The Tag catalog's By tag / By record Rows and, in By record, its own active
+  Level (People / Projects / Assignments), each remembered as its own
+  `reportCatalogMode` or `reportCatalogLevel` setting, drawing only the active
+  level's table card with that level's shared tag choice - see
+  [the reports](features.md#the-reports).
 - The Azure DevOps connection and its operations - the settings that hold the
   connection, importing a work item, writing an Assignment back, syncing the
   linked records and unlinking one - see [the Azure DevOps

@@ -2319,7 +2319,7 @@ Milestone rules, the availability lines, the assignment blocks, the Grid
 dividers, the Minimap, the Marker's visibility, the ADO marks, the colour
 palette, what a block's label names, the folded
 rail, the two sort orders, and the report settings - the report's own zoom,
-report, Measures, Display settings, Tag catalog Rows and Tag matrix Level.
+report, Measures, Display settings, Tag catalog Rows and Level and Tag matrix Level.
 
 That means the availability lines return off, the Block label returns to
 `Both`, and both sort orders return to Name ascending. It leaves the plan alone,
@@ -2382,9 +2382,10 @@ filtering never moves the chart. When the `By project report` tag choice narrows
 subtitles name the matching Projects and the matching stack target instead of
 all delivery Projects and the plan total or plan utilisation, still within the
 same reserved two-row height so filtering never moves the table or chart. The
-`Tag catalog report` subtitle follows its own Rows: `By tag` names what a row
-counts and what a dash means, while `By record` names the three record tables,
-the stored tags they list and what the chosen tags filter. The `Tag matrix
+`Tag catalog report` subtitle follows its own Rows and, in `By record`, its
+active Level: `By tag` names what a row counts and what a dash means, while
+`By record` names that Level's single table, the stored tags it lists and what
+that Level's chosen tags filter. The `Tag matrix
 report` has a distinct subtitle at each of its Levels, naming
 the record count and tag count and what a dash means, and changes it with the
 Filter without leaving the same reserved two-row height. The three merged reports
@@ -2396,12 +2397,14 @@ and subtitle stay left and never overlap it, and it wraps at narrow widths.
 `By tag report` also puts its Level control (`Projects` / `People`) in that
 group before Measure. The
 `Tag catalog report` puts its Rows control (`By tag` / `By record`) in the same
-top-right header group, and the `Tag matrix report` puts its Level control
-(`People` / `Projects` / `Assignments`) there too. The report control groups are
-named Measure (`FTE-days` / `Allocation`), Display (`Table` / `Area`), Level
-(`Projects` / `People` on `By tag report`, `People` / `Projects` / `Assignments`
-on `Tag matrix report`) and Rows (`By tag` / `By record`); the
-visible button labels stay exactly those words. The Keys and Tags chooser takes its own
+top-right header group, and in `By record` it puts its Level control (`People` /
+`Projects` / `Assignments`) beside Rows in that group; in `By tag` the Level
+control is hidden rather than leaving an empty gap. The `Tag matrix report` puts
+its Level control (`People` / `Projects` / `Assignments`) there too. The report
+control groups are named Measure (`FTE-days` / `Allocation`), Display (`Table` /
+`Area`), Level (`Projects` / `People` on `By tag report`, `People` / `Projects` /
+`Assignments` on `Tag catalog report` and `Tag matrix report`) and Rows (`By
+tag` / `By record`); the visible button labels stay exactly those words. The Keys and Tags chooser takes its own
 full-width row below the header. The table column
 heads for `Total` and `Of plan` carry native title tooltips saying the same:
 under FTE-days `Total` is the total FTE-days over the period; under Allocation on
@@ -2586,7 +2589,16 @@ FTE-days they offer over the period.
   using the same report control group as the merged reports. `By tag` stays the
   default; the choice is the `reportCatalogMode` report setting (`tag` or
   `record`), stored in the config independently of every other report setting,
-  and a missing, unknown or malformed value falls back to `By tag`. With Rows
+  and a missing, unknown or malformed value falls back to `By tag`. In `By
+  record` a compact Level control (`People` / `Projects` / `Assignments`) sits
+  beside Rows in that same header group; in `By tag` it is hidden, leaving no
+  gap. `People` stays the default for that Level; the choice is the
+  `reportCatalogLevel` report setting (`people`, `projects` or `assignments`),
+  stored in the config independently of Rows, the Tag matrix's own Level and
+  every other report setting, with a missing, unknown or malformed value falling
+  back to `people` and old stored views opening on People. Switching Rows keeps
+  the stored Level, and switching Level keeps Rows. Both switches fit a laptop
+  report width without pushing the page sideways. With Rows
   set to `By tag` the report keeps its counts table unchanged: one row per tag in use at any of
   the three levels, with `People`, `Projects` and `Assignments` columns counting
   the live records carrying that exact tag at each level. A tag is read without
@@ -2608,30 +2620,38 @@ FTE-days they offer over the period.
   included. `skill:Python` and `skill:python` are two rows: a case variant
   stays visible as the small wrong row it is. A Total row counts the tags
   listed, and under each level the records tagged, rather than presenting a sum
-  across keys. With Rows set to `By record` the report draws three table cards - `People`,
-  `Projects` and `Assignments` - matching the `By tag report` table-card styling and
-  shared column plan, with one row per record: `Person | Tags`,
-  `Project | Tags`, and `Assignment | Person | Project | Tags`. People and
-  Projects are ordered alphabetically by name, case-insensitively; Assignments
-  keep the report's own order and carry their Person and Project beside their
-  name, with an unnamed Assignment reading as a quiet `an unnamed Assignment`.
-  The rows are the records the report leaves, so the Filter and Show
-  archived apply and absence Projects and their Assignments are left out. A
-  record carrying no tags stays a row with a quiet `none` cell. Each `Tags`
-  cell lists the record's stored tags as chips, weights included
+  across keys. With Rows set to `By record` the report draws only the active
+  Level's table card - `People` (`Person | Tags`), `Projects` (`Project | Tags`)
+  or `Assignments` (`Assignment | Person | Project | Tags`) - matching the `By
+  tag report` table-card styling and shared column plan, with one row per
+  record. People and Projects are ordered alphabetically by name,
+  case-insensitively; Assignments keep the report's own order and carry their
+  Person and Project beside their name, with an unnamed Assignment reading as a
+  quiet `an unnamed Assignment`. The rows are the records the report leaves, so
+  the Filter and Show archived apply and absence Projects and their Assignments
+  are left out. A record carrying no tags stays a row with a quiet `none` cell.
+  Each `Tags` cell lists the record's stored tags as chips, weights included
   (`api:Identity:60`, `skill:Frontend:60`), with the identity's colour slot and
   the full stored text as the chip tooltip. In `By record` the shared chooser
-  is an allow-list over whole records: with every offered tag selected every
-  record shows, untagged ones included; otherwise a record stays when carrying
-  at least one selected tag identity, weights ignored, and each matching row
-  still lists all of its assigned tags rather than only the selected chips.
-  With no tag selected, or no records matching after the Filter, the report draws
-  a clear empty state instead of the cards; a level with no rows inside a
-  matching report says so clearly in its own card. With Rows set to `By tag`
-  the chooser keeps its existing meaning: it narrows the listed tag rows and never changes a
-  listed tag's counts. Both Rows have a defined subtitle, and both carry the
-  absences note (`Absences are left out.`). The report has no period and draws no
-  bucket columns.
+  offers only the active Level's keys and tags (People tags `team`, `function`
+  and `skill`, Project tags, or Assignment tags) and reads and writes that
+  Level's part of the shared tag choice, so a People choice is shared with the
+  `Tag matrix report`'s People Level, `By person report` and `Utilisation`, a
+  Project choice with the Project-tag reports, and an Assignment choice with
+  the assignment-tag views, while toggling one Level leaves the other Levels'
+  selections untouched. That choice is an allow-list over the active Level's
+  whole records: with every offered tag selected every record shows, untagged
+  ones included; otherwise a record stays when carrying at least one selected
+  tag identity, weights ignored, and each matching row still lists all of its
+  assigned tags rather than only the selected chips. With no tag selected, or no
+  records matching after the Filter, the report draws a clear empty state naming
+  the active Level instead of the card; a Level with no rows inside a matching
+  report says so clearly in its own card. With Rows set to `By tag`
+  the chooser keeps its existing meaning: it offers all three Levels' keys and
+  tags, narrows the listed tag rows and never changes a listed tag's counts.
+  Each Rows mode and each `By record` Level has its own defined subtitle within
+  the reserved two-row height, and both Rows carry the absences note (`Absences
+  are left out.`). The report has no period and draws no bucket columns.
 - `Tag matrix` - the second report with no period, a matrix of who or what
   carries what at whichever Level is active. The rail entry is named
   `Tag matrix`; the heading names the active Level - `Tags by person`,
@@ -2705,7 +2725,8 @@ FTE-days they offer over the period.
 
 The tag chooser in the tag reports shares two rows of chips, one for the keys
 their tags carry and one for every tag they can list. The catalogue offers the
-keys and tags of all three levels; `By tag report` offers the active level's
+keys and tags of all three levels in `By tag`, and only the active Level's keys
+and tags in `By record`; `By tag report` offers the active level's
 tags - Project tags at Projects and People tags at People - with its People
 level keeping its own People-tag choice apart from the shared one; `By project
 report` offers Project tags only and shares that choice with `By tag report`'s
@@ -2731,9 +2752,10 @@ filters the rows to the matching Projects, as an allow-list, rather than drawing
 tag blocks, and in `By person report` the People-tag choice filters the rows to
 the matching People in the same allow-list way, untagged People included only
 while every offered People tag is selected. With `Tag catalog report`'s Rows
-set to `By record` the all-three-level choice is the same allow-list over whole
-records, with each matching row still listing all its assigned tags, while with
-its Rows set to `By tag` it keeps narrowing the listed tag rows alone. With no
+set to `By record` the active Level's choice is the same allow-list over that
+Level's whole records, with each matching row still listing all its assigned
+tags, while with its Rows set to `By tag` the all-three-level choice keeps
+narrowing the listed tag rows alone. With no
 tag selected, or a selection matching no Person the Filter leaves, `By person
 report` draws an empty state instead of a table; its filtered rows and totals cover the matching People, with the
 Total row's Allocation and `Of offer` read over the matching People's own offer
@@ -2807,9 +2829,12 @@ Assignments Levels read and write those levels' parts, sharing them with
 `By project report`, `By tag report` and the `Tag catalog report` where those
 reports offer the same Levels, and `By tag report`'s People Level reads and
 writes its own separate People-tag off list (`byTagPeopleOff`), defaulting to
-nothing off and staying independent of the shared People-tag part. Each report writes only the part its own Levels
-can offer, so a tick in the catalogue leaves the `By tag report`, `By project
-report`, `By person report` and `Tag matrix report` choices standing. A plan stored in the shape this replaced - a key plus
+nothing off and staying independent of the shared People-tag part. The `Tag
+catalog report` reads and writes only its active Level's part in `By record`,
+and all three Levels' parts in `By tag` for its counts table. Each report writes
+only the part its own Levels can offer, so a tick in the catalogue leaves the
+other Levels and the `By tag report`, `By project report`, `By person report`
+and `Tag matrix report` choices standing. A plan stored in the shape this replaced - a key plus
 the tags added beside it - reads as the same rows it selected before, and is
 never written back in that shape.
 
@@ -2893,7 +2918,9 @@ report` and `By tag report` choose its table or area chart (`By person report`
 is Table-only); the Level control (`Projects` / `People`) at the top-right of
 the `By tag report` header chooses its pivot level; the Rows control (`By tag` /
 `By record`) at the top-right of
-the `Tag catalog report` header chooses its Rows; the Level control (`People` /
+the `Tag catalog report` header chooses its Rows, and the Level control (`People`
+/ `Projects` / `Assignments`) beside it chooses its active record Level while
+Rows is `By record` (hidden in `By tag`); the Level control (`People` /
 `Projects` / `Assignments`) at the top-right of the `Tag matrix report` header
 chooses its Level; and each report remembers its own report settings. In `By
 project report`, `By person report`, `By tag report`, `Utilisation`, both `Tag

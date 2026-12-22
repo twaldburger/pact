@@ -45,6 +45,7 @@ import {
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
   REPORT_CATALOG_MODE_DEFAULT,
+  REPORT_CATALOG_LEVEL_DEFAULT,
   REPORT_MATRIX_LEVEL_DEFAULT,
   normalizeReportView,
   normalizeReportTagMeasure,
@@ -54,6 +55,7 @@ import {
   normalizeReportProjectMode,
   normalizeReportPersonMeasure,
   normalizeReportCatalogMode,
+  normalizeReportCatalogLevel,
   normalizeReportMatrixLevel,
   reportViewHeading,
   reportViewLabel
@@ -365,9 +367,11 @@ var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;
 // The By person report's own Measure, kept apart from the other merged reports'
 // so each remembers what the owner last chose there. By person is Table-only.
 var reportPersonMeasure = REPORT_PERSON_MEASURE_DEFAULT;
-// The Tag catalog's own mode: its per-tag counts table or the three record
-// tables. Kept apart from every other report setting.
+// The Tag catalog's own mode and level: its per-tag counts table or its active
+// level's record table, and which level that is. Kept apart from every other
+// report setting.
 var reportCatalogMode = REPORT_CATALOG_MODE_DEFAULT;
+var reportCatalogLevel = REPORT_CATALOG_LEVEL_DEFAULT;
 // The Tag matrix's own level: People, Projects or Assignments. Independent of
 // every other report setting.
 var reportMatrixLevel = REPORT_MATRIX_LEVEL_DEFAULT;
@@ -6301,7 +6305,8 @@ function renderReport() {
   var model = reportContent(view, data, {
     zoom: reportZoom,
     sprints: sprintList,
-    tagSlots: tagSlotMap
+    tagSlots: tagSlotMap,
+    catalogLevel: reportCatalogLevel
   });
 
   var box = el("div", "report");
@@ -6452,8 +6457,17 @@ function reportCatalogModeSwitch() {
     reportCatalogMode, selectReportCatalogMode);
 }
 
+function reportCatalogLevelSwitch() {
+  return reportModeSwitch("Level", "data-catalog-level",
+    [["people", "People"], ["projects", "Projects"], ["assignments", "Assignments"]],
+    reportCatalogLevel, selectReportCatalogLevel);
+}
+
 function reportCatalogControls() {
-  return reportSwitchGroup(reportCatalogModeSwitch());
+  // Level only applies to the By record table, so By tag omits it entirely
+  // rather than leaving an empty gap beside the Rows switch.
+  var recordMode = reportCatalogMode === "record";
+  return reportSwitchGroup(recordMode ? reportCatalogLevelSwitch() : null, reportCatalogModeSwitch());
 }
 
 function reportMatrixLevelSwitch() {
@@ -6548,6 +6562,18 @@ function selectReportCatalogMode(mode, pressedWithKeyboard) {
   render();
   if (pressedWithKeyboard) {
     var current = tl.querySelector('.report-mode__btn[data-catalog-mode="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
+function selectReportCatalogLevel(level, pressedWithKeyboard) {
+  var next = normalizeReportCatalogLevel(level);
+  if (next === reportCatalogLevel) return;
+  reportCatalogLevel = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-catalog-level="' + next + '"]');
     if (current) current.focus();
   }
   persistView();
@@ -7394,13 +7420,15 @@ function reportMatrixEntries(entries) {
 }
 
 // The Tag catalog's clear states in By record mode: nothing ticked, or a
-// selection matching no record the view leaves. Neither draws record tables, so
-// the line says which state the view is in rather than inventing rows.
-function reportCatalogEmpty(state) {
+// selection matching no record the view leaves at the active level. Neither
+// draws a record table, so the line says which state the view is in and names
+// the active level rather than inventing rows.
+function reportCatalogEmpty(state, level) {
+  var noun = level === "projects" ? "projects" : level === "assignments" ? "assignments" : "people";
   var note = el("p", "report__note");
   note.textContent = state === "none-selected"
-    ? "Nothing is selected yet - tick the tags the records should match."
-    : "No records match the selected tags.";
+    ? "Nothing is selected yet - tick the tags the " + noun + " should match."
+    : "No " + noun + " match the selected tags.";
   return note;
 }
 
@@ -7428,23 +7456,62 @@ function reportRecordTagsCell(record) {
   return { node: reportTagList(record.tags, record.tagLabels), cls: "report-table__tags" };
 }
 
-// The three By record table cards - People, Projects and Assignments - from
-// the records the view leaves. People and Projects are alphabetical by name;
-// Assignments keep the view's order and carry their Person and Project beside
-// their own name. A selection that narrows records keeps each matching record
-// whole, so its Tags cell still lists every assigned tag.
+// The active level's By record table card - People, Projects or Assignments -
+// from the records the view leaves. People and Projects are alphabetical by
+// name; Assignments keep the view's order and carry their Person and Project
+// beside their own name. The active level's tag choice narrows its whole
+// records, and each matching record still lists every assigned tag.
 function reportCatalogRecords(model) {
+  var level = reportCatalogLevel;
   var records = model.catalog.records;
   var filter = records.filter || { active: false, state: "all" };
   if (filter.state === "none-selected" || filter.state === "no-matches") {
-    return reportCatalogEmpty(filter.state);
+    return reportCatalogEmpty(filter.state, level);
   }
 
-  function emptyRow(level, span) {
-    var text = filter.active ? "No matching " + level + "." : "No " + level + " in this report.";
+  function emptyRow(noun, span) {
+    var text = filter.active ? "No matching " + noun + "." : "No " + noun + " in this report.";
     return { cells: [{ text: text, cls: "report-table__empty", colSpan: span }] };
   }
 
+  var stack = el("div", "report-recordcards");
+  if (level === "projects") {
+    var projectRows = records.projects.map(function (r) {
+      return { cells: [
+        { node: reportNameCell(r.name, r.colour), cls: "report-table__name" },
+        reportRecordTagsCell(r)
+      ] };
+    });
+    if (projectRows.length === 0) projectRows.push(emptyRow("projects", 2));
+    stack.appendChild(reportRecordCard("Projects",
+      [{ text: "Project", cls: "report-table__name" }, { text: "Tags", cls: "report-table__tags" }],
+      ["report-col--name", "report-col--tags"], projectRows));
+    return stack;
+  }
+  if (level === "assignments") {
+    var assignmentRows = records.assignments.map(function (r) {
+      var nameCell = r.name === ""
+        ? { node: reportQuietText("an unnamed Assignment"), cls: "report-table__name" }
+        : { text: r.name, cls: "report-table__name" };
+      return { cells: [
+        nameCell,
+        { text: r.person, cls: "report-table__context" },
+        { text: r.project, cls: "report-table__context" },
+        reportRecordTagsCell(r)
+      ] };
+    });
+    if (assignmentRows.length === 0) assignmentRows.push(emptyRow("assignments", 4));
+    stack.appendChild(reportRecordCard("Assignments",
+      [
+        { text: "Assignment", cls: "report-table__name" },
+        { text: "Person", cls: "report-table__context" },
+        { text: "Project", cls: "report-table__context" },
+        { text: "Tags", cls: "report-table__tags" }
+      ],
+      ["report-col--name", "report-col--context", "report-col--context", "report-col--tags"],
+      assignmentRows));
+    return stack;
+  }
   var peopleRows = records.people.map(function (r) {
     return { cells: [
       { node: reportNameCell(r.name, personSlot(r.tags, tagKeyMap, tagSlotMap)), cls: "report-table__name" },
@@ -7452,68 +7519,47 @@ function reportCatalogRecords(model) {
     ] };
   });
   if (peopleRows.length === 0) peopleRows.push(emptyRow("people", 2));
-
-  var projectRows = records.projects.map(function (r) {
-    return { cells: [
-      { node: reportNameCell(r.name, r.colour), cls: "report-table__name" },
-      reportRecordTagsCell(r)
-    ] };
-  });
-  if (projectRows.length === 0) projectRows.push(emptyRow("projects", 2));
-
-  var assignmentRows = records.assignments.map(function (r) {
-    var nameCell = r.name === ""
-      ? { node: reportQuietText("an unnamed Assignment"), cls: "report-table__name" }
-      : { text: r.name, cls: "report-table__name" };
-    return { cells: [
-      nameCell,
-      { text: r.person, cls: "report-table__context" },
-      { text: r.project, cls: "report-table__context" },
-      reportRecordTagsCell(r)
-    ] };
-  });
-  if (assignmentRows.length === 0) assignmentRows.push(emptyRow("assignments", 4));
-
-  var stack = el("div", "report-recordcards");
   stack.appendChild(reportRecordCard("People",
     [{ text: "Person", cls: "report-table__name" }, { text: "Tags", cls: "report-table__tags" }],
     ["report-col--name", "report-col--tags"], peopleRows));
-  stack.appendChild(reportRecordCard("Projects",
-    [{ text: "Project", cls: "report-table__name" }, { text: "Tags", cls: "report-table__tags" }],
-    ["report-col--name", "report-col--tags"], projectRows));
-  stack.appendChild(reportRecordCard("Assignments",
-    [
-      { text: "Assignment", cls: "report-table__name" },
-      { text: "Person", cls: "report-table__context" },
-      { text: "Project", cls: "report-table__context" },
-      { text: "Tags", cls: "report-table__tags" }
-    ],
-    ["report-col--name", "report-col--context", "report-col--context", "report-col--tags"],
-    assignmentRows));
   return stack;
 }
 
 // Tag catalog: one row per tag in use at any of the three levels, with how many
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views, under the By tag mode. The By record mode draws the same
-// view's records instead: one table card per level, one row per record, every
-// assigned tag as a chip, and the shared chooser as an allow-list over whole
-// records. The chips are the same chooser the by-tag views draw, told to read
-// all three levels; in By tag they narrow which rows are listed, never a listed
-// tag's counts, and the Filter narrows that list further as it does in every
-// view. The By tag rows are one flat alphabetical list by the whole tag text,
-// with no key blocks. Nothing here is a time series, and the heading says what
-// a dash is. It draws no bucket columns and reads no zoom, because a count has
-// no period.
+// view's records instead: one table card for the active level alone, one row
+// per record, every assigned tag as a chip, and the active level's chooser as
+// an allow-list over whole records. The chips are the same chooser the by-tag
+// views draw, told to read all three levels in By tag and only the active
+// level's tags in By record; in By tag they narrow which rows are listed, never
+// a listed tag's counts, and the Filter narrows that list further as it does in
+// every view. The By tag rows are one flat alphabetical list by the whole tag
+// text, with no key blocks. Nothing here is a time series, and the heading says
+// what a dash is. It draws no bucket columns and reads no zoom, because a count
+// has no period.
 function reportCatalogSection(model) {
   var recordMode = reportCatalogMode === "record";
-  var sub = recordMode
-    ? "One table per level and one row per record, listing every tag it carries as stored; " +
-      "the chosen tags decide which records match, and a record carrying none reads as none."
-    : "One row per tag in use, key and all, with how many people, projects and assignments " +
+  var level = reportCatalogLevel;
+  var sub;
+  if (!recordMode) {
+    sub = "One row per tag in use, key and all, with how many people, projects and assignments " +
       "carry it; a dash is a level the tag never appears at.";
+  } else if (level === "projects") {
+    sub = "One table for Projects, one row per project listing every tag it carries; the chosen " +
+      "Project tags decide which projects match, and a project carrying none reads as none.";
+  } else if (level === "assignments") {
+    sub = "One table for Assignments, one row per assignment with its Person and Project and " +
+      "every tag it carries; the chosen Assignment tags decide which assignments match, and " +
+      "one carrying none reads as none.";
+  } else {
+    sub = "One table for People, one row per person listing every tag they carry; the chosen " +
+      "People tags decide which people match, and a person carrying none reads as none.";
+  }
   var section = reportSection(reportViewLabel("tags-catalog"), sub, reportCatalogControls());
-  section.appendChild(reportTagSplit(TAG_CATALOG_LEVELS));
+  // By record offers only the active level's tags and writes that level's part
+  // of the shared choice; By tag still offers all three levels for the counts.
+  section.appendChild(reportTagSplit(recordMode ? [level] : TAG_CATALOG_LEVELS));
   if (recordMode) {
     section.appendChild(reportCatalogRecords(model));
   } else {
@@ -8306,6 +8352,7 @@ function currentView() {
     reportProjectMode: reportProjectMode,
     reportPersonMeasure: reportPersonMeasure,
     reportCatalogMode: reportCatalogMode,
+    reportCatalogLevel: reportCatalogLevel,
     reportMatrixLevel: reportMatrixLevel,
     rowHeight: rowHeight,
     gridSpacing: {
@@ -8353,6 +8400,7 @@ function adoptView(view) {
   reportProjectMode = v.reportProjectMode;
   reportPersonMeasure = v.reportPersonMeasure;
   reportCatalogMode = v.reportCatalogMode;
+  reportCatalogLevel = v.reportCatalogLevel;
   reportMatrixLevel = v.reportMatrixLevel;
   rowHeight = v.rowHeight;
   gridSpacing = Object.assign({}, v.gridSpacing);

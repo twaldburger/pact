@@ -2066,6 +2066,82 @@ test("the catalogue's By record follows the Filter and Show archived, never abse
   assert.deepEqual(filtered.records.assignments.map((r) => r.name), [""]);
 });
 
+test("the catalogue's By record filter follows the active level's own selection", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, tags: ["team:Core"] },
+      { id: "ben", name: "Ben", availability: 100, tags: ["team:Ops"] }
+    ],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: ["service:EVE"] },
+      { id: "terra", name: "Terra", colour: 1, tags: [] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", name: "Build", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["skill:Backend"] },
+      { id: "a2", projectId: "terra", personId: "ben", name: "Plan", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+  const recordsOf = (catalogLevel) => reportContent(
+    { people: plan.people, projects: plan.projects, assignments: plan.assignments },
+    plan,
+    { zoom: "month", catalogLevel }
+  ).catalog.records;
+
+  // Default People and every level's own selection: all tags on leaves every
+  // level unfiltered, untagged records included.
+  const all = recordsOf(undefined);
+  assert.equal(all.level, "people");
+  assert.deepEqual(all.filter, { active: false, state: "all", offered: 2, selected: 2 });
+  assert.deepEqual(all.people.map((r) => r.name), ["Anna", "Ben"]);
+  assert.deepEqual(all.projects.map((r) => r.name), ["Solar", "Terra"]);
+  assert.deepEqual(all.assignments.map((r) => r.name), ["Build", "Plan"]);
+
+  // Switching a People tag off narrows People to the Person carrying the
+  // remaining tag, while Project and Assignment records keep their own choices.
+  plan.tagSplit = { off: ["team:Core"] };
+  const people = recordsOf("people");
+  assert.deepEqual(people.filter, { active: true, state: "filtered", offered: 2, selected: 1 });
+  assert.deepEqual(people.people.map((r) => r.name), ["Ben"]);
+  assert.deepEqual(people.projects.map((r) => r.name), ["Solar", "Terra"]);
+  assert.deepEqual(people.assignments.map((r) => r.name), ["Build", "Plan"]);
+  // The Project and Assignment levels read their own selection as unfiltered.
+  const projects = recordsOf("projects");
+  assert.deepEqual(projects.filter, { active: false, state: "all", offered: 1, selected: 1 });
+  assert.deepEqual(projects.projects.map((r) => r.name), ["Solar", "Terra"]);
+  const assignments = recordsOf("assignments");
+  assert.deepEqual(assignments.filter, { active: false, state: "all", offered: 1, selected: 1 });
+  assert.deepEqual(assignments.assignments.map((r) => r.name), ["Build", "Plan"]);
+
+  // A Project tag off filters only the Project level and keeps the People off
+  // entry standing, so People still shows Ben alone.
+  const nextOff = nextTagOff(plan, ["projects"], []);
+  assert.deepEqual(nextOff, ["team:Core", "service:EVE"]);
+  plan.tagSplit = { off: nextOff };
+  const projectsOff = recordsOf("projects");
+  assert.equal(projectsOff.filter.state, "none-selected");
+  assert.deepEqual(projectsOff.projects, []);
+  assert.deepEqual(projectsOff.people.map((r) => r.name), ["Ben"]);
+  assert.deepEqual(projectsOff.assignments.map((r) => r.name), ["Build", "Plan"]);
+
+  // An Assignment tag off filters only the Assignment level.
+  plan.tagSplit = { off: ["skill:Backend"] };
+  const assignmentsOff = recordsOf("assignments");
+  assert.equal(assignmentsOff.filter.state, "none-selected");
+  assert.deepEqual(assignmentsOff.assignments, []);
+  assert.deepEqual(assignmentsOff.people.map((r) => r.name), ["Anna", "Ben"]);
+  assert.deepEqual(assignmentsOff.projects.map((r) => r.name), ["Solar", "Terra"]);
+});
+
+test("the catalogue's counts keep all three levels whatever the active record level is", () => {
+  const plan = catalogFixture();
+  const rowsOf = (catalogLevel) => reportContent(wholeView(plan), plan, { zoom: "month", catalogLevel }).catalog.rows;
+  assert.deepEqual(rowsOf("projects"), rowsOf(undefined));
+  assert.deepEqual(rowsOf("assignments"), rowsOf("people"));
+  assert.ok(rowsOf("projects").some((r) => r.people > 0));
+  assert.ok(rowsOf("projects").some((r) => r.projects > 0));
+});
+
 /* --- the Tag matrix's People level ---------------------------------------- */
 
 /*
