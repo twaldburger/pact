@@ -305,7 +305,7 @@ export function createServer(store, options) {
             return sendJSON(res, 200, planFileState());
           });
         }
-        // The view settings: the app's own display state, kept in the config
+        // The saved settings: the app's own display state, kept in the config
         // beside the app. Reading falls back per key, so a malformed
         // value never breaks a view. Writing stores the sent keys over the
         // stored view - one write per change - and never touches the plan path;

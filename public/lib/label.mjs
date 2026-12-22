@@ -77,7 +77,7 @@ export function isBlockLabel(value) {
  * block with a percentage alone - under `assignment` and under `both` alike, so
  * a plan that has not been named yet reads as it always did. `none` chooses no
  * label at all, so it returns nothing and the block draws no name or share. An
- * unknown setting reads as the default, as every other view setting's does.
+ * unknown setting reads as the default, as every other saved setting's does.
  */
 export function blockTitle(setting, projectName, assignmentName) {
   const project = projectName == null ? "" : String(projectName);

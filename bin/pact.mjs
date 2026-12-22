@@ -8,7 +8,7 @@
  * that comes back as text (the default) or as JSON. It does no plan arithmetic
  * and no plan traversal of its own; every figure is the query module's, which
  * is the report's own. Reads never touch the network - except `view`, which
- * reads the app's View settings and the plan it is showing, because neither
+ * reads the app's Saved settings and the plan it is showing, because neither
  * exists anywhere else. The twenty-one writes -
  * `person add --apply`, `project add --apply`, `person copy --apply`,
  * `project copy --apply`, `person edit --apply`,
@@ -38,7 +38,7 @@
  * never removed, because it has no archived state; see Deleting in the help.
  *
  * One command is neither a plan read nor a plan write: `view` reads how the app
- * is displaying the plan, and `view set` changes one View setting, both
+ * is displaying the plan, and `view set` changes one Saved setting, both
  * through the running app's own GET and POST /api/view. It writes the display
  * store only - never the plan, never the plan's period, Step, cadence or tag
  * selections - so it is not one of the twenty-one above and it reaches nothing
@@ -191,7 +191,7 @@ const WRITE_ROWS = [
 
 const VIEW_ROWS = [
   ["view", "how the app is displaying the plan, and where it serves", "the app, reading only"],
-  ["view set <key> <value>", "change one View setting", "the app"]
+  ["view set <key> <value>", "change one Saved setting", "the app"]
 ];
 
 /*
@@ -260,7 +260,7 @@ The figures are computed
 by the report's own modules over the period you ask for, so they are the report
 page's numbers, and the two list reads can be narrowed to the rows a question is
 about: see Narrowing a list below. Two more commands are about neither the plan
-nor its figures but how the app draws it - view reads the View settings, and
+nor its figures but how the app draws it - view reads the Saved settings, and
 view set changes one - and they are not plan writes: see The view, and how it
 looks below. Three commands work Azure DevOps through the app, and the first of
 them writes nothing: see Importing and syncing from Azure DevOps below. The tool
@@ -296,7 +296,7 @@ Commands
       node bin/pact.mjs milestones
   view                             how the app is displaying the plan, and where it serves
       node bin/pact.mjs view
-  view set <key> <value>           change one View setting, through the app
+  view set <key> <value>           change one Saved setting, through the app
       node bin/pact.mjs view set zoom week
       node bin/pact.mjs view set zoom week --apply
   ado workitem <id>                what ADO holds for one work item, and what an import would do
@@ -759,18 +759,17 @@ Archiving and restoring
 
 The view, and how it looks
   view reads what decides how the app draws the plan, in the app's own words:
-  the View settings - the Zoom and each zoom's Grid spacing, the Row height, the
+  the Saved settings - the Zoom and each zoom's Grid spacing, the Row height, the
   weekend band, the holiday band, the Milestone rules, the availability lines,
   the assignment blocks, the Grid dividers, the Minimap, whether the Marker is
   drawn, whether the ADO marks are drawn, the Colour palette, whether the Stack
-  rail is folded, the report's own
-  zoom, which of its six views is showing, each merged view's own measure
-  and display mode - By project's and By tag's stored separately, and By
-  person's measure stored apart from both, since it is Table-only - the Tags
-  Catalog's own mode, the Tag matrix's own level, and the two
-  sort orders - and
-  the plan-level settings a display rests on: the plan's period, its Step and
-  its sprint cadence. It also prints the URL the app serves on, so an agent that
+  rail is folded, and the two sort orders - together with the report settings:
+  the report's own
+  zoom, which of its six reports is showing, each merged report's Measure
+  and Display - By project's and By tag's stored separately, and By
+  person's Measure stored apart from both, since it is Table-only - the Tags
+  Catalog's Rows, the Tag matrix's Level, and the plan-level settings a display
+  rests on: the plan's period, its Step and its sprint cadence. It also prints the URL the app serves on, so an agent that
   is about to check appearance knows where to open, and the house rule that
   governs that check is docs/checking-appearance.md. --json carries the same
   facts under the store's own keys.
@@ -780,7 +779,7 @@ The view, and how it looks
   reading of the plan it has open, so what the tool prints is what the screen
   shows. view writes nothing at all.
 
-  view set <key> <value> writes one View setting through the app's own
+  view set <key> <value> writes one Saved setting through the app's own
   POST /api/view, which stores only the keys it is sent over the stored view:
   the tool reads the current value, shows the change, and sends the one key. The
   keys it writes are zoom, reportZoom, reportView, reportTagMeasure,
@@ -794,10 +793,10 @@ The view, and how it looks
   what you would type there: day, week, sprint or month for a zoom, on or off
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment, both or none for the Block
-  label - an explicit value, never a cycle - a report view's key or the label it
-  wears, fte or allocation for the By tag, By project or By person measure,
-  table or area for the By tag or By project display mode, tag or record for the
-  Tags Catalog mode, people, projects or assignments for the Tag matrix level,
+  label - an explicit value, never a cycle - a report's key or the label it
+  wears, fte or allocation for the By tag, By project or By person Measure,
+  table or area for the By tag or By project Display, tag or record for the
+  Tag catalog Rows, people, projects or assignments for the Tag matrix Level,
   and a sort key by its
   name or label with an optional direction - or none. An
   unknown key, or a value the app would refuse or silently store as something
@@ -1076,7 +1075,7 @@ JSON
   view has no period of its own to choose and no units, because it computes no
   figure: it carries "planPeriod", "step", "cadence" ({ start, length,
   namePrefix, nameNumber }, or null when the plan defines none), "view" - the
-  View settings with every key present, read through the app's own rules - and
+  Saved settings with every key present, read through the app's own rules - and
   "open", the URL the app serves on. It reads the running app, so "planFile" is
   the app's active file and "planSource" is "default", "config" (chosen in the
   app) or "PACT_DATA".
@@ -3671,7 +3670,7 @@ function renderView(data) {
     else lines.push(row[0].padEnd(width) + "  " + row[1]);
   });
   lines.push("");
-  lines.push("These are the app's own View settings, kept in its Config beside the app");
+  lines.push("These are the app's own Saved settings, kept in its Config beside the app");
   lines.push("rather than beside the plan file. The period, the Step and the cadence are the");
   lines.push("plan's, and the only rows here that travel with it. The Filter and the Marker's");
   lines.push("date are session-only and are not stored at all. None of it changes a figure or");
@@ -3683,7 +3682,7 @@ function renderViewSet(data) {
   // Where the app serves, spelled as the read spells it, and in its column.
   const lines = ["Open".padEnd(9) + "  " + data.open];
   lines.push("");
-  lines.push("View setting");
+  lines.push("Saved setting");
   lines.push("  " + data.key + ": " + settingValueText(data.key, data.before) + " -> " +
     settingValueText(data.key, data.after));
   lines.push("");
@@ -3702,7 +3701,7 @@ function renderViewSet(data) {
 }
 
 // The three things `view` reads, from the one app that decides them: its
-// View settings, the plan it is showing, and which file that plan is. Nothing
+// Saved settings, the plan it is showing, and which file that plan is. Nothing
 // is read from a plan file here, because the display belongs to the app's plan
 // whether or not this checkout can see it.
 async function readAppView(base) {
@@ -3723,7 +3722,7 @@ async function runView(args) {
       "plan, and view set changes one setting: view set <key> <value>");
   }
   refuseOptions(args, VIEW_REFUSALS,
-    "view reads the running app's own View settings and plan, so it takes neither");
+    "view reads the running app's own Saved settings and plan, so it takes neither");
   const base = serverBase();
   const read = await readAppView(base);
   const data = Object.assign({
@@ -3736,7 +3735,7 @@ async function runView(args) {
   else process.stdout.write(renderView(data));
 }
 
-// One View setting, previewed and then written through the app's own
+// One saved setting, previewed and then written through the app's own
 // POST /api/view. The key is the store's own, so nothing here invents a schema;
 // the query module reads the value by the app's rules and returns the exact
 // body the store takes.
@@ -3748,7 +3747,7 @@ async function runViewSet(args) {
   }
   rejectWriteFlags(args);
   refuseOptions(args, VIEW_SET_REFUSALS,
-    "view set changes one View setting and reads the app's own view, so it takes neither");
+    "view set changes one Saved setting and reads the app's own saved settings, so it takes neither");
   const key = words[0];
   const typed = words.slice(1).join(" ");
   // The key and the value are judged before the app is asked anything: an

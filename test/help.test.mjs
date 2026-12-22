@@ -198,6 +198,38 @@ test("the glossary sections at its terms, and its group heading is not a term", 
     "the glossary's ## Language heading carries nothing of its own");
 });
 
+test("the glossary names Saved setting, Report setting and Report, and the help finds them", () => {
+  const anchors = helpAnchors(GLOSSARY);
+  for (const anchor of ["saved-setting", "report-setting", "report", "report-page", "plan-page"]) {
+    assert.ok(anchors.includes(anchor), "the glossary has no #" + anchor + " term");
+  }
+  for (const [query, title] of [["saved setting", "Saved setting"],
+    ["report setting", "Report setting"], ["report", "Report"]]) {
+    const hit = searchHelp(documents(), query).find((result) =>
+      result.doc === "glossary" && result.title === title && result.matched === "title");
+    assert.ok(hit, "searching for " + JSON.stringify(query) + " does not find the " + title + " term");
+  }
+  // The retired glossary terms are gone from the section titles.
+  const titles = helpSections(GLOSSARY).map((section) => section.title);
+  assert.equal(titles.includes("View setting"), false, "the glossary still has a View setting term");
+  assert.equal(titles.includes("Report view"), false, "the glossary still has a Report view term");
+});
+
+test("the feature reference documents the reports under their Reports heading", () => {
+  const sections = helpSections(FEATURES);
+  const reports = sections.find((section) => section.title === "The reports");
+  assert.ok(reports, "the feature reference has no The reports section");
+  assert.equal(reports.anchor, "the-reports");
+  const text = reports.lines.join("\n");
+  for (const label of ["By project report", "By person report", "By tag report",
+    "Allocation against capacity report", "Tag catalog report", "Tag matrix report"]) {
+    assert.ok(text.includes(label), "the reports section does not name " + label);
+  }
+  for (const control of ["Measure", "Display", "Level", "Rows"]) {
+    assert.ok(text.includes(control), "the reports section does not name the " + control + " control");
+  }
+});
+
 test("no two sections of one document claim the same anchor", () => {
   for (const entry of HELP_DOCUMENTS) {
     const anchors = helpAnchors(read(entry.key));
@@ -231,7 +263,7 @@ test("the search finds a section by its heading, and a glossary term by its own 
   const byTitle = ruler.filter((hit) => hit.matched === "title").map((hit) => hit.doc + ": " + hit.title);
   assert.ok(titles.includes("features: The chart and its ruler"), titles.join(", "));
   assert.ok(titles.includes("glossary: Ruler"), titles.join(", "));
-  // Both are found by their own title, while the report views section that
+  // Both are found by their own title, while the reports section that
   // explains the by-tag area charts mentions the ruler in prose.
   assert.ok(byTitle.includes("features: The chart and its ruler"), byTitle.join(", "));
   assert.ok(byTitle.includes("glossary: Ruler"), byTitle.join(", "));

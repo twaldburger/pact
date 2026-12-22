@@ -62,7 +62,7 @@ export function optionsItems(showArchived, highlightWeekends, gridDividers, mini
  *
  * Help opens the menu, alone in the first group: it is an action like the
  * panel entries below, and the owner wanted it first, a divider below it, so
- * the view settings that follow are not read as a continuation of it.
+ * the saved settings that follow are not read as a continuation of it.
  */
 export function optionGroups(items) {
   const view = items
@@ -123,7 +123,7 @@ export function dividerUnit(zoom) {
 
 /*
  * The Colour palette group: the two schemes as checkable items, exactly one of
- * them checked. A view setting stored in the config, like Zoom and Row height
+ * them checked. A saved setting stored in the config, like Zoom and Row height
  * - the plan never learns which is active, so it takes no part in
  * optionsItems' saved-state list.
  */
@@ -241,7 +241,7 @@ export function adoItem(mapping) {
 /*
  * The Colour palette row: a disclosure, not a group of items. Its detail names
  * the active scheme, and expanding it shows the two schemes paletteItems
- * lists. A view setting stored in the config, like Zoom and Row height.
+ * lists. A saved setting stored in the config, like Zoom and Row height.
  */
 export function paletteControl(active) {
   const name = isPalette(active) ? active : PALETTE_DEFAULT;
@@ -254,7 +254,7 @@ export function paletteControl(active) {
 
 /*
  * The Block label group: the four settings as checkable items, exactly one of
- * them checked, in the order the settings are stated. A view setting stored in
+ * them checked, in the order the settings are stated. A saved setting stored in
  * the config, like the palette beside it.
  */
 export function blockLabelItems(active) {
@@ -272,7 +272,7 @@ export function blockLabelItems(active) {
  * neither is one of the overlay toggles. Like the palette it is a disclosure,
  * not a group of items: its detail names the setting in force, and expanding it
  * shows the four settings blockLabelItems lists, the active one checked. A
- * view setting stored in the config, like the palette.
+ * saved setting stored in the config, like the palette.
  */
 export function blockLabelControl(active) {
   const name = isBlockLabel(active) ? active : BLOCK_LABEL_DEFAULT;

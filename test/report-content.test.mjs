@@ -1747,7 +1747,7 @@ test("the chips narrow the rows, while a listed tag's counts stay true", () => {
   assert.equal(squadOne.people, 3);
 });
 
-/* --- the Tags Catalog ----------------------------------------------------- */
+/* --- the Tag catalog ----------------------------------------------------- */
 
 /*
  * A plan tagged to the owner's own scheme: `skill:`, `function:` and `squad:`
@@ -1944,7 +1944,7 @@ test("the catalogue draws no bucket columns and no period changes its figures", 
   });
 });
 
-/* --- the Tags Catalog's By record mode ------------------------------------ */
+/* --- the Tag catalog's By record mode ------------------------------------ */
 
 function recordFixture() {
   return {

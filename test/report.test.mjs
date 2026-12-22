@@ -127,7 +127,7 @@ const PLAN_ONLY_RAIL = [
   'id="add-project"'
 ];
 
-test("the report mounts the same rail as the plan, holding views instead of Projects", () => {
+test("the report mounts the same rail as the plan, headed Reports and holding reports instead of Projects", () => {
   const index = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
   const report = fs.readFileSync(path.join(PUBLIC, "report.html"), "utf8");
   REPORT_RAIL.forEach((part) => {
@@ -141,7 +141,9 @@ test("the report mounts the same rail as the plan, holding views instead of Proj
     assert.equal(index.includes(part), true, "the plan lost " + part);
   });
   // One panel, so its own label says which list it holds.
-  assert.match(report, /<aside class="stack" id="stack" aria-label="Report views">/);
+  assert.match(report, /<aside class="stack" id="stack" aria-label="Reports">/);
+  assert.match(report, /<h1 class="stack__title">Reports<\/h1>/);
+  assert.match(report, /aria-label="Collapse Reports" title="Collapse Reports"/);
   assert.match(index, /<aside class="stack" id="stack" aria-label="Projects">/);
 });
 
@@ -184,7 +186,7 @@ function reportRenderSource() {
   return start >= 0 && end > start ? app.slice(start, end) : "";
 }
 
-test("the panel lists the six views and marks the one showing", () => {
+test("the panel lists the six reports and marks the one showing", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const nav = APP.slice(APP.indexOf("function drawReportNav() {"),
     APP.indexOf("function selectReportView("));
@@ -303,7 +305,7 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
-  // The Tags Catalog carries a defined sentence for each of its modes.
+  // The Tag catalog carries a defined sentence for each of its modes.
   const catalogSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportCatalogSection"));
   assert.match(catalogSub, /One table per level and one row per record, listing every tag it carries as stored;/);
   assert.match(catalogSub, /One row per tag in use, key and all, with how many people, projects and assignments/);
@@ -360,7 +362,7 @@ test("the line under the content says absences are left out, on the views it is 
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
   // Appended where each view that leaves absences out builds its content: the
-  // four figure views and the Tags Catalog, whose By tag counts and By record
+  // four figure views and the Tag catalog, whose By tag counts and By record
   // rows both exclude absence records. Below that content, never between it
   // and the heading.
   const figures = {
@@ -877,9 +879,9 @@ test("a bucket a person offers nothing in reads as the report's missing figure",
   assert.match(APP, /reportFigure, reportSharePercent, FILTER_HANDOFF_KEY/, "the app does not import the report's figure and share rules");
 });
 
-/* --- the Tags Catalog (issue #345) --------------------------------------- */
+/* --- the Tag catalog (issue #345) --------------------------------------- */
 
-test("the Tags Catalog heads its three counts and draws no bucket", () => {
+test("the Tag catalog heads its three counts and draws no bucket", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const table = functionSource(APP, "reportCatalogSection");
   assert.ok(table.length > 0, "reportCatalogSection is missing");
@@ -898,7 +900,7 @@ test("the Tags Catalog heads its three counts and draws no bucket", () => {
   assert.match(table, /section\.appendChild\(reportAbsencesNote\(\)\);/);
 });
 
-test("the Tags Catalog counts with a dash where a tag never appears", () => {
+test("the Tag catalog counts with a dash where a tag never appears", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const cell = functionSource(APP, "reportCountCell");
   assert.ok(cell.length > 0, "reportCountCell is missing");
@@ -911,7 +913,7 @@ test("the Tags Catalog counts with a dash where a tag never appears", () => {
     "a catalogue count is drawn by some other rule");
 });
 
-test("the Tags Catalog's Total row is worded for what it counts", () => {
+test("the Tag catalog's Total row is worded for what it counts", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const table = functionSource(APP, "reportCatalogSection");
   assert.match(table, /model\.catalog\.total\.tags \+ " tags"/);
@@ -937,14 +939,14 @@ test("every catalogue tag cell titles its whole tag, and the foot does not", () 
   assert.doesNotMatch(table, /text: model\.catalog\.total\.tags \+ " tags"[^}]*title/);
 });
 
-test("the Tags Catalog's chips read all three levels, the by-tag views theirs", () => {
+test("the Tag catalog's chips read all three levels, the by-tag views theirs", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   assert.match(functionSource(APP, "reportCatalogSection"), /reportTagSplit\(TAG_CATALOG_LEVELS\)/);
   // The levels are the rule's own constant rather than a list written twice.
   assert.match(APP, /import \{[^}]*TAG_CATALOG_LEVELS[^}]*\} from "\.\/lib\/report-content\.mjs";/);
 });
 
-test("the Tags Catalog's By tag / By record switch sits in the header and persists", () => {
+test("the Tag catalog's By tag / By record switch sits in the header and persists", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(APP, /var reportCatalogMode = REPORT_CATALOG_MODE_DEFAULT;/);
@@ -952,7 +954,7 @@ test("the Tags Catalog's By tag / By record switch sits in the header and persis
   assert.match(APP, /reportCatalogMode = v\.reportCatalogMode;/);
   const switcher = functionSource(APP, "reportCatalogModeSwitch");
   assert.ok(switcher.length > 0, "reportCatalogModeSwitch is missing");
-  assert.match(switcher, /"Catalog mode", "data-catalog-mode",\s*\[\["tag", "By tag"\], \["record", "By record"\]\],\s*reportCatalogMode, selectReportCatalogMode/);
+  assert.match(switcher, /"Rows", "data-catalog-mode",\s*\[\["tag", "By tag"\], \["record", "By record"\]\],\s*reportCatalogMode, selectReportCatalogMode/);
   const select = functionSource(APP, "selectReportCatalogMode");
   assert.ok(select.length > 0, "selectReportCatalogMode is missing");
   assert.match(select, /var next = normalizeReportCatalogMode\(mode\);/);
@@ -974,7 +976,7 @@ test("the Tags Catalog's By tag / By record switch sits in the header and persis
   assert.doesNotMatch(STYLE, /\.report-catalog-mode/);
 });
 
-test("the Tags Catalog's By record mode draws three record table cards", () => {
+test("the Tag catalog's By record mode draws three record table cards", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const section = functionSource(APP, "reportCatalogSection");
   assert.match(section, /var recordMode = reportCatalogMode === "record";/);
@@ -1089,7 +1091,7 @@ test("the Tag matrix says nothing is selected with the shared note and names a l
   const noTags = functionSource(APP, "reportMatrixNoTags");
   assert.ok(noTags.length > 0, "reportMatrixNoTags is missing");
   assert.match(noTags, /"No " \+ \(level === "people" \? "people" :/);
-  assert.match(noTags, /level === "projects" \? "project" : "assignment"\) \+ " tags in this view\."/);
+  assert.match(noTags, /level === "projects" \? "project" : "assignment"\) \+ " tags in this report\."/);
   // The data rule exposes whether the level offers any tags at all.
   const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
   assert.match(content, /offered: offered\.length/);
@@ -1167,7 +1169,7 @@ test("the Tag matrix's People / Projects / Assignments switch sits in the header
   assert.match(APP, /reportMatrixLevel = v\.reportMatrixLevel;/);
   const switcher = functionSource(APP, "reportMatrixLevelSwitch");
   assert.ok(switcher.length > 0, "reportMatrixLevelSwitch is missing");
-  assert.match(switcher, /"Tag level", "data-matrix-level",\s*\[\["people", "People"\], \["projects", "Projects"\], \["assignments", "Assignments"\]\],\s*reportMatrixLevel, selectReportMatrixLevel/);
+  assert.match(switcher, /"Level", "data-matrix-level",\s*\[\["people", "People"\], \["projects", "Projects"\], \["assignments", "Assignments"\]\],\s*reportMatrixLevel, selectReportMatrixLevel/);
   const select = functionSource(APP, "selectReportMatrixLevel");
   assert.ok(select.length > 0, "selectReportMatrixLevel is missing");
   assert.match(select, /var next = normalizeReportMatrixLevel\(level\);/);
@@ -1366,7 +1368,7 @@ test("the By project table drops the Tags column and the by-person table has non
     "the by-person table still carries the tags column");
   assert.doesNotMatch(person, /reportTagList/);
   assert.doesNotMatch(person, /"Tags"/);
-  // The Tags-cell helper belongs to the Tags Catalog's By record cards alone.
+  // The Tags-cell helper belongs to the Tag catalog's By record cards alone.
   assert.match(APP, /function reportTagList\(tags, labels\)/);
   assert.match(functionSource(APP, "reportRecordTagsCell"), /reportTagList\(record\.tags, record\.tagLabels\)/);
 });
@@ -1539,11 +1541,11 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
 
 test("the chart is the only report view that shows a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The six views' builders, from the section that names them to the render
+  // The six reports' builders, from the section that names them to the render
   // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the six views");
+  const start = APP.indexOf("/* --- the six reports");
   const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the six views are missing");
+  assert.ok(start > -1 && end > start, "the six reports are missing");
   assert.doesNotMatch(APP.slice(start, end), /milestone/i,
     "a report view other than the chart draws a milestone");
   // And no milestone reaches the figures either: the report's own content is
@@ -1759,6 +1761,7 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.ok(builder.length > 0, "reportModeSwitch is missing");
   assert.match(builder, /group\.setAttribute\("role", "group"\);/);
   assert.match(builder, /group\.setAttribute\("aria-label", label\);/);
+  assert.match(builder, /group\.setAttribute\("title", label\);/);
   assert.match(builder, /btn\.type = "button";/);
   assert.match(builder, /btn\.setAttribute\(attr, entry\[0\]\);/);
   assert.match(builder, /btn\.setAttribute\("aria-pressed", active === entry\[0\] \? "true" : "false"\);/);
@@ -1769,13 +1772,13 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.match(tagMeasureSwitch, /"Measure", "data-measure",\s*\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\],\s*reportTagMeasure, selectReportTagMeasure/);
   const tagModeSwitch = functionSource(APP, "reportTagModeSwitch");
   assert.ok(tagModeSwitch.length > 0, "reportTagModeSwitch is missing");
-  assert.match(tagModeSwitch, /"Table or area plot", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportTagMode, selectReportTagMode/);
+  assert.match(tagModeSwitch, /"Display", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportTagMode, selectReportTagMode/);
   const projectMeasureSwitch = functionSource(APP, "reportProjectMeasureSwitch");
   assert.ok(projectMeasureSwitch.length > 0, "reportProjectMeasureSwitch is missing");
   assert.match(projectMeasureSwitch, /"Measure", "data-measure",\s*\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\],\s*reportProjectMeasure, selectReportProjectMeasure/);
   const projectModeSwitch = functionSource(APP, "reportProjectModeSwitch");
   assert.ok(projectModeSwitch.length > 0, "reportProjectModeSwitch is missing");
-  assert.match(projectModeSwitch, /"Table or area plot", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportProjectMode, selectReportProjectMode/);
+  assert.match(projectModeSwitch, /"Display", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportProjectMode, selectReportProjectMode/);
   ["Tag", "Project"].forEach((kind) => {
     const selectMode = functionSource(APP, "selectReport" + kind + "Mode");
     assert.ok(selectMode.length > 0, "selectReport" + kind + "Mode is missing");
@@ -1822,6 +1825,24 @@ test("both merged views carry the lean switches, pressed from their stored setti
     "the By project control group is built or drawn more than once");
   assert.equal((APP.match(/reportPersonControls\(\)/g) || []).length, 2,
     "the By person control group is built or drawn more than once");
+});
+
+test("the four report controls carry Measure, Display, Level and Rows labels", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const expectations = [
+    ["reportTagMeasureSwitch", "Measure"],
+    ["reportProjectMeasureSwitch", "Measure"],
+    ["reportPersonMeasureSwitch", "Measure"],
+    ["reportTagModeSwitch", "Display"],
+    ["reportProjectModeSwitch", "Display"],
+    ["reportCatalogModeSwitch", "Rows"],
+    ["reportMatrixLevelSwitch", "Level"]
+  ];
+  for (const [name, label] of expectations) {
+    const source = functionSource(APP, name);
+    assert.ok(source.length > 0, name + " is missing");
+    assert.match(source, new RegExp('"' + label + '", "data-'), name + " is not named " + label);
+  }
 });
 
 test("Area mode draws one stacked chart card per key with a legend and a ruler", () => {

@@ -587,7 +587,7 @@ export function tagSplitRows(rows, selected) {
   return { blocks: blocks };
 }
 
-/* --- the Tags Catalog ----------------------------------------------------- */
+/* --- the Tag catalog ----------------------------------------------------- */
 
 // Whether a record carries a tag, read by identity, so a weight never hides
 // the tag it belongs to and a case variant stays a different tag.
@@ -685,7 +685,7 @@ function catalogRecords(view, plan, people, projects, assignments) {
 }
 
 /*
- * The Tags Catalog: one row per tag the view lists, with how many records carry
+ * The Tag catalog: one row per tag the view lists, with how many records carry
  * that exact tag at each of the three levels. The chips decide which tags may be
  * listed, from the plan as they do in every tag view; the Filter narrows that
  * list exactly as it narrows the by-tag views, so a tag no record in the view
@@ -894,7 +894,7 @@ function buildMatrix(level, records, plan, extra) {
 }
 
 /*
- * The Tag matrix: a matrix of who carries what, at the level its view setting
+ * The Tag matrix: a matrix of who carries what, at the level its saved setting
  * names.
  *
  * People level: rows are the view's People in alphabetical order with their
@@ -926,7 +926,7 @@ export function tagMatrix(view, plan) {
   });
 
   // The context names an Assignment row carries, read from the view and the
-  // plan it was filtered from, exactly as the Tags Catalog's record rows read
+  // plan it was filtered from, exactly as the Tag catalog's record rows read
   // them.
   const personNames = new Map();
   ((plan && plan.people) || []).forEach(function (person) {
@@ -1471,7 +1471,7 @@ export function reportContent(view, plan, options) {
     // The by-tag view's rows as the plan's choice leaves them, or null while
     // nothing is listed. The complete pivot above is what they are shaped from.
     byTagSplit: tagSplit,
-    // The Tags Catalog: every tag the view lists, and how many records carry it
+    // The Tag catalog: every tag the view lists, and how many records carry it
     // at each level. No buckets and no period: a count is not a time series.
     catalog: tagsCatalog(view, plan),
     // The Tag matrix at each of its three levels: one row per record, one

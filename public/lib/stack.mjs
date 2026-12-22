@@ -5,7 +5,7 @@
  * rail takes no width. A plain ES module with no imports, so the browser
  * (public/app.js) and `node --test` load exactly the same source.
  *
- * The collapsed state is a view setting stored in the config, like Zoom and
+ * The collapsed state is a saved setting stored in the config, like Zoom and
  * Row height: it is never written to the plan. The plan file and the API own
  * their own shape; nothing here can add a field to them.
  */
@@ -30,7 +30,7 @@ export function stackRailVisible(collapsed) {
 // The toggle's accessible name states the action the press will take, never
 // the state it is in. The panel names itself in its own aria-label and is
 // passed here, so the toggle says what it folds on both pages - Projects on
-// the grid, the report's views on a report.
+// the grid, the report page's reports on a report.
 export function stackToggleLabel(collapsed, panel) {
   const subject = typeof panel === "string" && panel.trim() !== "" ? panel.trim() : "Projects";
   return (isStackCollapsed(collapsed) ? "Expand " : "Collapse ") + subject;

@@ -14,7 +14,7 @@ export const DROP_DAYS = 5;
 
 /*
  * The row-height control: the drawn height of one Person's row, in whole
- * pixels, in steps of eight. It is a view setting stored in the config, never
+ * pixels, in steps of eight. It is a saved setting stored in the config, never
  * written to the plan; a missing stored value reads as the default.
  */
 export const ROW_HEIGHT_MIN = 32;

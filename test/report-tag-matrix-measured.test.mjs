@@ -252,9 +252,10 @@ test("the Tag matrix level toggle defaults to People, persists and renames the v
     await openApp(browser, app.base, 1400, 900, ".report-table--coverage", "/report.html");
     const initial = await readMatrix(browser);
     assert.deepEqual(initial.nav, [
-      "By project", "By person", "By tag", "Allocation against capacity", "Tags Catalog", "Tag matrix"
+      "By project report", "By person report", "By tag report",
+      "Allocation against capacity report", "Tag catalog report", "Tag matrix report"
     ]);
-    assert.equal(initial.current, "Tag matrix");
+    assert.equal(initial.current, "Tag matrix report");
     assert.equal(initial.heading, "Tags by person");
     assert.deepEqual(initial.toggles.map((t) => [t.text, t.pressed]), [
       ["People", "true"], ["Projects", "false"], ["Assignments", "false"]
@@ -367,7 +368,7 @@ test("the Tag matrix chooser offers the active level's tags and shares each leve
         raw.tagSplit.off.indexOf("Review") !== -1 && raw.tagSplit.off.indexOf("team:Ops") !== -1;
     }, "the Project-level tick did not write the shared off list");
     await waitChip(browser, ".report-tags--tags", "Review", "off");
-    await clickNav(browser, "By tag");
+    await clickNav(browser, "By tag report");
     await until(browser, "!!document.querySelector('.report-tagcards')", "By tag never drew");
     const byTag = await browser.evaluate(`(function () {
       var chips = [].slice.call(document.querySelectorAll('.report-tags--tags .report-tag--choice'));
@@ -376,7 +377,7 @@ test("the Tag matrix chooser offers the active level's tags and shares each leve
     })()`);
     assert.equal(byTag, "off", "By tag did not share the Project-level choice");
 
-    await clickNav(browser, "Tag matrix");
+    await clickNav(browser, "Tag matrix report");
     await until(browser, "!!document.querySelector('.report-table--coverage')", "the Tag matrix never returned");
     await clickLevel(browser, "assignments", "Tags by assignment");
     const assignments = await readMatrix(browser);
@@ -539,7 +540,7 @@ test("a level with no tags shows its clear line, and unticking every tag keeps t
     await openApp(browser, emptyApp.base, 1400, 900, ".report__section", "/report.html");
     await until(browser, `(function () {
       return [].slice.call(document.querySelectorAll('.report__note')).some(function (n) {
-        return n.textContent === 'No assignment tags in this view.';
+        return n.textContent === 'No assignment tags in this report.';
       });
     })()`, "the no Assignment tags state never drew");
     const empty = await readMatrix(browser);
@@ -547,7 +548,7 @@ test("a level with no tags shows its clear line, and unticking every tag keeps t
     assert.equal(empty.table, null, "the no-tag level still drew a table of dashes");
     assert.match(empty.sub.text, /^3 assignments, 0 tags;/);
     assert.equal(empty.notes.some((text) => text === "Absences are left out."), false);
-    assert.equal(empty.notes.includes("No assignment tags in this view."), true);
+    assert.equal(empty.notes.includes("No assignment tags in this report."), true);
 
     // Tags that exist but none selected keep the shared nothing-selected note.
     const taggedApp = await startApp();

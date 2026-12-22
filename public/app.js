@@ -267,7 +267,7 @@ mountTopbar(document.getElementById("topbar"), isReport ? VIEW_REPORT : VIEW_PLA
 var tl = document.getElementById("tl");
 var scroller = document.getElementById("scroller");
 var stackList = document.getElementById("stack-list");
-// The report's rail: the same panel, holding a list of the report's views
+// The report's rail: the same panel, holding a list of the report's reports
 // rather than Projects. Absent on the plan, which has the list above instead.
 var reportViewsList = document.getElementById("report-views");
 var stackPanel = document.getElementById("stack");
@@ -289,12 +289,12 @@ var MONTHS = ["January", "February", "March", "April", "May", "June", "July",
 var MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
   "Sep", "Oct", "Nov", "Dec"];
 var DAY_MS = 86400000;
-// The active Colour palette: one of the view settings kept in the config and
+// The active Colour palette: one of the saved settings kept in the config and
 // restored on load, Paired until one is chosen. It is never written to the
 // plan. A Project's colour is a slot into whichever palette is active.
 var activePalette = PALETTE_DEFAULT;
 // What a block's label names: the Project, the Assignment's own name, or both.
-// One of the view settings kept in the config and restored on load, like the
+// One of the saved settings kept in the config and restored on load, like the
 // palette; never written to the plan. It defaults to the Project's name alone,
 // which is what every block said before an Assignment could have one.
 var blockLabelSetting = VIEW_DEFAULTS.blockLabel;
@@ -341,8 +341,8 @@ var zoomButtons = [];
 // on load. Separate, so moving the grid to Day never turns the report into
 // 365 columns; the four levels are the report's time buckets.
 var reportZoom = ZOOM_DEFAULT;
-// Which of the report's six views is showing, as the left panel's selection.
-// One of the view settings kept in the config and restored on load; the report
+// Which of the report's six reports is showing, as the left panel's selection.
+// One of the saved settings kept in the config and restored on load; the report
 // draws this view alone. Never written to the plan.
 var reportView = REPORT_VIEW_DEFAULT;
 var reportTagMode = REPORT_TAG_MODE_DEFAULT;
@@ -352,20 +352,20 @@ var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;
 // merged view remembers what the owner last chose there.
 var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;
 var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;
-// The By person view's own measure, kept apart from the other merged views'
+// The By person report's own Measure, kept apart from the other merged reports'
 // so each remembers what the owner last chose there. By person is Table-only.
 var reportPersonMeasure = REPORT_PERSON_MEASURE_DEFAULT;
-// The Tags Catalog's own mode: its per-tag counts table or the three record
-// tables. Kept apart from every other report view setting.
+// The Tag catalog's own mode: its per-tag counts table or the three record
+// tables. Kept apart from every other report setting.
 var reportCatalogMode = REPORT_CATALOG_MODE_DEFAULT;
 // The Tag matrix's own level: People, Projects or Assignments. Independent of
-// every other report view setting.
+// every other report setting.
 var reportMatrixLevel = REPORT_MATRIX_LEVEL_DEFAULT;
-// The row height and the geometry derived from it. One of the view settings
+// The row height and the geometry derived from it. One of the saved settings
 // kept in the config and restored on load; never written to the plan.
 var rowHeight = ROW_HEIGHT_DEFAULT;
 // The Grid spacing: the drawn width of one day, one value per zoom, so a zoom
-// returns to its own width when it is re-entered. One of the view settings kept
+// returns to its own width when it is re-entered. One of the saved settings kept
 // in the config and restored on load; never written to the plan.
 var gridSpacing = Object.assign({}, GRID_SPACING_DEFAULTS);
 var ftePx = 0;
@@ -374,7 +374,7 @@ var BASE_PX = 1;
 var lastDragAt = 0;
 var showArchived = false;
 // The Minimap: an overview strip of the Timeline's whole period, off by
-// default. One of the view settings kept in the config and restored on load;
+// default. One of the saved settings kept in the config and restored on load;
 // never written to the plan.
 var minimapEnabled = MINIMAP_DEFAULT;
 // The two grid-display choices: the weekend band and the full-height dividers.
@@ -397,19 +397,19 @@ var milestoneRules = false;
 var milestoneMarkList = [];
 // Whether each row draws its availability line: the dashed rule at the height
 // the Person's Availability reaches, on by default so an untouched plan looks
-// exactly as it did. A view setting kept in the config and restored on load,
+// exactly as it did. A saved setting kept in the config and restored on load,
 // like the bands above - never written to the plan. Hiding it hides a mark of
 // a measurement, never the measurement: the row height, the over-allocation
 // band and every figure are drawn from the plan alone.
 var availabilityLines = VIEW_DEFAULTS.availabilityLines;
 // Whether each row draws its Assignment blocks, on by default so an untouched
-// plan looks exactly as it did. A view setting kept in the config and restored
+// plan looks exactly as it did. A saved setting kept in the config and restored
 // on load, like the line above - never written to the plan. With it off no
 // block is built at all rather than drawn and hidden, so the work is still
 // there in every figure and only its drawing is gone.
 var assignmentsVisible = VIEW_DEFAULTS.assignments;
 var gridDividers = true;
-// The Stack rail's folded state: one of the view settings kept in the config
+// The Stack rail's folded state: one of the saved settings kept in the config
 // and restored on load, like Zoom and Row height; never written to the plan.
 var stackCollapsed = STACK_COLLAPSED_DEFAULT;
 // The sort: kept in the config and restored on load, like Zoom and Row height.
@@ -1012,7 +1012,7 @@ function drawRows() {
 }
 
 /*
- * The small link glyph a linked record wears in the plan view. It is drawn in
+ * The small link glyph a linked record wears on the Plan page. It is drawn in
  * currentColor so inside a block it takes the block label's ink and in the rail
  * the row's ink, and about the label's own font height (1em, with the gap
  * beside it .25em - ADO_MARK_EM is the room both take). Decorative: the words
@@ -1779,7 +1779,7 @@ function personRowAt(x, y) {
 // rail, the People column of row headers, the grid of Person rows, or none of
 // them. The rail and the People column count whole, not only their rows, because
 // a Project and a Person both need no target position. A report has no grid rows
-// and lists views rather than Projects, so it is none of them.
+// and lists reports rather than Projects, so it is none of them.
 function clipboardSurfaceAt(x, y) {
   if (isReport) return null;
   var node = document.elementFromPoint(x, y);
@@ -5049,7 +5049,7 @@ function initGridSpacing() {
 
 /* --- Stack rail collapse ------------------------------------------------- */
 
-// The Stack rail's folded state is a view setting for the session only. This
+// The Stack rail's folded state is a saved setting for the session only. This
 // applies it: the board gains the collapsed track, the toggle announces the
 // action and state it now has, the chevron turns to point the way the rail
 // will move, and the match count appears only while folded and filtered. It
@@ -5059,7 +5059,7 @@ function syncStackToggle() {
   var collapsed = stackCollapsed;
   boardEl.classList.toggle("is-collapsed", collapsed);
   // The toggle names the panel it folds, read from the panel's own label, so
-  // the grid says Projects and a report says its views.
+  // the grid says Projects and a report says its reports.
   var panel = stackPanel ? stackPanel.getAttribute("aria-label") : null;
   stackToggle.setAttribute("aria-expanded", stackToggleExpanded(collapsed) ? "true" : "false");
   stackToggle.setAttribute("aria-label", stackToggleLabel(collapsed, panel));
@@ -5095,7 +5095,7 @@ function initStackToggle() {
 
 /* --- the Minimap --------------------------------------------------------- */
 
-// The overview strip is a view setting for the session only. It is drawn over
+// The overview strip is a saved setting for the session only. It is drawn over
 // the grid's bottom-right corner and is its own surface: a press on it - to
 // drag the highlighted window or to move the view - never reaches the grid
 // underneath, and the grid's own presses never reach it.
@@ -5342,7 +5342,7 @@ function reportNumCell(value) {
   return { text: reportFigure(value), cls: "report-table__num" };
 }
 
-// A whole-number count, as the Tags Catalog prints one, or the dash a level a
+// A whole-number count, as the Tag catalog prints one, or the dash a level a
 // tag never appears at reads as. Never a 0 there: a 0 under People for a
 // project-only tag would read as a fault rather than as the fact it is.
 function reportCountCell(value) {
@@ -5652,13 +5652,13 @@ function reportLegend(items) {
 
 /* --- the report page ----------------------------------------------------- */
 
-/* The report's own content: one of its six views at a time, from the plan the
+/* The report's own content: one of its six reports at a time, from the plan the
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
  * writes is the tags a tag view does not list - the shared chips' choice,
  * stored in the plan like the holidays. The rail is drawn beside it and lists
- * those six views - the plan's own panel, folded by the same control and
+ * those six reports - the plan's own panel, folded by the same control and
  * remembering the same collapsed state. */
 function renderReport() {
   tl.classList.add("is-report");
@@ -5747,7 +5747,7 @@ function selectReportView(key, pressedWithKeyboard) {
   persistView();
 }
 
-// A merged report view's two lean segmented switches: the measure first
+// A merged report's two lean report controls: Measure first
 // (FTE-days or Allocation), then Table or Area. Both wear the Plan/Report
 // switch's shape at the chip row's compact type and wrap together on narrow
 // widths. Each is a group of native buttons carrying its pressed state, so
@@ -5757,6 +5757,7 @@ function reportModeSwitch(label, attr, entries, active, onSelect) {
   if (entries.length !== 2) group.classList.add("report-mode--" + entries.length);
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", label);
+  group.setAttribute("title", label);
   entries.forEach(function (entry) {
     var btn = el("button", "report-mode__btn");
     btn.type = "button";
@@ -5776,7 +5777,7 @@ function reportTagMeasureSwitch() {
 }
 
 function reportTagModeSwitch() {
-  return reportModeSwitch("Table or area plot", "data-mode",
+  return reportModeSwitch("Display", "data-mode",
     [["table", "Table"], ["area", "Area"]],
     reportTagMode, selectReportTagMode);
 }
@@ -5803,7 +5804,7 @@ function reportProjectMeasureSwitch() {
 }
 
 function reportProjectModeSwitch() {
-  return reportModeSwitch("Table or area plot", "data-mode",
+  return reportModeSwitch("Display", "data-mode",
     [["table", "Table"], ["area", "Area"]],
     reportProjectMode, selectReportProjectMode);
 }
@@ -5823,7 +5824,7 @@ function reportPersonControls() {
 }
 
 function reportCatalogModeSwitch() {
-  return reportModeSwitch("Catalog mode", "data-catalog-mode",
+  return reportModeSwitch("Rows", "data-catalog-mode",
     [["tag", "By tag"], ["record", "By record"]],
     reportCatalogMode, selectReportCatalogMode);
 }
@@ -5833,7 +5834,7 @@ function reportCatalogControls() {
 }
 
 function reportMatrixLevelSwitch() {
-  return reportModeSwitch("Tag level", "data-matrix-level",
+  return reportModeSwitch("Level", "data-matrix-level",
     [["people", "People"], ["projects", "Projects"], ["assignments", "Assignments"]],
     reportMatrixLevel, selectReportMatrixLevel);
 }
@@ -5842,7 +5843,7 @@ function reportMatrixControls() {
   return reportSwitchGroup(reportMatrixLevelSwitch());
 }
 
-// A press remembers the choice as the report's own view setting, so a reload or
+// A press remembers the choice as the report's own report setting, so a reload or
 // a return from the plan resumes it. Only a keyboard press has focus put back:
 // the redraw replaces the button that was pressed.
 function selectReportTagMeasure(measure, pressedWithKeyboard) {
@@ -5934,7 +5935,7 @@ function reportBucketWord() {
   return reportBucketLabel(reportZoom).toLowerCase();
 }
 
-/* --- the six views ------------------------------------------------------ */
+/* --- the six reports ---------------------------------------------------- */
 
 // The view the selection names. Each builder draws one section under the panel
 // entry's own label, so the panel and the content can never say different
@@ -6682,7 +6683,7 @@ function reportMatrixEntries(entries) {
   return { node: box };
 }
 
-// The Tags Catalog's clear states in By record mode: nothing ticked, or a
+// The Tag catalog's clear states in By record mode: nothing ticked, or a
 // selection matching no record the view leaves. Neither draws record tables, so
 // the line says which state the view is in rather than inventing rows.
 function reportCatalogEmpty(state) {
@@ -6730,7 +6731,7 @@ function reportCatalogRecords(model) {
   }
 
   function emptyRow(level, span) {
-    var text = filter.active ? "No matching " + level + "." : "No " + level + " in this view.";
+    var text = filter.active ? "No matching " + level + "." : "No " + level + " in this report.";
     return { cells: [{ text: text, cls: "report-table__empty", colSpan: span }] };
   }
 
@@ -6782,7 +6783,7 @@ function reportCatalogRecords(model) {
   return stack;
 }
 
-// Tags Catalog: one row per tag in use at any of the three levels, with how many
+// Tag catalog: one row per tag in use at any of the three levels, with how many
 // live records carry it at each, so a tag's level profile is one line rather
 // than three views, under the By tag mode. The By record mode draws the same
 // view's records instead: one table card per level, one row per record, every
@@ -6942,7 +6943,7 @@ function reportTagMatrixSection(model) {
 function reportMatrixNoTags(level) {
   var note = el("p", "report__note");
   note.textContent = "No " + (level === "people" ? "people" :
-    level === "projects" ? "project" : "assignment") + " tags in this view.";
+    level === "projects" ? "project" : "assignment") + " tags in this report.";
   return note;
 }
 
@@ -6956,7 +6957,7 @@ function render(opts) {
   tl.innerHTML = "";
   resetAreaCharts();
   // The plan's rail holds Projects and is emptied before its list is redrawn.
-  // A report's rail holds views rather than Projects, so it has nothing here.
+  // A report's rail holds reports rather than Projects, so it has nothing here.
   if (stackList) stackList.innerHTML = "";
   indexData();
   contextEl.textContent = rangeLabel(data.range.start, data.range.end);
@@ -7546,7 +7547,7 @@ function buildSortControl(kind) {
 
 function initSortControls() {
   // The sort is the grid's: it orders the Rail's Projects and the People
-  // column. A report's rail lists views, and its pivots read the sort the plan
+  // column. A report's rail lists reports, and its pivots read the sort the plan
   // stored, so a report mounts no sort control at all.
   if (isReport) return;
   var stackHead = document.querySelector(".stack__head");
@@ -7565,7 +7566,7 @@ function initSortControls() {
 
 /* --- view state ---------------------------------------------------------- */
 
-// The view settings in the shape public/lib/view.mjs owns, read from the
+// The saved settings in the shape public/lib/view.mjs owns, read from the
 // interface's own state, which every setter keeps in step.
 function currentView() {
   return {
@@ -7660,9 +7661,9 @@ function persistView() {
   });
 }
 
-// Reset view: every view setting back to the default the app ships with, in
+// Reset view: every saved setting back to the default the app ships with, in
 // one action. The plan path and the Filter are deliberately left alone, and so
-// is the Marker's date - only its visibility is a view setting - which is why
+// is the Marker's date - only its visibility is a saved setting - which is why
 // the owner named it Reset view rather than Reset config.
 function resetView() {
   adoptView(VIEW_DEFAULTS);
@@ -7827,7 +7828,7 @@ function setMinimapEnabled(on) {
 
 // The Marker's visibility is a view change in the same shape: it draws or
 // removes the line and its date chip, and stores the new view. The Marker's
-// date is not a view setting, so the figures go on reading the day it sits on
+// date is not a saved setting, so the figures go on reading the day it sits on
 // whether or not the line is drawn.
 function setMarkerVisible(on) {
   markerVisible = on === true;
@@ -7897,7 +7898,7 @@ function setPalette(name) {
   persistView();
 }
 
-// The palette is one of the stored view settings, adopted before the first
+// The palette is one of the stored saved settings, adopted before the first
 // draw; this only puts it on the root for the CSS to read.
 function initPalette() {
   root.setAttribute("data-palette", activePalette);

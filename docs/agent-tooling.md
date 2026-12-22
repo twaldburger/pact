@@ -285,41 +285,42 @@ error for all three before any work item is read.
 Two commands are about neither the plan nor its figures but how the app draws
 it. Both read the running app, because the display settings live there.
 
-- `view` prints the View settings - the Zoom and each zoom's Grid spacing, the
+- `view` prints the Saved settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
-  is folded, the report's zoom, which of its six views is showing, each
-  merged view's own measure (`fte` or `allocation`) and the display mode
-  (`table` or `area`) of the two merged views that have one - `By project`'s,
-  `By person`'s and `By tag`'s measures stored apart from each other, and `By
-  project`'s mode apart from `By tag`'s, with `By person` Table-only - the Tags
-  Catalog's own mode (`tag` or `record`), the Tag matrix's own level (`people`,
-  `projects` or `assignments`), the two
-  sort orders - the
-  plan period, Step and sprint cadence they rest on, and the URL the app serves
-  on, so a reader knows where to open. A config still naming the old separate
-  `allocation-by-tag` view reads as `By tag` in `allocation` measure, one
-  still naming `allocation-by-person` reads as `By person` in `allocation`
-  measure, and one still naming `tags-by-person` reads as the `Tag matrix` on
-  its People level.
+  is folded, and the two sort orders - together with the report settings: the
+  report's zoom, which of its six reports is showing, each
+  merged report's Measure (`fte` or `allocation`) and Display
+  (`table` or `area`) - `By project report`'s, `By person report`'s and
+  `By tag report`'s Measure settings stored apart from each other, and `By
+  project report`'s Display apart from `By tag report`'s, with `By person
+  report` Table-only - the Tag catalog report's Rows (`tag` or `record`), the
+  Tag matrix report's Level (`people`, `projects` or `assignments`), the plan
+  period, Step and sprint cadence they rest on, and the URL the app serves on,
+  so a reader knows where to open. A config still naming the old separate
+  `allocation-by-tag` view reads as `By tag report` in `allocation` Measure, one
+  still naming `allocation-by-person` reads as `By person report` in `allocation`
+  Measure, and one still naming `tags-by-person` reads as the `Tag matrix
+  report` on its People Level.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The
   Block label is written as
   `view set blockLabel <project|assignment|both|none>` - an explicit value, never
   a cycle, because a command line has room to say which one it means. `none` (or
-  the menu label `No labels`) draws no block labels at all. The `By tag` view's
-  measure is `view set reportTagMeasure <fte|allocation>` and its display mode
-  is `view set reportTagMode <table|area>`; the `By project` view's are
+  the menu label `No labels`) draws no block labels at all. The `By tag report`'s
+  Measure is `view set reportTagMeasure <fte|allocation>` and its Display is
+  `view set reportTagMode <table|area>`; the `By project report`'s are
   `view set reportProjectMeasure <fte|allocation>` and
-  `view set reportProjectMode <table|area>`; the Tags Catalog's mode is
+  `view set reportProjectMode <table|area>`; the Tag catalog report's Rows is
   `view set reportCatalogMode <tag|record>`, defaulting to `tag` and falling
-  back to it for an unknown stored value; and the Tag matrix's level is
+  back to it for an unknown stored value; and the Tag matrix report's Level is
   `view set reportMatrixLevel <people|projects|assignments>`, defaulting to
-  `people` and falling back to it for an unknown stored value. Each view's
-  settings are independent, the two merged views' measures are independent of
-  each other, and the Tags Catalog's mode and the Tag matrix's level are
-  independent of every other setting. The old `Tags by person` view key and
-  label are accepted where a report view is chosen and read as the Tag matrix.
+  `people` and falling back to it for an unknown stored value. Each report's
+  settings are independent, the two merged reports' Measures are independent of
+  each other, and the Tag catalog report's Rows and the Tag matrix report's
+  Level are independent of every other setting. The old `Tags by person` report
+  key and label are accepted where a report is chosen and read as the Tag
+  matrix report; the earlier labels without `report` are accepted too.
 
 Neither touches a plan record, a figure, or anything that deletes.
 
@@ -397,7 +398,7 @@ a connection set up as well, which the refusal names.
 | `ado import <id>...`             | import work items, one at a time                        | the app and ADO               |
 | `ado sync`                       | compare every linked work item, and apply what agrees   | the app and ADO               |
 | `view`                           | how the app is displaying the plan, and where it serves | the app, reading only         |
-| `view set <key> <value>`         | change one View setting                                 | the app                       |
+| `view set <key> <value>`         | change one Saved setting                                | the app                       |
 <!-- command-table:end -->
 
 The options a command takes, the JSON keys its `--json` answer carries, and the

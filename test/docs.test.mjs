@@ -3,8 +3,8 @@
  *
  * A feature reference rots the moment a capability is added and nobody writes
  * it up, because nothing fails when that happens. What is checked here is that
- * every capability listed in `public/lib/options.mjs` and every view listed in
- * `public/lib/report-views.mjs` names a section of `docs/features.md`; that
+ * every capability listed in `public/lib/options.mjs` and every report listed
+ * in `public/lib/report-views.mjs` names a section of `docs/features.md`; that
  * `docs/index.md` lists every page under `docs/` and resolves; and that every
  * page carries the frontmatter the standard requires (`type`, `title` and
  * `description`).
@@ -26,7 +26,7 @@
  *
  * Nor can it see a capability the code does not
  * enumerate: the checklist is the Options menu's own label rules and the
- * report's view list, so a surface stated only in prose, or only in
+ * report list, so a surface stated only in prose, or only in
  * `public/app.js`, is invisible here - the rail's fold is one. A capability
  * added to one of those enumerations is caught; one added outside them is not,
  * and no check here will ever notice it.
@@ -108,10 +108,10 @@ const ALIASES = new Map([
   // The Plan file panel and the plan's own file are one section, named for the
   // file and the panel together.
   ["Plan file...", "the plan and its file"],
-  // The report views are documented together, in one section that lists them
+  // The reports are documented together, in one section that lists them
   // all, rather than one section each; the label still has to be listed in that
   // section's own text.
-  ...REPORT_VIEWS.map((view) => [view.label, "the report's views"])
+  ...REPORT_VIEWS.map((report) => [report.label, "the reports"])
 ]);
 
 // A label as the document would write it: the menu's trailing ellipsis says the
@@ -145,12 +145,12 @@ const INLINE_ROWS = [
 ];
 
 // Everything that must be sectioned in the reference: the whole Options menu,
-// row by row, and the report's eight views.
+// row by row, and the six reports.
 function capabilities() {
   return [
     ...menuCapabilities(),
     ...INLINE_ROWS,
-    ...REPORT_VIEWS.map((view) => ({ key: view.key, label: view.label }))
+    ...REPORT_VIEWS.map((report) => ({ key: report.key, label: report.label }))
   ];
 }
 

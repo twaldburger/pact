@@ -140,7 +140,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
       var keysRow = rows[0];
       var tagsRow = rows[rows.length - 1];
       var measure = document.querySelector('.report-mode[aria-label="Measure"]');
-      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var mode = document.querySelector('.report-mode[aria-label="Display"]');
       var controls = document.querySelector('.report-tagcontrols');
       var btns = [].slice.call(mode.querySelectorAll('.report-mode__btn'));
       var measureBtns = [].slice.call(measure.querySelectorAll('.report-mode__btn'));
@@ -335,7 +335,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
       }
       return {
-        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         tableCards: document.querySelectorAll('.report-tagcard').length,
         cards: cards.map(function (c) {
           return {
@@ -385,7 +385,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     await until(browser, chartsFitted(), "the area charts never fitted their card widths after reload");
     const reloaded = await browser.evaluate(`(function () {
       return {
-        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        pressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         charts: document.querySelectorAll('.report-area__chart').length
       };
     })()`);
@@ -503,7 +503,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         svg.focus();
         var readout = svg.querySelector('.report-chart__readout-text');
         var legend = document.querySelector('.report-areagrid .report-area__legend');
-        var mode = document.querySelector('.report-mode[aria-label="Table or area plot"] .report-mode__btn');
+        var mode = document.querySelector('.report-mode[aria-label="Display"] .report-mode__btn');
         var sr = svg.getBoundingClientRect();
         var box = svg.querySelector('.report-chart__readout-box').getBoundingClientRect();
         var rects = ticks.map(function (t) {
@@ -730,7 +730,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
         grid: document.querySelectorAll('.report-areagrid').length,
         mode: !!document.querySelector('.report-tagcontrols'),
         measure: !!document.querySelector('.report-mode[aria-label="Measure"]'),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); })
       };
     })()`);
@@ -805,7 +805,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         .map(function (n) { return n.textContent.trim(); });
       var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
       var measure = document.querySelector('.report-mode[aria-label="Measure"]');
-      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var mode = document.querySelector('.report-mode[aria-label="Display"]');
       var controls = document.querySelector('.report-tagcontrols').getBoundingClientRect();
       var mRect = measure.getBoundingClientRect();
       var pRect = mode.getBoundingClientRect();
@@ -834,11 +834,11 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       };
     })()`);
     assert.equal(initial.nav.length, 6);
-    assert.equal(initial.nav.filter((label) => label === "By tag").length, 1,
-      "the rail should show one By tag entry");
+    assert.equal(initial.nav.filter((label) => label === "By tag report").length, 1,
+      "the rail should show one By tag report entry");
     assert.equal(initial.nav.includes("FTE-days by tag"), false);
     assert.equal(initial.nav.includes("Allocation by tag"), false);
-    assert.equal(initial.current, "By tag");
+    assert.equal(initial.current, "By tag report");
     assert.equal(initial.heading, "FTE-days by tag");
     assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
     assert.deepEqual(initial.measurePressed, ["true", "false"]);
@@ -911,7 +911,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         heading: document.querySelector('.report__heading').textContent,
         sub: document.querySelector('.report__sub').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         cards: cards,
         total: totalRow ? {
           cells: [].slice.call(totalRow.querySelectorAll('td')).map(function (td) { return td.textContent; }),
@@ -1108,7 +1108,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       }
       return {
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         cards: [].slice.call(document.querySelectorAll('.report-area')).map(info)
       };
     })()`);
@@ -1217,7 +1217,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       return {
         heading: document.querySelector('.report__heading').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         ticks: [].slice.call(document.querySelector('.report-area__chart').querySelectorAll('.report-chart__tick'))
           .map(function (t) { return t.textContent; }).filter(function (t) { return /%$/.test(t); })
       };
@@ -1272,14 +1272,14 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         current: current ? current.textContent.trim() : null,
         heading: document.querySelector('.report__heading').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         headers: (function () {
           var card = document.querySelector('.report-tagcard');
           return card ? [].slice.call(card.querySelectorAll('thead th')).map(function (th) { return th.textContent; }) : [];
         })()
       };
     })()`);
-    assert.equal(migrated.current, "By tag");
+    assert.equal(migrated.current, "By tag report");
     assert.equal(migrated.heading, "Allocation by tag");
     assert.deepEqual(migrated.measurePressed, ["false", "true"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
@@ -1301,12 +1301,12 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
   try {
     await openApp(browser, app.base, 1400, 900, ".report-nav__item", "/report.html");
     const views = [
-      ["By project", "FTE-days by project"],
-      ["By person", "FTE-days by person"],
-      ["By tag", "FTE-days by tag"],
-      ["Allocation against capacity", "Allocation against capacity"],
-      ["Tags Catalog", "Tags Catalog"],
-      ["Tag matrix", "Tags by person"]
+      ["By project report", "FTE-days by project"],
+      ["By person report", "FTE-days by person"],
+      ["By tag report", "FTE-days by tag"],
+      ["Allocation against capacity report", "Allocation against capacity report"],
+      ["Tag catalog report", "Tag catalog report"],
+      ["Tag matrix report", "Tags by person"]
     ];
     const subtitles = {};
     for (const [label, heading] of views) {
@@ -1347,7 +1347,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     // The merged page's other measure has its own subtitle, not the FTE-days one.
     await browser.evaluate(`(function () {
       var item = [].slice.call(document.querySelectorAll('.report-nav__item')).find(function (entry) {
-        return entry.querySelector('.stack__name').textContent.trim() === 'By tag';
+        return entry.querySelector('.stack__name').textContent.trim() === 'By tag report';
       });
       item.click();
       return true;
@@ -1683,7 +1683,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         .map(function (n) { return n.textContent.trim(); });
       var current = document.querySelector('.report-nav__item[aria-current] .stack__name');
       var measure = document.querySelector('.report-mode[aria-label="Measure"]');
-      var mode = document.querySelector('.report-mode[aria-label="Table or area plot"]');
+      var mode = document.querySelector('.report-mode[aria-label="Display"]');
       var controls = document.querySelector('.report-tagcontrols');
       var bar = document.querySelector('.report-tagbar');
       var card = document.querySelector('.report-projectcard');
@@ -1714,10 +1714,10 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
       };
     })()`);
     assert.equal(initial.nav.length, 6);
-    assert.equal(initial.nav.filter((label) => label === "By project").length, 1);
+    assert.equal(initial.nav.filter((label) => label === "By project report").length, 1);
     assert.equal(initial.nav.includes("FTE-days by project"), false);
     assert.equal(initial.nav.includes("Allocation by project"), false);
-    assert.equal(initial.current, "By project");
+    assert.equal(initial.current, "By project report");
     assert.equal(initial.heading, "FTE-days by project");
     assert.match(initial.sub, /One row per project/);
     assert.match(initial.sub, /Of plan/);
@@ -1771,7 +1771,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         heading: document.querySelector('.report__heading').textContent,
         sub: document.querySelector('.report__sub').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         titles: [].slice.call(table.querySelectorAll('thead th')).map(function (th) {
           return { text: th.textContent, title: th.title };
         })
@@ -1830,7 +1830,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         heading: document.querySelector('.report__heading').textContent,
         sub: document.querySelector('.report__sub').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         cards: document.querySelectorAll('.report-area').length,
         grids: document.querySelectorAll('.report-areagrid').length,
         tableCards: document.querySelectorAll('.report-projectcard').length,
@@ -1917,7 +1917,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
       var svg = card.querySelector('.report-area__chart');
       return {
         sub: document.querySelector('.report__sub').textContent,
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         cards: document.querySelectorAll('.report-area').length,
         legend: [].slice.call(card.querySelectorAll('.report-area__legend-item')).map(function (i) { return i.textContent.trim(); }),
         ticks: [].slice.call(svg.querySelectorAll('.report-chart__tick')).map(function (t) { return t.textContent; })
@@ -1983,11 +1983,11 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         current: document.querySelector('.report-nav__item[aria-current] .stack__name').textContent.trim(),
         heading: document.querySelector('.report__heading').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         cards: document.querySelectorAll('.report-area').length
       };
     })()`);
-    assert.equal(reloaded.current, "By project");
+    assert.equal(reloaded.current, "By project report");
     assert.equal(reloaded.heading, "Allocation by project");
     assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
     assert.deepEqual(reloaded.modePressed, ["false", "true"]);
@@ -2001,11 +2001,11 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         current: current ? current.textContent.trim() : null,
         heading: document.querySelector('.report__heading').textContent,
         measurePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Measure"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
-        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Table or area plot"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
+        modePressed: [].slice.call(document.querySelectorAll('.report-mode[aria-label="Display"] .report-mode__btn')).map(function (b) { return b.getAttribute('aria-pressed'); }),
         heads: [].slice.call(document.querySelectorAll('.report-projectcard thead th')).map(function (th) { return th.textContent; })
       };
     })()`);
-    assert.equal(migrated.current, "By project");
+    assert.equal(migrated.current, "By project report");
     assert.equal(migrated.heading, "Allocation by project");
     assert.deepEqual(migrated.measurePressed, ["false", "true"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
@@ -2366,7 +2366,7 @@ test("the By project area chart is taller and still fits a laptop viewport", { s
     await openApp(browser, app.base, 1280, 720, ".report-area", "/report.html");
     await until(browser, chartsFitted(), "the By project chart never returned before checking By tag");
     await setProjectFilter(false);
-    await clickNav("By tag");
+    await clickNav("By tag report");
     for (const measure of ["fte", "allocation"]) {
       await clickPage(browser, '.report-mode__btn[data-measure="' + measure + '"]');
       const heading = measure === "fte" ? "FTE-days by tag" : "Allocation by tag";

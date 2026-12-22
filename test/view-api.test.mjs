@@ -296,7 +296,7 @@ test("the By person measure is stored independently of the other merged views'",
   assert.equal("reportPersonMode" in unknown.body, false);
 });
 
-test("the Tags Catalog mode is stored independently of the other view settings", async () => {
+test("the Tag catalog mode is stored independently of the other view settings", async () => {
   const { base } = await server();
   await api(base, "POST", "/api/view", { reportTagMode: "area", reportProjectMode: "area" });
   const stored = await api(base, "POST", "/api/view", { reportCatalogMode: "record" });

@@ -84,7 +84,7 @@ person's time.
   holds a family of values and the plan can be read by client, team or capability
   instead of one project at a time. The Filter narrows the board to whatever
   matches a word, or a named field when a word is not precise enough.
-- **A report of the same numbers.** [Seven views](docs/features.md#the-report) of
+- **A report of the same numbers.** [Six reports](docs/features.md#the-report) of
   a single period: the FTE-days each project, person or tag takes; the same work
   as a share of what the plan offers; and Allocation against capacity, drawn as a
   chart. The report reads the plan rather than re-deriving it, so its figures and
@@ -129,7 +129,7 @@ node --test
 
 Node's built-in test runner, no dependency. The suite covers the API and the
 atomic write, the plan-file and config rules, and the pure rules behind the
-grid, the filter, the panels, sorting and the view state.
+grid, the filter, the panels, sorting and the saved settings.
 
 ## Docs
 

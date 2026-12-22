@@ -14,7 +14,7 @@
  * afterwards, and it skips - saying which piece is missing, never passing on
  * nothing - when the machine has no Chrome or Chromium, or a Node without a
  * WebSocket client. The launch, the page and the waiting for it to draw live in
- * `test-support/browser.mjs`, so the Tags Catalog's measured width uses the
+ * `test-support/browser.mjs`, so the Tag catalog's measured width uses the
  * same browser rather than a second copy of it.
  */
 import test, { after } from "node:test";

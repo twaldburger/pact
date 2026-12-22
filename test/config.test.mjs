@@ -174,7 +174,7 @@ test("the by-tag display mode round-trips through the config, and Reset view res
   assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMode, "table");
 });
 
-test("the Tags Catalog mode round-trips through the config, and Reset view restores By tag", () => {
+test("the Tag catalog mode round-trips through the config, and Reset view restores By tag", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);
   writeView(file, { reportCatalogMode: "record" });

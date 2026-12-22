@@ -354,7 +354,7 @@ test("the By project chooser matches By tag and shares its stored selection", { 
     }, "the project chooser did not store the shared off list");
 
     // The same chip states in By tag: one stored choice, read the same way.
-    await clickNav(browser, "By tag");
+    await clickNav(browser, "By tag report");
     await until(browser, "!!document.querySelector('.report-tagcards')", "By tag never drew");
     const byTagStates = await chipStates(browser);
     assert.deepEqual(byTagStates, oneOff, "By tag and By project do not show the same selection");
@@ -364,7 +364,7 @@ test("the By project chooser matches By tag and shares its stored selection", { 
       const raw = JSON.parse(fs.readFileSync(app.planFile, "utf8"));
       return raw.tagSplit && raw.tagSplit.off && raw.tagSplit.off.slice().sort().join(",") === "Review,api:Solar";
     }, "By tag did not update the shared off list");
-    await clickNav(browser, "By project");
+    await clickNav(browser, "By project report");
     await until(browser, "!!document.querySelector('.report-projectcard')", "By project never returned");
     const afterByTag = await chipStates(browser);
     assert.equal(tagState(afterByTag, "Review"), "off");
