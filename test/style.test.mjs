@@ -379,6 +379,37 @@ test("the Look in button reserves one width and ellipsises a long summary", () =
   assert.match(STYLE, /--scope-w:\s*[^;]+;/);
 });
 
+// The Filter input has to hold the longest term a person types - `person tag:
+// function: Business Analyst` (38 characters) - whole, without scrolling under
+// the caret. Measured in 13px Archivo medium (the bar's --fs-data and --fw-ui),
+// that sample is 225.13px of text; the input's 16rem box leaves 240px of
+// editable text after its 8px side padding, about 15px of slack. A wider bar
+// must not push the page sideways, so the top bar keeps its own scroller.
+const INPUT = STYLE.match(/\.filter__input\s*\{([^}]*)\}/);
+const TOPBAR = STYLE.match(/\n\.topbar\s*\{([^}]*)\}/);
+const SAMPLE_W = 225.13;
+
+function remToPx(value) {
+  const found = /^([0-9.]+)rem$/.exec(value);
+  assert.ok(found, value + " is not a rem length");
+  return Number(found[1]) * 16;
+}
+
+test("the Filter input holds a long typed term and the bar keeps it off the page", () => {
+  assert.ok(INPUT, "the .filter__input rule is missing");
+  const box = remToPx(declaration(INPUT[1], "width"));
+  assert.equal(declaration(INPUT[1], "padding"), "0 var(--sp-3)");
+  const pad = 2 * remToPx(STYLE.match(/--sp-3:\s*([^;]+);/)[1]);
+  const textArea = box - pad;
+  assert.ok(textArea >= SAMPLE_W + 10,
+    "the input offers " + textArea + "px of text for a " + SAMPLE_W + "px sample");
+  assert.ok(textArea <= SAMPLE_W + 60,
+    "the input was widened past the sample to " + textArea + "px of text for " + SAMPLE_W + "px");
+  assert.ok(TOPBAR, "the .topbar rule is missing");
+  assert.equal(declaration(TOPBAR[1], "overflow-x"), "auto",
+    "the top bar has no scroller of its own, so an over-wide bar would widen the page");
+});
+
 /* --- the Panels' bound to the viewport ----------------------------------- */
 
 // A panel is fixed and used to grow with its body, so the Sprints panel's
