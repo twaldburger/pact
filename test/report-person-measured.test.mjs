@@ -1,7 +1,8 @@
 /*
  * The merged By person view measured in a browser: one rail entry and one
  * Table-only section under its own remembered measure, compact shared columns,
- * the People-tag chooser sharing its selection with Tags by person, the
+ * the People-tag chooser sharing its selection with the Tag matrix's People
+ * level, the
  * allow-list filter and its filtered totals, both clear states, and a header
  * whose measure switch is top-aligned with the title and right-aligned with the
  * table content while the chooser takes its own full-width row below.
@@ -231,7 +232,7 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
       };
     })()`);
     assert.deepEqual(initial.nav, [
-      "By project", "By person", "By tag", "Allocation against capacity", "Tags Catalog", "Tags by person"
+      "By project", "By person", "By tag", "Allocation against capacity", "Tags Catalog", "Tag matrix"
     ]);
     assert.equal(initial.current, "By person");
     assert.equal(initial.heading, "FTE-days by person");
@@ -344,9 +345,9 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
       return raw.view && raw.view.reportPersonMeasure === "allocation";
     }, "the By person measure was not stored as a view setting");
 
-    /* --- the shared choice reaches Tags by person and back ---------------- */
-    await clickNav(browser, "Tags by person");
-    await until(browser, "!!document.querySelector('.report-table--coverage')", "Tags by person never drew");
+    /* --- the shared choice reaches the Tag matrix and back ----------------- */
+    await clickNav(browser, "Tag matrix");
+    await until(browser, "!!document.querySelector('.report-table--coverage')", "the Tag matrix never drew");
     const byTagStates = await chipStates(browser);
     assert.deepEqual(byTagStates, await chipStates(browser));
     assert.equal(byTagStates.tags.find((c) => c.text === "skill:Python").state, "on");
@@ -354,12 +355,12 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
     assert.equal(byTagStates.tags.find((c) => c.text === "team:Ops").state, "off");
     const tagColumns = await browser.evaluate(`[].slice.call(document.querySelectorAll('.report-table--coverage thead th')).map(function (th) { return th.textContent; })`);
     assert.deepEqual(tagColumns, ["Person", "skill"]);
-    // A tick in Tags by person reaches By person's chips and rows in turn.
+    // A tick in the Tag matrix reaches By person's chips and rows in turn.
     await clickChipByText(browser, ".report-tags--tags", "team:Ops");
     await waitNode(async () => {
       const raw = JSON.parse(fs.readFileSync(path.join(path.dirname(app.configFile), "plan.json"), "utf8"));
       return raw.tagSplit && raw.tagSplit.off && raw.tagSplit.off.slice().sort().join(",") === "team:Core";
-    }, "Tags by person did not update the shared off list");
+    }, "the Tag matrix did not update the shared off list");
     await clickNav(browser, "By person");
     await until(browser, "!!document.querySelector('.report-personcard')", "By person never returned");
     const back = await personTable(browser);

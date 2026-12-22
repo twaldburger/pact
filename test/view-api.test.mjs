@@ -77,6 +77,7 @@ test("a changed view is stored and read back", async () => {
     reportProjectMode: "area",
     reportPersonMeasure: "allocation",
     reportCatalogMode: "record",
+    reportMatrixLevel: "assignments",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
     weekends: true,
@@ -306,6 +307,27 @@ test("the Tags Catalog mode is stored independently of the other view settings",
   assert.equal(unknown.body.reportCatalogMode, "tag");
   assert.equal(unknown.body.reportTagMode, "area");
   assert.equal(unknown.body.reportProjectMode, "area");
+});
+
+test("the Tag matrix level is stored independently of the other view settings", async () => {
+  const { base } = await server();
+  await api(base, "POST", "/api/view", { reportTagMode: "area", reportCatalogMode: "record" });
+  const stored = await api(base, "POST", "/api/view", { reportMatrixLevel: "projects" });
+  assert.equal(stored.body.reportMatrixLevel, "projects");
+  assert.equal(stored.body.reportTagMode, "area");
+  assert.equal(stored.body.reportCatalogMode, "record");
+  const unknown = await api(base, "POST", "/api/view", { reportMatrixLevel: "teams" });
+  assert.equal(unknown.body.reportMatrixLevel, "people");
+  assert.equal(unknown.body.reportTagMode, "area");
+  assert.equal(unknown.body.reportCatalogMode, "record");
+});
+
+test("a stored old Tags by person view opens the Tag matrix", async () => {
+  const { base, configFile } = await server();
+  fs.writeFileSync(configFile, JSON.stringify({ view: { reportView: "tags-by-person" } }, null, 2) + "\n");
+  const read = await api(base, "GET", "/api/view");
+  assert.equal(read.body.reportView, "tag-matrix");
+  assert.equal(read.body.reportMatrixLevel, "people");
 });
 
 test("the By project measure and mode are stored independently of By tag's", async () => {

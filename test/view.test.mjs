@@ -14,7 +14,7 @@ import {
 import { PALETTE_DEFAULT } from "../public/lib/palette.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "../public/lib/stack.mjs";
 import { MINIMAP_DEFAULT } from "../public/lib/minimap.mjs";
-import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES, REPORT_PERSON_MEASURE_DEFAULT, REPORT_PERSON_MEASURES, REPORT_CATALOG_MODE_DEFAULT, REPORT_CATALOG_MODES } from "../public/lib/report-views.mjs";
+import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES, REPORT_PERSON_MEASURE_DEFAULT, REPORT_PERSON_MEASURES, REPORT_CATALOG_MODE_DEFAULT, REPORT_CATALOG_MODES, REPORT_MATRIX_LEVEL_DEFAULT, REPORT_MATRIX_LEVELS } from "../public/lib/report-views.mjs";
 import { ASCENDING, DESCENDING } from "../public/lib/sort.mjs";
 
 /* --- the defaults --------------------------------------------------------- */
@@ -30,6 +30,7 @@ test("the defaults are exactly what the app shipped with", () => {
     reportProjectMode: "table",
     reportPersonMeasure: "fte",
     reportCatalogMode: "tag",
+    reportMatrixLevel: "people",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
     weekends: false,
@@ -77,6 +78,10 @@ test("the defaults are exactly what the app shipped with", () => {
   assert.equal(VIEW_DEFAULTS.reportCatalogMode, REPORT_CATALOG_MODE_DEFAULT);
   assert.equal(REPORT_CATALOG_MODE_DEFAULT, "tag");
   assert.deepEqual([...REPORT_CATALOG_MODES], ["tag", "record"]);
+  // The Tag matrix opens on its People level.
+  assert.equal(VIEW_DEFAULTS.reportMatrixLevel, REPORT_MATRIX_LEVEL_DEFAULT);
+  assert.equal(REPORT_MATRIX_LEVEL_DEFAULT, "people");
+  assert.deepEqual([...REPORT_MATRIX_LEVELS], ["people", "projects", "assignments"]);
   // A report opens on its first view.
   assert.equal(REPORT_VIEW_DEFAULT, REPORT_VIEWS[0].key);
 });
@@ -93,6 +98,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       reportProjectMode: "table",
       reportPersonMeasure: "fte",
       reportCatalogMode: "tag",
+      reportMatrixLevel: "people",
       rowHeight: 48,
       gridSpacing: { day: 44, week: 16, sprint: 8, month: 5 },
       weekends: false,
@@ -138,6 +144,7 @@ test("every key survives a normalise at a non-default value", () => {
     reportProjectMode: "area",
     reportPersonMeasure: "allocation",
     reportCatalogMode: "record",
+    reportMatrixLevel: "assignments",
     rowHeight: 120,
     gridSpacing: { day: 48, week: 30, sprint: 2, month: 7 },
     weekends: true,
@@ -277,6 +284,29 @@ test("the Tags Catalog mode round-trips independently, and an unknown value fall
   assert.equal(apart.reportPersonMeasure, "allocation");
 });
 
+test("the Tag matrix level round-trips independently, and an unknown value falls back to People", () => {
+  ["people", "projects", "assignments"].forEach((level) => {
+    assert.equal(normalizeView({ reportMatrixLevel: level }).reportMatrixLevel, level);
+  });
+  ["person", "", null, 0, "PROJECTS"].forEach((bad) => {
+    assert.equal(normalizeView({ reportMatrixLevel: bad }).reportMatrixLevel, "people", String(bad));
+  });
+  const apart = normalizeView({
+    reportMatrixLevel: "projects",
+    reportCatalogMode: "record",
+    reportTagMode: "area",
+    reportProjectMode: "area",
+    reportPersonMeasure: "allocation"
+  });
+  assert.equal(apart.reportMatrixLevel, "projects");
+  assert.equal(apart.reportCatalogMode, "record");
+  assert.equal(apart.reportTagMode, "area");
+  assert.equal(apart.reportProjectMode, "area");
+  assert.equal(apart.reportPersonMeasure, "allocation");
+  // A stored old Tags by person selection opens the Tag matrix.
+  assert.equal(normalizeView({ reportView: "tags-by-person" }).reportView, "tag-matrix");
+});
+
 test("every Block label setting round-trips, including No labels", () => {
   ["project", "assignment", "both", "none"].forEach((name) => {
     assert.equal(normalizeView({ blockLabel: name }).blockLabel, name);
@@ -350,6 +380,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     reportProjectMode: "table",
     reportPersonMeasure: "fte",
     reportCatalogMode: "tag",
+    reportMatrixLevel: "people",
     rowHeight: 48,
     gridSpacing: { day: 44, week: 30, sprint: 8, month: 7 },
     weekends: false,

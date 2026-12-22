@@ -292,13 +292,15 @@ it. Both read the running app, because the display settings live there.
   (`table` or `area`) of the two merged views that have one - `By project`'s,
   `By person`'s and `By tag`'s measures stored apart from each other, and `By
   project`'s mode apart from `By tag`'s, with `By person` Table-only - the Tags
-  Catalog's own mode (`tag` or `record`), the two
+  Catalog's own mode (`tag` or `record`), the Tag matrix's own level (`people`,
+  `projects` or `assignments`), the two
   sort orders - the
   plan period, Step and sprint cadence they rest on, and the URL the app serves
   on, so a reader knows where to open. A config still naming the old separate
-  `allocation-by-tag` view reads as `By tag` in `allocation` measure, and one
+  `allocation-by-tag` view reads as `By tag` in `allocation` measure, one
   still naming `allocation-by-person` reads as `By person` in `allocation`
-  measure.
+  measure, and one still naming `tags-by-person` reads as the `Tag matrix` on
+  its People level.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The
@@ -309,11 +311,15 @@ it. Both read the running app, because the display settings live there.
   measure is `view set reportTagMeasure <fte|allocation>` and its display mode
   is `view set reportTagMode <table|area>`; the `By project` view's are
   `view set reportProjectMeasure <fte|allocation>` and
-  `view set reportProjectMode <table|area>`; and the Tags Catalog's mode is
+  `view set reportProjectMode <table|area>`; the Tags Catalog's mode is
   `view set reportCatalogMode <tag|record>`, defaulting to `tag` and falling
-  back to it for an unknown stored value. Each view's settings are independent,
-  the two merged views' measures are independent of each other, and the Tags
-  Catalog's mode is independent of every other setting.
+  back to it for an unknown stored value; and the Tag matrix's level is
+  `view set reportMatrixLevel <people|projects|assignments>`, defaulting to
+  `people` and falling back to it for an unknown stored value. Each view's
+  settings are independent, the two merged views' measures are independent of
+  each other, and the Tags Catalog's mode and the Tag matrix's level are
+  independent of every other setting. The old `Tags by person` view key and
+  label are accepted where a report view is chosen and read as the Tag matrix.
 
 Neither touches a plan record, a figure, or anything that deletes.
 

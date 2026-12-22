@@ -31,7 +31,7 @@ function tagList(key, prefix, count) {
 function fixturePlan() {
   const peopleTags = tagList("team", "Group", 20).concat(tagList("skill", "PersonSkill", 20));
   const projectTags = tagList("service", "Service", 20).concat(tagList("api", "ProjectApi", 20));
-  const assignmentTags = tagList("task", "Task", 10);
+  const assignmentTags = tagList("task", "Task", 60);
   return {
     range: { start: "2026-01-01", end: "2026-01-31" },
     step: 10,
@@ -47,9 +47,9 @@ function fixturePlan() {
     ],
     assignments: [
       { id: "a1", projectId: "atlas", personId: "anna", name: "First",
-        start: "2026-01-01", end: "2026-01-31", share: 50, tags: assignmentTags.slice(0, 5), note: "" },
+        start: "2026-01-01", end: "2026-01-31", share: 50, tags: assignmentTags.slice(0, 30), note: "" },
       { id: "a2", projectId: "borealis", personId: "ben", name: "Second",
-        start: "2026-01-01", end: "2026-01-31", share: 50, tags: assignmentTags.slice(5), note: "" }
+        start: "2026-01-01", end: "2026-01-31", share: 50, tags: assignmentTags.slice(30), note: "" }
     ],
     holidays: [],
     milestones: [],
@@ -149,7 +149,11 @@ const CASES = [
   { label: "Tags Catalog By tag", nav: "Tags Catalog", wait: ".report-table--catalog", content: ".report-table--catalog" },
   { label: "Tags Catalog By record", nav: "Tags Catalog", wait: ".report-recordcards", content: ".report-recordcards",
     before: '.report-mode__btn[data-catalog-mode="record"]' },
-  { label: "Tags by person", nav: "Tags by person", wait: ".report-table--coverage", content: ".report-table--coverage" }
+  { label: "Tag matrix People", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage" },
+  { label: "Tag matrix Projects", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage",
+    before: '.report-mode__btn[data-matrix-level="projects"]' },
+  { label: "Tag matrix Assignments", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage",
+    before: '.report-mode__btn[data-matrix-level="assignments"]' }
 ];
 
 test("the Tags chooser caps at three chip rows with Keys fixed in every report view", { skip: SKIP }, async () => {

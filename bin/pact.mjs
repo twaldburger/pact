@@ -767,7 +767,7 @@ The view, and how it looks
   zoom, which of its six views is showing, each merged view's own measure
   and display mode - By project's and By tag's stored separately, and By
   person's measure stored apart from both, since it is Table-only - the Tags
-  Catalog's own mode, and the two
+  Catalog's own mode, the Tag matrix's own level, and the two
   sort orders - and
   the plan-level settings a display rests on: the plan's period, its Step and
   its sprint cadence. It also prints the URL the app serves on, so an agent that
@@ -785,7 +785,7 @@ The view, and how it looks
   the tool reads the current value, shows the change, and sends the one key. The
   keys it writes are zoom, reportZoom, reportView, reportTagMeasure,
   reportTagMode, reportProjectMeasure, reportProjectMode, reportPersonMeasure,
-  reportCatalogMode,
+  reportCatalogMode, reportMatrixLevel,
   rowHeight,
   gridSpacing.day, gridSpacing.week, gridSpacing.sprint, gridSpacing.month,
   weekends, holidays,
@@ -797,7 +797,8 @@ The view, and how it looks
   label - an explicit value, never a cycle - a report view's key or the label it
   wears, fte or allocation for the By tag, By project or By person measure,
   table or area for the By tag or By project display mode, tag or record for the
-  Tags Catalog mode, and a sort key by its
+  Tags Catalog mode, people, projects or assignments for the Tag matrix level,
+  and a sort key by its
   name or label with an optional direction - or none. An
   unknown key, or a value the app would refuse or silently store as something
   else, is an error naming what it does take.
@@ -3653,7 +3654,7 @@ function renderView(data) {
       ", by-project " + view.reportProjectMeasure + ", " + view.reportProjectMode +
       ", by-person " + view.reportPersonMeasure +
       ", by-tag " + view.reportTagMeasure + ", " + view.reportTagMode +
-      ", catalog " + view.reportCatalogMode],
+      ", catalog " + view.reportCatalogMode + ", matrix " + view.reportMatrixLevel],
     ["Sort", "projects: " + sortText("projects", view.sort.projects) + ", people: " +
       sortText("people", view.sort.people)],
     ["Rail", view.stackCollapsed ? "folded away" : "open"]

@@ -258,7 +258,7 @@ test("one view is drawn at a time, and the selection decides which", () => {
     APP.indexOf("// The bucket headings every matrix shares"));
   assert.ok(chooser.length > 0, "reportViewSection is missing");
   ["by-person", "by-tag",
-    "allocation", "tags-catalog", "tags-by-person"].forEach((key) => {
+    "allocation", "tags-catalog", "tag-matrix"].forEach((key) => {
     assert.match(chooser, new RegExp(`reportView === "${key}"`), key + " has no section");
   });
   assert.doesNotMatch(chooser, /allocation-by-project/);
@@ -297,9 +297,8 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
     tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), sub, reportCatalogControls())',
     // The matrix's two figures lead, so the counts sit above the table rather
     // than in a foot: the sentence then names what a dash is.
-    tagsByPerson: 'reportSection(reportViewLabel("tags-by-person"), ' +
-      'matrix.people + " people, " + matrix.tags + " tags; one row per person, one column " + ' +
-      '"per tag key the tags carry, and a dash is a person carrying no tag with that key.")'
+    tagMatrix: 'reportSection(reportViewHeading("tag-matrix", null, level), sub, ' +
+      'reportMatrixControls())'
   };
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
@@ -378,11 +377,11 @@ test("the line under the content says absences are left out, on the views it is 
     assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(figures[name]),
       name + " puts the absences line above its content");
   });
-  // Tags by person counts carriers of tags, not figures net of absences, so it
-  // carries no line.
-  const tagsByPerson = functionSource(APP, "reportTagsByPersonSection");
-  assert.ok(tagsByPerson.length > 0, "reportTagsByPersonSection is missing");
-  assert.doesNotMatch(tagsByPerson, /reportAbsencesNote\(/, "Tags by person carries the absences line");
+  // The Tag matrix counts carriers of tags, not figures net of absences, so it
+  // carries no line at any level.
+  const tagMatrix = functionSource(APP, "reportTagMatrixSection");
+  assert.ok(tagMatrix.length > 0, "reportTagMatrixSection is missing");
+  assert.doesNotMatch(tagMatrix, /reportAbsencesNote\(/, "the Tag matrix carries the absences line");
   assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 5,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
@@ -558,7 +557,7 @@ test("every report view passes a defined subtitle to reportSection", () => {
     reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\);/,
     reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
     reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\);/,
-    reportTagsByPersonSection: /reportSection\(reportViewLabel\("tags-by-person"\),\s*matrix\.people \+ " people, " \+ matrix\.tags \+ " tags;/
+    reportTagMatrixSection: /reportSection\(reportViewHeading\("tag-matrix", null, level\), sub,\s*reportMatrixControls\(\)\);/
   };
   Object.keys(builders).forEach((name) => {
     const source = functionSource(APP, name);
@@ -1042,20 +1041,23 @@ test("a By record Tags cell prints stored tag text with its identity colour and 
   assert.match(STYLE, /\.report-col--context \{[^}]*width:\s*clamp\(/);
 });
 
-/* --- Tags by person (issue #355) ----------------------------------------- */
+/* --- Tag matrix (issues #355, #398) --------------------------------------- */
 
 // The matrix is the catalogue's table and heading with a key where the
-// catalogue has a tag: one rule draws both, so there is no second kind of table
-// to keep in step with the first.
-test("Tags by person heads one column per key it lists, and draws no bucket", () => {
+// catalogue has a tag: one rule draws every level, so there is no second kind
+// of table to keep in step with the first.
+test("the Tag matrix heads the active level's record column and one column per key, and draws no bucket", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportTagsByPersonSection");
-  assert.ok(table.length > 0, "reportTagsByPersonSection is missing");
-  // The Person column, then one head per column the rule handed over: the keys
-  // are read off the plan and never written into the view.
-  assert.match(table, /\{ text: "Person", cls: "report-table__name" \}/);
+  const table = functionSource(APP, "reportTagMatrixSection");
+  assert.ok(table.length > 0, "reportTagMatrixSection is missing");
+  // The record column names the active level, the Assignment level adds its
+  // Person and Project context columns, and the key columns come from the rule:
+  // the keys are read off the plan and never written into the view.
+  assert.match(table, /text: level === "people" \? "Person" : level === "projects" \? "Project" : "Assignment"/);
+  assert.match(table, /\{ text: "Person", cls: "report-table__context" \}/);
+  assert.match(table, /\{ text: "Project", cls: "report-table__context" \}/);
   assert.match(table, /matrix\.columns\.map\(function \(column\) \{ return \{ text: column\.label \}; \}\)/);
-  assert.doesNotMatch(table, /"(function|service|skill|squad|No key)"/, "a key is named in the view");
+  assert.doesNotMatch(table, /"(function|service|skill|squad|billing|task|No key)"/, "a key is named in the view");
   // No period: no bucket head, no zoom word and no share of delivered work.
   assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
   assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
@@ -1073,40 +1075,50 @@ test("a cell with nothing under its key reads as the report's dash", () => {
   assert.doesNotMatch(cell, /reportTagChip|report-tag|swatch/);
 });
 
-test("Tags by person says nothing is selected with the catalogue's own note", () => {
+test("the Tag matrix says nothing is selected with the shared note and names a level with no tags", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportTagsByPersonSection");
-  // One choice, one sentence: no column listed is the same state the by-tag
-  // views draw, so it is the same note rather than a second wording of it.
-  assert.match(table, /if \(matrix\.columns\.length === 0\) \{/);
+  const table = functionSource(APP, "reportTagMatrixSection");
+  // A level offering no tags at all draws its own clear line, before the
+  // nothing-selected check; tags that exist but none selected keep the shared
+  // note, and selected tags producing no columns use that applicable state.
+  assert.match(table, /if \(matrix\.offered === 0\) \{/);
+  assert.match(table, /section\.appendChild\(reportMatrixNoTags\(level\)\);/);
+  assert.match(table, /else if \(matrix\.columns\.length === 0\) \{/);
   assert.match(table, /section\.appendChild\(reportNothingSelected\(\)\);/);
   assert.equal((table.match(/reportNothingSelected\(\)/g) || []).length, 1);
-  // The state is the rule's own: no column at all is no tag listed.
+  const noTags = functionSource(APP, "reportMatrixNoTags");
+  assert.ok(noTags.length > 0, "reportMatrixNoTags is missing");
+  assert.match(noTags, /"No " \+ \(level === "people" \? "people" :/);
+  assert.match(noTags, /level === "projects" \? "project" : "assignment"\) \+ " tags in this view\."/);
+  // The data rule exposes whether the level offers any tags at all.
   const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
-  assert.match(content, /return \{ columns: columns, rows: rows, people: rows\.length, tags: tagsShown \};/);
+  assert.match(content, /offered: offered\.length/);
 });
 
-test("the matrix's chips read the people level, and only it", () => {
+test("the matrix's chips read only the active level, and share its choice", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   // The level is the same one the rule reads, and the chip is the chooser every
   // tag view already draws: this view stores no choice of its own.
-  assert.match(functionSource(APP, "reportTagsByPersonSection"), /reportTagSplit\(\["people"\]\)/);
+  assert.match(functionSource(APP, "reportTagMatrixSection"), /reportTagSplit\(\[level\]\)/);
   const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
-  const matrix = content.slice(content.indexOf("export function tagsByPerson("));
-  assert.match(matrix.slice(0, matrix.indexOf("\n}\n")), /const levels = \["people"\];/);
+  const matrix = content.slice(content.indexOf("export function tagMatrix("));
+  assert.match(content, /tagSelection\(plan, \[level\]\)/);
+  assert.match(matrix.slice(0, matrix.indexOf("\n}\n")), /buildMatrix\("people"/);
+  assert.match(matrix.slice(0, matrix.indexOf("\n}\n")), /buildMatrix\("projects"/);
+  assert.match(matrix.slice(0, matrix.indexOf("\n}\n")), /buildMatrix\("assignments"/);
 });
 
-test("the matrix's foot is one row, and it lists the people carrying none last", () => {
+test("the matrix's foot is one row, and it lists the records carrying none last", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportTagsByPersonSection");
+  const table = functionSource(APP, "reportTagMatrixSection");
   // The catalogue's foot read across the columns: the first cell is the count
   // the numbers below belong to, worded as the catalogue words its own, and the
-  // row is the view's only total.
-  assert.match(table, /var foot = \[\{ text: matrix\.people \+ " people", cls: "report-table__name" \}\];/);
+  // row is the view's only total. Assignment rows keep blank context cells so
+  // the key feet stay under their key columns.
+  assert.match(table, /var foot = \[\{ text: matrix\.count \+ " " \+ level, cls: "report-table__name" \}\];/);
+  assert.match(table, /if \(level === "assignments"\) \{\s*foot\.push\(\{ text: "", cls: "report-table__context" \}\);/);
   // The tags come from the rule's own list, which holds no tag nobody shown
   // carries, and `none` is the last entry - drawn only when it counts somebody.
-  // Each entry its own element - so an entry can explain its count - and the
-  // `none` entry the last of them, drawn only when it counts somebody.
   assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
   assert.match(table, /return \{ text: count\.value \+ " \(" \+ count\.people \+ "\)", title: count\.title \};/);
   // The `none` entry names no tag, so it is pushed without a title: only the
@@ -1117,27 +1129,61 @@ test("the matrix's foot is one row, and it lists the people carrying none last",
   assert.equal((table.match(/cls: "report-row--total"/g) || []).length, 1);
   // Never the FTE tables' Total head: this row sums nothing.
   assert.doesNotMatch(table, /REPORT_TOTAL_COL/);
+  // Projects mark their swatch, Assignments keep Person and Project context,
+  // and an unnamed Assignment reads as quiet text.
+  assert.match(table, /reportNameCell\(row\.name, row\.colour\)/);
+  assert.match(table, /reportQuietText\("an unnamed Assignment"\)/);
+  assert.match(table, /row\.cells\.forEach\(function \(text\) \{ cells\.push\(reportMatrixCell\(text\)\); \}\);/);
 });
 
 test("the matrix is the catalogue's table, wearing a modifier of its own", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  const table = functionSource(APP, "reportTagsByPersonSection");
+  const table = functionSource(APP, "reportTagMatrixSection");
   // One table builder, told that this view's cells wrap; no table is written
   // by hand here.
   assert.match(table, /section\.appendChild\(reportTable\(headers, rows, "coverage"\)\);/);
   assert.doesNotMatch(table, /createElement\("table"\)|el\("table"/);
-  // Its heading is the report's own section, and its cells are the report's
-  // own cells, so the two views cannot drift apart on either.
-  assert.match(table, /var section = reportSection\(reportViewLabel\("tags-by-person"\)/);
+  // Its heading is the report's own section naming the active level, its
+  // controls sit in the shared header group, and its cells are the report's own
+  // cells, so the two views cannot drift apart on either.
+  assert.match(table, /var section = reportSection\(reportViewHeading\("tag-matrix", null, level\), sub,/);
   assert.match(table, /reportNameCell\(row\.name/);
   // The frame hugs the columns and the values wrap inside them, as the
-  // catalogue's frame hugs its four.
+  // catalogue's frame hugs its four; an unnamed Assignment is quiet here too.
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   const box = STYLE.match(/\.report-table--coverage \.report-table__values\s*\{([^}]*)\}/);
   assert.ok(box, "the matrix cell's rule is missing");
   assert.match(box[1], /white-space:\s*normal;/);
   assert.match(box[1], /max-width:\s*12rem;/);
   assert.match(STYLE, /\.report-tablewrap--coverage\s*\{[^}]*width:\s*fit-content;/);
+  assert.match(STYLE, /\.report-table--coverage \.report-table__quiet\s*\{[^}]*color:\s*var\(--ink-soft\);/);
+});
+
+test("the Tag matrix's People / Projects / Assignments switch sits in the header and persists", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(APP, /var reportMatrixLevel = REPORT_MATRIX_LEVEL_DEFAULT;/);
+  assert.match(APP, /reportMatrixLevel: reportMatrixLevel,/);
+  assert.match(APP, /reportMatrixLevel = v\.reportMatrixLevel;/);
+  const switcher = functionSource(APP, "reportMatrixLevelSwitch");
+  assert.ok(switcher.length > 0, "reportMatrixLevelSwitch is missing");
+  assert.match(switcher, /"Tag level", "data-matrix-level",\s*\[\["people", "People"\], \["projects", "Projects"\], \["assignments", "Assignments"\]\],\s*reportMatrixLevel, selectReportMatrixLevel/);
+  const select = functionSource(APP, "selectReportMatrixLevel");
+  assert.ok(select.length > 0, "selectReportMatrixLevel is missing");
+  assert.match(select, /var next = normalizeReportMatrixLevel\(level\);/);
+  assert.match(select, /if \(next === reportMatrixLevel\) return;/);
+  assert.match(select, /render\(\);/);
+  assert.match(select, /if \(pressedWithKeyboard\) \{/);
+  assert.match(select, /\.report-mode__btn\[data-matrix-level="/);
+  assert.match(select, /persistView\(\);/);
+  // The switch is the shared header control group, beside the title on the
+  // content edge, while the chooser keeps its own full-width row below it.
+  assert.match(functionSource(APP, "reportMatrixControls"),
+    /return reportSwitchGroup\(reportMatrixLevelSwitch\(\)\);/);
+  assert.match(STYLE, /\.report-mode--3\s*\{[^}]*grid-template-columns:\s*1fr 1fr 1fr;/);
+  // The switch builder marks any non-two-entry group so the three-way toggle
+  // gets three equal tracks in the same segmented shape and height.
+  assert.match(functionSource(APP, "reportModeSwitch"), /if \(entries\.length !== 2\) group\.classList\.add\("report-mode--" \+ entries\.length\);/);
 });
 
 /* --- the merged By project view (issues #169, #398) ----------------------- */
@@ -1335,9 +1381,9 @@ test("each person table marks a person with the colour the grid marks them with"
   // No slot in place of the resolved one: a Person with no colour under the
   // people key keeps no swatch rather than wearing a wrong one.
   assert.doesNotMatch(person, /reportNameCell\(r\.name, null\)/);
-  // The tags-by-person matrix resolves the slot the same way, so the two tables
-  // that name a Person cannot disagree.
-  assert.match(functionSource(APP, "reportTagsByPersonSection"),
+  // The Tag matrix resolves the slot the same way, so the two tables that name
+  // a Person cannot disagree.
+  assert.match(functionSource(APP, "reportTagMatrixSection"),
     /reportNameCell\(row\.name, personSlot\(row\.tags, tagKeyMap, tagSlotMap\)\)/);
   // The By record People card resolves the same way, through the same helper.
   assert.match(functionSource(APP, "reportCatalogRecords"),
