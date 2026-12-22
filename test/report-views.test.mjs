@@ -50,7 +50,7 @@ test("the Report page has six reports, in the rail's order, each with a short ra
     "By project",
     "By person",
     "By tag",
-    "Allocation against capacity",
+    "Utilisation",
     "Tag catalog",
     "Tag matrix"
   ]);
@@ -118,6 +118,14 @@ test("the merged By project, By person and By tag reports replace their separate
   assert.equal(REPORT_VIEW_ALIASES["by person"], "by-person");
   assert.equal(REPORT_VIEW_ALIASES["by tag"], "by-tag");
   assert.equal(REPORT_VIEW_ALIASES["allocation against capacity"], "allocation");
+  assert.equal(REPORT_VIEW_ALIASES["allocation against capacity report"], "allocation");
+  assert.equal(REPORT_VIEW_ALIASES["utilisation"], "allocation");
+  assert.equal(REPORT_VIEW_ALIASES["utilisation report"], "allocation");
+  assert.equal(normalizeReportView("allocation against capacity"), "allocation");
+  assert.equal(normalizeReportView("allocation against capacity report"), "allocation");
+  assert.equal(normalizeReportView("utilisation"), "allocation");
+  assert.equal(reportViewLabel("utilisation"), "Utilisation");
+  assert.equal(reportViewLabel("allocation against capacity"), "Utilisation");
   assert.equal(REPORT_VIEW_ALIASES["tags catalog"], "tags-catalog");
   assert.equal(REPORT_VIEW_ALIASES["tags catalog report"], "tags-catalog");
   assert.equal(REPORT_VIEW_ALIASES["tag catalog"], "tags-catalog");
@@ -125,7 +133,6 @@ test("the merged By project, By person and By tag reports replace their separate
   assert.equal(REPORT_VIEW_ALIASES["by project report"], "by-project");
   assert.equal(REPORT_VIEW_ALIASES["by person report"], "by-person");
   assert.equal(REPORT_VIEW_ALIASES["by tag report"], "by-tag");
-  assert.equal(REPORT_VIEW_ALIASES["allocation against capacity report"], "allocation");
   assert.equal(REPORT_VIEW_ALIASES["tag catalog report"], "tags-catalog");
   assert.equal(REPORT_VIEW_ALIASES["tag matrix report"], "tag-matrix");
 });
@@ -215,7 +222,7 @@ test("each merged heading names the active Measure, while its rail label stays i
   assert.equal(reportViewHeading("tag-matrix", "projects"), "Tags by project");
   assert.equal(reportMatrixHeading("projects"), "Tags by project");
   // Other reports' headings are their own labels, whatever the Measure.
-  assert.equal(reportViewHeading("allocation", "fte"), "Allocation against capacity");
+  assert.equal(reportViewHeading("allocation", "fte"), "Utilisation");
   assert.equal(reportViewHeading("tags-catalog", "allocation"), "Tag catalog");
 });
 

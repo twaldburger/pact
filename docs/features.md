@@ -2304,9 +2304,9 @@ Display set to `Area` they describe the chart cards, their bands and the ruler
 under that Measure, never table rows or columns. `By person report` is
 Table-only and its subtitle follows its Measure and its People-tag filter state,
 naming the matching People and their totals instead of all People when the
-choice narrows them. `Allocation against capacity` has its own defined subtitle
+choice narrows them. `Utilisation` has its own defined subtitle
 for the unfiltered plan and for the people matching the selected tags, naming
-the quiet roof band, the allocation line, the stats strip above and the ruler's
+the quiet roof band, the allocation line, the stats strip below and the ruler's
 share and headroom reading, all within the same reserved two-row height so
 filtering never moves the chart. When the `By project report` tag choice narrows the rows its
 subtitles name the matching Projects and the matching stack target instead of
@@ -2476,15 +2476,17 @@ FTE-days they offer over the period.
   chart's friendly ceiling applied to the share maximum, values past 100% stay
   unclipped, and a no-capacity bucket draws zero-height shares whose readout
   says `no capacity` rather than 0%.
-- `Allocation against capacity` - the chart report: a compact four-stat
-  headline strip above one measured-width area-card plot in the `By project`
-  plot language, over the People the shared People-tag choice matches. The
-  capacity offered is the quiet roof band, what is allocated a clear line over a
-  soft area beneath it, and anything allocated past the roof a signal hatch so
-  over-allocation is visible without clipping its values. Its heading keeps
-  `Allocation against capacity`; it draws no Measure or Display control and
-  never splits By person. Its People-tag chooser, stats, empty states, ruler and
-  laptop fit are described under [the chart and its ruler](#the-chart-and-its-ruler).
+- `Utilisation` - the chart report: one measured-width area-card plot with a
+  compact four-stat headline strip beneath it, over the People the shared
+  People-tag choice matches. The capacity offered is the quiet roof band, what
+  is allocated a clear line over a soft area beneath it, and anything allocated
+  past the roof a signal hatch so over-allocation is visible without clipping
+  its values. Its heading keeps `Utilisation`; it draws no Measure or Display
+  control and never splits By person. Its People-tag chooser, chart, stats,
+  empty states, ruler and laptop fit are described under
+  [the chart and its ruler](#the-chart-and-its-ruler). The report was earlier
+  named `Allocation against capacity`; that name and its report-suffixed form
+  are still accepted where the report is chosen.
 - `Tag catalog` - the first report that is not a time series, with a
   compact Rows control (`By tag` / `By record`) at the top-right of the report
   header, top-aligned with the title and right-aligned with the content edge,
@@ -2777,7 +2779,7 @@ exact figures while the POC is evaluated.
 **Where the controls are.** The report page's rail, headed `Reports`, lists the
 six reports; the chips
 in the tag reports and in `By project report`'s, `By person report`'s,
-`Allocation against capacity`'s and the `Tag matrix report`'s full-width chooser
+`Utilisation`'s and the `Tag matrix report`'s full-width chooser
 rows are the choice; the Measure
 controls (`FTE-days` / `Allocation`) at the top-right of the `By project
 report`, `By person report` and `By tag report` headers choose that report's
@@ -2787,11 +2789,11 @@ is Table-only); the Rows control (`By tag` / `By record`) at the top-right of
 the `Tag catalog report` header chooses its Rows; the Level control (`People` /
 `Projects` / `Assignments`) at the top-right of the `Tag matrix report` header
 chooses its Level; and each report remembers its own report settings. In `By
-project report`, `By person report`, `By tag report`, `Allocation against
-capacity`, both `Tag catalog report` Rows and the `Tag matrix report` the Keys
+project report`, `By person report`, `By tag report`, `Utilisation`, both `Tag
+catalog report` Rows and the `Tag matrix report` the Keys
 and Tags chooser sits below the header on its own full-width row, with its Tags
-chips in the bounded three-row vertical scrollport. `Allocation against
-capacity` offers People tags and reads and writes the same stored People-tag
+chips in the bounded three-row vertical scrollport. `Utilisation` offers People
+tags and reads and writes the same stored People-tag
 choice as `By person report` and the `Tag matrix report`'s People level.
 
 ## The report's time buckets
@@ -2821,7 +2823,7 @@ the top bar. On the report they set the report's level, not the grid's.
 
 ## The chart and its ruler
 
-`Allocation against capacity` is one chart report drawn in the `By project`
+`Utilisation` is one chart report drawn in the `By project`
 plot language: a bordered report card whose head names `Capacity vs allocation`,
 an SVG drawn at the card's measured width in CSS pixels (so one viewBox unit is
 one CSS pixel and the plot's type keeps the app's size), friendly whole-number
@@ -2836,7 +2838,7 @@ Where allocation exceeds the roof in a bucket, the over-capacity portion above
 the roof is drawn in the signal treatment (a signal hatch over a soft signal
 wash), so over-allocation is visible and values remain readable.
 
-Above the chart sits a compact four-stat headline strip: `Allocated` in
+Below the chart sits a compact four-stat headline strip: `Allocated` in
 FTE-days, `Offered capacity` in FTE-days, `Utilisation` as a whole percentage and
 `Headroom` in FTE-days, offered minus allocated. The stats follow the report
 Filter and the matching People; a period with no offered capacity shows a dash
@@ -2893,7 +2895,7 @@ loses focus.
 
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is
-`Options` then `Milestones`. The `Allocation against capacity` report's People
+`Options` then `Milestones`. The `Utilisation` report's People
 tags are the chips in its full-width Keys and Tags chooser below its header.
 
 ## Keyboard shortcuts
@@ -2998,5 +3000,5 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. On `Allocation against capacity` the readout states the bucket's allocated and capacity FTE-days, share and free or over FTE-days, and a no-capacity bucket says `no capacity`. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
+| Focused `Utilisation` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. On `Utilisation` the readout states the bucket's allocated and capacity FTE-days, share and free or over FTE-days, and a no-capacity bucket says `no capacity`. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |

@@ -288,7 +288,8 @@ it. Both read the running app, because the display settings live there.
 - `view` prints the Saved settings - the Zoom and each zoom's Grid spacing, the
   Row height, the overlays, the palette, the Block label, whether the Stack rail
   is folded, and the two sort orders - together with the report settings: the
-  report's zoom, which of its six reports is showing, each
+  report's zoom, which of its six reports is showing (`By project`, `By
+  person`, `By tag`, `Utilisation`, `Tag catalog` or `Tag matrix`), each
   merged report's Measure (`fte` or `allocation`) and Display
   (`table` or `area`) - `By project report`'s, `By person report`'s and
   `By tag report`'s Measure settings stored apart from each other, and `By
@@ -299,8 +300,10 @@ it. Both read the running app, because the display settings live there.
   so a reader knows where to open. A config still naming the old separate
   `allocation-by-tag` view reads as the By tag report in `allocation` Measure, one
   still naming `allocation-by-person` reads as the By person report in `allocation`
-  Measure, and one still naming `tags-by-person` reads as the Tag matrix
-  report on its People Level.
+  Measure, one still naming `tags-by-person` reads as the Tag matrix
+  report on its People Level, and one naming the `Utilisation` report's
+  earlier label `Allocation against capacity` (or its `report`-suffixed form)
+  reads as `Utilisation`.
 - `view set <key> <value>` changes one of those settings, previews first, and
   needs `--apply` like a plan write. The app's Undo covers the plan and not its
   display, so the preview prints the command that puts the setting back. The
@@ -320,7 +323,9 @@ it. Both read the running app, because the display settings live there.
   each other, and the Tag catalog report's Rows and the Tag matrix report's
   Level are independent of every other setting. The old `Tags by person` report
   key and label are accepted where a report is chosen and read as the Tag
-  matrix report; the earlier labels that ended in `report` are accepted too.
+  matrix report, the `Utilisation` report is chosen by its key `allocation` or
+  its label `Utilisation` as well as its earlier `Allocation against capacity`
+  label, and the earlier labels that ended in `report` are accepted too.
 
 Neither touches a plan record, a figure, or anything that deletes.
 

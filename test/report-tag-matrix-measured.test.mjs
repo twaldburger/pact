@@ -263,7 +263,7 @@ test("the Tag matrix level toggle defaults to People, persists and renames the v
     const initial = await readMatrix(browser);
     assert.deepEqual(initial.nav, [
       "By project", "By person", "By tag",
-      "Allocation against capacity", "Tag catalog", "Tag matrix"
+      "Utilisation", "Tag catalog", "Tag matrix"
     ]);
     assert.equal(initial.current, "Tag matrix");
     assert.equal(initial.heading, "Tags by person");

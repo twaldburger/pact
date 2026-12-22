@@ -5517,7 +5517,7 @@ function reportAllocationLegend() {
   return legend;
 }
 
-// The report's four headline figures for Allocation against capacity: the
+// The report's four headline figures for Utilisation: the
 // matching People's allocated and offered FTE-days, their utilisation as the
 // whole percentage everywhere else prints, and the headroom between them. A
 // period with no offered capacity has no utilisation to divide and reads as the
@@ -5584,7 +5584,7 @@ function buildAllocationChart(chart, model, live) {
       class: "report-chart report-area__chart report-allocation__chart",
       role: "group",
       tabindex: "0",
-      "aria-label": "Allocation against capacity over " + reportBucketLabel(reportZoom).toLowerCase()
+      "aria-label": "Utilisation over " + reportBucketLabel(reportZoom).toLowerCase()
     });
     // The over-allocation hatch: signal lines over a soft signal wash, defined
     // once per drawn chart and referenced by the over-capacity shape.
@@ -5698,7 +5698,7 @@ function buildAllocationChart(chart, model, live) {
   return host;
 }
 
-// One allocation against capacity card: the same bordered area card head,
+// One Utilisation card: the same bordered area card head,
 // measured-width plot, live region and swatch-and-name legend the report's
 // other charts wear.
 function reportAllocationCard(chart, model) {
@@ -6687,7 +6687,7 @@ function reportProjectEmpty(state) {
   return note;
 }
 
-// Allocation against capacity: the four headline figures and the one plot, per
+// Utilisation: the chart card and, beneath it, the four headline figures, per
 // bucket, over the People the shared People-tag choice matches. The chart keeps
 // the report's measured-width area-chart language, with capacity as the quiet
 // roof band and allocation as the clear line and soft area beneath it. The
@@ -6700,9 +6700,9 @@ function reportAllocationSection(model) {
   var filter = chart.filter;
   var sub = filter.state === "filtered"
     ? "Offered capacity is the quiet roof band and allocated work the line beneath it for the people " +
-      "matching the selected tags; the stats above give their period totals, and the ruler reads each " +
+      "matching the selected tags; the stats below give their period totals, and the ruler reads each " +
       reportBucketWord() + "'s share and headroom."
-    : "Offered capacity is the quiet roof band and allocated work the line beneath it; the stats above " +
+    : "Offered capacity is the quiet roof band and allocated work the line beneath it; the stats below " +
       "give the plan's period totals, and the ruler reads each " + reportBucketWord() +
       "'s share and headroom.";
   var section = reportSection(reportViewLabel("allocation"), sub);
@@ -6715,8 +6715,8 @@ function reportAllocationSection(model) {
   } else if (filter.state === "none-selected" || filter.state === "no-matches") {
     body.appendChild(reportPersonEmpty(filter.state));
   } else {
-    body.appendChild(reportAllocationStats(chart.stats));
     body.appendChild(reportAllocationCard(chart, model));
+    body.appendChild(reportAllocationStats(chart.stats));
   }
   section.appendChild(body);
   section.appendChild(reportAbsencesNote());

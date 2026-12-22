@@ -299,6 +299,7 @@ Commands
   view set <key> <value>           change one Saved setting, through the app
       node bin/pact.mjs view set zoom week
       node bin/pact.mjs view set zoom week --apply
+      node bin/pact.mjs view set reportView Utilisation
   ado workitem <id>                what ADO holds for one work item, and what an import would do
       node bin/pact.mjs ado workitem 1234
   ado import <id>...               import work items, one at a time, through the app
@@ -794,7 +795,8 @@ The view, and how it looks
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment, both or none for the Block
   label - an explicit value, never a cycle - a report's key or the label it
-  wears, fte or allocation for the By tag, By project or By person Measure,
+  wears, including Utilisation or its earlier name Allocation against capacity,
+  fte or allocation for the By tag, By project or By person Measure,
   table or area for the By tag or By project Display, tag or record for the
   Tag catalog Rows, people, projects or assignments for the Tag matrix Level,
   and a sort key by its

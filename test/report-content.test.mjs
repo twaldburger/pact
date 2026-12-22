@@ -2575,7 +2575,7 @@ test("a plan with no People tags keeps every Person including untagged ones", ()
   assert.deepEqual(f.byPerson.rows.map((r) => r.id), ["anna", "ben", "cleo", "dana"]);
 });
 
-/* --- Allocation against capacity: matching People, headline stats and over -- */
+/* --- Utilisation: matching People, headline stats and over --------------- */
 
 /*
  * January 2026 at Month zoom: 22 weekdays. Anna offers 22 days and is on Solar
@@ -2608,7 +2608,7 @@ function capacityFilterFixture() {
   };
 }
 
-test("Allocation against capacity follows the People tags for allocation, capacity and stats", () => {
+test("Utilisation follows the People tags for allocation, capacity and stats", () => {
   const plan = capacityFilterFixture();
   const f = report(plan);
   // Every offered People tag selected shows every Person, untagged Cleo
@@ -2677,7 +2677,7 @@ test("Allocation against capacity follows the People tags for allocation, capaci
   assert.equal(core.allocationChart.buckets[0].over, false);
 });
 
-test("Allocation against capacity clears when nothing is ticked, nothing matches, or no People tags exist", () => {
+test("Utilisation clears when nothing is ticked, nothing matches, or no People tags exist", () => {
   const plan = capacityFilterFixture();
   // Nothing ticked: offered tags stay offered, selected is empty, no Person is
   // matched and nothing is divided.
@@ -2718,7 +2718,7 @@ test("Allocation against capacity clears when nothing is ticked, nothing matches
   near(bare.allocationChart.stats.allocated, 44);
 });
 
-test("Allocation against capacity respects the report Filter and absence exclusions", () => {
+test("Utilisation respects the report Filter and absence exclusions", () => {
   const plan = capacityFilterFixture();
   // A filtered view without Ben: Anna's offer is 22 and her allocation 22, so
   // the matching reading is full capacity with no over-allocation.

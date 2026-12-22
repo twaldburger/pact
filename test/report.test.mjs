@@ -330,21 +330,24 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   assert.match(personSub, /Total is the matching rows' FTE-days, Of plan is those days over the plan's total/);
   assert.match(personSub, /One row per person, their FTE-days in each/);
   assert.match(personSub, /Of offer is their FTE-days against the FTE-days they offer over the period/);
-  // Allocation against capacity has a defined sentence for the unfiltered
+  // Utilisation has a defined sentence for the unfiltered
   // plan and for the matching People, describing the roof band, the allocation
   // line, the stats and the ruler, with the bucket word from the zoom.
   const allocationSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportAllocationSection"));
   assert.match(allocationSub, /var chart = model\.allocationChart;/);
   assert.match(allocationSub, /var filter = chart\.filter;/);
   assert.match(allocationSub, /Offered capacity is the quiet roof band and allocated work the line beneath it for the people/);
-  assert.match(allocationSub, /the stats above give their period totals, and the ruler reads each/);
-  assert.match(allocationSub, /Offered capacity is the quiet roof band and allocated work the line beneath it; the stats above/);
+  assert.match(allocationSub, /the stats below give their period totals, and the ruler reads each/);
+  assert.match(allocationSub, /Offered capacity is the quiet roof band and allocated work the line beneath it; the stats below/);
   assert.match(allocationSub, /give the plan's period totals, and the ruler reads each/);
   assert.match(allocationSub, /bar\.appendChild\(reportTagSplit\(\["people"\]\)\);/);
   assert.match(allocationSub, /if \(filter\.offered === 0\) \{\s*body\.appendChild\(reportMatrixNoTags\("people"\)\);/);
   assert.match(allocationSub, /body\.appendChild\(reportPersonEmpty\(filter\.state\)\);/);
-  assert.match(allocationSub, /body\.appendChild\(reportAllocationStats\(chart\.stats\)\);/);
   assert.match(allocationSub, /body\.appendChild\(reportAllocationCard\(chart, model\)\);/);
+  assert.match(allocationSub, /body\.appendChild\(reportAllocationStats\(chart\.stats\)\);/);
+  assert.ok(allocationSub.indexOf("reportAllocationCard(chart, model)") <
+    allocationSub.indexOf("reportAllocationStats(chart.stats)"),
+    "the stats strip sits above the chart card");
   // The merged By project page carries a subtitle per mode and measure under its
   // dynamic heading: the compact table in Table mode, the one stacked chart in
   // Area mode, never borrowing the table's wording in Area mode.
@@ -392,7 +395,7 @@ test("the line under the content says absences are left out, on the views it is 
     reportProjectSection: "section.appendChild(table)",
     reportPersonSection: "reportTable(headers, rows",
     reportTagSection: "reportTagTableCards(model, split, headers, measure)",
-    reportAllocationSection: "body.appendChild(reportAllocationCard(chart, model))",
+    reportAllocationSection: "body.appendChild(reportAllocationStats(chart.stats))",
     reportCatalogSection: "reportTable(headers, rows, \"catalog\")"
   };
   Object.keys(figures).forEach((name) => {

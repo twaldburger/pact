@@ -1304,7 +1304,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
       ["By project", "FTE-days by project"],
       ["By person", "FTE-days by person"],
       ["By tag", "FTE-days by tag"],
-      ["Allocation against capacity", "Allocation against capacity"],
+      ["Utilisation", "Utilisation"],
       ["Tag catalog", "Tag catalog"],
       ["Tag matrix", "Tags by person"]
     ];

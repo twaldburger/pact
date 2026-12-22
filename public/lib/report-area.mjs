@@ -19,8 +19,8 @@ import { reportFigure, reportShareFigure } from "./report.mjs";
 // with the card's measured width so a viewBox unit is one CSS pixel and the
 // plot's type keeps the app's size. By project draws one taller frame so a
 // single stack carrying many projects stays readable; By tag's key cards keep
-// their shorter frame; Allocation against capacity takes a middle frame so its
-// stats strip, chooser and chart still fit a laptop viewport without scroll.
+// their shorter frame; Utilisation takes a middle frame so its
+// chooser, chart and stats strip still fit a laptop viewport without scroll.
 export const AREA_CHART = Object.freeze({
   width: 520,
   height: 196,

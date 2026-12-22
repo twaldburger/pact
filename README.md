@@ -86,7 +86,7 @@ person's time.
   matches a word, or a named field when a word is not precise enough.
 - **A report of the same numbers.** [Six reports](docs/features.md#the-report) of
   a single period: the FTE-days each project, person or tag takes; the same work
-  as a share of what the plan offers; and Allocation against capacity, drawn as a
+  as a share of what the plan offers; and Utilisation, drawn as a
   chart. The report reads the plan rather than re-deriving it, so its figures and
   the board's cannot disagree.
 - **Changes that are cheap to take back.** Undo steps through the last hundred

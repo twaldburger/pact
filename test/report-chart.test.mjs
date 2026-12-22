@@ -472,7 +472,7 @@ test("the chart answers the pointer and the keyboard, and keeps its name", () =>
   // is something to read with.
   assert.match(chart, /role: "group"/);
   assert.match(chart, /tabindex: "0"/);
-  assert.match(chart, /"aria-label": "Allocation against capacity over " \+ reportBucketLabel\(reportZoom\)\.toLowerCase\(\)/);
+  assert.match(chart, /"aria-label": "Utilisation over " \+ reportBucketLabel\(reportZoom\)\.toLowerCase\(\)/);
   // A pointer's x snaps through the module's own nearest-bucket rule; the keys
   // walk through its own step rule.
   assert.match(chart, /show\(chartNearestIndex\(x, geom\)\)/);
