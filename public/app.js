@@ -7276,7 +7276,10 @@ function reportTagTableCards(model, split, headers, measure) {
   // the blocks are dimensions that do not add up, so this is the one figure
   // they are each a dimension of. It wears the same column plan as the cards.
   var totalCells = [{ text: "Total", cls: "report-table__name" }];
-  var planTotalModel = allocation ? model.allocationByTag.total : model.byTag.total;
+  var peopleSplit = split === model.allocationByTagPeople || split === model.byTagPeopleSplit;
+  var planTotalModel = allocation
+    ? (peopleSplit ? model.allocationByTagPeople.total : model.allocationByTag.total)
+    : (peopleSplit ? model.byTagPeople.total : model.byTag.total);
   planTotalModel.cells.forEach(function (v) { totalCells.push(valueCell(v)); });
   totalCells.push(totalCell(planTotalModel.total));
   totalCells.push({ text: "100%", cls: "report-table__num" });
@@ -7538,7 +7541,8 @@ function reportTagSection(model) {
   if (reportTagMode === "area") {
     if (allocation) {
       sub = people
-        ? "Stacked area charts per people key, one band per selected people tag, each band " +
+        ? "Stacked area charts per people key, one band per selected people tag plus any " +
+          "Unattributed band, each band " +
           "its share of the whole-plan offered capacity in each " + reportBucketWord() +
           "; the stack reaches plan utilisation, above 100% is over-allocation, a " +
           "no-capacity bucket reads as no capacity, and the ruler or hover gives exact shares."
@@ -7548,7 +7552,8 @@ function reportTagSection(model) {
           "bucket reads as no capacity, and the ruler or hover gives exact shares.";
     } else {
       sub = people
-        ? "Stacked area charts per people key, one band per selected people tag, each band " +
+        ? "Stacked area charts per people key, one band per selected people tag plus any " +
+          "Unattributed band, each band " +
           "the planned FTE-days of the people carrying it in each " + reportBucketWord() +
           ", stacked bottom-up in the table's own order; the stack reaches the plan total " +
           "and the ruler or hover gives exact bucket and tag figures."
@@ -7560,7 +7565,8 @@ function reportTagSection(model) {
   } else if (allocation) {
     sub = people
       ? "One row per people tag, showing each tag's share of the whole-plan offered capacity " +
-        "in each " + reportBucketWord() + "; Total is its share over the period, Of plan is " +
+        "in each " + reportBucketWord() + "; any weight points below Availability draw as an " +
+        "Unattributed row; Total is its share over the period, Of plan is " +
         "its share of the plan's total FTE-days, and above 100% is over-allocation."
       : "One row per project tag, showing each tag's share of the capacity the plan offers " +
         "in each " + reportBucketWord() + "; Total is its share over the period, Of plan is " +
@@ -7568,8 +7574,9 @@ function reportTagSection(model) {
   } else {
     sub = people
       ? "One row per people tag, splitting each Person's planned FTE-days across that key's " +
-        "tags; Total is the tag's FTE-days over the period and Of plan is its share of the " +
-        "plan's total FTE-days."
+        "tags by weight over their Availability, with any points below Availability in an " +
+        "Unattributed row; Total is the tag's FTE-days over the period and Of plan is its " +
+        "share of the plan's total FTE-days."
       : "One row per project tag, splitting each Project's FTE-days across that key's tags; " +
         "Total is the tag's FTE-days over the period and Of plan is its share of the plan's " +
         "total FTE-days.";

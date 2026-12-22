@@ -99,6 +99,33 @@ test("a block's bands are its table rows in order, then the residual, and untagg
   assert.equal(areaFill(bands[2]), AREA_NEUTRAL_FILL);
 });
 
+test("a People key's Unattributed row is a neutral band placed last", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 60, location: "Berlin",
+      tags: ["skill:Architect:30", "skill:Design:20"] }],
+    projects: [{ id: "solar", name: "Solar", colour: 0, tags: [] }],
+    assignments: [{ id: "a1", projectId: "solar", personId: "anna",
+      start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }]
+  };
+  const model = reportContent({
+    projects: plan.projects, people: plan.people, assignments: plan.assignments
+  }, plan, { zoom: "month" });
+  const skill = model.byTagPeopleSplit.blocks[0];
+  assert.deepEqual(skill.rows.map((r) => r.label), ["Architect", "Design", "Unattributed"]);
+  const bands = areaBands(skill);
+  assert.deepEqual(bands.map((b) => b.label), ["Architect", "Design", "Unattributed"]);
+  assert.deepEqual(bands.map((b) => b.neutral), [false, false, true]);
+  assert.deepEqual(bands.map((b) => b.unattributed === true), [false, false, true]);
+  assert.equal(bands[2].slot, null);
+  assert.equal(areaFill(bands[2]), AREA_NEUTRAL_FILL);
+  assert.match(bands[2].title, /below Availability/);
+  // The stack includes the residual band: 22 planned days over the period.
+  const stacked = areaStack(bands, { count: 1, left: 0, bw: 10, top: 0, plotH: 100, max: 22 });
+  assert.equal(stacked.length, 3);
+  assert.ok(Math.abs(stacked[2].upper[0] - 22) < 1e-9, "stack top was " + stacked[2].upper[0]);
+});
+
 test("an untagged row is a neutral band, placed where the table draws it", () => {
   const plan = fixture();
   const model = modelFor(plan);
