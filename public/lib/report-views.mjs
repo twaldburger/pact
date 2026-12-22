@@ -172,3 +172,18 @@ export const REPORT_PROJECT_MODES = REPORT_MODES;
 export const REPORT_PROJECT_MODE_DEFAULT = REPORT_MODE_DEFAULT;
 export function isReportProjectMode(value) { return isReportMode(value); }
 export function normalizeReportProjectMode(value) { return normalizeReportMode(value); }
+
+// The Tags Catalog's own mode: the per-tag counts table, or the three tables
+// of records with their assigned tags. By tag stays the default.
+export const REPORT_CATALOG_MODES = Object.freeze(["tag", "record"]);
+export const REPORT_CATALOG_MODE_DEFAULT = REPORT_CATALOG_MODES[0];
+
+export function isReportCatalogMode(value) {
+  return REPORT_CATALOG_MODES.indexOf(value) !== -1;
+}
+
+// A stored catalogue mode as a mode: an unknown or malformed value falls back
+// to By tag.
+export function normalizeReportCatalogMode(value) {
+  return isReportCatalogMode(value) ? value : REPORT_CATALOG_MODE_DEFAULT;
+}

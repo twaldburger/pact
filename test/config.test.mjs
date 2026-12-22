@@ -174,6 +174,27 @@ test("the by-tag display mode round-trips through the config, and Reset view res
   assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMode, "table");
 });
 
+test("the Tags Catalog mode round-trips through the config, and Reset view restores By tag", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportCatalogMode: "record" });
+  assert.equal(readView(file).reportCatalogMode, "record");
+  // An unknown stored mode falls back to By tag rather than breaking the view.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportCatalogMode = "counts";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportCatalogMode, "tag");
+  // Reset view writes the defaults whole, putting the mode back to By tag.
+  writeView(file, { reportCatalogMode: "record" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportCatalogMode, "tag");
+  // It is stored independently of the other report view settings.
+  writeView(file, { reportCatalogMode: "record", reportTagMode: "area", reportProjectMode: "area" });
+  const apart = readView(file);
+  assert.equal(apart.reportCatalogMode, "record");
+  assert.equal(apart.reportTagMode, "area");
+  assert.equal(apart.reportProjectMode, "area");
+});
+
 test("the by-tag measure round-trips through the config, and Reset view restores FTE-days", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);

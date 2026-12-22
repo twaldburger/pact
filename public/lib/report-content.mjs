@@ -598,6 +598,91 @@ function countCarrying(records, tag) {
   return records.filter(function (record) { return carriesTag(record, tag); }).length;
 }
 
+// One catalogue record: its own tags as the stored text and the identities the
+// chips colour by, kept in the same alphabetical order the by-tag rows read.
+function catalogRecord(record, extra) {
+  const ordered = sortedReadings(recordTagReadings(record));
+  return Object.assign({
+    tags: ordered.map(function (reading) { return reading.identity; }),
+    tagLabels: ordered.map(function (reading) { return reading.tag; })
+  }, extra);
+}
+
+function byRecordName(a, b) {
+  return compareTagText(a.name == null ? "" : String(a.name), b.name == null ? "" : String(b.name));
+}
+
+// The records the catalogue's By record mode draws, read from the same view
+// the counts are read from: archived and absences already gone, and the shared
+// tag choice as an allow-list over whole records. Every offered tag selected
+// leaves the filter inactive, untagged records included; otherwise a record
+// stays when it carries at least one selected tag identity, weights ignored.
+// Nothing ticked, or a selection matching no record, is a clear empty state.
+function catalogRecords(view, plan, people, projects, assignments) {
+  const peopleRecords = people.map(function (person) {
+    return catalogRecord(person, { id: person.id, name: personName(person) });
+  }).sort(byRecordName);
+  const projectRecords = projects.map(function (project) {
+    return catalogRecord(project, {
+      id: project.id,
+      name: project.name == null ? "" : String(project.name),
+      colour: project.colour
+    });
+  }).sort(byRecordName);
+
+  const personNames = new Map();
+  ((plan && plan.people) || []).forEach(function (person) {
+    if (person) personNames.set(person.id, personName(person));
+  });
+  people.forEach(function (person) { personNames.set(person.id, personName(person)); });
+  const projectNames = new Map();
+  ((plan && plan.projects) || []).forEach(function (project) {
+    if (project) projectNames.set(project.id, project.name == null ? "" : String(project.name));
+  });
+  projects.forEach(function (project) {
+    projectNames.set(project.id, project.name == null ? "" : String(project.name));
+  });
+  const assignmentRecords = assignments.map(function (assignment) {
+    return catalogRecord(assignment, {
+      id: assignment.id,
+      name: assignment.name == null ? "" : String(assignment.name),
+      person: personNames.get(assignment.personId) || "",
+      project: projectNames.get(assignment.projectId) || ""
+    });
+  });
+
+  const offered = tagChoices(plan, TAG_CATALOG_LEVELS);
+  const selected = tagSelection(plan, TAG_CATALOG_LEVELS);
+  const active = offered.length > 0 && selected.length < offered.length;
+  const filter = {
+    active: active,
+    state: !active ? "all" : selected.length === 0 ? "none-selected" : "filtered",
+    offered: offered.length,
+    selected: selected.length
+  };
+  let keep = function () { return true; };
+  if (filter.state === "none-selected") {
+    keep = function () { return false; };
+  } else if (filter.state === "filtered") {
+    const wanted = new Set(selected);
+    keep = function (record) {
+      return record.tags.some(function (tag) { return wanted.has(tag); });
+    };
+  }
+  const shownPeople = peopleRecords.filter(keep);
+  const shownProjects = projectRecords.filter(keep);
+  const shownAssignments = assignmentRecords.filter(keep);
+  if (filter.state === "filtered" && shownPeople.length + shownProjects.length + shownAssignments.length === 0) {
+    filter.state = "no-matches";
+  }
+  return {
+    people: shownPeople,
+    projects: shownProjects,
+    assignments: shownAssignments,
+    filter: filter
+  };
+}
+
 /*
  * The Tags Catalog: one row per tag the view lists, with how many records carry
  * that exact tag at each of the three levels. The chips decide which tags may be
@@ -612,6 +697,11 @@ function countCarrying(records, tag) {
  * its own letter puts it, and every first cell keeps the whole tag because that
  * is how the tag is stored. Nothing here reads the report's buckets: a count is
  * not a time series.
+ *
+ * The catalogue also carries the same view's records for By record mode: People
+ * and Projects alphabetical by name, Assignments in view order, every assigned
+ * tag kept as stored text with its identity, and the shared tag choice applied
+ * as an allow-list over whole records.
  */
 export function tagsCatalog(view, plan) {
   const absenceIds = absenceProjectIds(plan);
@@ -647,7 +737,8 @@ export function tagsCatalog(view, plan) {
     total.projects += row.projects;
     total.assignments += row.assignments;
   });
-  return { rows: rows, total: total };
+  const records = catalogRecords(view, plan, people, projects, assignments);
+  return { rows: rows, total: total, records: records };
 }
 
 /* --- Tags by person ------------------------------------------------------- */

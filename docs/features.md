@@ -390,8 +390,10 @@ takes no stacked space, adds no load, is left out of the row's placement order
 and never triggers the over-allocation band. Its chip in the Projects stack
 draws that same grey too, whatever its stored colour. In the report an absence is not a row at all and contributes no
 FTE-day to any figure, which is why every report view whose figures are net of
-absences says "Absences are left out" underneath. The
-two count-only views carry no such line. The Milestones panel does not offer
+absences says "Absences are left out" underneath. The Tags Catalog carries the
+same line because both its counts and its By record rows leave absence records
+out; Tags by person, whose numbers are counts of carriers rather than figures
+net of absences, carries no such line. The Milestones panel does not offer
 absence Projects as something a delivery relates to.
 
 **Where the controls are.** The `Absence` checkbox in the Project panel. While
@@ -2244,7 +2246,8 @@ one press: zoom and each level's grid spacing, row height, the bands, the
 Milestone rules, the availability lines, the assignment blocks, the Grid
 dividers, the Minimap, the Marker's visibility, the ADO marks, the colour
 palette, what a block's label names, the folded
-rail, the two sort orders, and the report's own zoom and view.
+rail, the two sort orders, and the report's own zoom, view, measures, display
+modes and Tags Catalog mode.
 
 It leaves the plan alone, and it deliberately leaves the plan path, the Filter,
 the Marker's date and Show archived alone too - which is why it is called Reset
@@ -2297,12 +2300,17 @@ instead of all People when the choice narrows them. When the `By project` tag
 choice narrows the rows its subtitles name the matching Projects and the matching
 stack target instead of all delivery Projects and the plan total or plan
 utilisation, still within the same reserved two-row height so filtering never
-moves the table or chart. The three merged views - `By project`, `By person` and
+moves the table or chart. The `Tags Catalog` subtitle follows its own mode:
+`By tag` names what a row counts and what a dash means, while `By record` names
+the three record tables, the stored tags they list and what the chosen tags
+filter. The three merged views - `By project`, `By person` and
 `By tag` - put their measure switch, and their `Table` / `Area` switch where the
 view has one, at the top-right of the view header: the group is top-aligned with
 the title and right-aligned with the table or plot content below, the title and
-subtitle stay left and never overlap it, and it wraps at narrow widths. The Keys
-and Tags chooser takes its own full-width row below the header. The table column
+subtitle stay left and never overlap it, and it wraps at narrow widths. The
+`Tags Catalog` puts its `By tag` / `By record` switch in the same top-right
+header group. The Keys and Tags chooser takes its own full-width row below the
+header. The table column
 heads for `Total` and `Of plan` carry native title tooltips saying the same:
 under FTE-days `Total` is the total FTE-days over the period; under Allocation on
 `By project` and `By tag` it is the share of the capacity the plan offers over
@@ -2442,30 +2450,58 @@ FTE-days they offer over the period.
   says `no capacity` rather than 0%.
 - `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
-- `Tags Catalog` - the first view that is not a time series: one row per tag in
-  use at any of the three levels, with `People`, `Projects` and `Assignments`
-  columns counting the live records carrying that exact tag at each level. A
-  tag is read without its weight, so `api:EVE` counts every record carrying it
-  at any weight and no row is split per percentage. A level a tag never appears
-  at is a dash, not a zero. The three count columns
-  are equal, and wide enough for the `Assignments` header itself. The tag column
-  grows to the longest tag the view lists: it is never narrower than 7.5rem,
-  which is what a table of short tags is, and never wider than 16rem, so one
-  long tag widens the table only as far as it needs and no further. A tag past
-  that cap is cut with an ellipsis, and every tag cell carries its whole tag as
-  its title, so hovering reads a cut name out in full; the Total row's first
-  cell states a count of tags rather than a tag and carries no title. The
-  Filter narrows it as it narrows the by-tag view: a tag no record in the
-  filtered view carries draws no row, while the unfiltered view is where every
-  tag in the plan appears. The rows are one flat list ordered by the whole tag
-  text, case-insensitively, the way the chips read, with no key blocks: a tag
-  carrying no key falls where its own letter puts it, and every first cell keeps
-  the whole tag as it is stored, key included. `skill:Python` and `skill:python` are two rows: a case
-  variant stays visible as the small wrong row it is. A Total row counts the
-  tags listed, and under each level the records tagged, rather than presenting a
-  sum across keys. The view has no period and draws no bucket columns, and it
-  carries no absences line: that line is for the views whose figures are net of
-  absences.
+- `Tags Catalog` - the first view that is not a time series, with a compact
+  `By tag` / `By record` segmented switch at the top-right of the view header,
+  top-aligned with the title and right-aligned with the content edge, using the
+  same report header control group as the merged views. `By tag` stays the
+  default; the choice is the `reportCatalogMode` view setting (`tag` or
+  `record`), stored in the config independently of every other view setting,
+  and a missing, unknown or malformed value falls back to `By tag`. In `By tag`
+  the view keeps its counts table unchanged: one row per tag in use at any of
+  the three levels, with `People`, `Projects` and `Assignments` columns counting
+  the live records carrying that exact tag at each level. A tag is read without
+  its weight, so `api:EVE` counts every record carrying it at any weight and no
+  row is split per percentage. A level a tag never appears at is a dash, not a
+  zero. The three count columns are equal, and wide enough for the
+  `Assignments` header itself. The tag column grows to the longest tag the view
+  lists: it is never narrower than 7.5rem, which is what a table of short tags
+  is, and never wider than 16rem, so one long tag widens the table only as far
+  as it needs and no further. A tag past that cap is cut with an ellipsis, and
+  every tag cell carries its whole tag as its title, so hovering reads a cut
+  name out in full; the Total row's first cell states a count of tags rather
+  than a tag and carries no title. The Filter narrows it as it narrows the
+  by-tag view: a tag no record in the filtered view carries draws no row, while
+  the unfiltered view is where every tag in the plan appears. The rows are one
+  flat list ordered by the whole tag text, case-insensitively, the way the
+  chips read, with no key blocks: a tag carrying no key falls where its own
+  letter puts it, and every first cell keeps the whole tag as it is stored, key
+  included. `skill:Python` and `skill:python` are two rows: a case variant
+  stays visible as the small wrong row it is. A Total row counts the tags
+  listed, and under each level the records tagged, rather than presenting a sum
+  across keys. In `By record` the view draws three table cards - `People`,
+  `Projects` and `Assignments` - matching the `By tag` table-card styling and
+  shared column plan, with one row per record: `Person | Tags`,
+  `Project | Tags`, and `Assignment | Person | Project | Tags`. People and
+  Projects are ordered alphabetically by name, case-insensitively; Assignments
+  keep the view's own order and carry their Person and Project beside their
+  name, with an unnamed Assignment reading as a quiet `an unnamed Assignment`.
+  The rows are the records the report view leaves, so the Filter and Show
+  archived apply and absence Projects and their Assignments are left out. A
+  record carrying no tags stays a row with a quiet `none` cell. Each `Tags`
+  cell lists the record's stored tags as chips, weights included
+  (`api:Identity:60`, `skill:Frontend:60`), with the identity's colour slot and
+  the full stored text as the chip tooltip. In `By record` the shared chooser
+  is an allow-list over whole records: with every offered tag selected every
+  record shows, untagged ones included; otherwise a record stays when carrying
+  at least one selected tag identity, weights ignored, and each matching row
+  still lists all of its assigned tags rather than only the selected chips.
+  With no tag selected, or no records matching after the Filter, the view draws
+  a clear empty state instead of the cards; a level with no rows inside a
+  matching view reports that clearly in its own card. In `By tag` the chooser
+  keeps its existing meaning: it narrows the listed tag rows and never changes a
+  listed tag's counts. Both modes have a defined subtitle, and both carry the
+  absences note (`Absences are left out.`). The view has no period and draws no
+  bucket columns.
 - `Tags by person` - the second view with no period, a matrix of who carries
   what. One row per Person, alphabetical by name, a Person carrying no tag at
   all included with a dash in every cell; one column per tag key the view
@@ -2500,15 +2536,22 @@ FTE-days they offer over the period.
   nowhere else: the columns are what the plan's People carry, so a Filter that
   removes a Person leaves every key's question standing even when no person
   shown answers it. It reads the Person tags alone - a Project's or an
-  Assignment's tag is no column here. Like the catalogue it carries no absences
-  line: its numbers are counts of carriers, not figures net of absences.
+  Assignment's tag is no column here. Like the catalogue's carrier counts, its
+  numbers are counts of carriers, not figures net of absences, so it carries no
+  absences line.
 
 The tag chooser views share two rows of chips, one for the keys their tags
 carry and one for every tag they can list. The catalogue offers the keys and
 tags of all three levels; `By tag` and `By project` offer Project tags only,
 because a people or Assignments tag carries no FTE-days and a row with nothing
 under it is not a view of anything; `By person` and `Tags by person` offer
-People tags only, and share that part of the stored choice. Everything is ticked
+People tags only, and share that part of the stored choice. In every view that
+draws the chooser, the Tags chips sit in a bounded vertical scrollport showing
+at most three chip rows including the row gaps, so a plan carrying many tags
+scrolls the Tags area inside it while the Keys row stays fixed and visible; the
+chooser height stays bounded, the content below it does not move when a chip is
+toggled or a Filter narrows the rows, and the scrollport adds no horizontal
+overflow. Everything is ticked
 to begin with, so a view lists everything unless a tag is left out, and a tag
 added later is listed without being ticked again. A key's chip ticks all of its
 tags or clears all of them; leaving out every chip leaves that view with nothing
@@ -2517,7 +2560,10 @@ listed and never a listed tag's counts; in `By project` the same choice filters
 the rows to the matching Projects, as an allow-list, rather than drawing tag
 blocks, and in `By person` the People-tag choice filters the rows to the
 matching People in the same allow-list way, untagged People included only while
-every offered People tag is selected. With no tag selected, or a selection
+every offered People tag is selected. In the `Tags Catalog`'s `By record` mode
+the all-three-level choice is the same allow-list over whole records, with each
+matching row still listing all its assigned tags, while its `By tag` mode keeps
+narrowing the listed tag rows alone. With no tag selected, or a selection
 matching no Person the Filter leaves, `By person` draws an empty state instead
 of a table; its filtered rows and totals cover the matching People, with the
 Total row's Allocation and `Of offer` read over the matching People's own offer
@@ -2653,9 +2699,12 @@ in the tag views and in `By project`'s and `By person`'s full-width chooser rows
 are the choice; the `FTE-days` / `Allocation` switches at the top-right of the
 `By project`, `By person` and `By tag` view headers choose that view's measure,
 the `Table` / `Area` switch beside the measure on `By project` and `By tag`
-chooses its table or area chart (`By person` is Table-only), and each view
-remembers its own settings. In `By project`, `By person` and `By tag` the Keys
-and Tags chooser sits below the header on its own full-width row.
+chooses its table or area chart (`By person` is Table-only), the `By tag` /
+`By record` switch at the top-right of the `Tags Catalog` header chooses its
+mode, and each view remembers its own settings. In `By project`, `By person`,
+`By tag` and both `Tags Catalog` modes the Keys and Tags chooser sits below the
+header on its own full-width row, with its Tags chips in the bounded three-row
+vertical scrollport.
 
 ## The report's time buckets
 

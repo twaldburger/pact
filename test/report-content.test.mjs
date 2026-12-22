@@ -1943,6 +1943,127 @@ test("the catalogue draws no bucket columns and no period changes its figures", 
   });
 });
 
+/* --- the Tags Catalog's By record mode ------------------------------------ */
+
+function recordFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "beta", name: "beta", availability: 100, tags: [] },
+      { id: "alpha", name: "Alpha", availability: 100, tags: ["skill:Frontend:60", "api:Identity:60"] },
+      { id: "old", name: "Old Person", availability: 100, archived: true, tags: ["api:Old"] }
+    ],
+    projects: [
+      { id: "p-beta", name: "beta", colour: 0, tags: [] },
+      { id: "p-alpha", name: "Alpha", colour: 1, tags: ["api:Identity:60"] },
+      { id: "p-leave", name: "Leave", colour: 4, absence: true, tags: ["Absence"] },
+      { id: "p-old", name: "Old Project", colour: 2, archived: true, tags: ["api:Old"] }
+    ],
+    assignments: [
+      { id: "a-second", projectId: "p-beta", personId: "beta", name: "Second", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["skill:Frontend:60"] },
+      { id: "a-first", projectId: "p-alpha", personId: "alpha", name: "", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["api:Identity:60"] },
+      { id: "a-leave", projectId: "p-leave", personId: "beta", name: "Leave work", start: "2026-01-05", end: "2026-01-09", share: 100, tags: ["Absence"] },
+      { id: "a-old", projectId: "p-old", personId: "old", name: "Old work", start: "2026-01-01", end: "2026-01-31", share: 100, tags: ["api:Old"] }
+    ]
+  };
+}
+
+function recordCatalog(plan, view, options) {
+  return reportContent(view || visiblePlan(plan, false), plan, Object.assign({ zoom: "month" }, options)).catalog;
+}
+
+test("the catalogue's By record lists the view's records with stored tags and weights", () => {
+  const plan = recordFixture();
+  const catalog = recordCatalog(plan);
+  // People and Projects are alphabetical by name, case-insensitively; the
+  // untagged record stays a row with no tags.
+  assert.deepEqual(catalog.records.people.map((r) => r.name), ["Alpha", "beta"]);
+  assert.deepEqual(catalog.records.people[0].tags, ["api:Identity", "skill:Frontend"]);
+  assert.deepEqual(catalog.records.people[0].tagLabels, ["api:Identity:60", "skill:Frontend:60"]);
+  assert.deepEqual(catalog.records.people[1].tags, []);
+  assert.deepEqual(catalog.records.people[1].tagLabels, []);
+  assert.deepEqual(catalog.records.projects.map((r) => r.name), ["Alpha", "beta"]);
+  assert.deepEqual(catalog.records.projects[0].tagLabels, ["api:Identity:60"]);
+  assert.deepEqual(catalog.records.projects[1].tags, []);
+  // Assignments keep the view's order and carry their Person and Project for
+  // context, with an unnamed Assignment kept empty for the view to word.
+  assert.deepEqual(catalog.records.assignments.map((r) => r.name), ["Second", ""]);
+  assert.deepEqual(catalog.records.assignments.map((r) => r.person), ["beta", "Alpha"]);
+  assert.deepEqual(catalog.records.assignments.map((r) => r.project), ["beta", "Alpha"]);
+  assert.deepEqual(catalog.records.assignments[0].tagLabels, ["skill:Frontend:60"]);
+  assert.deepEqual(catalog.records.filter, { active: false, state: "all", offered: 3, selected: 3 });
+  // The absence Project and its Assignment are never records, with no tag of
+  // their own slipping into the counts either.
+  assert.equal(catalog.records.projects.some((r) => r.name === "Leave"), false);
+  assert.equal(catalog.records.assignments.some((r) => r.name === "Leave work"), false);
+});
+
+test("the catalogue's By record allow-list keeps whole records and all their tags", () => {
+  const plan = recordFixture();
+  plan.tagSplit = { off: ["skill:Frontend", "api:Old"] };
+  const catalog = recordCatalog(plan);
+  assert.equal(catalog.records.filter.active, true);
+  assert.equal(catalog.records.filter.state, "filtered");
+  assert.deepEqual(catalog.records.people.map((r) => r.name), ["Alpha"]);
+  assert.deepEqual(catalog.records.projects.map((r) => r.name), ["Alpha"]);
+  assert.deepEqual(catalog.records.assignments.map((r) => r.name), [""]);
+  // The matching record still lists every tag it carries, not only the one
+  // that matched.
+  assert.deepEqual(catalog.records.people[0].tagLabels, ["api:Identity:60", "skill:Frontend:60"]);
+  // With every offered tag selected the filter is inactive, untagged records
+  // included.
+  plan.tagSplit = { off: [] };
+  const allOn = recordCatalog(plan);
+  assert.equal(allOn.records.filter.state, "all");
+  assert.deepEqual(allOn.records.people.map((r) => r.name), ["Alpha", "beta"]);
+  assert.deepEqual(allOn.records.projects.map((r) => r.name), ["Alpha", "beta"]);
+  assert.equal(allOn.records.assignments.length, 2);
+});
+
+test("the catalogue's By record says nothing selected and no matches clearly", () => {
+  const plan = recordFixture();
+  plan.tagSplit = { off: ["api:Identity", "api:Old", "skill:Frontend"] };
+  const cleared = recordCatalog(plan);
+  assert.equal(cleared.records.filter.state, "none-selected");
+  assert.deepEqual(cleared.records.people, []);
+  assert.deepEqual(cleared.records.projects, []);
+  assert.deepEqual(cleared.records.assignments, []);
+  // A selection whose tags no record the Filter leaves carries has no matches.
+  plan.tagSplit = { off: ["skill:Frontend", "api:Old"] };
+  const view = visiblePlan(plan, false);
+  const filtered = recordCatalog(plan, {
+    people: view.people.filter((p) => p.id === "beta"),
+    projects: view.projects.filter((p) => p.id === "p-beta"),
+    assignments: view.assignments.filter((a) => a.personId === "beta")
+  });
+  assert.equal(filtered.records.filter.state, "no-matches");
+  assert.deepEqual(filtered.records.people, []);
+  assert.deepEqual(filtered.records.projects, []);
+  assert.deepEqual(filtered.records.assignments, []);
+});
+
+test("the catalogue's By record follows the Filter and Show archived, never absences", () => {
+  const plan = recordFixture();
+  // Show archived off leaves archived records out of all three tables.
+  const hidden = recordCatalog(plan, visiblePlan(plan, false));
+  assert.equal(hidden.records.people.some((r) => r.name === "Old Person"), false);
+  assert.equal(hidden.records.projects.some((r) => r.name === "Old Project"), false);
+  assert.equal(hidden.records.assignments.some((r) => r.name === "Old work"), false);
+  // Show archived on brings them back, still without the absence records.
+  const shown = recordCatalog(plan, visiblePlan(plan, true));
+  assert.equal(shown.records.people.some((r) => r.name === "Old Person"), true);
+  assert.equal(shown.records.projects.some((r) => r.name === "Old Project"), true);
+  assert.equal(shown.records.assignments.some((r) => r.name === "Old work"), true);
+  assert.equal(shown.records.projects.some((r) => r.name === "Leave"), false);
+  assert.equal(shown.records.assignments.some((r) => r.name === "Leave work"), false);
+  // The Filter narrows the records exactly as it narrows the view.
+  const view = filterPlan(plan, "Alpha", defaultScopes());
+  const filtered = recordCatalog(plan, view);
+  assert.deepEqual(filtered.records.people.map((r) => r.name), ["Alpha"]);
+  assert.deepEqual(filtered.records.projects.map((r) => r.name), ["Alpha"]);
+  assert.deepEqual(filtered.records.assignments.map((r) => r.name), [""]);
+});
+
 /* --- Tags by person ------------------------------------------------------- */
 
 /*

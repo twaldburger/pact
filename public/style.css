@@ -67,10 +67,10 @@
      selection cannot move or resize the Filter control. Anything longer is
      ellipsised. */
   --scope-w: 4.5625rem;
-  /* The by-tag chooser's own height: three lines of chips - a key row and the
-     tag row's first two - with the rows scrolling inside it beyond that, so a
-     plan that grows tags never moves the table below. */
-  --chooser-h: 4rem;
+  /* The Tags row's scrollport cap: three chip rows including the two row gaps,
+     so the Tags chips scroll vertically past three rows while the Keys row
+     stays fixed and a plan that grows tags never moves the table below. */
+  --chooser-h: 3.875rem;
   /* The Minimap's fixed size, the same at every zoom and window width. */
   --minimap-w: 12rem;
   --minimap-h: 3.5rem;
@@ -1245,6 +1245,14 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 
+/* A record carrying no tag reads as the quiet none, in the chip's own shape so
+   the cell keeps one line height without pretending to be a tag. */
+.report-tag--none {
+  border-color: transparent;
+  background: none;
+  color: var(--ink-soft);
+}
+
 .report-tag__swatch {
   width: 0.5rem;
   height: 0.5rem;
@@ -1337,10 +1345,17 @@ h1, h2, h3, p { margin: 0; }
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  /* Three lines of chips, and no more: the rows scroll inside this box rather
-     than the table giving way to them. */
+  min-width: 0;
+}
+
+/* The Tags chips' own bounded vertical scrollport: three chip rows including
+   the row gaps, so the Tags area scrolls inside it while the Keys row above
+   stays fixed and visible. */
+.report-taghead__row .report-tags--tags {
   max-height: var(--chooser-h);
   overflow-y: auto;
+  overflow-x: hidden;
+  align-content: flex-start;
   padding-right: var(--sp-2);
 }
 
@@ -1572,7 +1587,8 @@ h1, h2, h3, p { margin: 0; }
    border, and keeps its sticky name column. */
 .report-tagcards,
 .report-projecttable,
-.report-persontable {
+.report-persontable,
+.report-recordcards {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
@@ -1583,7 +1599,8 @@ h1, h2, h3, p { margin: 0; }
 
 .report-tagcards > .report-card,
 .report-projecttable > .report-card,
-.report-persontable > .report-card {
+.report-persontable > .report-card,
+.report-recordcards > .report-card {
   width: max-content;
   min-width: 100%;
 }
@@ -1616,7 +1633,8 @@ h1, h2, h3, p { margin: 0; }
 .report-tagcard .report-tablewrap,
 .report-tagcards__total .report-tablewrap,
 .report-projectcard .report-tablewrap,
-.report-personcard .report-tablewrap {
+.report-personcard .report-tablewrap,
+.report-recordcard .report-tablewrap {
   overflow: visible;
   border: 0;
   border-radius: 0;
@@ -1645,6 +1663,32 @@ h1, h2, h3, p { margin: 0; }
 
 .report-col--name { width: clamp(5.5rem, 10cqi, 11rem); }
 .report-col--num { width: clamp(3.375rem, 4.5cqi, 4.5rem); }
+.report-col--context { width: clamp(5.5rem, 12cqi, 12rem); }
+.report-col--tags { width: clamp(12rem, 32cqi, 28rem); }
+
+/* By record cards hold chips in the Tags column and context names beside the
+   Assignment, so those cells wrap instead of clipping and sit on the first
+   line of their row; the rest of the shared column plan is unchanged. */
+.report-recordcard .report-table td {
+  vertical-align: top;
+}
+
+.report-recordcard .report-table--cols th.report-table__tags,
+.report-recordcard .report-table--cols td.report-table__tags {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.report-recordcard .report-table--cols td.report-table__tags .report-tags {
+  display: flex;
+  white-space: normal;
+}
+
+.report-recordcard .report-table__quiet,
+.report-recordcard .report-table__empty {
+  color: var(--ink-soft);
+}
 
 /* The plan's Total closing row stays a quiet table card under the key cards,
    without a card head of its own. */

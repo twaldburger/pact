@@ -76,6 +76,7 @@ test("a changed view is stored and read back", async () => {
     reportProjectMeasure: "allocation",
     reportProjectMode: "area",
     reportPersonMeasure: "allocation",
+    reportCatalogMode: "record",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
     weekends: true,
@@ -292,6 +293,19 @@ test("the By person measure is stored independently of the other merged views'",
   assert.equal(unknown.body.reportPersonMeasure, "fte");
   // By person is Table-only: reportPersonMode is not part of the stored view.
   assert.equal("reportPersonMode" in unknown.body, false);
+});
+
+test("the Tags Catalog mode is stored independently of the other view settings", async () => {
+  const { base } = await server();
+  await api(base, "POST", "/api/view", { reportTagMode: "area", reportProjectMode: "area" });
+  const stored = await api(base, "POST", "/api/view", { reportCatalogMode: "record" });
+  assert.equal(stored.body.reportCatalogMode, "record");
+  assert.equal(stored.body.reportTagMode, "area");
+  assert.equal(stored.body.reportProjectMode, "area");
+  const unknown = await api(base, "POST", "/api/view", { reportCatalogMode: "counts" });
+  assert.equal(unknown.body.reportCatalogMode, "tag");
+  assert.equal(unknown.body.reportTagMode, "area");
+  assert.equal(unknown.body.reportProjectMode, "area");
 });
 
 test("the By project measure and mode are stored independently of By tag's", async () => {
