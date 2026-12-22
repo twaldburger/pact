@@ -416,9 +416,12 @@ var gridDividers = true;
 // and restored on load, like Zoom and Row height; never written to the plan.
 var stackCollapsed = STACK_COLLAPSED_DEFAULT;
 // The sort: kept in the config and restored on load, like Zoom and Row height.
-// null is the plan's own order; { key, direction } is a chosen key. The two
-// lists sort independently.
-var sortState = { projects: null, people: null };
+// null is the explicit plan-order choice; { key, direction } is a chosen key.
+// Both lists start on Name ascending, matching VIEW_DEFAULTS.
+var sortState = {
+  projects: Object.assign({}, VIEW_DEFAULTS.sort.projects),
+  people: Object.assign({}, VIEW_DEFAULTS.sort.people)
+};
 // The ADO stack rank of each linked Project's work item, keyed by Project id
 // and kept in the view beside the sort. Filled only when the ADO stack rank
 // sort is picked; a reload sorts from the stored ranks without a call.
@@ -543,8 +546,8 @@ function indexData() {
   var view = filterPlan(data, filterQuery, filterScopes);
   var markerISO = iso(addDays(rangeStart, clamp(markerIndex, 0, DAYS - 1)));
   // Ordering is display order only: the filtered view is put in the session's
-  // sort order, never written back to the plan. With no key chosen each list
-  // keeps the plan's own order.
+  // sort order, never written back to the plan. An explicit no-sort keeps each
+  // list in the plan's own order.
   gridPeople = sortPeople(view.people, sortState.people, data, markerISO);
   gridProjects = sortProjects(view.projects, sortState.projects, data, adoStackRanks);
   var shown = {};
@@ -5475,20 +5478,58 @@ function svgNode(tag, attrs, text) {
 // A whole-number ceiling a chart can divide cleanly is the module's own rule
 // (public/lib/chart.mjs), beside the geometry, the paths and the ruler.
 
-// The milestones on the chart: one quiet vertical rule at each date the view
-// leaves a milestone on, in that milestone's own palette colour. The marks are
-// the grid's own (milestoneMarkList, one per visible date and none off the
-// plan period), and the one Milestones switch decides whether either
-// surface draws them, so the chart and the rows cannot disagree about which
-// milestones are shown. A date the plot does not hold draws nothing.
+// How far beside the rule its label starts, and how far below the plot's top
+// its baseline sits: the same small inset and hairline weight the grid's axis
+// band and the chart's own ticks use.
+var REPORT_MILESTONE_LABEL_INSET = 4;
+var REPORT_MILESTONE_LABEL_DROP = 12;
+
+// The chart label's own font measure, read once per pass from the body's font
+// stack at the stylesheet's 10px label size, so the fit is decided in the same
+// pixels the SVG text is drawn in.
+function reportChartMilestoneMeasure() {
+  var style = window.getComputedStyle(document.body);
+  return labelMeasurer("10px " + style.fontFamily);
+}
+
+// The milestones on a report plot: one quiet vertical rule at each date the
+// view leaves a milestone on, in that milestone's own palette colour, with its
+// name beside the rule's top. The marks are the grid's own (milestoneMarkList,
+// one per visible date and none off the plan period), and the one Milestones
+// switch decides whether the grid or any report plot draws them, so neither
+// surface can disagree about which milestones are shown. A date the plot does
+// not hold draws nothing.
 //
 // A milestone is an annotation, so its rule takes the band's place in the paint
 // order: over the grid and the capacity's quiet fill, under the data ink and
 // under the ruler and the readout's paper. The paper is opaque, so a reading in
 // the plot's corner stays legible over a rule beneath it and the rule is simply
-// interrupted there rather than fighting the figure it annotates.
+// interrupted there rather than fighting the figure it annotates. Its label is
+// fitted through the grid's own truncation rule - one label per rule, never
+// crossing the next rule's x or the plot's right edge, cut with an ellipsis
+// where needed and left off for a bare rule when no cut fits - and keeps the
+// full label in both the rule's and the label's hover title.
 function reportChartMilestones(svg, buckets, geom) {
-  chartMilestoneRules(milestoneMarkList, milestonesDrawn(), buckets, geom).forEach(function (rule) {
+  var rules = chartMilestoneRules(milestoneMarkList, milestonesDrawn(), buckets, geom);
+  if (!rules.length) return;
+  // The grid's slot rule measures room from one mark's position to the next
+  // mark's (or the axis end); for the plot those positions are the rules' own
+  // x coordinates, so dayWidth 1 turns the same rule into pixel room.
+  var slots = milestoneAxisSlots(rules.map(function (rule) {
+    return {
+      date: rule.mark.date,
+      i: rule.x,
+      colour: rule.mark.colour,
+      name: rule.mark.name,
+      count: rule.mark.count
+    };
+  }), {
+    dayWidth: 1,
+    dayCount: geom.left + geom.plotW,
+    inset: REPORT_MILESTONE_LABEL_INSET,
+    widthOf: reportChartMilestoneMeasure()
+  });
+  rules.forEach(function (rule, index) {
     var line = svgNode("line", {
       x1: rule.x, x2: rule.x, y1: geom.top, y2: geom.top + geom.plotH,
       class: "report-chart__milestone"
@@ -5496,8 +5537,18 @@ function reportChartMilestones(svg, buckets, geom) {
     line.style.setProperty("--milestone", "var(--proj-" + rule.mark.colour + ")");
     // Named on hover and to a screen reader in the axis band's own words: the
     // milestone's name, its date, and how many others share the date.
-    line.appendChild(svgNode("title", null, milestoneLabel(rule.mark)));
+    var full = milestoneLabel(rule.mark);
+    line.appendChild(svgNode("title", null, full));
     svg.appendChild(line);
+    var slot = slots[index];
+    if (!slot || !slot.label) return;
+    var label = svgNode("text", {
+      x: rule.x + REPORT_MILESTONE_LABEL_INSET,
+      y: geom.top + REPORT_MILESTONE_LABEL_DROP,
+      class: "report-chart__milestone-label"
+    }, slot.label);
+    label.appendChild(svgNode("title", null, full));
+    svg.appendChild(label);
   });
 }
 
@@ -5683,9 +5734,9 @@ function buildAllocationChart(chart, model, live) {
   }
 
   var host = el("div", "report-area__plot");
-  function fit() {
+  function fit(force) {
     var width = Math.round(host.clientWidth);
-    if (width > 0 && width !== drawn) draw(width);
+    if (width > 0 && (force === true || width !== drawn)) draw(width);
   }
 
   draw(AREA_CHART.width);
@@ -6454,6 +6505,13 @@ function resetReportCharts() {
   reportChartFits.clear();
 }
 
+// Refit every mounted report chart, forcing a redraw when the reason is a
+// change in the measured text (the bundled font arriving) rather than a card
+// width change.
+function fitReportCharts(force) {
+  reportChartFits.forEach(function (fit) { fit(force === true); });
+}
+
 // One key block's stacked area chart: absolute stacked FTE-days or allocation
 // shares per bucket, bottom-up in the table's own row order, with the report
 // chart's ruler. The readout states the bucket's subtotal and, while the
@@ -6491,6 +6549,7 @@ function buildAreaChart(block, bands, model, live, measure, height) {
     });
     var stacked = areaStack(bands, geom);
     reportAreaAxis(svg, geom, ticks, labels, chartHeight);
+    reportChartMilestones(svg, model.buckets, geom);
     stacked.forEach(function (entry) {
       var path = svgNode("path", { d: entry.path, class: "report-area__band" });
       path.style.fill = areaFill(entry.band);
@@ -6557,9 +6616,9 @@ function buildAreaChart(block, bands, model, live, measure, height) {
     drawn = width;
   }
 
-  function fit() {
+  function fit(force) {
     var width = Math.round(host.clientWidth);
-    if (width > 0 && width !== drawn) draw(width);
+    if (width > 0 && (force === true || width !== drawn)) draw(width);
   }
 
   draw(AREA_CHART.width);
@@ -7225,7 +7284,7 @@ function bindChrome() {
     if (e.propertyName === "width") queueBlockLabels();
   });
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(function () { drawBlockLabels(); fitMilestoneAxis(); });
+    document.fonts.ready.then(function () { drawBlockLabels(); fitMilestoneAxis(); fitReportCharts(true); });
   }
 }
 

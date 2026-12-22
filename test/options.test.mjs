@@ -30,16 +30,16 @@ test("Show archived is checked exactly while archived things are shown", () => {
   assert.equal(optionsItems(undefined)[0].checked, false);
 });
 
-test("a fresh session opens with the weekend band, holiday band and milestone rules off, the availability lines, the blocks, dividers and ADO marks on, Minimap off and the Marker drawn", () => {
+test("a fresh session opens with the weekend band, holiday band, milestone rules and availability lines off, the blocks, dividers and ADO marks on, Minimap off and the Marker drawn", () => {
   // The session's own defaults, handed to the menu as app.js hands them: the
-  // two highlight bands and the milestone rules are off, the availability
-  // lines, the assignment blocks, the dividers and the ADO marks are on, the
+  // two highlight bands, the milestone rules and the availability lines are
+  // off, the assignment blocks, the dividers and the ADO marks are on, the
   // Minimap is off and the Marker is drawn.
-  const items = optionsItems(false, false, true, false, false, false, true, true, true, true);
+  const items = optionsItems(false, false, true, false, false, false, true, false, true, true);
   assert.equal(items[1].checked, false);
   assert.equal(items[2].checked, false);
   assert.equal(items[3].checked, false);
-  assert.equal(items[4].checked, true);
+  assert.equal(items[4].checked, false);
   assert.equal(items[5].checked, true);
   assert.equal(items[6].checked, true);
   assert.equal(items[7].checked, false);
@@ -277,7 +277,7 @@ test("the palette row states the active scheme as its detail", () => {
 test("the palette, the Block label, the period and the step are each one collapsed row, not a group", () => {
   // The menu's second shape: a label and the value it holds, never a heading
   // over several rows.
-  [paletteControl("paired"), blockLabelControl("project"), rangeControl({ start: "2026-01-01", end: "2026-12-31" }), stepControl(10)]
+  [paletteControl("paired"), blockLabelControl("both"), rangeControl({ start: "2026-01-01", end: "2026-12-31" }), stepControl(10)]
     .forEach((item) => {
       assert.equal(typeof item.label, "string");
       assert.equal(typeof item.detail, "string");
@@ -297,10 +297,9 @@ test("the Block label group is Project name, Assignment name, Both and No labels
   assert.deepEqual(blockLabelItems("assignment").map((item) => item.checked), [false, true, false, false]);
   assert.deepEqual(blockLabelItems("both").map((item) => item.checked), [false, false, true, false]);
   assert.deepEqual(blockLabelItems("none").map((item) => item.checked), [false, false, false, true]);
-  // A missing or unknown setting checks Project name, which is what every
-  // block said before an Assignment could have one.
-  assert.deepEqual(blockLabelItems(undefined).map((item) => item.checked), [true, false, false, false]);
-  assert.deepEqual(blockLabelItems("title").map((item) => item.checked), [true, false, false, false]);
+  // A missing or unknown setting checks Both, the default.
+  assert.deepEqual(blockLabelItems(undefined).map((item) => item.checked), [false, false, true, false]);
+  assert.deepEqual(blockLabelItems("title").map((item) => item.checked), [false, false, true, false]);
 });
 
 test("the Block label row states the active setting as its detail", () => {
@@ -308,10 +307,9 @@ test("the Block label row states the active setting as its detail", () => {
   assert.equal(blockLabelControl("assignment").detail, "Assignment name");
   assert.equal(blockLabelControl("both").detail, "Both");
   assert.equal(blockLabelControl("none").detail, "No labels");
-  // A missing or unknown setting reads as the Project's name, which is what
-  // every block said before an Assignment could have one.
-  assert.equal(blockLabelControl(undefined).detail, "Project name");
-  assert.equal(blockLabelControl("title").detail, "Project name");
+  // A missing or unknown setting reads as the default, Both.
+  assert.equal(blockLabelControl(undefined).detail, "Both");
+  assert.equal(blockLabelControl("title").detail, "Both");
   // It is a view setting, like the palette it sits after: stored in the config
   // and restored by Reset view, never written to the plan.
   assert.equal(VIEW_KEYS.includes("blockLabel"), true);

@@ -152,9 +152,13 @@ test("a stored view round-trips through the config", () => {
   assert.equal(view.zoom, "week");
   assert.equal(view.rowHeight, 64);
   assert.equal(view.palette, "set3");
-  // The whole view is written, so the keys not named read as their defaults.
+  // The whole view is written, so the keys not named read as their defaults:
+  // availability lines off, Block label Both and both lists Name ascending.
   assert.equal(view.weekends, false);
-  assert.equal(view.sort.projects, null);
+  assert.equal(view.availabilityLines, false);
+  assert.equal(view.blockLabel, "both");
+  assert.deepEqual(view.sort.projects, { key: "name", direction: "asc" });
+  assert.deepEqual(view.sort.people, { key: "name", direction: "asc" });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).view, view);
 });
 
@@ -280,13 +284,38 @@ test("the Block label round-trips through the config, and Reset view restores it
     assert.equal(readConfig(file).config.view.blockLabel, name);
     assert.equal(readView(file).blockLabel, name);
   });
-  // A value the store does not take is dropped rather than stored.
+  // A value the store does not take falls back to the default of Both.
   writeView(file, { blockLabel: "title" });
-  assert.equal(readView(file).blockLabel, "project");
+  assert.equal(readView(file).blockLabel, "both");
   // Reset view is the defaults written whole, so it puts the setting back.
-  writeView(file, { blockLabel: "both" });
-  assert.equal(writeView(file, VIEW_DEFAULTS).blockLabel, "project");
-  assert.equal(readView(file).blockLabel, "project");
+  writeView(file, { blockLabel: "project" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).blockLabel, "both");
+  assert.equal(readView(file).blockLabel, "both");
+});
+
+test("the sort defaults to Name ascending and keeps an explicit plan order", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  const defaults = readView(file);
+  assert.deepEqual(defaults.sort, {
+    projects: { key: "name", direction: "asc" },
+    people: { key: "name", direction: "asc" }
+  });
+  // A malformed stored sort falls back to Name ascending.
+  fs.writeFileSync(file, JSON.stringify({
+    view: { sort: { projects: { key: "nonsense" }, people: "name" } }
+  }, null, 2) + "\n");
+  assert.deepEqual(readView(file).sort, {
+    projects: { key: "name", direction: "asc" },
+    people: { key: "name", direction: "asc" }
+  });
+  // An explicit null on a well-formed sort stays the plan's own order.
+  writeView(file, { sort: { projects: null, people: { key: "free", direction: "desc" } } });
+  assert.equal(readView(file).sort.projects, null);
+  assert.deepEqual(readView(file).sort.people, { key: "free", direction: "desc" });
+  // Reset view writes both lists back to Name ascending.
+  const reset = writeView(file, VIEW_DEFAULTS);
+  assert.deepEqual(reset.sort, defaults.sort);
 });
 
 test("a view write keeps the plan path and every other field", () => {

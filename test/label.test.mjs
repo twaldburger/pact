@@ -290,7 +290,7 @@ test("the hover text carries the label the setting chose, name and note together
 
 test("the four settings are the whole vocabulary, and the default is the Project's name", () => {
   assert.deepEqual(BLOCK_LABEL_SETTINGS, ["project", "assignment", "both", "none"]);
-  assert.equal(BLOCK_LABEL_DEFAULT, "project");
+  assert.equal(BLOCK_LABEL_DEFAULT, "both");
   BLOCK_LABEL_SETTINGS.forEach((name) => assert.equal(isBlockLabel(name), true));
   assert.equal(isBlockLabel("none"), true);
   [undefined, null, "", "title", "Both", 1].forEach((value) => assert.equal(isBlockLabel(value), false));

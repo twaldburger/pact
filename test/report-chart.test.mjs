@@ -543,24 +543,31 @@ test("the card announces the readout, carries the stats and the swatch-and-name 
   assert.match(stats, /item\.setAttribute\("data-stat", key\);/);
 });
 
-test("the chart draws the grid's own marks, through the one Milestones switch", () => {
+test("the chart draws the grid's own marks and labels, through the one Milestones switch", () => {
   const helper = functionSource(APP, "reportChartMilestones");
   assert.ok(helper.length > 0, "reportChartMilestones is missing");
   // The marks are the grid's own list, read through the chart module's rule,
   // with the one milestonesDrawn() answer for the switch: no second reading of
   // the plan and no second copy of the visibility rule on this side.
   assert.match(helper,
-    /chartMilestoneRules\(milestoneMarkList, milestonesDrawn\(\), buckets, geom\)\.forEach/);
+    /var rules = chartMilestoneRules\(milestoneMarkList, milestonesDrawn\(\), buckets, geom\);/);
   assert.doesNotMatch(helper, /data\.milestones/);
   assert.doesNotMatch(helper, /milestoneMarks\(|milestoneShown\(/);
   // A rule is the milestone's own palette slot, in the app's own token, and it
   // is named in the axis band's words for a hover or a screen reader.
   assert.match(helper, /class: "report-chart__milestone"/);
   assert.match(helper, /setProperty\("--milestone", "var\(--proj-" \+ rule\.mark\.colour \+ "\)"\)/);
-  assert.match(helper, /svgNode\("title", null, milestoneLabel\(rule\.mark\)\)/);
-  // Reached through the chart module's import list, not invented here.
-  const imports = APP.slice(APP.lastIndexOf("import {", APP.indexOf('} from "./lib/chart.mjs";')));
-  assert.match(imports, /chartMilestoneRules/);
+  assert.match(helper, /svgNode\("title", null, full\)/);
+  // Its label reuses the grid's own truncation rule through milestoneAxisSlots
+  // and carries the full label in its own hover title too.
+  assert.match(helper, /milestoneAxisSlots\(/);
+  assert.match(helper, /class: "report-chart__milestone-label"/);
+  assert.match(helper, /label\.appendChild\(svgNode\("title", null, full\)\)/);
+  // Reached through the modules' import lists, not invented here.
+  const chartImports = APP.slice(APP.lastIndexOf("import {", APP.indexOf('} from "./lib/chart.mjs";')));
+  assert.match(chartImports, /chartMilestoneRules/);
+  const milestoneImports = APP.slice(APP.lastIndexOf("import {", APP.indexOf('} from "./lib/milestones.mjs";')));
+  assert.match(milestoneImports, /milestoneAxisSlots/);
 });
 
 test("the rules are painted over the grid and under the data ink and the readout", () => {
@@ -585,6 +592,22 @@ test("the rules are painted over the grid and under the data ink and the readout
     "the rules are not under the data ink");
   // And under the ruler and the readout's paper, so a reading survives.
   assert.ok(rules < ruler && ruler < readout, "the readout is not over the rules");
+});
+
+test("the stacked area plots draw the milestones over the grid and under the data ink and readout", () => {
+  const chart = functionSource(APP, "buildAreaChart");
+  assert.ok(chart.length > 0, "buildAreaChart is missing");
+  const grid = chart.indexOf("reportAreaAxis(svg, geom, ticks, labels, chartHeight);");
+  const rules = chart.indexOf("reportChartMilestones(svg, model.buckets, geom);");
+  const bands = chart.indexOf('class: "report-area__band"');
+  const ruler = chart.indexOf('class: "report-chart__rule"');
+  const readout = chart.indexOf('class: "report-chart__readout"');
+  [grid, rules, bands, ruler, readout].forEach((i, n) => {
+    assert.ok(i > -1, "mark " + n + " is missing from buildAreaChart");
+  });
+  assert.ok(grid < rules, "the grid is not under the milestones");
+  assert.ok(rules < bands, "the milestones are not under the stacked data ink");
+  assert.ok(bands < ruler && ruler < readout, "the readout is not painted over the rules");
 });
 
 test("the allocation frame is taller than the tag cards and shorter than the project chart", () => {

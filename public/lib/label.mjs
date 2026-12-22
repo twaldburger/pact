@@ -52,12 +52,12 @@ export function labelText(title, share) {
 /*
  * What a block's label names, as the Options menu's Block label disclosure and
  * the agent tool set it: the Project's name, the Assignment's own name, both,
- * or nothing at all. `project` is what every block said before an Assignment
- * could have a name, so it is the default and an untouched plan draws exactly
- * as it did.
+ * or nothing at all. Both is the default, naming the Assignment and its Project
+ * together; `project` still names only the Project, as every block did before
+ * an Assignment could have a name.
  */
 export const BLOCK_LABEL_SETTINGS = ["project", "assignment", "both", "none"];
-export const BLOCK_LABEL_DEFAULT = "project";
+export const BLOCK_LABEL_DEFAULT = "both";
 
 export const BLOCK_LABEL_LABELS = {
   project: "Project name",

@@ -71,6 +71,14 @@ export function selectSortKey(kind, current, key) {
   return { key: key, direction: defaultDirection(kind, key) };
 }
 
+// The order each list starts on, and returns to when Reset view runs or a
+// stored sort is missing or malformed: Name ascending. A null state remains
+// the explicit plan-order choice.
+export const SORT_DEFAULT_KEY = "name";
+export function defaultSort(kind) {
+  return { key: SORT_DEFAULT_KEY, direction: defaultDirection(kind, SORT_DEFAULT_KEY) };
+}
+
 // The ascending/descending toggle. With no key chosen there is nothing to
 // flip, so the state is returned unchanged.
 export function toggleSortDirection(current) {

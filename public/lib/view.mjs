@@ -57,7 +57,8 @@ import {
   ASCENDING,
   DESCENDING,
   findSortKey,
-  defaultDirection
+  defaultDirection,
+  defaultSort
 } from "./sort.mjs";
 
 /*
@@ -97,9 +98,8 @@ export const VIEW_DEFAULTS = Object.freeze({
   holidays: false,
   milestones: false,
   // The dashed line each row draws at its Availability, the only mark of it in
-  // the grid. Drawn by default, which is how the grid opened while it was not
-  // a setting: an untouched plan looks exactly as it did.
-  availabilityLines: true,
+  // the grid. Hidden by default.
+  availabilityLines: false,
   // The blocks each row draws its work as. Drawn by default, which is how the
   // grid opened while assignments were not a setting: an untouched plan looks
   // exactly as it did.
@@ -114,12 +114,15 @@ export const VIEW_DEFAULTS = Object.freeze({
   adoMarks: true,
   palette: PALETTE_DEFAULT,
   // What a block's label names: its Project, its Assignment's own name, both,
-  // or no labels at all. The Project's name alone is what every block said
-  // before an Assignment could have a name, so an untouched plan draws exactly
-  // as it did.
+  // or no labels at all. Both is the default.
   blockLabel: BLOCK_LABEL_DEFAULT,
   stackCollapsed: STACK_COLLAPSED_DEFAULT,
-  sort: Object.freeze({ projects: null, people: null }),
+  // Each list sorts by Name ascending unless someone chooses another order or
+  // explicitly keeps the plan's own order.
+  sort: Object.freeze({
+    projects: Object.freeze(defaultSort("projects")),
+    people: Object.freeze(defaultSort("people"))
+  }),
   // The ADO stack rank of each linked Project's work item, read only when
   // someone picks the Projects sort key that needs them. Stored beside the
   // sort so a reload keeps the order without a call; empty until then.
@@ -165,14 +168,16 @@ function booleanOr(value, fallback) {
 }
 
 /*
- * One list's sort as stored: `null` for the plan's own order, or a chosen key
- * with a direction. An unknown key is no order at all; an unknown direction
- * reads as that key's sensible one, so a half-written value still sorts.
+ * One list's sort as stored: `null` for an explicit plan-order choice, or a
+ * chosen key with a direction. A missing or malformed value falls back to the
+ * default of Name ascending; an unknown direction reads as that key's sensible
+ * one, so a half-written value still sorts.
  */
 export function normalizeSort(kind, value) {
-  if (!isPlainObject(value)) return null;
+  if (value === null) return null;
+  if (!isPlainObject(value)) return defaultSort(kind);
   const def = findSortKey(kind, value.key);
-  if (!def) return null;
+  if (!def) return defaultSort(kind);
   const direction = value.direction === ASCENDING || value.direction === DESCENDING
     ? value.direction
     : defaultDirection(kind, def.key);
@@ -205,6 +210,14 @@ function normalizeGridSpacing(raw) {
       : GRID_SPACING_DEFAULTS[zoom];
   });
   return spacing;
+}
+
+// One list's sort from a stored view: a missing or malformed sort object falls
+// back to the default, while an explicit null on a well-formed sort object is
+// the plan-order choice.
+function storedSort(source, kind) {
+  if (!isPlainObject(source.sort)) return defaultSort(kind);
+  return normalizeSort(kind, source.sort[kind]);
 }
 
 /*
@@ -263,8 +276,8 @@ export function normalizeView(raw) {
     blockLabel: isBlockLabel(source.blockLabel) ? source.blockLabel : VIEW_DEFAULTS.blockLabel,
     stackCollapsed: booleanOr(source.stackCollapsed, VIEW_DEFAULTS.stackCollapsed),
     sort: {
-      projects: normalizeSort("projects", source.sort && source.sort.projects),
-      people: normalizeSort("people", source.sort && source.sort.people)
+      projects: storedSort(source, "projects"),
+      people: storedSort(source, "people")
     },
     adoStackRanks: normalizeAdoStackRanks(source.adoStackRanks)
   };

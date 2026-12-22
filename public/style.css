@@ -1503,10 +1503,18 @@ h1, h2, h3, p { margin: 0; }
    view leaves a milestone on, in that milestone's own palette colour - the same
    colour, and the same slot token, the grid's rules and its axis band wear. It
    is an annotation rather than a figure, so it takes the weight of the grid's
-   own hairline and is painted under the data ink and under the readout's paper. */
+   own hairline and is painted under the data ink and under the readout's paper.
+   Its name sits beside the rule's top, in the quiet ink and the chart's tick
+   size, and is fitted by the grid's own truncation rule. */
 .report-chart__milestone {
   stroke: var(--milestone);
   stroke-width: 1;
+}
+
+.report-chart__milestone-label {
+  fill: var(--ink-soft);
+  font-family: var(--font);
+  font-size: 10px;
 }
 
 /* The ruler, the readout in the plot's corner and the paper under it: drawn but

@@ -1568,17 +1568,26 @@ test("a report withdraws the grid-only Options entries and no plan-facing one", 
     "a report can no longer switch the milestones it draws");
 });
 
-/* --- the milestones, on the chart and nowhere else ------------------------ */
+/* --- the milestones, on the report plots and nowhere else ----------------- */
 
-test("the chart is the only report view that shows a milestone", () => {
+test("only the report time-series plots show a milestone", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  // The six reports' builders, from the section that names them to the render
-  // that draws one: no row, no column and no figure mentions a milestone.
-  const start = APP.indexOf("/* --- the six reports");
-  const end = APP.indexOf("function render(opts)");
-  assert.ok(start > -1 && end > start, "the six reports are missing");
-  assert.doesNotMatch(APP.slice(start, end), /milestone/i,
-    "a report view other than the chart draws a milestone");
+  function functionSource(name) {
+    const start = APP.indexOf("function " + name + "(");
+    const end = start < 0 ? -1 : APP.indexOf("\n}\n", start);
+    return end > start ? APP.slice(start, end + 3) : "";
+  }
+  // Utilisation and the two stacked area plots (By project and By tag) call
+  // the shared milestone rule; the table-only report builders never do.
+  assert.match(functionSource("buildAllocationChart"),
+    /reportChartMilestones\(svg, model\.buckets, geom\);/);
+  assert.match(functionSource("buildAreaChart"),
+    /reportChartMilestones\(svg, model\.buckets, geom\);/);
+  ["reportPersonSection", "reportCatalogSection", "reportTagMatrixSection"].forEach((name) => {
+    const source = functionSource(name);
+    assert.ok(source.length > 0, name + " is missing");
+    assert.doesNotMatch(source, /milestone/i, name + " mentions a milestone");
+  });
   // And no milestone reaches the figures either: the report's own content is
   // built from the plan's work, never from its annotations.
   const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
