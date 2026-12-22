@@ -2210,6 +2210,47 @@ h1, h2, h3, p { margin: 0; }
   border-color: transparent;
 }
 
+/* Selection pill ------------------------------------------------------------ */
+
+/* The small count and clear surface of an Assignment selection, floating at
+   the board's top-right so it never clutters the rows or moves the top bar's
+   instruments. It is shown only while at least one block is selected. */
+.selection-pill {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-5);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  line-height: 1.5;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.selection-pill[hidden] { display: none; }
+
+.selection-pill__clear {
+  appearance: none;
+  border: 0;
+  padding: 0 var(--sp-1);
+  background: transparent;
+  color: var(--canvas);
+  font: inherit;
+  cursor: pointer;
+}
+
+.selection-pill__clear:focus-visible {
+  outline: 2px solid var(--canvas);
+  outline-offset: 1px;
+  border-radius: var(--radius-chip);
+}
+
 .tl {
   position: relative;
   display: grid;
@@ -2800,6 +2841,27 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 2px;
 }
 
+/* A selected Assignment carries a stronger solid ink ring and halo than the
+   single focused block's thin outline, distinct from the hover lift (which
+   changes only the fill) and from the archived block's dashed rule. */
+.blk.is-multi-selected {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 12%, transparent);
+  z-index: 5;
+}
+
+.blk.is-archived.is-multi-selected {
+  outline-style: solid;
+}
+
+/* The group in flight keeps its solid ring's weight but dashed while the
+   pointer moves it, before the one write lands. */
+.blk.is-multi-moving {
+  outline-style: dashed;
+  z-index: 6;
+}
+
 .blk__archived {
   position: absolute;
   top: var(--sp-1);
@@ -2921,6 +2983,17 @@ h1, h2, h3, p { margin: 0; }
   top: var(--base);
   bottom: var(--base);
   background: color-mix(in srgb, var(--ink) var(--mix-band), transparent);
+}
+
+/* The rubber band Shift-drag draws across the grid: a hollow ink box over the
+   rows, taking no pointer of its own and sitting above the blocks. */
+.box-select {
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-chip);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  pointer-events: none;
 }
 
 .preview__label,

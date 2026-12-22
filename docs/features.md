@@ -373,6 +373,59 @@ row, `Ctrl+C` copies that Project and `Ctrl+V` over the rail makes the copy, and
 over a row header, `Ctrl+C` copies that Person and `Ctrl+V` over the People
 column makes that one.
 
+## Selecting Assignments
+
+Shift-click toggles an Assignment in or out of the selection, with no
+range-from-last-click. Holding Shift and dragging a box across the grid selects
+every Assignment block the box touches, live or archived as the grid draws it.
+Plain drag on a block still moves it, an edge still resizes it, and an
+empty-row drag still draws its date range, so no existing gesture changes
+meaning. A selected block wears a solid two-pixel ink ring with a halo, distinct
+from the hover lift, the focused block's thin outline and an archived block's
+dashed edge; the small selection pill states the count and carries `Clear`.
+
+Dragging any selected block moves the whole selection: every Assignment shifts
+by the same whole-day offset and the same Person-row offset, keeping relative
+dates and row order, snapped to whole days. If any block would leave the Plan
+period or the first and last visible rows, the whole group stops at the edge
+rather than moving partly. An archived Assignment in the selection, or an
+archived destination Person, refuses the group move without moving anything.
+The whole group is one write and one step of [Undo](../GLOSSARY.md#undo),
+selected blocks stay selected after release, and the row figures and
+over-allocation hatching update after the move. Dragging an unselected block
+clears the old selection and moves just that block as before.
+
+`Delete` over the grid with a selection removes every selected Assignment,
+archived ones included, immediately and with no dialog, in one write and one
+Undo step, and the toast names the count (`Deleted 3 Assignments`). The
+selection clears after it. `Ctrl+C` or `Cmd+C` over the grid with a selection
+holds the group with its relative day and Person-row offsets instead of the
+single block under the pointer; archived Assignments are skipped, since they are
+uncopyable. `Ctrl+V` or `Cmd+V` over a Person's row and day places the group
+anchored there, keeping relative dates and rows, clamped as a whole inside the
+Plan period and visible rows, with the same Link and create rules as a single
+paste and no read or write of the system clipboard. A refused destination
+pastes nothing and keeps the copy; a successful paste is one write and one Undo
+step and selects the new blocks. With no selection, single-block `Ctrl+C` and
+`Ctrl+V` behave exactly as before, and a copy over the rail or a row header
+still picks up that Project or Person.
+
+The selection clears on `Escape`, a click on empty grid, an ordinary drag on an
+unselected block, `Delete`, `Undo` or `Redo`, a plan replacement, and any view
+change that could hide or move blocks: the Filter, `Show archived`, Zoom, Grid
+spacing and the `Assignments` toggle; switching to the Report page loses it with
+the page. A move or copy keeps the selection, a group paste selects the new
+blocks, and a sort re-marks the same Assignment blocks by identity. The
+selection only ever holds blocks the grid is drawing.
+
+Enter or Space on a focused block still opens its panel; `Shift+Space` or
+`Shift+Enter` toggles that block in or out of the selection.
+
+**Where the controls are.** Shift-click a block or Shift-drag across the grid;
+drag any selected block; `Delete`, `Ctrl+C` and `Ctrl+V` over the grid; the
+selection pill at the board's top-right carries the count and `Clear`. `Escape`
+clears the selection.
+
 ## Absences
 
 An [Absence](../GLOSSARY.md#absence) is a Project marked as one, so every
@@ -763,10 +816,12 @@ second group.
 
 [Undo](../GLOSSARY.md#undo) steps the plan back one change at a time and redo
 steps it forward again. Every write is one step - a move, a reassign or a
-resize, a panel save, a create, an archive, a delete, a restore, a Plan period
-change, a Step change, a sprint cadence, the holidays, the tag colours, the tag
-split - because each is one atomic save. Undoing a delete brings the record and
-its Assignments back.
+resize, a panel save, a create, an archive, a delete, a restore, a group move, a
+bulk Delete, a group paste, a Plan period change, a Step change, a sprint
+cadence, the holidays, the tag colours, the tag split - because each is one
+atomic save. Undoing a delete brings the record and its Assignments back, and
+undoing a group move, bulk Delete or group paste restores or removes the whole
+group in one step.
 
 The history is the running server's memory: the last 100 changes. It survives a
 page reload because the server does, and it is gone when the server restarts,
@@ -2955,20 +3010,23 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
-| Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
-| Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
-| Plan page with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. |
-| Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. |
-| Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
+| Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. With a selection and the pointer over the grid, copies the selected group with relative day and Person-row offsets instead of the single block under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment or held group | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer, or a held group anchored at that Person row and day with relative dates and rows kept and the new blocks selected. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. With a selection and the pointer over the grid, deletes every selected Assignment (archived ones included) in one write and clears the selection; the toast names the count. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
+| Plan page with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. Clears any Assignment selection. |
+| Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. Clears any Assignment selection. |
+| Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. With an Assignment selection, clears the selection first. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
+| Anywhere on the plan with an Assignment selection | `Escape` | Clears the Assignment selection and hides the selection pill. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
 | Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Options menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
 | Assignment body drag or an empty-row range draw | `Escape` | Cancels the drag: a moved block is put back, and a drawn range band is removed. | Only the Assignment body drag and the range draw bind Escape; edge drags and a rail-to-row drag do not. |
+| Assignment group drag | `Escape` | Cancels the group move without a write, putting every selected block back in place. | The selection stays; the blocks are not written until the pointer is released. |
 
 **Focused controls on the board**
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
 | Focused Assignment block | `Enter` or `Space` | Opens that Assignment's panel, same as clicking the block. | Blocks are focusable buttons (`tabindex="0"`, `role="button"`); an archived Assignment's panel opens too. |
+| Focused Assignment block | `Shift+Space` or `Shift+Enter` | Toggles that block in or out of the Assignment selection. | Enter or Space alone still opens the panel; an archived block toggles too. |
 | Focused Marker | `ArrowLeft`, `ArrowRight` | Moves the Marker one day earlier or later, staying inside the Plan period. | Updates the row-header figures. If People are sorted by `Free at the Marker` or `Load at the Marker`, each keyboard move re-sorts the rows. Modifiers are not checked, and a hidden Marker has no focusable line. |
 | Focused Marker | `Home`, `End` | Moves the Marker to the first or last day of the Plan period. | Same row re-sort as the arrows. |
 | Focused Availability or Share value | `ArrowUp`, `ArrowRight` | Raises the value by one plan Step. | The value is a focusable `spinbutton`; modifiers are not checked. In a panel the change stays part of the panel's value until Save. |

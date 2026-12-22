@@ -35,3 +35,14 @@ export function deletionNotice(kind, name, assignments) {
   return "Deleted " + quoted + " and " + possessive + " " + count + " " +
     (count === 1 ? "Assignment" : "Assignments");
 }
+
+/*
+ * What a bulk Delete of selected Assignments says: the count the store's own
+ * answer named. One reads as `1 Assignment`, and an absent or nonsense count
+ * names no number rather than inventing one.
+ */
+export function bulkDeletionNotice(assignments) {
+  const count = cascadeCount(assignments);
+  if (count === 0) return "Deleted";
+  return "Deleted " + count + " " + (count === 1 ? "Assignment" : "Assignments");
+}

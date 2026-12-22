@@ -24,6 +24,7 @@ export const PEOPLE = "people";
 
 export const PROJECT = "project";
 export const ASSIGNMENT = "assignment";
+export const ASSIGNMENT_GROUP = "assignment-group";
 export const PERSON = "person";
 
 // A held Project is its id and nothing else. The Project itself is read from
@@ -64,6 +65,28 @@ export function assignmentCopy(copy) {
   };
 }
 
+// A held group of Assignments keeps each Assignment's relative day and
+// Person-row offset beside everything one Assignment copy carries, so a paste
+// can land the whole group anchored at the pointer's day and row. The offsets
+// are relative to the group's earliest start day and topmost row when copied.
+export function assignmentGroupCopy(items) {
+  const list = (Array.isArray(items) ? items : []).map(function (source) {
+    const copy = source || {};
+    return {
+      projectId: String(copy.projectId),
+      share: copy.share,
+      name: copy.name || "",
+      tags: (copy.tags || []).slice(),
+      note: copy.note || "",
+      days: copy.days,
+      link: heldLink(copy.link),
+      dayOffset: Number(copy.dayOffset) || 0,
+      rowOffset: Number(copy.rowOffset) || 0
+    };
+  });
+  return { kind: ASSIGNMENT_GROUP, items: list };
+}
+
 // A held Person is its id and nothing else, as a held Project is. The Person is
 // read from the plan at paste time, so the copy is never a snapshot that can go
 // stale while it waits - and their Assignments are never part of it, because
@@ -77,7 +100,8 @@ export function personCopy(personId) {
 // as another one.
 export function clipboardKind(clipboard) {
   const kind = clipboard && clipboard.kind;
-  return kind === PROJECT || kind === ASSIGNMENT || kind === PERSON ? kind : null;
+  return kind === PROJECT || kind === ASSIGNMENT || kind === ASSIGNMENT_GROUP || kind === PERSON
+    ? kind : null;
 }
 
 /*
@@ -108,6 +132,7 @@ export function pasteIntent(clipboard, surface) {
   const kind = clipboardKind(clipboard);
   if (kind === PROJECT) return surface === RAIL ? PROJECT : null;
   if (kind === ASSIGNMENT) return surface === GRID ? ASSIGNMENT : null;
+  if (kind === ASSIGNMENT_GROUP) return surface === GRID ? ASSIGNMENT_GROUP : null;
   if (kind === PERSON) return surface === PEOPLE ? PERSON : null;
   return null;
 }
