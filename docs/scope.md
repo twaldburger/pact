@@ -72,7 +72,9 @@ since, so a reader is not told in the past tense about work they can use.
 - The By tag report's Projects / People level, its own remembered `reportTagLevel`
   setting and separate People-tag selection, splitting each Person's planned
   FTE-days across People tags with the same measures, display modes and whole-plan
-  Allocation denominator - see [the reports](features.md#the-reports).
+  Allocation denominator; a Person's absolute tag weights divide those days by
+  their Availability with any points below it as an `Unattributed` row, while
+  other reports stay weight-agnostic - see [the reports](features.md#the-reports).
 - The Tag catalog's By tag / By record Rows and, in By record, its own active
   Level (People / Projects / Assignments), each remembered as its own
   `reportCatalogMode` or `reportCatalogLevel` setting, drawing only the active

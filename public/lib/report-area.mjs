@@ -43,7 +43,7 @@ export function areaBands(block) {
   const rows = (block && Array.isArray(block.rows) ? block.rows : []).slice();
   if (block && block.other) rows.push(block.other);
   const resolved = rows.map(function (row) {
-    const neutral = !row || row.tag === "";
+    const neutral = !row || row.tag === "" || row.unattributed === true;
     const configured = !neutral && Number.isInteger(row.slot) && row.slot >= 0 && row.slot < SLOT_COUNT
       ? row.slot
       : null;
@@ -73,7 +73,8 @@ export function areaBands(block) {
       cells: (Array.isArray(row.cells) ? row.cells : []).slice(),
       total: Number(row.total) || 0,
       slot: entry.neutral ? null : slot,
-      neutral: entry.neutral
+      neutral: entry.neutral,
+      unattributed: entry.row.unattributed === true
     };
   });
 }

@@ -1342,7 +1342,9 @@ test("the Allocation measure's cells wear the over-allocation mark and missing-f
   // it when the Allocation measure is active.
   assert.match(cards, /return allocation \? reportShareCell\(v\) : reportNumCell\(v\);/);
   assert.match(cards, /return allocation \? reportShareCell\(v, true\) : reportTotalCell\(v\);/);
-  assert.match(cards, /var planTotalModel = allocation \? model\.allocationByTag\.total : model\.byTag\.total;/);
+  assert.match(cards, /var planTotalModel = allocation/);
+  assert.match(cards, /peopleSplit \? model\.allocationByTagPeople\.total : model\.allocationByTag\.total/);
+  assert.match(cards, /peopleSplit \? model\.byTagPeople\.total : model\.byTag\.total/);
   // And a tag is marked as the TAGS column and the FTE-days measure mark it:
   // the one name cell, whose colour slot is the tag's own where it has one.
   assert.match(cards, /var cells = \[reportTagNameCell\(r\)\];/);

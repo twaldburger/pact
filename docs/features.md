@@ -1117,11 +1117,14 @@ A key on a record is either wholly weighted or wholly unweighted, so converting
 a key means replacing its tags in a single edit. A half-weighted key is refused
 when the plan is saved, naming the record and the tag: a Project's weighted key
 must total exactly 100, and a Person's must total at most their Availability and
-more than zero. A Project's weights are the shares of its own FTE-days; a
-Person's are stored and displayed, and in the By tag report's People level they
-divide that Person's planned FTE-days across the key's own tags just as a
-Project's do, while the other reports ignore Person tag weights when matching
-whole People. The plan's percentage step governs
+more than zero. A Project's weights are the shares of its own FTE-days, dividing
+them across the key's tags within the Project. A Person's weights are absolute
+points of their Availability, stored and displayed, and in the By tag report's
+People level they divide that Person's planned FTE-days by `weight / Availability`
+across the key's tags, with any points below Availability drawn as an
+`Unattributed` row in that key; every other report ignores Person tag weights
+for figures and matching, while the Tag matrix and record tables still show them
+descriptively. The plan's percentage step governs
 what the editor offers and never what a stored weight may be, exactly as it
 governs no other stored value: lowering or raising it later invalidates nothing.
 
@@ -2783,18 +2786,24 @@ tag or every one of them - turns the whole row back on, so a press never leaves
 a row half cleared. Like every chip beside them, an `All` writes only the levels
 its own report offers.
 
-A key on a record is a dimension of its own, and each key divides all of that
-record's FTE-days across that key's own tags: by their weights where the key is
-weighted, evenly where it is not. An unweighted project with `api:EVE` and
+A key on a record is a dimension of its own. On a Project each key divides all of
+that Project's FTE-days across that key's own tags: by their weights where the
+key is weighted, evenly where it is not. An unweighted project with `api:EVE` and
 `skill:Java` therefore puts all of its days under api to EVE and all of them
 under skill to Java rather than half under each, and a single tag under a key is
-silently the whole of it. A weighted key's weights are the shares of the
-record's days under that key, so weights totalling 100 read as percentages of
-the record. At `By tag report`'s People level the same rule divides each
-Person's planned FTE-days from non-absence Assignments across the Person's tags,
-so a Person with weighted `skill:Python:40` and `skill:SQL:60` puts 40 and 60
-percent of their days under those two rows. A keyless tag belongs to a `No key`
-dimension of its own.
+silently the whole of it. A Project's weighted key totals 100, so its weights
+are the shares of that Project's days under that key. At `By tag report`'s People
+level each key divides each Person's planned FTE-days from non-absence
+Assignments across that Person's tags: a Person's weights are absolute points of
+their Availability, so each tag of a weighted key takes `weight / Availability`
+of that Person's days and the points below Availability become an `Unattributed`
+share of the same key. A Person offering 60 with 30 planned FTE-days carrying
+`skill:Architect:30` and `skill:Design:20` therefore reads Architect 15.0,
+Design 10.0 and Unattributed 5.0, with the key's subtotal reconciling at 30.0.
+An unweighted People key keeps the even split across its tags, a weighted key
+whose weights total Availability has no Unattributed row, and a Person offering
+nothing falls back to the even split rather than dividing by zero. A keyless tag
+belongs to a `No key` dimension of its own.
 
 The `By tag report` draws those dimensions as blocks: one block per key, in
 alphabetical order by key and case-insensitively with `No key` last, a block's
@@ -2805,17 +2814,23 @@ Allocation. A row inside a keyed block prints its tag's value alone under the
 heading that already names its key - `Terra` under `api` - while a row of the
 `No key` block prints its whole keyless tag, and a project carrying no tag at
 all takes part in no key's dimension, so it is one `Untagged` row drawn last in
-the `No key` block, beside the keyless tags.
+the `No key` block, beside the keyless tags. At the People level a weighted key's
+`Unattributed` row is drawn last in that key's block, in the neutral none colour,
+and joins that block's subtotal; it is not a tag, so the chooser draws no chip
+for it.
 
 Both measures list the selected tags only. A block appears only when at least
 one of its own tags is selected, and it carries only those selected rows, no
-residual row and no hidden-tag days: its subtotal is the sum of the shown rows
-on that measure's own denominator. A key with every tag left out draws no block
-at all, and the `No key` block appears only when a keyless tag is selected -
-when it does, `Untagged` is shown beside the selected keyless tags, and with no
-keyless tag selected the block disappears even though an untagged project has
-days. The plan's own Total row stays below the key cards (the plan's days under
-FTE-days, plan utilisation under Allocation).
+residual row for hidden tags and no hidden-tag days: its subtotal is the sum of
+the shown rows on that measure's own denominator. A People key's `Unattributed`
+row is the one residual: it is no tag and no chooser chip, so it rides last
+while any selected tag of its key keeps the block visible, and when every tag of
+the key is left out the block disappears with it. A key with every tag left out
+draws no block at all, and the `No key` block appears only when a keyless tag is
+selected - when it does, `Untagged` is shown beside the selected keyless tags,
+and with no keyless tag selected the block disappears even though an untagged
+project has days. The plan's own Total row stays below the key cards (the plan's
+days under FTE-days, plan utilisation under Allocation).
 
 A tag row's own name explains the weights behind its figure the same way: the
 weights its records gave it, largest first, each with the number of records
@@ -2826,7 +2841,10 @@ clauses say `person` and `people`. The numbers are whole, with no
 percent sign; two records giving one weight are one clause; the count is the
 records the pivot summed into that row, so it reconciles with its block. A row
 every record split evenly has no weight to explain and keeps no title, and the
-`Untagged` row is left alone.
+`Untagged` row is left alone. At the People level a key's `Unattributed` row
+explains itself on hover whenever it carries records, stating the weight points
+below Availability and how many People they came from, as in `Weight points below
+Availability: 10 on 1 person`.
 
 The choice is stored in the plan, under `tagSplit`, and it records the tags that
 are **off**; everything else is listed. `By tag report` at Projects and `By
@@ -2864,8 +2882,9 @@ With Display set to `Table` the report draws one bordered table card per shown k
 stacked vertically in the split's own block order. Each card's head names the
 key alone, with no subtotal, and the card repeats the bucket column headings so
 it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
-when the `No key` block has a selected keyless tag), with no `Other` residual
-row, and its subtotal row. Under both measures the subtotal's `Of plan` cell is
+when the `No key` block has a selected keyless tag), plus at the People level a
+weighted key's `Unattributed` row placed last when it has one, with no `Other`
+residual row, and its subtotal row. Under both measures the subtotal's `Of plan` cell is
 its share of the plan's total FTE-days, computed from the shown rows alone, so
 switching tags off shrinks the subtotal and its percentage together; under
 `Allocation` the subtotal closes on its share of the capacity the plan offers in
@@ -2895,7 +2914,8 @@ are percentages, with values above 100% unclipped, and a no-capacity bucket's
 missing shares draw as zero-height geometry while the readout says `no
 capacity`. Bands take their configured tag colour slots where there is one; tags
 without one take distinct palette slots deterministically per key in band
-order, and `Untagged` draws as a neutral band. A compact legend under each chart
+order, while `Untagged` and the People level's `Unattributed` draw as neutral
+bands. A compact legend under each chart
 names each band with its own swatch and label alone, printing no figure. Each
 chart is drawn at its card's measured width in CSS pixels rather than scaled
 from a fixed frame, so its tick and readout type keep the app's own size however
@@ -2909,9 +2929,10 @@ or focus is lost. Its subtitle describes those chart cards rather than the
 table at both levels - at Projects, stacked area charts per key with one band
 per selected project tag, each band the project FTE-days carrying it (or under
 `Allocation` its share of the capacity the plan offers); at People, stacked
-area charts per people key with one band per selected people tag, each band the
-planned FTE-days of the people carrying it (or under `Allocation` its share of
-the whole-plan offered capacity); the stack reaches the plan total or plan
+area charts per people key with one band per selected people tag plus any
+`Unattributed` band, each band the planned FTE-days of the people carrying it
+(or under `Allocation` its share of the whole-plan offered capacity); the stack
+reaches the plan total or plan
 utilisation, the ruler or hover gives exact figures or shares, and under
 `Allocation` above 100% is over-allocation. The table stays the default and the reference for
 exact figures while the POC is evaluated.

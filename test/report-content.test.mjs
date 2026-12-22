@@ -3021,3 +3021,228 @@ test("the People-level No key block follows the existing keyless and Untagged ru
   const gone = report(plan);
   assert.equal(gone.byTagPeopleSplit.blocks.some((b) => b.key === ""), false);
 });
+
+/* --- absolute People tag weights and their Unattributed residual (issue #360) */
+
+/*
+ * January 2026 plus the first eight working days of February: 30 working days
+ * in two month buckets. Anna offers 60% Availability, so her 100% Assignment is
+ * 30 planned FTE-days over an offer of 18. Her skill weights are absolute points
+ * of her Availability: Architect 30 and Design 20 leave 10 points below
+ * Availability, so the split is 15 / 10 / 5 with the 5 in Unattributed.
+ */
+function peopleWeightFixture(tags) {
+  return {
+    range: { start: "2026-01-01", end: "2026-02-11" },
+    people: [{
+      id: "anna", name: "Anna", availability: 60, location: "Berlin",
+      tags: tags || ["skill:Architect:30", "skill:Design:20"]
+    }],
+    projects: [{ id: "solar", name: "Solar", colour: 0, tags: [] }],
+    assignments: [{
+      id: "a1", projectId: "solar", personId: "anna",
+      start: "2026-01-01", end: "2026-02-11", share: 100, tags: []
+    }]
+  };
+}
+
+test("a People key's absolute weights split days against Availability and set aside Unattributed", () => {
+  const plan = peopleWeightFixture();
+  const f = report(plan);
+  assert.deepEqual(f.buckets.map((b) => b.label), ["Jan", "Feb"]);
+  near(f.planTotal, 30);
+  near(f.offeredTotal, 18);
+
+  const row = (tag) => f.byTagPeople.rows.find((r) => r.tag === tag);
+  const unattributed = f.byTagPeople.rows.find((r) => r.label === "Unattributed");
+  // Architect 30/60 = 1/2 and Design 20/60 = 1/3 of Anna's 30 days; the
+  // remaining 10/60 = 1/6 is Unattributed, and the subtotal reconciles to 30.
+  near(row("skill:Architect").total, 15);
+  near(row("skill:Design").total, 10);
+  assert.ok(unattributed, "the weighted key drew no Unattributed row");
+  near(unattributed.total, 5);
+  near(row("skill:Architect").cells[0], 11);
+  near(row("skill:Architect").cells[1], 4);
+  near(row("skill:Design").cells[0], 22 / 3);
+  near(row("skill:Design").cells[1], 8 / 3);
+  near(unattributed.cells[0], 22 / 6);
+  near(unattributed.cells[1], 8 / 6);
+  // The residual is not a tag, carries no colour slot, and explains itself.
+  assert.equal(unattributed.unattributed, true);
+  assert.equal(unattributed.key, "skill");
+  assert.equal(unattributed.tag, "");
+  assert.equal(unattributed.slot, null);
+  assert.equal(unattributed.people, 1);
+  assert.equal(unattributed.title, "Weight points below Availability: 10 on 1 person");
+  assert.match(unattributed.title, /below Availability/);
+  near(unattributed.share, 5 / 30);
+  // The chooser offers tags only; Unattributed is not one of them.
+  assert.deepEqual(tagChoices(plan, ["people"]), ["skill:Architect", "skill:Design"]);
+
+  // The key block lists Unattributed last and its subtotal includes it, in
+  // both buckets and over the period, reconciling with the plan total.
+  const split = f.byTagPeopleSplit;
+  assert.equal(split.blocks.length, 1);
+  const block = split.blocks[0];
+  assert.equal(block.key, "skill");
+  assert.deepEqual(block.rows.map((r) => r.label), ["Architect", "Design", "Unattributed"]);
+  assert.deepEqual(block.rows.map((r) => r.tag), ["skill:Architect", "skill:Design", ""]);
+  assert.deepEqual(block.rows.map((r) => r.unattributed === true), [false, false, true]);
+  near(block.rows.reduce((s, r) => s + r.total, 0), 30);
+  near(block.total.cells[0], 22);
+  near(block.total.cells[1], 8);
+  near(block.total.total, 30);
+  near(block.total.share, 1);
+  near(split.total.total, f.planTotal);
+
+  // Allocation uses the same rows over the whole-plan offered capacity, with
+  // monthly bucket shares, period totals and Of plan shares reconciled.
+  const alloc = f.allocationByTagPeople;
+  const allocBlock = alloc.blocks[0];
+  assert.deepEqual(allocBlock.rows.map((r) => r.label), ["Architect", "Design", "Unattributed"]);
+  const allocUnattributed = allocBlock.rows[2];
+  assert.equal(allocUnattributed.unattributed, true);
+  assert.equal(allocUnattributed.key, "skill");
+  assert.equal(allocUnattributed.title, unattributed.title);
+  near(allocBlock.rows[0].cells[0], 11 / 13.2);
+  near(allocBlock.rows[0].cells[1], 4 / 4.8);
+  near(allocBlock.rows[1].cells[0], (22 / 3) / 13.2);
+  near(allocBlock.rows[1].cells[1], (8 / 3) / 4.8);
+  near(allocUnattributed.cells[0], (22 / 6) / 13.2);
+  near(allocUnattributed.cells[1], (8 / 6) / 4.8);
+  near(allocUnattributed.total, 5 / 18);
+  near(allocBlock.rows[0].total, 15 / 18);
+  near(allocBlock.rows[1].total, 10 / 18);
+  near(allocBlock.total.cells[0], 22 / 13.2);
+  near(allocBlock.total.cells[1], 8 / 4.8);
+  near(allocBlock.total.total, 30 / 18);
+  near(allocBlock.total.share, 1);
+  near(alloc.total.total, f.planTotal / f.offeredTotal);
+  near(allocBlock.rows.reduce((s, r) => s + r.total, 0), allocBlock.total.total);
+  near(allocBlock.rows.reduce((s, r) => s + r.share, 0), 1);
+});
+
+test("weighted keys totalling Availability and unweighted keys draw no Unattributed row", () => {
+  // Weights 30 + 30 total Anna's 60 Availability: no residual row.
+  const full = report(peopleWeightFixture(["skill:Architect:30", "skill:Design:30"]));
+  assert.deepEqual(full.byTagPeopleSplit.blocks[0].rows.map((r) => r.label),
+    ["Architect", "Design"]);
+  near(full.byTagPeopleSplit.blocks[0].rows[0].total, 15);
+  near(full.byTagPeopleSplit.blocks[0].rows[1].total, 15);
+  near(full.byTagPeopleSplit.blocks[0].total.total, 30);
+  assert.equal(full.byTagPeople.rows.some((r) => r.unattributed === true), false);
+
+  // Unweighted tags keep the even split across the key, with no residual.
+  const even = report(peopleWeightFixture(["skill:Architect", "skill:Design"]));
+  assert.deepEqual(even.byTagPeopleSplit.blocks[0].rows.map((r) => r.label),
+    ["Architect", "Design"]);
+  near(even.byTagPeopleSplit.blocks[0].rows[0].total, 15);
+  near(even.byTagPeopleSplit.blocks[0].rows[1].total, 15);
+  near(even.byTagPeopleSplit.blocks[0].total.total, 30);
+  assert.equal(even.byTagPeople.rows.some((r) => r.unattributed === true), false);
+
+  // A Project's weighted key still totals 100 and splits by its shares, with
+  // no Unattributed row at the Projects level.
+  const projectPlan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: [{ id: "solar", name: "Solar", colour: 0, tags: ["api:Solar:70", "api:Lunar:30"] }],
+    assignments: [{ id: "a1", projectId: "solar", personId: "anna",
+      start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }]
+  };
+  const projects = report(projectPlan);
+  near(projects.byTag.rows.find((r) => r.tag === "api:Solar").total, 15.4);
+  near(projects.byTag.rows.find((r) => r.tag === "api:Lunar").total, 6.6);
+  assert.equal(projects.byTagSplit.blocks[0].rows.some((r) => r.unattributed === true), false);
+  assert.deepEqual(projects.byTagSplit.blocks[0].rows.map((r) => r.label), ["Solar", "Lunar"]);
+});
+
+test("the People tag chooser hides tags while keeping the Unattributed residual", () => {
+  const plan = peopleWeightFixture();
+  plan.tagSplit = { byTagPeopleOff: ["skill:Design"] };
+  const f = report(plan);
+  // Design is hidden, but the 5 Unattributed days its 20 points left below
+  // Availability remain the key's own residual.
+  const block = f.byTagPeopleSplit.blocks.find((b) => b.key === "skill");
+  assert.deepEqual(block.rows.map((r) => r.label), ["Architect", "Unattributed"]);
+  near(block.rows[0].total, 15);
+  near(block.rows[1].total, 5);
+  near(block.total.total, 20);
+  assert.deepEqual(f.byTagPeople.rows.map((r) => r.label),
+    ["skill:Architect", "skill:Design", "Unattributed"]);
+  assert.equal(f.allocationByTagPeople.blocks[0].rows.some((r) => r.unattributed === true), true);
+  assert.equal(f.allocationByTagPeople.blocks[0].rows.some((r) => r.label === "Design"), false);
+
+  // With every tag of the key off, the block disappears as before, even while
+  // another key keeps the view drawing.
+  plan.people[0].tags = ["skill:Architect:30", "skill:Design:20", "team:Core"];
+  plan.tagSplit = { byTagPeopleOff: ["skill:Architect", "skill:Design"] };
+  const gone = report(plan);
+  assert.deepEqual(gone.byTagPeopleSplit.blocks.map((b) => b.key), ["team"]);
+  assert.deepEqual(gone.allocationByTagPeople.blocks.map((b) => b.key), ["team"]);
+});
+
+test("a Person offering nothing falls back safely rather than dividing by zero", () => {
+  const plan = peopleWeightFixture(["skill:A:30", "skill:B:20"]);
+  plan.people[0].availability = 0;
+  const f = report(plan);
+  const block = f.byTagPeopleSplit.blocks[0];
+  // Equal shares keep the person's 30 planned days whole, with no residual.
+  assert.deepEqual(block.rows.map((r) => r.label), ["A", "B"]);
+  near(block.rows[0].total, 15);
+  near(block.rows[1].total, 15);
+  near(block.total.total, 30);
+  const values = f.byTagPeople.rows.flatMap((r) => r.cells.concat([r.total, r.share]))
+    .concat(f.allocationByTagPeople.blocks[0].rows.flatMap((r) => r.cells.concat([r.total, r.share])))
+    .concat(f.allocationByTagPeople.blocks[0].total.cells);
+  values.forEach((value) => {
+    assert.ok(value === null || Number.isFinite(value), "found " + value);
+  });
+});
+
+test("other reports ignore Person tag weights while the Tag matrix still shows them", () => {
+  const weightedPlan = peopleWeightFixture();
+  const plainPlan = peopleWeightFixture(["skill:Architect", "skill:Design"]);
+  const weighted = report(weightedPlan);
+  const plain = report(plainPlan);
+
+  // By person, Utilisation and the project-level reports read the same figures.
+  assert.deepEqual(weighted.byPerson.rows.map((r) => ({
+    id: r.id, cells: r.cells, total: r.total, offered: r.offered, allocTotal: r.allocTotal, pct: r.pct
+  })), plain.byPerson.rows.map((r) => ({
+    id: r.id, cells: r.cells, total: r.total, offered: r.offered, allocTotal: r.allocTotal, pct: r.pct
+  })));
+  assert.deepEqual(weighted.byPerson.total, plain.byPerson.total);
+  assert.deepEqual(weighted.allocationChart, plain.allocationChart);
+  assert.deepEqual(weighted.byProject, plain.byProject);
+  assert.deepEqual(weighted.byTag, plain.byTag);
+  assert.deepEqual(weighted.catalog.rows, plain.catalog.rows);
+  // People-tag matching reads the same identities, weights or not.
+  assert.deepEqual(tagSelection(weightedPlan, ["people"]), tagSelection(plainPlan, ["people"]));
+  weightedPlan.tagSplit = { off: ["skill:Design"] };
+  plainPlan.tagSplit = { off: ["skill:Design"] };
+  assert.deepEqual(weighted.byPerson.rows.length, 1);
+  assert.deepEqual(report(weightedPlan).byPerson.rows.map((r) => r.id),
+    report(plainPlan).byPerson.rows.map((r) => r.id));
+
+  // The Tag matrix keeps its counts and matching weight-agnostic, while its
+  // cells still show each weight beside the value.
+  const wMatrix = weighted.tagMatrix.people;
+  const pMatrix = plain.tagMatrix.people;
+  assert.deepEqual(wMatrix.rows.map((r) => r.tags), pMatrix.rows.map((r) => r.tags));
+  assert.deepEqual(wMatrix.columns.map((c) => c.key), pMatrix.columns.map((c) => c.key));
+  wMatrix.columns.forEach((column, i) => {
+    assert.deepEqual(column.counts.map((c) => ({ value: c.value, people: c.people })),
+      pMatrix.columns[i].counts.map((c) => ({ value: c.value, people: c.people })));
+  });
+  assert.equal(wMatrix.rows[0].cells[0], "Architect (30%), Design (20%)");
+  assert.equal(pMatrix.rows[0].cells[0], "Architect, Design");
+
+  // Only the By tag report's People level weights the figures, and its rows
+  // differ from the unweighted even split.
+  near(weighted.byTagPeopleSplit.blocks[0].total.total, 30);
+  assert.deepEqual(plain.byTagPeopleSplit.blocks[0].rows.map((r) => r.label),
+    ["Architect", "Design"]);
+  assert.deepEqual(weighted.byTagPeopleSplit.blocks[0].rows.map((r) => r.label),
+    ["Architect", "Design", "Unattributed"]);
+});

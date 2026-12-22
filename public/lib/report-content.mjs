@@ -54,9 +54,12 @@
  *     Project tag, unless it was switched off in the shared chips, which are
  *     stored in the plan as `tagSplit` (issues #168, #173 and #344). The By tag
  *     report's People level pivots People tags over each Person's planned
- *     FTE-days from non-absence Assignments by the same key-and-weight rule,
- *     and reads its own `byTagPeopleOff` part of that choice, apart from the
- *     shared People-tag selection the other People reports use (issue #407).
+ *     FTE-days from non-absence Assignments: a Project key splits by its
+ *     weights, while a People key's absolute weights are read against the
+ *     Person's Availability and any points below Availability become an
+ *     `Unattributed` row in that key (issue #360). It reads its own
+ *     `byTagPeopleOff` part of that choice, apart from the shared People-tag
+ *     selection the other People reports use (issue #407).
  *   - Two views have no time buckets, because neither is a series. The Tags
  *     Catalog draws one row per tag the view lists at any level, with how many
  *     records carry it at each; the Tag matrix draws one row per record at its
@@ -241,13 +244,14 @@ function recordTags(record) {
 }
 
 /*
- * How one key divides one record's FTE-days over that key's own tags: a weighted
- * tag weighs its number and a tag carrying none weighs one, so each tag's share
- * is its weight over the sum of them. An unweighted key is therefore the even
- * split it has always been, and a weighted key's weights are the shares of the
- * record's own days - 30 and 70 read as 30% and 70% of the Project. A key the
- * plan lets through half weighted splits by the weights against those unit tags,
- * which is the only reading that keeps the block adding up.
+ * How one key divides one Project's FTE-days over that key's own tags: a
+ * weighted tag weighs its number and a tag carrying none weighs one, so each
+ * tag's share is its weight over the sum of them. An unweighted key is
+ * therefore the even split it has always been, and a weighted key's weights
+ * are the shares of the Project's own days - 30 and 70 read as 30% and 70% of
+ * the Project. A key the plan lets through half weighted splits by the weights
+ * against those unit tags, which is the only reading that keeps the block
+ * adding up.
  */
 function tagShares(readings) {
   const weights = readings.map(function (reading) {
@@ -255,6 +259,40 @@ function tagShares(readings) {
   });
   const total = weights.reduce(function (s, weight) { return s + weight; }, 0);
   return weights.map(function (weight) { return total > 0 ? weight / total : 0; });
+}
+
+/*
+ * How one weighted People key divides one Person's planned FTE-days: a
+ * Person's weights are absolute points of their Availability (issue #360), so
+ * each tag's share is `weight / availability` and the points below Availability
+ * are an `Unattributed` residual share. An unweighted key keeps the even split
+ * with no residual, as does a Person offering nothing, where there is no scale
+ * to divide by. A malformed key whose weights exceed Availability divides by
+ * the total instead, keeping the block adding up rather than overflowing it.
+ */
+function personKeyShares(readings, availability) {
+  const weighted = readings.every(function (reading) { return reading.weight !== null; });
+  const avail = Number(availability) || 0;
+  if (!weighted) {
+    return { shares: tagShares(readings), residual: 0, residualPoints: 0 };
+  }
+  if (avail <= 0) {
+    const even = readings.length > 0 ? 1 / readings.length : 0;
+    return {
+      shares: readings.map(function () { return even; }),
+      residual: 0,
+      residualPoints: 0
+    };
+  }
+  const weights = readings.map(function (reading) { return reading.weight; });
+  const total = weights.reduce(function (s, weight) { return s + weight; }, 0);
+  const scale = Math.max(avail, total);
+  const residualPoints = avail > total ? avail - total : 0;
+  return {
+    shares: weights.map(function (weight) { return scale > 0 ? weight / scale : 0; }),
+    residual: scale > 0 ? Math.max(0, scale - total) / scale : 0,
+    residualPoints: residualPoints
+  };
 }
 
 // The order a row's tag list is shown in: alphabetical and case-insensitive,
@@ -313,6 +351,19 @@ function weightTitle(row, countWord) {
     });
   if (row.feederEven > 0) clauses.push("even split on " + count(row.feederEven));
   return clauses.join(", ");
+}
+
+// The hover text for a People key's Unattributed row: how many weight points
+// sat below Availability on how many People. Empty when the row carries no
+// records, the same rule a tag row's weight title follows.
+function unattributedTitle(row) {
+  if (!row || row.people === 0 || !row.feederWeights || row.feederWeights.size === 0) return "";
+  const clauses = [];
+  Array.from(row.feederWeights.keys()).sort(function (a, b) { return b - a; })
+    .forEach(function (points) {
+      clauses.push(points + " on " + peopleCount(row.feederWeights.get(points)));
+    });
+  return "Weight points below Availability: " + clauses.join(", ");
 }
 
 /* --- the tags a tag view offers, and the choice that narrows them -------- */
@@ -558,10 +609,11 @@ export function tagToggled(selected, tags) {
  *
  * Only the selected tags are drawn: a block appears when at least one of its
  * own tags is selected - the `No key` block only when a keyless tag is selected,
- * `Untagged` riding along when present - and it carries those selected rows
- * alone, with no residual row for the tags left out. A key with none of its
- * tags selected draws no block at all, and both measures of the by-tag view
- * read the same blocks in the same order.
+ * `Untagged` riding along when present - and it carries those selected rows,
+ * with no residual row for tags left out. A People key's `Unattributed` row is
+ * not a tag: it rides along last while any of the key's tags is selected, and a
+ * key with none of its tags selected draws no block at all. Both measures of
+ * the by-tag view read the same blocks in the same order.
  *
  * Null when nothing is selected: there is no split to draw, and the view says
  * so.
@@ -572,7 +624,9 @@ export function tagSplitRows(rows, selected) {
   const all = Array.isArray(rows) ? rows : [];
   const groups = new Map();
   all.forEach(function (row) {
-    const key = isTypedTag(row.tag) ? tagKind(row.tag) : "";
+    const key = row.unattributed === true
+      ? (typeof row.key === "string" ? row.key : "")
+      : isTypedTag(row.tag) ? tagKind(row.tag) : "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   });
@@ -586,18 +640,24 @@ export function tagSplitRows(rows, selected) {
   keys.forEach(function (key) {
     const list = groups.get(key);
     // The untagged row carries no tag to list or switch off, so it is shown
-    // beside a selected keyless tag, and last in the No key block.
-    const untagged = list.filter(function (row) { return row.tag === ""; });
-    const tags = list.filter(function (row) { return row.tag !== ""; });
+    // beside a selected keyless tag, and last in the No key block. A People
+    // key's Unattributed residual is likewise no tag and no chooser chip: it
+    // rides along last while any selected tag keeps the block visible.
+    const untagged = list.filter(function (row) { return row.unattributed !== true && row.tag === ""; });
+    const unattributed = list.filter(function (row) { return row.unattributed === true; });
+    const tags = list.filter(function (row) { return row.unattributed !== true && row.tag !== ""; });
     // A copy under a keyed block so the printed label can be the value alone
-    // without touching the pivots' own rows or the identity in `tag`.
-    const labelled = key === "" ? function (row) { return row; } : function (row) {
+    // without touching the pivots' own rows or the identity in `tag`. The
+    // Unattributed row keeps its own label.
+    const labelled = function (row) {
+      if (key === "" || row.unattributed === true) return row;
       return Object.assign({}, row, { label: tagWord(row.tag) });
     };
     // `all` arrives in descending size order, so filtering keeps the rows in it.
     const shown = tags.filter(function (row) { return want.has(row.tag); }).map(labelled);
     if (shown.length === 0) return;
-    const rowsHere = key === "" ? shown.concat(untagged) : shown;
+    const extra = key === "" ? untagged : unattributed;
+    const rowsHere = shown.concat(extra.map(labelled));
     const bucketCount = rowsHere[0].cells.length;
     const cells = zeros(bucketCount);
     rowsHere.forEach(function (row) {
@@ -1268,12 +1328,16 @@ export function reportContent(view, plan, options) {
 
   // --- the people tag pivot: each key divides the person's own FTE-days ----
   //
-  // The People-level By tag pivot is the same rule read over People: each
-  // Person's planned FTE-days from non-absence Assignments are divided within
-  // each key across that Person's tags, by weight where the key carries them
-  // and evenly otherwise. A Person carrying no tag at all is one `Untagged`
-  // row, and a keyless tag belongs to the No key dimension. The rows are
-  // ordered by FTE-days like the project pivot's, so both levels read the same.
+  // The People-level By tag pivot is the same rule read over People, except
+  // that a Person's weights are absolute points of their Availability (issue
+  // #360): each key divides the Person's planned FTE-days from non-absence
+  // Assignments across that Person's tags by `weight / availability`, and any
+  // points below Availability surface as a per-key `Unattributed` row so the
+  // key reconciles with the Person's days. An unweighted key stays the even
+  // split with no residual, and a weighted key totalling Availability has none
+  // either. A Person carrying no tag at all is one `Untagged` row, and a
+  // keyless tag belongs to the No key dimension. The rows are ordered by
+  // FTE-days like the project pivot's, so both levels read the same.
   const peopleTagRows = new Map();
   function peopleTagRow(tag, label) {
     if (!peopleTagRows.has(tag)) {
@@ -1289,6 +1353,23 @@ export function reportContent(view, plan, options) {
     }
     return peopleTagRows.get(tag);
   }
+  const peopleUnattributedRows = new Map();
+  function peopleUnattributedRow(key) {
+    if (!peopleUnattributedRows.has(key)) {
+      peopleUnattributedRows.set(key, {
+        tag: "",
+        key: key,
+        label: "Unattributed",
+        unattributed: true,
+        slot: null,
+        cells: zeros(bucketCount),
+        people: 0,
+        feederWeights: new Map(),
+        feederEven: 0
+      });
+    }
+    return peopleUnattributedRows.get(key);
+  }
   personRows.forEach(function (row) {
     const readings = personReadings.get(row.id) || [];
     if (readings.length === 0) {
@@ -1297,33 +1378,44 @@ export function reportContent(view, plan, options) {
       for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b];
       return;
     }
+    const person = peopleById[row.id];
+    const availability = Number(person && person.availability) || 0;
     const byKey = new Map();
     readings.forEach(function (reading) {
       const key = isTypedTag(reading.identity) ? tagKind(reading.identity) : "";
       if (!byKey.has(key)) byKey.set(key, []);
       byKey.get(key).push(reading);
     });
-    byKey.forEach(function (list) {
-      const shares = tagShares(list);
+    byKey.forEach(function (list, key) {
+      const split = personKeyShares(list, availability);
       list.forEach(function (reading, i) {
         const target = peopleTagRow(reading.identity, reading.identity);
         target.people += 1;
         if (reading.weight === null) target.feederEven += 1;
         else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
-        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
+        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * split.shares[i];
       });
+      if (split.residual > 0) {
+        const residual = peopleUnattributedRow(key);
+        residual.people += 1;
+        residual.feederWeights.set(split.residualPoints,
+          (residual.feederWeights.get(split.residualPoints) || 0) + 1);
+        for (let b = 0; b < bucketCount; b++) residual.cells[b] += row.cells[b] * split.residual;
+      }
     });
   });
-  const peopleTagList = Array.from(peopleTagRows.values()).map(function (r) {
-    r.total = sum(r.cells);
-    r.title = weightTitle(r, peopleCount);
-    delete r.feederWeights;
-    delete r.feederEven;
-    return r;
-  }).sort(function (a, b) {
-    if (a.total !== b.total) return b.total - a.total;
-    return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
-  });
+  const peopleTagList = Array.from(peopleTagRows.values())
+    .concat(Array.from(peopleUnattributedRows.values()))
+    .map(function (r) {
+      r.total = sum(r.cells);
+      r.title = r.unattributed === true ? unattributedTitle(r) : weightTitle(r, peopleCount);
+      delete r.feederWeights;
+      delete r.feederEven;
+      return r;
+    }).sort(function (a, b) {
+      if (a.total !== b.total) return b.total - a.total;
+      return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+    });
 
   // --- totals ---------------------------------------------------------------
   const projectBuckets = buckets.map(function (_, i) {
@@ -1496,7 +1588,7 @@ export function reportContent(view, plan, options) {
   // reads as the plan's own utilisation once per key rather than as 100%. Null
   // while nothing is ticked: there is no split to read.
   function capacityRow(r) {
-    return {
+    const row = {
       tag: r.tag,
       label: r.label,
       slot: r.slot,
@@ -1505,8 +1597,11 @@ export function reportContent(view, plan, options) {
       total: offeredTotal > 0 ? r.total / offeredTotal : null,
       // The same row's share of the plan's own FTE-days that the FTE-days
       // measure prints in its Of plan column.
-      share: planTotal > 0 ? r.total / planTotal : 0
+      share: planTotal > 0 ? r.total / planTotal : 0,
+      unattributed: r.unattributed === true
     };
+    if (r.unattributed === true) row.key = r.key || "";
+    return row;
   }
   const allocationByTag = tagSplit ? {
     blocks: tagSplit.blocks.map(function (block) {
