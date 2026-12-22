@@ -551,7 +551,11 @@ h1, h2, h3, p { margin: 0; }
 
 .filter__input {
   flex: 1 1 auto;
-  width: 9.5rem;
+  /* 16rem: 240px of editable text after the 8px side padding, which holds the
+     longest typed term of the shape `person tag: function: Business Analyst`
+     (38 characters, measured 225px at 13px Archivo medium) with about 15px
+     to spare. */
+  width: 16rem;
   min-width: 0;
   height: 100%;
   padding: 0 var(--sp-3);
