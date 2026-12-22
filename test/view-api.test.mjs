@@ -78,6 +78,7 @@ test("a changed view is stored and read back", async () => {
     reportProjectMode: "area",
     reportPersonMeasure: "allocation",
     reportCatalogMode: "record",
+    reportCatalogLevel: "assignments",
     reportMatrixLevel: "assignments",
     rowHeight: 64,
     gridSpacing: { day: 30, week: 20, sprint: 10, month: 6 },
@@ -332,6 +333,21 @@ test("the Tag catalog mode is stored independently of the other view settings", 
   assert.equal(unknown.body.reportCatalogMode, "tag");
   assert.equal(unknown.body.reportTagMode, "area");
   assert.equal(unknown.body.reportProjectMode, "area");
+});
+
+test("the Tag catalog level is stored independently of the other view settings", async () => {
+  const { base } = await server();
+  await api(base, "POST", "/api/view", { reportTagMode: "area", reportCatalogMode: "record", reportMatrixLevel: "projects" });
+  const stored = await api(base, "POST", "/api/view", { reportCatalogLevel: "assignments" });
+  assert.equal(stored.body.reportCatalogLevel, "assignments");
+  assert.equal(stored.body.reportCatalogMode, "record");
+  assert.equal(stored.body.reportMatrixLevel, "projects");
+  assert.equal(stored.body.reportTagMode, "area");
+  const unknown = await api(base, "POST", "/api/view", { reportCatalogLevel: "teams" });
+  assert.equal(unknown.body.reportCatalogLevel, "people");
+  assert.equal(unknown.body.reportCatalogMode, "record");
+  assert.equal(unknown.body.reportMatrixLevel, "projects");
+  assert.equal(unknown.body.reportTagMode, "area");
 });
 
 test("the Tag matrix level is stored independently of the other view settings", async () => {

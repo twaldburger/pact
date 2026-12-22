@@ -312,9 +312,16 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
-  // The Tag catalog carries a defined sentence for each of its modes.
+  // The Tag catalog carries a defined sentence for By tag and for each active
+  // By record level.
   const catalogSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportCatalogSection"));
-  assert.match(catalogSub, /One table per level and one row per record, listing every tag it carries as stored;/);
+  assert.match(catalogSub, /One table for People, one row per person listing every tag they carry; the chosen /);
+  assert.match(catalogSub, /People tags decide which people match, and a person carrying none reads as none\./);
+  assert.match(catalogSub, /One table for Projects, one row per project listing every tag it carries; the chosen /);
+  assert.match(catalogSub, /Project tags decide which projects match, and a project carrying none reads as none\./);
+  assert.match(catalogSub, /One table for Assignments, one row per assignment with its Person and Project and /);
+  assert.match(catalogSub, /every tag it carries; the chosen Assignment tags decide which assignments match, and /);
+  assert.match(catalogSub, /one carrying none reads as none\./);
   assert.match(catalogSub, /One row per tag in use, key and all, with how many people, projects and assignments/);
   assert.match(catalogSub, /a dash is a level the tag never appears at\./);
   const personSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportPersonSection"));
@@ -972,19 +979,24 @@ test("every catalogue tag cell titles its whole tag, and the foot does not", () 
   assert.doesNotMatch(table, /text: model\.catalog\.total\.tags \+ " tags"[^}]*title/);
 });
 
-test("the Tag catalog's chips read all three levels, the by-tag views theirs", () => {
+test("the Tag catalog's chips follow the active level in By record and all three in By tag", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
-  assert.match(functionSource(APP, "reportCatalogSection"), /reportTagSplit\(TAG_CATALOG_LEVELS\)/);
+  const section = functionSource(APP, "reportCatalogSection");
+  assert.match(section, /var level = reportCatalogLevel;/);
+  assert.match(section, /reportTagSplit\(recordMode \? \[level\] : TAG_CATALOG_LEVELS\)/);
   // The levels are the rule's own constant rather than a list written twice.
   assert.match(APP, /import \{[^}]*TAG_CATALOG_LEVELS[^}]*\} from "\.\/lib\/report-content\.mjs";/);
 });
 
-test("the Tag catalog's By tag / By record switch sits in the header and persists", () => {
+test("the Tag catalog's Rows and Level switches sit in the header and persist", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(APP, /var reportCatalogMode = REPORT_CATALOG_MODE_DEFAULT;/);
+  assert.match(APP, /var reportCatalogLevel = REPORT_CATALOG_LEVEL_DEFAULT;/);
   assert.match(APP, /reportCatalogMode: reportCatalogMode,/);
+  assert.match(APP, /reportCatalogLevel: reportCatalogLevel,/);
   assert.match(APP, /reportCatalogMode = v\.reportCatalogMode;/);
+  assert.match(APP, /reportCatalogLevel = v\.reportCatalogLevel;/);
   const switcher = functionSource(APP, "reportCatalogModeSwitch");
   assert.ok(switcher.length > 0, "reportCatalogModeSwitch is missing");
   assert.match(switcher, /"Rows", "data-catalog-mode",\s*\[\["tag", "By tag"\], \["record", "By record"\]\],\s*reportCatalogMode, selectReportCatalogMode/);
@@ -996,20 +1008,32 @@ test("the Tag catalog's By tag / By record switch sits in the header and persist
   assert.match(select, /if \(pressedWithKeyboard\) \{/);
   assert.match(select, /\.report-mode__btn\[data-catalog-mode="/);
   assert.match(select, /persistView\(\);/);
-  // The switch is the shared header control group, beside the title on the
+  const levelSwitch = functionSource(APP, "reportCatalogLevelSwitch");
+  assert.ok(levelSwitch.length > 0, "reportCatalogLevelSwitch is missing");
+  assert.match(levelSwitch, /"Level", "data-catalog-level",\s*\[\["people", "People"\], \["projects", "Projects"\], \["assignments", "Assignments"\]\],\s*reportCatalogLevel, selectReportCatalogLevel/);
+  const selectLevel = functionSource(APP, "selectReportCatalogLevel");
+  assert.ok(selectLevel.length > 0, "selectReportCatalogLevel is missing");
+  assert.match(selectLevel, /var next = normalizeReportCatalogLevel\(level\);/);
+  assert.match(selectLevel, /if \(next === reportCatalogLevel\) return;/);
+  assert.match(selectLevel, /render\(\);/);
+  assert.match(selectLevel, /if \(pressedWithKeyboard\) \{/);
+  assert.match(selectLevel, /\.report-mode__btn\[data-catalog-level="/);
+  assert.match(selectLevel, /persistView\(\);/);
+  // The switches share the header control group, beside the title on the
   // content edge, while the chooser keeps its own full-width row below it.
-  assert.match(functionSource(APP, "reportCatalogControls"),
-    /return reportSwitchGroup\(reportCatalogModeSwitch\(\)\);/);
+  // Level appears only for By record, with no placeholder in By tag.
+  const controls = functionSource(APP, "reportCatalogControls");
+  assert.match(controls, /var recordMode = reportCatalogMode === "record";/);
+  assert.match(controls, /return reportSwitchGroup\(recordMode \? reportCatalogLevelSwitch\(\) : null, reportCatalogModeSwitch\(\)\);/);
   const section = functionSource(APP, "reportCatalogSection");
   assert.match(section, /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\)/);
-  assert.match(section, /section\.appendChild\(reportTagSplit\(TAG_CATALOG_LEVELS\)\);/);
   assert.match(STYLE, /\.report__header \.report__controls\s*\{[^}]*grid-column:\s*2;[^}]*grid-row:\s*1;[^}]*justify-self:\s*end;/);
   // The shared header and switch styles are the merged views' own, not a
   // parallel catalog-only control.
   assert.doesNotMatch(STYLE, /\.report-catalog-mode/);
 });
 
-test("the Tag catalog's By record mode draws three record table cards", () => {
+test("the Tag catalog's By record mode draws only the active level's record table card", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const section = functionSource(APP, "reportCatalogSection");
   assert.match(section, /var recordMode = reportCatalogMode === "record";/);
@@ -1019,12 +1043,15 @@ test("the Tag catalog's By record mode draws three record table cards", () => {
   assert.match(section, /section\.appendChild\(reportTable\(headers, rows, "catalog"\)\);/);
   const records = functionSource(APP, "reportCatalogRecords");
   assert.ok(records.length > 0, "reportCatalogRecords is missing");
-  // People, Projects and Assignments cards in that order.
+  assert.match(records, /var level = reportCatalogLevel;/);
+  // One card branch per level, drawing only the active one.
+  assert.match(records, /if \(level === "projects"\) \{/);
+  assert.match(records, /if \(level === "assignments"\) \{/);
   assert.match(records, /stack\.appendChild\(reportRecordCard\("People",/);
   assert.match(records, /stack\.appendChild\(reportRecordCard\("Projects",/);
   assert.match(records, /stack\.appendChild\(reportRecordCard\("Assignments",/);
-  assert.ok(records.indexOf('"People"') < records.indexOf('"Projects"'));
-  assert.ok(records.indexOf('"Projects"') < records.indexOf('"Assignments"'));
+  assert.equal((records.match(/stack\.appendChild\(reportRecordCard/g) || []).length, 3,
+    "a record card is drawn outside its level branch");
   // The exact column heads and column plan for each level.
   assert.match(records, /\{ text: "Person", cls: "report-table__name" \}, \{ text: "Tags", cls: "report-table__tags" \}/);
   assert.match(records, /\{ text: "Project", cls: "report-table__name" \}, \{ text: "Tags", cls: "report-table__tags" \}/);
@@ -1042,12 +1069,14 @@ test("the Tag catalog's By record mode draws three record table cards", () => {
   assert.match(functionSource(APP, "reportRecordTagsCell"),
     /return \{ node: reportTagList\(record\.tags, record\.tagLabels\), cls: "report-table__tags" \};/);
   // Empty record states are clear: a global line for nothing selected or no
-  // matches, and a per-card line when one level has no records in the view.
+  // matches, naming the active level, and a per-card line when the level has
+  // no records in the view.
   const empty = functionSource(APP, "reportCatalogEmpty");
-  assert.match(empty, /"Nothing is selected yet - tick the tags the records should match\."/);
-  assert.match(empty, /"No records match the selected tags\."/);
+  assert.match(empty, /var noun = level === "projects" \? "projects" : level === "assignments" \? "assignments" : "people";/);
+  assert.match(empty, /"Nothing is selected yet - tick the tags the " \+ noun \+ " should match\."/);
+  assert.match(empty, /"No " \+ noun \+ " match the selected tags\."/);
   assert.match(records, /if \(filter\.state === "none-selected" \|\| filter\.state === "no-matches"\) \{/);
-  assert.match(records, /return reportCatalogEmpty\(filter\.state\);/);
+  assert.match(records, /return reportCatalogEmpty\(filter\.state, level\);/);
   assert.match(records, /emptyRow\("people", 2\)/);
   assert.match(records, /emptyRow\("projects", 2\)/);
   assert.match(records, /emptyRow\("assignments", 4\)/);
@@ -1890,6 +1919,7 @@ test("the four report controls carry Measure, Display, Level and Rows labels", (
     ["reportTagLevelSwitch", "Level"],
     ["reportProjectModeSwitch", "Display"],
     ["reportCatalogModeSwitch", "Rows"],
+    ["reportCatalogLevelSwitch", "Level"],
     ["reportMatrixLevelSwitch", "Level"]
   ];
   for (const [name, label] of expectations) {

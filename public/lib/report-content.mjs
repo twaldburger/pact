@@ -640,13 +640,51 @@ function byRecordName(a, b) {
   return compareTagText(a.name == null ? "" : String(a.name), b.name == null ? "" : String(b.name));
 }
 
+// The three levels the catalogue's By record mode can draw. The active level
+// is the report's own setting, so the records and filter state follow that
+// level's shared tag choice; every other level keeps its own choice untouched.
+const CATALOG_RECORD_LEVELS = Object.freeze(["people", "projects", "assignments"]);
+
+function catalogRecordLevel(value) {
+  return CATALOG_RECORD_LEVELS.indexOf(value) !== -1 ? value : "people";
+}
+
+// One level's catalogue records as the shared tag choice leaves them: the
+// offered tags at that level, less the ones switched off, as an allow-list over
+// whole records. Every offered tag selected leaves the filter inactive,
+// untagged records included; otherwise a record stays when it carries at least
+// one selected tag identity, weights ignored. Nothing ticked, or a selection
+// matching no record, is a clear empty state.
+function levelCatalogRecords(records, plan, level) {
+  const offered = tagChoices(plan, [level]);
+  const selected = tagSelection(plan, [level]);
+  const active = offered.length > 0 && selected.length < offered.length;
+  const filter = {
+    active: active,
+    state: !active ? "all" : selected.length === 0 ? "none-selected" : "filtered",
+    offered: offered.length,
+    selected: selected.length
+  };
+  let keep = function () { return true; };
+  if (filter.state === "none-selected") {
+    keep = function () { return false; };
+  } else if (filter.state === "filtered") {
+    const wanted = new Set(selected);
+    keep = function (record) {
+      return record.tags.some(function (tag) { return wanted.has(tag); });
+    };
+  }
+  const shown = records.filter(keep);
+  if (filter.state === "filtered" && shown.length === 0) filter.state = "no-matches";
+  return { rows: shown, filter: filter };
+}
+
 // The records the catalogue's By record mode draws, read from the same view
-// the counts are read from: archived and absences already gone, and the shared
-// tag choice as an allow-list over whole records. Every offered tag selected
-// leaves the filter inactive, untagged records included; otherwise a record
-// stays when it carries at least one selected tag identity, weights ignored.
-// Nothing ticked, or a selection matching no record, is a clear empty state.
-function catalogRecords(view, plan, people, projects, assignments) {
+// the counts are read from: archived and absences already gone, and each
+// level's shared tag choice as an allow-list over that level's whole records.
+// The active level decides the filter state reported to the view.
+function catalogRecords(view, plan, people, projects, assignments, level) {
+  const activeLevel = catalogRecordLevel(level);
   const peopleRecords = people.map(function (person) {
     return catalogRecord(person, { id: person.id, name: personName(person) });
   }).sort(byRecordName);
@@ -679,35 +717,20 @@ function catalogRecords(view, plan, people, projects, assignments) {
     });
   });
 
-  const offered = tagChoices(plan, TAG_CATALOG_LEVELS);
-  const selected = tagSelection(plan, TAG_CATALOG_LEVELS);
-  const active = offered.length > 0 && selected.length < offered.length;
-  const filter = {
-    active: active,
-    state: !active ? "all" : selected.length === 0 ? "none-selected" : "filtered",
-    offered: offered.length,
-    selected: selected.length
+  const peopleShown = levelCatalogRecords(peopleRecords, plan, "people");
+  const projectsShown = levelCatalogRecords(projectRecords, plan, "projects");
+  const assignmentsShown = levelCatalogRecords(assignmentRecords, plan, "assignments");
+  const filters = {
+    people: peopleShown.filter,
+    projects: projectsShown.filter,
+    assignments: assignmentsShown.filter
   };
-  let keep = function () { return true; };
-  if (filter.state === "none-selected") {
-    keep = function () { return false; };
-  } else if (filter.state === "filtered") {
-    const wanted = new Set(selected);
-    keep = function (record) {
-      return record.tags.some(function (tag) { return wanted.has(tag); });
-    };
-  }
-  const shownPeople = peopleRecords.filter(keep);
-  const shownProjects = projectRecords.filter(keep);
-  const shownAssignments = assignmentRecords.filter(keep);
-  if (filter.state === "filtered" && shownPeople.length + shownProjects.length + shownAssignments.length === 0) {
-    filter.state = "no-matches";
-  }
   return {
-    people: shownPeople,
-    projects: shownProjects,
-    assignments: shownAssignments,
-    filter: filter
+    level: activeLevel,
+    people: peopleShown.rows,
+    projects: projectsShown.rows,
+    assignments: assignmentsShown.rows,
+    filter: filters[activeLevel]
   };
 }
 
@@ -728,10 +751,14 @@ function catalogRecords(view, plan, people, projects, assignments) {
  *
  * The catalogue also carries the same view's records for By record mode: People
  * and Projects alphabetical by name, Assignments in view order, every assigned
- * tag kept as stored text with its identity, and the shared tag choice applied
- * as an allow-list over whole records.
+ * tag kept as stored text with its identity, and each level's shared tag choice
+ * applied as an allow-list over that level's whole records. The active level
+ * comes from the report setting, defaulting to People, while the counts rows
+ * always list all three levels.
  */
-export function tagsCatalog(view, plan) {
+export function tagsCatalog(view, plan, options) {
+  const opts = typeof options === "string" ? { catalogLevel: options } : (options || {});
+  const catalogLevel = catalogRecordLevel(opts.catalogLevel);
   const absenceIds = absenceProjectIds(plan);
   const people = (view && view.people) || [];
   const projects = ((view && view.projects) || []).filter(function (p) {
@@ -765,7 +792,7 @@ export function tagsCatalog(view, plan) {
     total.projects += row.projects;
     total.assignments += row.assignments;
   });
-  const records = catalogRecords(view, plan, people, projects, assignments);
+  const records = catalogRecords(view, plan, people, projects, assignments, catalogLevel);
   return { rows: rows, total: total, records: records };
 }
 
@@ -1643,7 +1670,7 @@ export function reportContent(view, plan, options) {
     byTagPeopleSplit: peopleTagSplit,
     // The Tag catalog: every tag the view lists, and how many records carry it
     // at each level. No buckets and no period: a count is not a time series.
-    catalog: tagsCatalog(view, plan),
+    catalog: tagsCatalog(view, plan, opts),
     // The Tag matrix at each of its three levels: one row per record, one
     // column per tag key, and each column's footer counts. The other count
     // with no period.

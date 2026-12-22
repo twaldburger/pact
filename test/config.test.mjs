@@ -220,6 +220,31 @@ test("the Tag catalog mode round-trips through the config, and Reset view restor
   assert.equal(apart.reportProjectMode, "area");
 });
 
+test("the Tag catalog level round-trips through the config, and Reset view restores People", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportCatalogLevel: "assignments" });
+  assert.equal(readView(file).reportCatalogLevel, "assignments");
+  // An unknown stored level falls back to People rather than breaking the view.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportCatalogLevel = "teams";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportCatalogLevel, "people");
+  // Reset view writes the defaults whole, putting the level back to People.
+  writeView(file, { reportCatalogLevel: "projects" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportCatalogLevel, "people");
+  // It is stored independently of the other report view settings.
+  writeView(file, { reportCatalogLevel: "assignments", reportCatalogMode: "record", reportMatrixLevel: "projects", reportTagMode: "area" });
+  const apart = readView(file);
+  assert.equal(apart.reportCatalogLevel, "assignments");
+  assert.equal(apart.reportCatalogMode, "record");
+  assert.equal(apart.reportMatrixLevel, "projects");
+  assert.equal(apart.reportTagMode, "area");
+  // A stored old view with no level opens on People.
+  fs.writeFileSync(file, JSON.stringify({ view: { reportCatalogMode: "record" } }, null, 2) + "\n");
+  assert.equal(readView(file).reportCatalogLevel, "people");
+});
+
 test("the Tag matrix level round-trips through the config, and Reset view restores People", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);

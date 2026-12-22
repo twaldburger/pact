@@ -39,6 +39,10 @@ import {
   REPORT_PERSON_MEASURE_DEFAULT,
   isReportPersonMeasure,
   normalizeReportPersonMeasure,
+  REPORT_CATALOG_LEVELS,
+  REPORT_CATALOG_LEVEL_DEFAULT,
+  isReportCatalogLevel,
+  normalizeReportCatalogLevel,
   REPORT_MATRIX_LEVELS,
   REPORT_MATRIX_LEVEL_DEFAULT,
   isReportMatrixLevel,
@@ -240,6 +244,19 @@ test("the Tag matrix has three levels, People by default, and anything else fall
   [undefined, null, "", "People", "PROJECTS", "person", 0, 42, true, [], {}].forEach((raw) => {
     assert.equal(isReportMatrixLevel(raw), false, String(raw));
     assert.equal(normalizeReportMatrixLevel(raw), REPORT_MATRIX_LEVEL_DEFAULT, String(raw));
+  });
+});
+
+test("the Tag catalog has three record levels, People by default, and anything else falls back", () => {
+  assert.deepEqual([...REPORT_CATALOG_LEVELS], ["people", "projects", "assignments"]);
+  assert.equal(REPORT_CATALOG_LEVEL_DEFAULT, "people");
+  ["people", "projects", "assignments"].forEach((level) => {
+    assert.equal(isReportCatalogLevel(level), true);
+    assert.equal(normalizeReportCatalogLevel(level), level);
+  });
+  [undefined, null, "", "People", "PROJECTS", "person", 0, 42, true, [], {}].forEach((raw) => {
+    assert.equal(isReportCatalogLevel(raw), false, String(raw));
+    assert.equal(normalizeReportCatalogLevel(raw), REPORT_CATALOG_LEVEL_DEFAULT, String(raw));
   });
 });
 

@@ -255,7 +255,7 @@ export function isReportProjectMode(value) { return isReportMode(value); }
 export function normalizeReportProjectMode(value) { return normalizeReportMode(value); }
 
 // The Tag catalog report's own Rows setting: the per-tag counts table, or the
-// three tables of records with their assigned tags. By tag stays the default.
+// active level's record table with its assigned tags. By tag stays the default.
 export const REPORT_CATALOG_MODES = Object.freeze(["tag", "record"]);
 export const REPORT_CATALOG_MODE_DEFAULT = REPORT_CATALOG_MODES[0];
 
@@ -267,4 +267,20 @@ export function isReportCatalogMode(value) {
 // to By tag.
 export function normalizeReportCatalogMode(value) {
   return isReportCatalogMode(value) ? value : REPORT_CATALOG_MODE_DEFAULT;
+}
+
+// The Tag catalog report's own Level: which records its By record table draws
+// and whose tags its chooser offers. People stays the default, matching the
+// Tag matrix, and it is kept independent of every other report setting.
+export const REPORT_CATALOG_LEVELS = Object.freeze(["people", "projects", "assignments"]);
+export const REPORT_CATALOG_LEVEL_DEFAULT = REPORT_CATALOG_LEVELS[0];
+
+export function isReportCatalogLevel(value) {
+  return REPORT_CATALOG_LEVELS.indexOf(value) !== -1;
+}
+
+// A stored catalogue level as a level: an unknown or malformed value falls back
+// to People, so an old stored view stays on People.
+export function normalizeReportCatalogLevel(value) {
+  return isReportCatalogLevel(value) ? value : REPORT_CATALOG_LEVEL_DEFAULT;
 }
