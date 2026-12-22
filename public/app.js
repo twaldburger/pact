@@ -168,6 +168,7 @@ import {
 } from "./lib/filter.mjs";
 import { blockTitle, hoverTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
 import { copyName } from "./lib/copy.mjs";
+import { buildPlotExportSvg, plotExportWording, PLOT_EXPORT, PLOT_PAPER } from "./lib/plot-export.mjs";
 import { deletionNotice, bulkDeletionNotice } from "./lib/delete.mjs";
 import { clampGroupDelta, placeGroup, groupMoveReadout, groupCopyNotice, groupPasteNotice } from "./lib/selection.mjs";
 import {
@@ -6353,7 +6354,20 @@ function buildAllocationChart(chart, model, live) {
 // other charts wear.
 function reportAllocationCard(chart, model) {
   var card = el("article", "report-card report-area report-allocationcard");
-  card.appendChild(reportTagCardHead({ label: "Capacity vs allocation" }));
+  card.appendChild(reportTagCardHead({ label: "Capacity vs allocation" }, function () {
+    return {
+      kind: "utilisation",
+      wording: plotExportWording({
+        report: "allocation",
+        zoom: reportZoom,
+        range: data ? data.range : null
+      }),
+      buckets: model.buckets,
+      chart: chart,
+      palette: activePalette,
+      milestones: { on: milestonesDrawn(), marks: milestoneMarkList }
+    };
+  }));
   var body = el("div", "report-area__body");
   var live = el("p", "report-chart__live");
   live.setAttribute("role", "status");
@@ -6773,7 +6787,7 @@ function reportProjectSection(model) {
       }),
       total: { cells: source.total.cells, total: source.total.total }
     };
-    section.appendChild(reportAreaCard(block, model, measure, AREA_CHART.projectHeight));
+    section.appendChild(reportAreaCard(block, model, measure, AREA_CHART.projectHeight, { report: "by-project" }));
   } else {
     var headers = [{ text: "Project", cls: "report-table__name" }]
       .concat(reportBucketHeaders(model))
@@ -7062,12 +7076,157 @@ function reportTagNameCell(r) {
 
 // A key card's head, shared by the table and area cards: it names the key
 // alone, since the table's own Total column and subtotal row carry the figures.
-function reportTagCardHead(block) {
+// Only a plot card passes a copy action, so table and record heads stay bare.
+function reportTagCardHead(block, copySpec) {
   var head = el("div", "report-card__head");
   var key = el("span", "report-card__key");
   key.textContent = block.label;
   head.appendChild(key);
+  if (typeof copySpec === "function") head.appendChild(reportPlotCopyButton(copySpec));
   return head;
+}
+
+// The quiet copy control at a plot card head's top-right: hidden until the
+// head area is hovered or keyboard focus enters it, but always a focusable
+// native button with the accessible name and tooltip `Copy plot`.
+function reportPlotCopyButton(buildSpec) {
+  var btn = el("button", "report-plot-copy");
+  btn.type = "button";
+  btn.title = "Copy plot";
+  btn.setAttribute("aria-label", "Copy plot");
+  var icon = svgNode("svg", {
+    viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+    "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round",
+    "aria-hidden": "true"
+  });
+  icon.appendChild(svgNode("rect", { x: 5, y: 5, width: 8, height: 8, rx: 1 }));
+  icon.appendChild(svgNode("path", { d: "M3 11V3h8" }));
+  btn.appendChild(icon);
+  btn.addEventListener("click", function (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    copyReportPlot(buildSpec());
+  });
+  return btn;
+}
+
+// The app's font, inlined into the standalone export SVG once per session so
+// the serialized image carries its own type rather than relying on the page.
+var plotExportFontUri = null;
+function plotExportFontDataUri() {
+  if (plotExportFontUri === null) {
+    plotExportFontUri = fetch("fonts/archivo-variable.woff2")
+      .then(function (response) {
+        if (!response.ok) throw new Error("font unavailable");
+        return response.arrayBuffer();
+      })
+      .then(function (buffer) {
+        var bytes = new Uint8Array(buffer);
+        var binary = "";
+        var chunk = 0x8000;
+        for (var i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return "data:font/woff2;base64," + window.btoa(binary);
+      })
+      .catch(function () {
+        plotExportFontUri = null;
+        return "";
+      });
+  }
+  return plotExportFontUri;
+}
+
+function plotExportMeasureText(text) {
+  var canvas = document.createElement("canvas");
+  var context = canvas.getContext("2d");
+  if (!context) return String(text).length * PLOT_EXPORT.milestoneSize * 0.56;
+  context.font = PLOT_EXPORT.milestoneSize + "px " + PLOT_PAPER.font;
+  return context.measureText(text).width;
+}
+
+// The exported SVG to a 2x canvas and PNG blob, on the fixed light paper.
+function renderPlotPng(svg, width, height) {
+  return new Promise(function (resolve, reject) {
+    var svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    var url = URL.createObjectURL(svgBlob);
+    var image = new Image();
+    image.onload = function () {
+      try {
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(width * PLOT_EXPORT.scale);
+        canvas.height = Math.round(height * PLOT_EXPORT.scale);
+        var context = canvas.getContext("2d");
+        if (!context) throw new Error("no 2d canvas");
+        context.fillStyle = PLOT_PAPER.paper;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(function (png) {
+          URL.revokeObjectURL(url);
+          if (png) resolve(png);
+          else reject(new Error("Could not encode the plot image."));
+        }, "image/png");
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        reject(error);
+      }
+    };
+    image.onerror = function () {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not draw the plot image."));
+    };
+    image.src = url;
+  });
+}
+
+function downloadPlotBlob(blob, fileName) {
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+}
+
+function deliverPlotPng(blob, fileName) {
+  var clipboard = typeof navigator !== "undefined" ? navigator.clipboard : null;
+  var canWrite = clipboard && typeof clipboard.write === "function" &&
+    typeof window.ClipboardItem === "function";
+  if (!canWrite) {
+    downloadPlotBlob(blob, fileName);
+    showToast("Clipboard images are not available here - downloaded " + fileName + " instead.");
+    return Promise.resolve();
+  }
+  return Promise.resolve().then(function () {
+    return clipboard.write([new window.ClipboardItem({ "image/png": blob })]);
+  }).then(function () {
+    showToast("Copied plot to clipboard");
+  }, function () {
+    downloadPlotBlob(blob, fileName);
+    showToast("Could not copy to the clipboard - downloaded " + fileName + " instead.");
+  });
+}
+
+// One click on a plot card's copy control: build the slide from the current
+// state, render it to a PNG, write it to the clipboard and fall back to a
+// download when the browser offers no image clipboard.
+function copyReportPlot(spec) {
+  Promise.resolve().then(function () {
+    return plotExportFontDataUri();
+  }).then(function (fontDataUri) {
+    var built = buildPlotExportSvg(Object.assign({}, spec, {
+      fontDataUri: fontDataUri,
+      measureText: plotExportMeasureText
+    }));
+    return renderPlotPng(built.svg, built.width, built.height).then(function (blob) {
+      return deliverPlotPng(blob, built.fileName);
+    });
+  }).catch(function () {
+    showToast("Could not copy the plot image.");
+  });
 }
 
 // One key block's table card: the card head names the key, the table repeats
@@ -7292,9 +7451,27 @@ function buildAreaChart(block, bands, model, live, measure, height) {
 
 // One key block's area card: the same head the table card wears, the chart,
 // and a compact legend naming each band with its swatch alone.
-function reportAreaCard(block, model, measure, height) {
+function reportAreaCard(block, model, measure, height, plotContext) {
   var card = el("article", "report-card report-area");
-  card.appendChild(reportTagCardHead(block));
+  var copySpec = plotContext ? function () {
+    return {
+      kind: "stacked",
+      wording: plotExportWording({
+        report: plotContext.report,
+        measure: measure,
+        level: plotContext.level,
+        key: block.key,
+        zoom: reportZoom,
+        range: data ? data.range : null
+      }),
+      measure: measure,
+      buckets: model.buckets,
+      block: block,
+      palette: activePalette,
+      milestones: { on: milestonesDrawn(), marks: milestoneMarkList }
+    };
+  } : null;
+  card.appendChild(reportTagCardHead(block, copySpec));
   var body = el("div", "report-area__body");
   var bands = areaBands(block);
   var live = el("p", "report-chart__live");
@@ -7318,9 +7495,11 @@ function reportAreaCard(block, model, measure, height) {
 }
 
 // The area mode's responsive card grid, one card per key in the table's order.
-function reportAreaGrid(model, split, measure) {
+function reportAreaGrid(model, split, measure, level) {
   var grid = el("div", "report-areagrid");
-  split.blocks.forEach(function (block) { grid.appendChild(reportAreaCard(block, model, measure)); });
+  split.blocks.forEach(function (block) {
+    grid.appendChild(reportAreaCard(block, model, measure, null, { report: "by-tag", level: level }));
+  });
   return grid;
 }
 
@@ -7406,7 +7585,7 @@ function reportTagSection(model) {
   } else if (people && split.blocks.length === 0) {
     section.appendChild(reportTagNoMatches());
   } else if (reportTagMode === "area") {
-    section.appendChild(reportAreaGrid(model, split, measure));
+    section.appendChild(reportAreaGrid(model, split, measure, reportTagLevel));
   } else {
     section.appendChild(reportTagTableCards(model, split, headers, measure));
   }

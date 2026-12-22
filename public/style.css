@@ -1701,6 +1701,50 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: 0.02em;
 }
 
+/* A plot card's quiet copy control at the head's top-right: it holds its place
+   in the head so revealing it never moves the key, and shows only while the
+   head area is hovered or keyboard focus is inside it. It stays a focusable
+   native button while hidden so the keyboard can reach it. */
+.report-plot-copy {
+  appearance: none;
+  margin-left: auto;
+  align-self: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  color: var(--ink-soft);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.report-card__head:hover .report-plot-copy,
+.report-card__head:focus-within .report-plot-copy,
+.report-plot-copy:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.report-plot-copy:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+  background: var(--off);
+}
+.report-plot-copy:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.report-plot-copy svg {
+  width: 14px;
+  height: 14px;
+}
+
 .report-tagcard .report-tablewrap,
 .report-tagcards__total .report-tablewrap,
 .report-projectcard .report-tablewrap,

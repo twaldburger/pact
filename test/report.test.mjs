@@ -1309,7 +1309,7 @@ test("By project Area mode reuses the shared area card for one stacked project c
   assert.match(project, /total: \{ cells: source\.total\.cells, total: source\.total\.total \}/);
   // It appends the shared area card directly with the By project frame: no grid
   // of small multiples and no second chart builder or layout switch.
-  assert.match(project, /section\.appendChild\(reportAreaCard\(block, model, measure, AREA_CHART\.projectHeight\)\);/);
+  assert.match(project, /section\.appendChild\(reportAreaCard\(block, model, measure, AREA_CHART\.projectHeight, \{ report: "by-project" \}\)\);/);
   assert.doesNotMatch(project, /reportAreaGrid|reportProjectArea|layout/i);
 });
 
@@ -1364,7 +1364,7 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   assert.match(section, /else split = people \? model\.byTagPeopleSplit : model\.byTagSplit;/);
   assert.match(section, /reportSection\(reportViewHeading\("by-tag", measure\),/);
   assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
-  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure\)\);/);
+  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure, reportTagLevel\)\);/);
   assert.doesNotMatch(APP, /function reportAllocationTagSection/, "the separate allocation tag section is still there");
   const cards = functionSource(APP, "reportTagTableCards");
   assert.ok(cards.length > 0, "reportTagTableCards is missing");
@@ -1937,14 +1937,15 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   const section = functionSource(APP, "reportTagSection");
   assert.match(section, /if \(!split\) \{/);
   assert.match(section, /else if \(reportTagMode === "area"\) \{/);
-  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure\)\);/);
+  assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure, reportTagLevel\)\);/);
   assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
   // One card per key, in the table's own block order, with the same head the
   // table cards wear.
   const grid = functionSource(APP, "reportAreaGrid");
-  assert.match(grid, /split\.blocks\.forEach\(function \(block\) \{ grid\.appendChild\(reportAreaCard\(block, model, measure\)\); \}\);/);
+  assert.match(grid, /split\.blocks\.forEach\(function \(block\) \{[\s\S]*grid\.appendChild\(reportAreaCard\(block, model, measure, null, \{ report: "by-tag", level: level \}\)\);/);
   const card = functionSource(APP, "reportAreaCard");
-  assert.match(card, /card\.appendChild\(reportTagCardHead\(block\)\);/);
+  assert.match(card, /card\.appendChild\(reportTagCardHead\(block, copySpec\)\);/);
+  assert.match(card, /report: plotContext\.report/);
   assert.match(card, /var bands = areaBands\(block\);/);
   assert.match(card, /body\.appendChild\(buildAreaChart\(block, bands, model, live, measure, height\)\);/);
   assert.match(card, /live\.setAttribute\("role", "status"\);/);
