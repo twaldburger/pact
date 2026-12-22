@@ -8,11 +8,11 @@
  * only the switch's own current-page mark differs. Which controls a report
  * withdraws is a rule of its own, `reportDisabledControlIds` below, so the
  * browser can disable them by id instead of holding a second copy of the list.
- * The bar carries no help control: the help is opened from the Options menu's
+ * The bar carries no help control: the help is opened from the Settings menu's
  * own first entry, which stays live on a report too.
  *
  * The `ADO` button opens the Azure DevOps operations - the import today, the
- * sync later - and never the settings, which stay under Options. It is in the
+ * sync later - and never the settings, which stay under Settings. It is in the
  * bar always, so the entry is always found, and its state is the app's: it
  * mounts withheld (`aria-disabled`), and public/app.js sets that, and the words
  * saying why, from the shared rule in public/lib/ado.mjs once the plan's own
@@ -41,7 +41,7 @@ export function viewFromAttribute(value) {
  * height and Grid spacing pairs, and Undo/Redo. A report makes no grid moves
  * and no plan writes, so these are disabled - visibly not available and not
  * focusable - while keeping their exact position in the bar. The Filter, the
- * zoom, the ADO operations button and the Options glyph stay live.
+ * zoom, the ADO operations button and the Settings glyph stay live.
  */
 export function reportDisabledControlIds() {
   return [
@@ -149,10 +149,10 @@ export function topbarMarkup(view) {
       </div>
       <div class="options" id="options">
         <button type="button" class="ghost options__btn" id="options-btn"
-          aria-haspopup="true" aria-expanded="false" aria-label="Options" title="Options">
+          aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings">
           <span class="options__glyph" aria-hidden="true">&hellip;</span>
         </button>
-        <div class="options__menu" id="options-menu" role="menu" aria-label="Options" hidden></div>
+        <div class="options__menu" id="options-menu" role="menu" aria-label="Settings" hidden></div>
       </div>
     </div>`;
 }

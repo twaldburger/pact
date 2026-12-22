@@ -353,7 +353,7 @@ at, and what to say when neither happened.
   routes, so every ADO read and write is the server's: the tool never calls ADO,
   never reads or acquires the connection's credential, and never reads the
   plan's [Mapping](../GLOSSARY.md#mapping) itself. The
-  connection is set up and tested in the app, from `Options` then
+  connection is set up and tested in the app, from `Settings` then
   `Azure DevOps...`, and its operations open from the `ADO`
   button in the top bar.
 - Unlink a record. Taking a link and its baseline off stays in the app, in the

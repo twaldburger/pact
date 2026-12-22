@@ -815,7 +815,7 @@ The view, and how it looks
   The plan-level settings are read-only here, and the refusal says where each is
   set: view set step 5, or the period, or the cadence, names the app's own
   control. The colour-by-key and by-tag selections are not here either: they
-  travel with the plan, under Options > Tags.
+  travel with the plan, under Settings > Tags.
 
   Nothing here is one of the twenty-one commands above that change a plan: a
   view write touches no plan record, no figure, and nothing that deletes.
@@ -3562,7 +3562,7 @@ function spacingText(spacing) {
   }).join(" / ");
 }
 
-// The overlays, in the order the Options menu lists them, so the read and the
+// The overlays, in the order the Settings menu lists them, so the read and the
 // menu are read in one order.
 function overlaysText(view) {
   return [

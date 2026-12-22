@@ -19,13 +19,13 @@
  * What this cannot do is grade the prose. A section that exists may still be
  * told in the wrong words, and a green run says the section is there, not that
  * it is any good. What the guards at the end of this file do is hold the
- * prose's enumerable half back to the code: the Options menu's rows by label,
+ * prose's enumerable half back to the code: the Settings menu's rows by label,
  * the help's own document list, the figures the constants own, every field a
  * panel holds, and every code-owned string the reference quotes. That is where
  * a document stops being merely present and starts being true.
  *
  * Nor can it see a capability the code does not
- * enumerate: the checklist is the Options menu's own label rules and the
+ * enumerate: the checklist is the Settings menu's own label rules and the
  * report list, so a surface stated only in prose, or only in
  * `public/app.js`, is invisible here - the rail's fold is one. A capability
  * added to one of those enumerations is caught; one added outside them is not,
@@ -144,7 +144,7 @@ const INLINE_ROWS = [
   { key: "reset-view", label: "Reset view" }
 ];
 
-// Everything that must be sectioned in the reference: the whole Options menu,
+// Everything that must be sectioned in the reference: the whole Settings menu,
 // row by row, and the six reports.
 function capabilities() {
   return [
@@ -242,7 +242,7 @@ test("every capability the code enumerates has a section in the feature referenc
   assert.deepEqual(missing, [], "these are enumerated in the code and not sectioned in docs/features.md");
 });
 
-test("the checklist covers every row of the Options menu, and only those rows", () => {
+test("the checklist covers every row of the Settings menu, and only those rows", () => {
   const menu = [...new Set(optionGroups(optionsItems()).flat())].sort();
   const checked = [...menuCapabilities(), ...INLINE_ROWS].map((row) => row.key);
   assert.deepEqual([...new Set(checked)].sort(), menu);
@@ -368,7 +368,7 @@ function oneLine(markdown) {
   return markdown.replace(/\s+/g, " ");
 }
 
-/* Guard 1: the Options menu map lists every row, by label, in menu order.
+/* Guard 1: the Settings menu map lists every row, by label, in menu order.
 
    Would have caught S1, the map missing the `Azure DevOps...` row, and catches
    any rename or reorder the capability test cannot see because it only asks a
@@ -398,7 +398,7 @@ function menuRowLabels() {
 function menuMapList() {
   const kept = [];
   let started = false;
-  for (const line of featureSection("The Options menu").split("\n")) {
+  for (const line of featureSection("The Settings menu").split("\n")) {
     if (line.startsWith("- ")) {
       started = true;
       kept.push(line);
@@ -424,12 +424,12 @@ function labelPositions(text, label) {
   return found;
 }
 
-test("the Options menu map lists every row, by label, once, in the menu's order", () => {
+test("the Settings menu map lists every row, by label, once, in the menu's order", () => {
   const list = menuMapList();
   const labels = menuRowLabels();
   const wrong = labels.filter((label) => labelPositions(list, label).length !== 1);
   assert.deepEqual(wrong, [],
-    "these Options menu rows are missing from the map in docs/features.md, or listed twice");
+    "these Settings menu rows are missing from the map in docs/features.md, or listed twice");
   const positions = labels.map((label) => labelPositions(list, label)[0]);
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b),
     "the map lists the rows out of the order the menu draws them in");

@@ -221,9 +221,9 @@ test("a grid gesture made while the blocks are hidden names the setting", () => 
   // gesture is refused with the setting's own name rather than doing nothing.
   assert.equal(
     assignmentsHiddenRefusal(),
-    "Assignments are hidden. Turn on Assignments in Options to add work on the grid."
+    "Assignments are hidden. Turn on Assignments in Settings to add work on the grid."
   );
-  assert.match(assignmentsHiddenRefusal(), /Options/);
+  assert.match(assignmentsHiddenRefusal(), /Settings/);
 });
 
 test("an archived target is refused and a live one is not", () => {

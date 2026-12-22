@@ -13,7 +13,7 @@ and linked from here rather than restated, so the two cannot disagree.
 
 The whole interface is one board: a column of People down the left, a
 [Timeline](../GLOSSARY.md#timeline) of days across, and the Projects rail down
-the side. Everything else is either in the top bar above it, behind the Options
+the side. Everything else is either in the top bar above it, behind the Settings
 glyph at that bar's right end, or on the report's own page. The plan itself is
 one JSON file, and every change is written to it as it happens.
 
@@ -51,7 +51,7 @@ writes only the active plan file and its own settings file, and keeps no
 backups of its own: the saved settings live in `data/config.json` beside the
 app, not in the plan.
 
-**Where the controls are.** The Options glyph (`...`) at the right end of the
+**Where the controls are.** The Settings glyph (`...`) at the right end of the
 top bar, then `Plan file...`, opens the Plan file panel in the settings drawer,
 holding the current path, a field to type another, `Open` and `New plan`.
 
@@ -100,7 +100,7 @@ centring.
 Every panel is a raised surface - `--panel-surface` (`#FFFFFF`), a 1px border in
 `--rule-strong`, and a two-layer ink shadow - with a full-viewport
 `.panel-layer` carrying the 30% `--ink` veil over the page behind it. The sticky
-footer paints the panel's own surface. Small menus and popovers - Options, Filter
+footer paints the panel's own surface. Small menus and popovers - Settings, Filter
 suggestions, sort menus, the operations panel's row actions menu, colour
 pickers, the Milestone Related projects list and the other fixed dropdowns - are
 not panels and keep their canvas surface, 1px `--rule-strong` border, and no
@@ -110,7 +110,7 @@ The [settings drawer](../GLOSSARY.md#settings-drawer), the centred operations
 panel and every [anchored panel](../GLOSSARY.md#anchored-panel) share the same
 modal layer: clicking outside the panel or pressing `Esc` closes it, the grid
 cannot be clicked while it is open, and focus returns to the trigger that opened
-it (where the Options menu closed first, focus lands on the page as before).
+it (where the Settings menu closed first, focus lands on the page as before).
 Opening a panel moves focus into it - the close control, or Help's search field -
 and the settings drawer slides and fades in from the right under the stylesheet's
 reduced-motion rule.
@@ -530,7 +530,7 @@ where it was and every figure keeps reading it. Only whether the Marker is drawn
 is a saved setting; its date is a cursor and is not stored.
 
 **Where the controls are.** The line itself, the date chip in the axis band, the
-`Today` button in the top bar, and `Options` then `Marker` to draw or hide it.
+`Today` button in the top bar, and `Settings` then `Marker` to draw or hide it.
 
 ## Availability lines
 
@@ -545,7 +545,7 @@ over-allocation hatch and every figure are drawn from the plan, so they stay
 exactly as they were - the only thing lost is the dashed reminder of where the
 ceiling sits. This is a saved setting, kept in the config and restored on load.
 
-**Where the controls are.** `Options` then `Availability lines`.
+**Where the controls are.** `Settings` then `Availability lines`.
 
 ## The Assignments toggle
 
@@ -563,7 +563,7 @@ in the plan has no handle on the grid; turning the setting back on brings every
 block back exactly as it was, because nothing about them was ever hidden in the
 plan.
 
-**Where the controls are.** `Options` then `Assignments`.
+**Where the controls are.** `Settings` then `Assignments`.
 
 ## Weekends
 
@@ -573,7 +573,7 @@ follows the rule rather than making it, so switching the band on or off changes
 no figure. The band draws the same fill at every Zoom level, Month included. It
 is off by default.
 
-**Where the controls are.** `Options` then `Weekends`.
+**Where the controls are.** `Settings` then `Weekends`.
 
 ## The holiday band
 
@@ -585,7 +585,7 @@ keeps its striped fill. It is off by default and
 is a saved setting; the dates themselves are plan data, set in the
 [holidays panel](#the-holidays-panel).
 
-**Where the controls are.** `Options` then `Holidays` for the band; `Options`
+**Where the controls are.** `Settings` then `Holidays` for the band; `Settings`
 then `Holidays...` for the dates.
 
 ## Grid dividers
@@ -598,7 +598,7 @@ the axis itself divides on, so a rule always sits under an axis separator.
 Grid dividers are drawn beneath the rows, so a holiday band or a block paints
 over them; a rule is a guide under the work, never a cut through it.
 
-**Where the controls are.** `Options` then `Grid dividers`.
+**Where the controls are.** `Settings` then `Grid dividers`.
 
 ## The Minimap
 
@@ -615,7 +615,7 @@ The stretch of the period the grid currently shows is highlighted. Dragging that
 highlight scrolls the grid; pressing or dragging anywhere else on the strip
 moves the view to the day under the pointer.
 
-**Where the controls are.** `Options` then `Minimap`, and the strip itself at
+**Where the controls are.** `Settings` then `Minimap`, and the strip itself at
 the board's bottom-right. On a report the `Minimap` row is disabled beside the
 other grid-only rows, and the strip is not drawn.
 
@@ -652,8 +652,8 @@ it, and it never warns. The Filter can reach one by name, tag or note
 Milestone has no archived state - it either exists or it is deleted - and
 deleting one is permanent apart from Undo.
 
-**Where the controls are.** `Options` then `Milestones` draws or hides the
-rules; `Options` then `Milestones...` opens the Milestones panel in the settings
+**Where the controls are.** `Settings` then `Milestones` draws or hides the
+rules; `Settings` then `Milestones...` opens the Milestones panel in the settings
 drawer, and `Add milestone` replaces the list with the Add/Edit form in the same
 drawer; its `Related projects` row opens its own searchable list of Projects.
 
@@ -799,7 +799,7 @@ they can be restored.
 It is not a display setting. It decides which records are included rather than
 how they are drawn, it is session-only - every load starts with it off - and
 `Reset view` deliberately leaves it alone, which is why it sits in a group of its
-own in the Options menu. The rail, the grid, the Minimap and the report all
+own in the Settings menu. The rail, the grid, the Minimap and the report all
 follow it, and an Assignment is only drawn while both its Person and its Project
 are drawn, so archiving a Person takes their work off the grid with them.
 
@@ -809,7 +809,7 @@ the row itself. The `Delete` key over an archived row deletes it as it deletes a
 live one, since the row is the record either way - `Restore` stays the route
 that keeps it.
 
-**Where the controls are.** `Options` then `Show archived`, alone in the menu's
+**Where the controls are.** `Settings` then `Show archived`, alone in the menu's
 second group.
 
 ## Undo and redo
@@ -831,13 +831,13 @@ nothing to step to.
 **Where the controls are.** The two curved-arrow buttons in the top bar, after
 the grid-spacing pair. `Ctrl+Z` steps back and `Ctrl+Y` steps forward through
 the same path as the buttons. Both keys stand down while the caret is in a text
-field, in a report, while a panel or the Options menu is open, while a drag is
+field, in a report, while a panel or the Settings menu is open, while a drag is
 in flight, and when there is nothing to step to. A report disables both
 buttons.
 
 ## In-app help
 
-The help is opened from the first entry of the Options menu: this reference, the
+The help is opened from the first entry of the Settings menu: this reference, the
 [glossary](../GLOSSARY.md) and the [command line](agent-tooling.md), in the Help
 panel in the right-hand settings drawer. The grid does not move because it
 exists, and `Esc`, the close control or a press outside it closes it. Because
@@ -871,11 +871,11 @@ panel is for. The three documents are read from the repository each time the
 panel opens rather than kept as a copy, so the help cannot describe a version
 of the app that has moved on.
 
-**Where the controls are.** `Options`, then its first entry, `Help...`.
+**Where the controls are.** `Settings`, then its first entry, `Help...`.
 
-## The Options menu
+## The Settings menu
 
-The Options menu holds the infrequent controls, grouped top to bottom by what
+The Settings menu holds the infrequent controls, grouped top to bottom by what
 they do, with a divider above the first row of each group after the first:
 
 - `Help...`, alone, because it opens the help rather than changing anything;
@@ -895,6 +895,11 @@ A disclosure opens its control in place, one at a time, and keeps its own value
 line visible while open. A checkable row ticks when its state is on. The menu
 closes on `Esc`, on a press outside it, or when it opens a panel.
 
+Every row in the Settings menu, and every choice inside its `Colour palette` and
+`Block label` disclosures, carries a native hover tooltip stating what the
+option controls and what it changes or leaves alone. On a report, a disabled row
+keeps its explanation and adds that it is only available on the Plan page.
+
 The bar is shared with the report, and the menu is the same menu there; a report
 disables the rows it cannot act on - the grid's display settings and `Reset
 view` - rather than moving or hiding them. Which rows those are is stated once,
@@ -903,7 +908,7 @@ live on a report: `Show archived`, `Help...`, the `Milestones` switch that
 rules its chart, and the plan-facing rows, including Plan period and Percentage
 step, which are plan changes and not saved settings.
 
-**Where the controls are.** The Options glyph (`...`) at the right end of the
+**Where the controls are.** The Settings glyph (`...`) at the right end of the
 top bar.
 
 ## Colour palette
@@ -914,7 +919,7 @@ palette recolours every Project, every Milestone and every coloured tag chip at
 once without changing which record is which. Exactly one scheme is ticked. It is
 a saved setting kept in the config, so the plan never learns which one is active.
 
-**Where the controls are.** `Options` then `Colour palette`, which expands to the
+**Where the controls are.** `Settings` then `Colour palette`, which expands to the
 two schemes.
 
 ## Block label
@@ -951,7 +956,7 @@ active, `Reset view` returns it to `Both`, and a report disables the row
 the same way it disables the other grid-only entries: a report page draws no
 blocks.
 
-**Where the controls are.** `Options` then `Block label`, directly below
+**Where the controls are.** `Settings` then `Block label`, directly below
 `Colour palette`, which expands to the four settings.
 
 ## ADO marks
@@ -982,7 +987,7 @@ is drawn anywhere. A report disables the row, as it disables the other
 grid-only entries: the Report page draws no blocks and its rail lists reports rather
 than Projects.
 
-**Where the controls are.** `Options` then `ADO marks`, directly below `Marker`.
+**Where the controls are.** `Settings` then `ADO marks`, directly below `Marker`.
 
 ## Plan period
 
@@ -1001,7 +1006,7 @@ The period also governs the report's columns, the Marker's range, the `Today`
 button - which is inert while today falls outside it - and which Milestones and
 sprint cells have anything to draw.
 
-**Where the controls are.** `Options` then `Plan period`, which expands to
+**Where the controls are.** `Settings` then `Plan period`, which expands to
 `Start`, `End` and `Apply`.
 
 ## Percentage step
@@ -1018,7 +1023,7 @@ it: any whole number from 1 to 100 is accepted. Changing the step therefore
 leaves every stored value exactly as it was - it changes what the controls can
 offer next, not what is already in the plan.
 
-**Where the controls are.** `Options` then `Percentage step`, which expands to a
+**Where the controls are.** `Settings` then `Percentage step`, which expands to a
 number field and `Apply`.
 
 ## Sprints
@@ -1050,7 +1055,7 @@ backwards, so a period starting earlier than the first sprint shows a blank
 stretch. Without a cadence the Sprint zoom is disabled and a Sprint report falls
 back to months rather than drawing an empty table.
 
-**Where the controls are.** `Options` then `Sprints...`, whose detail counts the
+**Where the controls are.** `Settings` then `Sprints...`, whose detail counts the
 sprints (`Not defined yet` before one exists), opens the Sprints panel in the
 settings drawer.
 
@@ -1073,7 +1078,7 @@ The dates feed two things and nothing else: the
 every FTE-day figure and every sprint figure is built from. They do not reduce a
 Person's Availability, and they are not absences.
 
-**Where the controls are.** `Options` then `Holidays...`, whose detail counts
+**Where the controls are.** `Settings` then `Holidays...`, whose detail counts
 the dates configured, opens the Holidays panel in the settings drawer.
 
 ## Tags, typed tags and colour by key
@@ -1170,7 +1175,7 @@ report's tag chips carry the same colours, which is why a tag reads the same in
 both places.
 
 **Where the controls are.** The tag field in the Person, Project, Assignment
-and Milestone panels; `Options` then `Tags...`, whose detail counts the
+and Milestone panels; `Settings` then `Tags...`, whose detail counts the
 keys and colours set, opens the Tags panel in the settings drawer: a `Projects`,
 `People` and `Assignments` select for the key, then the values grouped by key
 with their swatches.
@@ -1362,7 +1367,7 @@ instance shows what it holds rather than losing it.
 
 It opens with a stored mapping shown as the one URL it is.
 
-**Where the controls are.** `Options` then `Azure DevOps...`, whose detail says
+**Where the controls are.** `Settings` then `Azure DevOps...`, whose detail says
 `Not configured` or names the mapped ADO project, opens the Azure DevOps
 settings panel in the settings drawer. The panel holds the URL, the mapping's two
 lists, the read-only authentication note, the extra certificates line when
@@ -1730,7 +1735,7 @@ takes no focus and its tooltip is unreliable: it keeps its focus and its title,
 and a press while it is withdrawn writes nothing and says the same words in the
 app's toast, so a mouse and a keyboard both learn the reason. On a plan that is
 not configured at all, the reason is the rule's own
-`Connect PACT to Azure DevOps first: Options then Azure DevOps…`, which points
+`Connect PACT to Azure DevOps first: Settings then Azure DevOps…`, which points
 at the settings. The Azure DevOps operations panel opens centred over the grid
 below the top bar at 46rem, not in the settings drawer, and holds the import's
 field and its `Import` press, the offers an import can raise (`Import another
@@ -2323,7 +2328,7 @@ archived alone too - which is why it is called Reset view rather than Reset
 config. A malformed stored value already falls back to that setting's default on
 its own, so a broken config never needs this.
 
-**Where the controls are.** `Options` then `Reset view`.
+**Where the controls are.** `Settings` then `Reset view`.
 
 ## The report
 
@@ -2341,7 +2346,7 @@ the plan like the holidays.
 
 The bar's grid controls stay in place but are disabled on a report: `Today`, the
 row-height pair, the grid-spacing pair and Undo/Redo. The report draws no grid
-and no Minimap. The Filter, the zoom and the Options glyph stay live. Absences
+and no Minimap. The Filter, the zoom and the Settings glyph stay live. Absences
 are left out of every figure, and each report whose figures are net of absences
 says so.
 
@@ -2997,7 +3002,7 @@ loses focus.
 
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is
-`Options` then `Milestones`. The `Utilisation` report's People
+`Settings` then `Milestones`. The `Utilisation` report's People
 tags are the chips in its full-width Keys and Tags chooser below its header.
 
 ## Keyboard shortcuts
@@ -3013,11 +3018,11 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. With a selection and the pointer over the grid, copies the selected group with relative day and Person-row offsets instead of the single block under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
 | Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment or held group | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer, or a held group anchored at that Person row and day with relative dates and rows kept and the new blocks selected. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
 | Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. With a selection and the pointer over the grid, deletes every selected Assignment (archived ones included) in one write and clears the selection; the toast names the count. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
-| Plan page with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. Clears any Assignment selection. |
+| Plan page with no text field focused, no panel or Settings menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. Clears any Assignment selection. |
 | Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. Clears any Assignment selection. |
-| Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. With an Assignment selection, clears the selection first. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
-| Anywhere on the plan with an Assignment selection | `Escape` | Clears the Assignment selection and hides the selection pill. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
-| Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Options menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
+| Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. With an Assignment selection, clears the selection first. | Document-level, not limited to a focused field. Stands down while a panel or the Settings menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
+| Anywhere on the plan with an Assignment selection | `Escape` | Clears the Assignment selection and hides the selection pill. | Document-level, not limited to a focused field. Stands down while a panel or the Settings menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
+| Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Settings menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
 | Assignment body drag or an empty-row range draw | `Escape` | Cancels the drag: a moved block is put back, and a drawn range band is removed. | Only the Assignment body drag and the range draw bind Escape; edge drags and a rail-to-row drag do not. |
 | Assignment group drag | `Escape` | Cancels the group move without a write, putting every selected block back in place. | The selection stays; the blocks are not written until the pointer is released. |
 
@@ -3081,8 +3086,8 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Azure DevOps row actions menu | `ArrowDown`, `ArrowUp` | Moves through the menu items, wrapping at the ends. | |
 | Azure DevOps row actions menu | `Home`, `End` | Moves to the first or last item. | |
 | Azure DevOps row actions menu | `Escape` | Closes the menu and returns focus to its trigger. | |
-| Options button | `ArrowDown` | Opens the Options menu. | |
-| Options menu | `Escape` | Closes the Options menu and returns focus to the Options button. | Inside the menu, Tab moves between the native buttons and Enter or Space activates the focused control; there is no arrow-key traversal of the Options menu. |
+| Settings button | `ArrowDown` | Opens the Settings menu. | |
+| Settings menu | `Escape` | Closes the Settings menu and returns focus to the Settings button. | Inside the menu, Tab moves between the native buttons and Enter or Space activates the focused control; there is no arrow-key traversal of the Settings menu. |
 | Related projects button in the Milestone panel | `ArrowDown` | Opens the Related projects picker and focuses its search field. | Enter, Space or a click also toggles the button natively. |
 | Related projects search field | `Enter` | Moves focus to the first visible Project checkbox instead of submitting the Milestone form. | If no Project matches, focus stays in the search field. |
 | Related projects search field or visible checkbox | `ArrowDown`, `ArrowUp` | Moves focus through the search field and the visible checkboxes. | Hidden checkboxes are skipped; movement stops at the ends. Space ticks or clears a focused checkbox natively. |
@@ -3094,8 +3099,8 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
 | Any panel form (Person, Project, Assignment, New assignment, Milestone, Sprints, Plan file, Azure DevOps settings or Import) | `Enter` in a single-line field | Submits the form's primary action, such as Save, Create, Open, Save mapping or Import. | Fields that handle Enter themselves keep it: the tag field, the ADO link field and the pickers. In a textarea, Enter inserts a newline. |
-| Options menu: Plan period Start or End date field | `Enter` | Applies the start and end dates, same as Apply. | |
-| Options menu: Percentage step number field | `Enter` | Applies the percentage step, same as Apply. | |
+| Settings menu: Plan period Start or End date field | `Enter` | Applies the start and end dates, same as Apply. | |
+| Settings menu: Percentage step number field | `Enter` | Applies the percentage step, same as Apply. | |
 | ADO link field in a live Assignment panel | `Enter` | Submits the typed work item id or URL, same as the `Link` button. | |
 | ADO link field in a live Assignment panel | `Escape` | Closes the link field without linking and returns focus to `Link...`. | Stops the event so the Assignment panel stays open. |
 | Help search field with results showing | `Enter` | Opens the first result. | Results are buttons; Enter or Space opens a focused result. |

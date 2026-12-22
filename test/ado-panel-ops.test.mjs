@@ -773,7 +773,7 @@ test("dragging a linked Project asks the store to inherit its link, and an unlin
 
 test("the panel's own subtitle stays: it says what the panel is and where the connection lives", () => {
   assert.match(OPERATIONS,
-    /"Import one work item by its id or the link to it, or sync every linked item's title\. " \+\s*"The connection these use is set up in the Azure DevOps settings, under Options\."/);
+    /"Import one work item by its id or the link to it, or sync every linked item's title\. " \+\s*"The connection these use is set up in the Azure DevOps settings, under Settings\."/);
 });
 
 /* --- the one line rule ---------------------------------------------------- */

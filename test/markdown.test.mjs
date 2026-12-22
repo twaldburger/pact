@@ -108,9 +108,9 @@ test("a comment is a note to the maintainer, and is neither drawn nor searched",
 /* --- headings ------------------------------------------------------------- */
 
 test("a heading is drawn at its own rank, with an anchor from its words", () => {
-  const html = renderFeatures("# PACT feature reference\n\n## The Options menu\n\n### A deeper heading\n");
+  const html = renderFeatures("# PACT feature reference\n\n## The Settings menu\n\n### A deeper heading\n");
   assert.match(html, /<h1 class="md-h md-h1" id="pact-feature-reference">PACT feature reference<\/h1>/);
-  assert.match(html, /<h2 class="md-h md-h2" id="the-options-menu">The Options menu<\/h2>/);
+  assert.match(html, /<h2 class="md-h md-h2" id="the-settings-menu">The Settings menu<\/h2>/);
   assert.match(html, /<h3 class="md-h md-h3" id="a-deeper-heading">A deeper heading<\/h3>/);
 });
 
@@ -160,7 +160,7 @@ test("emphasis nested in a link's label is drawn inside the link", () => {
 
 test("a glossary entry is one bold term and a colon, and takes the term's own id", () => {
   assert.equal(termOf("**Person**:"), "Person");
-  assert.equal(termOf("**Where the controls are.** The Options glyph"), null);
+  assert.equal(termOf("**Where the controls are.** The Settings glyph"), null);
   assert.equal(termOf("**Availability line**:"), "Availability line");
   const html = renderGlossary("**Person**:\nSomeone whose time the plan schedules.\n");
   assert.match(html, /<p class="md-term" id="person"><strong>Person<\/strong>: Someone whose time the plan schedules.<\/p>/);

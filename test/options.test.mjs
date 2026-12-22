@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem } from "../public/lib/options.mjs";
+import { OPTION_TIPS, REPORT_ONLY_TIP_SUFFIX, optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "../public/lib/options.mjs";
 import { VIEW_KEYS } from "../public/lib/view.mjs";
 import { ZOOM_DEFAULT, ZOOM_LEVELS } from "../public/lib/timeline.mjs";
 import { sprintsFor } from "../public/lib/sprints.mjs";
 
-test("the options menu holds Show archived, Weekends, Holidays, Milestones, Availability lines, Assignments, Grid dividers, Minimap, Marker and ADO marks", () => {
+test("the Settings menu holds Show archived, Weekends, Holidays, Milestones, Availability lines, Assignments, Grid dividers, Minimap, Marker and ADO marks", () => {
   const items = optionsItems(false, true, false);
   assert.deepEqual(items.map((item) => item.key), ["archived", "weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks"]);
   assert.deepEqual(items.map((item) => item.label), [
@@ -218,14 +218,18 @@ test("the period control reads back the stored period", () => {
   assert.equal(item.end, "2027-10-31");
   // With no plan loaded the fields are simply empty, and the row says so
   // rather than showing a fragment of a date.
-  assert.deepEqual(rangeControl(null), { key: "range", label: "Plan period", detail: "Not set", start: "", end: "" });
+  assert.deepEqual(rangeControl(null), {
+    key: "range", label: "Plan period", detail: "Not set", start: "", end: "",
+    tip: OPTION_TIPS.range, startTip: OPTION_TIPS["range-start"], endTip: OPTION_TIPS["range-end"]
+  });
   assert.equal(rangeControl({ start: "2026-09-01", end: "" }).detail, "Not set");
   assert.equal(rangeControl({ start: "2026-9-1", end: "2027-10-31" }).detail, "Not set");
 });
 
 test("the step control reads back the plan's step and defaults to 10", () => {
   assert.deepEqual(stepControl(5), {
-    key: "step", label: "Percentage step", detail: "5%", value: 5, min: 1, max: 100, defaultValue: 10
+    key: "step", label: "Percentage step", detail: "5%", value: 5, min: 1, max: 100, defaultValue: 10,
+    tip: OPTION_TIPS.step
   });
   assert.equal(stepControl(100).detail, "100%");
   assert.equal(stepControl(1).detail, "1%");
@@ -267,7 +271,9 @@ test("the Colour palette group is Paired and Set3, exactly one checked", () => {
 });
 
 test("the palette row states the active scheme as its detail", () => {
-  assert.deepEqual(paletteControl("paired"), { key: "palette", label: "Colour palette", detail: "Paired" });
+  assert.deepEqual(paletteControl("paired"), {
+    key: "palette", label: "Colour palette", detail: "Paired", tip: OPTION_TIPS.palette
+  });
   assert.equal(paletteControl("set3").detail, "Set3");
   // A missing or unknown palette reads as Paired, the scheme it opens at.
   assert.equal(paletteControl(undefined).detail, "Paired");
@@ -303,7 +309,9 @@ test("the Block label group is Project name, Assignment name, Both and No labels
 });
 
 test("the Block label row states the active setting as its detail", () => {
-  assert.deepEqual(blockLabelControl("project"), { key: "blockLabel", label: "Block label", detail: "Project name" });
+  assert.deepEqual(blockLabelControl("project"), {
+    key: "blockLabel", label: "Block label", detail: "Project name", tip: OPTION_TIPS.blockLabel
+  });
   assert.equal(blockLabelControl("assignment").detail, "Assignment name");
   assert.equal(blockLabelControl("both").detail, "Both");
   assert.equal(blockLabelControl("none").detail, "No labels");
@@ -318,7 +326,7 @@ test("the Block label row states the active setting as its detail", () => {
 test("the Help entry is an action carrying the panel-opener's ellipsis", () => {
   // Named the way every other row that opens a panel is named, and with no
   // detail: there is nothing about the help to count.
-  assert.deepEqual(helpItem(), { key: "help", label: "Help..." });
+  assert.deepEqual(helpItem(), { key: "help", label: "Help...", tip: OPTION_TIPS.help });
 });
 
 test("the menu reads as five groups in order: the help, what is drawn, what is included, the plan and the app", () => {
@@ -390,4 +398,49 @@ test("no row is divided because it is an action", () => {
   // group's own first row.
   assert.equal(optionGroups(optionsItems(false, false, true, false, false))[0][0], "help");
   assert.equal(dividers[0], "weekends");
+});
+
+
+test("every Settings menu row and sub-row carries a non-empty tooltip from the one copy", () => {
+  const rows = optionsItems(false, false, true, false, false, false, true, false, true, true);
+  rows.forEach((item) => {
+    assert.equal(item.tip, OPTION_TIPS[item.key], item.key + " tooltip drifted from the menu copy");
+    assert.ok(typeof item.tip === "string" && item.tip.length > 0, item.key + " has no tooltip");
+  });
+  // The two panel entries reuse their toggle's key but describe their own door.
+  assert.equal(holidaysItem(undefined).tip, OPTION_TIPS["holidays-panel"]);
+  assert.equal(milestonesItem(undefined).tip, OPTION_TIPS["milestones-panel"]);
+  [paletteControl("paired"), blockLabelControl("both"), rangeControl(null), stepControl(10),
+    paletteItems("paired"), paletteItems("set3"), blockLabelItems("both"),
+    helpItem(), sprintsItem(undefined), holidaysItem(undefined), tagsItem(undefined),
+    milestonesItem(undefined), adoItem(null)]
+    .flat()
+    .forEach((item) => assert.ok(typeof item.tip === "string" && item.tip.length > 0,
+      item.key + " has no tooltip"));
+  paletteItems("paired").concat(paletteItems("set3")).forEach((item) => {
+    assert.equal(item.tip, OPTION_TIPS[item.key]);
+  });
+  blockLabelItems("both").forEach((item) => {
+    assert.equal(item.tip, OPTION_TIPS[item.key]);
+  });
+  Object.keys(OPTION_TIPS).forEach((key) => {
+    assert.ok(typeof OPTION_TIPS[key] === "string" && OPTION_TIPS[key].length > 0, key + " tip is empty");
+  });
+});
+
+test("a report-disabled row appends the Plan-page availability note to its tooltip", () => {
+  assert.equal(REPORT_ONLY_TIP_SUFFIX, "; only available on the Plan page.");
+  assert.equal(reportTip("Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan.", false),
+    "Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan.");
+  assert.equal(reportTip("Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan.", true),
+    "Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan; only available on the Plan page.");
+  // Every disabled key names a row with copy to append the note to.
+  const tips = {};
+  optionsItems(false, false, true, false, false, false, true, false, true, true)
+    .forEach((item) => { tips[item.key] = item.tip; });
+  tips.blockLabel = blockLabelControl("both").tip;
+  tips["reset-view"] = OPTION_TIPS["reset-view"];
+  reportDisabledOptionKeys().forEach((key) => {
+    assert.ok(tips[key], key + " has no tooltip for the report note");
+  });
 });

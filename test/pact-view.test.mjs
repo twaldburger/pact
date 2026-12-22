@@ -631,10 +631,10 @@ test("a value the app would refuse, or store as something else, names what it ta
 test("the plan-level settings are read-only here and say where they are set", async () => {
   const started = await app({ view: STORED_VIEW });
   const cases = [
-    { key: "step", says: /Options > Percentage step/ },
-    { key: "range", says: /Options > Plan period/ },
-    { key: "cadence", says: /Options > Sprints/ },
-    { key: "tagSplit", says: /Options > Tags/ }
+    { key: "step", says: /Settings > Percentage step/ },
+    { key: "range", says: /Settings > Plan period/ },
+    { key: "cadence", says: /Settings > Sprints/ },
+    { key: "tagSplit", says: /Settings > Tags/ }
   ];
   for (const entry of cases) {
     const result = await set(started, entry.key, "5");

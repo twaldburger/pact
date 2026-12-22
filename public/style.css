@@ -222,7 +222,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* The instruments sit at the end of the bar when there is room, and run off
    the end in this order when there is not: the Plan/Report switch, Filter,
-   Zoom, Row height, Today, then the Options control. */
+   Zoom, Row height, Today, then the Settings control. */
 .topbar__instruments {
   display: flex;
   align-items: center;
@@ -744,7 +744,7 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 
-/* Options ------------------------------------------------------------------- */
+/* Settings ------------------------------------------------------------------ */
 
 /* Undo and Redo: the bar's control language as a square pair beside the row
    height, each stepping the plan's history one action at a time. */
@@ -814,9 +814,16 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* An entry a report cannot act on: visibly unavailable and not focusable, but
-   keeping its place in the menu. */
+   keeping its place in the menu. Pointer events fall through to its wrapper so
+   the wrapper's matching title tooltip still shows on hover. */
 .options__item:disabled {
   opacity: var(--op-disabled);
+  cursor: default;
+  pointer-events: none;
+}
+
+.options__row {
+  display: block;
   cursor: default;
 }
 
@@ -3125,7 +3132,7 @@ down to the last row and no further. */
   animation: drawer-in var(--dur) var(--ease);
 }
 
-/* The operations panel - opened from the bar's ADO button rather than Options -
+/* The operations panel - opened from the bar's ADO button rather than Settings -
    is centred over the grid below the bar: the drawer's top inset and bottom cap
    at its own width. It centres with auto margins rather than a translated left
    so the entrance animation's transform never fights the centring, and it

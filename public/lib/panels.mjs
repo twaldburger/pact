@@ -271,7 +271,7 @@ export function archivedPersonRefusal(name) {
  * nothing visible.
  */
 export function assignmentsHiddenRefusal() {
-  return "Assignments are hidden. Turn on Assignments in Options to add work on the grid.";
+  return "Assignments are hidden. Turn on Assignments in Settings to add work on the grid.";
 }
 
 export function archivedProjectRefusal(name) {
