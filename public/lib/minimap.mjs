@@ -23,6 +23,12 @@ export function isMinimapEnabled(value) {
   return value === true;
 }
 
+// The strip belongs to the grid: a report page draws no Minimap, whatever the
+// stored setting says.
+export function minimapShown(enabled, report) {
+  return !report && isMinimapEnabled(enabled);
+}
+
 const DAY_MS = 86400000;
 
 function parseISO(iso) {

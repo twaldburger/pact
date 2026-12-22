@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   MINIMAP_DEFAULT,
   isMinimapEnabled,
+  minimapShown,
   minimapDensity,
   visibleDayWindow,
   centerScrollLeft,
@@ -40,6 +41,14 @@ test("the Minimap is off by default and only true enables it", () => {
   assert.equal(isMinimapEnabled(false), false);
   assert.equal(isMinimapEnabled(1), false);
   assert.equal(isMinimapEnabled(undefined), false);
+});
+
+test("the Minimap is shown only on the plan, never on a report", () => {
+  assert.equal(minimapShown(true, false), true);
+  assert.equal(minimapShown(false, false), false);
+  assert.equal(minimapShown(true, true), false);
+  assert.equal(minimapShown(false, true), false);
+  assert.equal(minimapShown(1, false), false);
 });
 
 test("the density series matches hand-computed used over available", () => {
@@ -166,4 +175,11 @@ test("the strip is present in the shell and hidden until enabled", () => {
   assert.match(html, /class="minimap__fill"/);
   assert.match(html, /class="minimap__over"/);
   assert.match(html, /class="minimap__window"/);
+});
+
+test("the report shell carries no strip, and the stylesheet hides one there", () => {
+  const html = fs.readFileSync(path.join(PUBLIC, "report.html"), "utf8");
+  assert.doesNotMatch(html, /class="minimap"|id="minimap"|minimap__|Timeline overview/);
+  const style = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(style, /\[data-view="report"\] \.minimap\s*\{[^}]*display:\s*none;/);
 });

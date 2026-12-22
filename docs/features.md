@@ -549,19 +549,21 @@ over them; a rule is a guide under the work, never a cut through it.
 ## The Minimap
 
 The [Minimap](../GLOSSARY.md#minimap) is an overview strip of the whole period,
-fixed at the board's bottom-right and off by default. Its height is the share of
-the shown rows' available capacity that is used on each day, not an absolute
-assigned share, so a fully allocated day reaches the top of the strip and a day
-past full is drawn at the top in the signal colour. It follows the Filter and
-Show archived exactly as the grid does, and shows an empty strip when the Filter
-leaves nothing.
+fixed at the board's bottom-right and off by default. It belongs to the plan
+view only: the report page draws no grid and no Minimap, whatever the stored
+Minimap setting says. Its height is the share of the shown rows' available
+capacity that is used on each day, not an absolute assigned share, so a fully
+allocated day reaches the top of the strip and a day past full is drawn at the
+top in the signal colour. It follows the Filter and Show archived exactly as the
+grid does, and shows an empty strip when the Filter leaves nothing.
 
 The stretch of the period the grid currently shows is highlighted. Dragging that
 highlight scrolls the grid; pressing or dragging anywhere else on the strip
 moves the view to the day under the pointer.
 
 **Where the controls are.** `Options` then `Minimap`, and the strip itself at
-the board's bottom-right.
+the board's bottom-right. On a report the `Minimap` row is disabled beside the
+other grid-only rows, and the strip is not drawn.
 
 ## Milestones
 
@@ -2273,9 +2275,10 @@ tags a tag view leaves out, which is stored in the plan so that it travels with
 the plan like the holidays.
 
 The bar's grid controls stay in place but are disabled on a report: `Today`, the
-row-height pair, the grid-spacing pair and Undo/Redo. The Filter, the zoom and
-the Options glyph stay live. Absences are left out of every figure, and each
-view whose figures are net of absences says so.
+row-height pair, the grid-spacing pair and Undo/Redo. The report draws no grid
+and no Minimap. The Filter, the zoom and the Options glyph stay live. Absences
+are left out of every figure, and each view whose figures are net of absences
+says so.
 
 **Where the controls are.** The `Plan`/`Report` links at the left of the top bar;
 the report's own rail for its views; the zoom group for its buckets.

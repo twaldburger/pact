@@ -187,6 +187,7 @@ import {
 } from "./lib/stack.mjs";
 import {
   MINIMAP_DEFAULT,
+  minimapShown,
   minimapDensity,
   visibleDayWindow,
   centerScrollLeft,
@@ -5139,7 +5140,7 @@ function minimapOverPath(series, width, height) {
 // state: the same reading the grid draws from, so the two agree. The window is
 // put back on top of the new area.
 function renderMinimap() {
-  if (!minimapEl || !data) return;
+  if (!minimapEl || !data || isReport) return;
   var series = minimapDensity(data, filterQuery, filterScopes, showArchived);
   var fill = minimapEl.querySelector(".minimap__fill");
   var over = minimapEl.querySelector(".minimap__over");
@@ -5154,7 +5155,7 @@ function renderMinimap() {
 // The visible window follows a sideways scroll: its left edge and width are
 // the same day arithmetic, read as a fraction of the plan's period.
 function updateMinimapWindow() {
-  if (!minimapEl || minimapEl.hidden || !data || !rangeStart || !DAYS) return;
+  if (isReport || !minimapEl || minimapEl.hidden || !data || !rangeStart || !DAYS) return;
   var node = minimapEl.querySelector(".minimap__window");
   if (!node) return;
   if (tl.classList.contains("is-empty")) {
@@ -5172,8 +5173,9 @@ function updateMinimapWindow() {
 // the current reading; hiding it leaves the grid untouched.
 function syncMinimap() {
   if (!minimapEl) return;
-  minimapEl.hidden = !minimapEnabled;
-  if (!minimapEnabled) return;
+  var shown = minimapShown(minimapEnabled, isReport);
+  minimapEl.hidden = !shown;
+  if (!shown) return;
   renderMinimap();
 }
 
