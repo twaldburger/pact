@@ -277,6 +277,11 @@ function projectCount(n) {
   return n + (n === 1 ? " project" : " projects");
 }
 
+// The same for Assignments, whose plural is made by adding an s.
+function assignmentCount(n) {
+  return n + (n === 1 ? " assignment" : " assignments");
+}
+
 // The same for People, whose plural is not made by adding an s.
 function peopleCount(n) {
   return n + (n === 1 ? " person" : " people");
@@ -806,9 +811,9 @@ function matrixColumns(plan, level) {
 }
 
 // One level's matrix: one row per record, one column per key and each column's
-// foot counting the carriers of its tags. People carry capacity titles on their
-// foot entries; Projects and Assignments carry plain carrier counts, since a
-// weight there is a share of the record, not availability.
+// foot counting the carriers of its tags. Every foot entry titles its carrier
+// count: People add the capacity their weights sum to, while a Project's or an
+// Assignment's weight is a share of the record, not availability.
 function buildMatrix(level, records, plan, extra) {
   const selected = new Set(tagSelection(plan, [level]));
   const columns = matrixColumns(plan, level);
@@ -869,6 +874,9 @@ function buildMatrix(level, records, plan, extra) {
           ? peopleCount(carriers.length) + ", no weights"
           : peopleCount(carriers.length) + ", " + reportFigure(fte) + " FTE" +
             (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "");
+      } else {
+        count.title = level === "projects" ? projectCount(carriers.length)
+          : assignmentCount(carriers.length);
       }
       return count;
     }).filter(function (count) { return count.people > 0; });

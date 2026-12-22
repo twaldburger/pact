@@ -1123,6 +1123,11 @@ test("the matrix's foot is one row, and it lists the records carrying none last"
   // carries, and `none` is the last entry - drawn only when it counts somebody.
   assert.match(table, /var entries = column\.counts\.map\(function \(count\) \{/);
   assert.match(table, /return \{ text: count\.value \+ " \(" \+ count\.people \+ "\)", title: count\.title \};/);
+  // The rule titles every level's count: Project and Assignment entries state
+  // the carrier count.
+  const content = fs.readFileSync(path.join(PUBLIC, "lib", "report-content.mjs"), "utf8");
+  assert.match(content, /count\.title = level === "projects" \? projectCount\(carriers\.length\)/);
+  assert.match(content, /: assignmentCount\(carriers\.length\);/);
   // The `none` entry names no tag, so it is pushed without a title: only the
   // counted entries get an object with one.
   assert.match(table, /if \(column\.none > 0\) entries\.push\(\{ text: "none \(" \+ column\.none \+ "\)" \}\);/);
