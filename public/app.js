@@ -208,7 +208,8 @@ import {
   GRID_SPACING_MIN,
   GRID_SPACING_MAX,
   GRID_SPACING_DEFAULTS,
-  stepGridSpacing
+  stepGridSpacing,
+  stepTooltip
 } from "./lib/timeline.mjs";
 import {
   ASCENDING,
@@ -595,8 +596,16 @@ function applyRowHeight() {
   root.style.setProperty("--row-h", rowHeight + "px");
   var down = document.getElementById("row-decrease");
   var up = document.getElementById("row-increase");
-  if (down) down.disabled = rowHeight <= ROW_HEIGHT_MIN;
-  if (up) up.disabled = rowHeight >= ROW_HEIGHT_MAX;
+  if (down) {
+    down.disabled = rowHeight <= ROW_HEIGHT_MIN;
+    down.title = stepTooltip("Shorter rows", rowHeight, stepRowHeight(rowHeight, -1),
+      down.disabled ? "minimum" : "");
+  }
+  if (up) {
+    up.disabled = rowHeight >= ROW_HEIGHT_MAX;
+    up.title = stepTooltip("Taller rows", rowHeight, stepRowHeight(rowHeight, 1),
+      up.disabled ? "maximum" : "");
+  }
   root.classList.toggle("is-tight-rows", isRowHeaderTight(rowHeight, textScale()));
   // A report withdraws the pair regardless of where the row height sits, and
   // this runs again on every resize, so the sweep is repeated here.
@@ -614,8 +623,16 @@ function applyGridSpacing() {
   root.style.setProperty("--day-w", value + "px");
   var down = document.getElementById("spacing-decrease");
   var up = document.getElementById("spacing-increase");
-  if (down) down.disabled = value <= GRID_SPACING_MIN;
-  if (up) up.disabled = value >= GRID_SPACING_MAX;
+  if (down) {
+    down.disabled = value <= GRID_SPACING_MIN;
+    down.title = stepTooltip("Narrower days", value, stepGridSpacing(value, -1),
+      down.disabled ? "minimum" : "");
+  }
+  if (up) {
+    up.disabled = value >= GRID_SPACING_MAX;
+    up.title = stepTooltip("Wider days", value, stepGridSpacing(value, 1),
+      up.disabled ? "maximum" : "");
+  }
   // A wider or narrower day changes the room between two milestone dates, so
   // the band's labels are re-decided. Before the first draw there is no band
   // to decide, and the pass does nothing.
@@ -4994,7 +5011,7 @@ function initRowHeight() {
 /* --- grid spacing -------------------------------------------------------- */
 
 // The top-bar pair that changes the drawn width of one day for the active zoom.
-// Each press moves that zoom's own width by 2px across 2..48; the change is
+// Each press moves that zoom's own width by 1px across 2..48; the change is
 // applied to the grid and stored in the view, so it survives a reload and a
 // trip through another zoom.
 function bumpGridSpacing(delta) {
@@ -10530,8 +10547,9 @@ function initOptions() {
 /* --- the view switch, the report's controls and the carried Filter ------ */
 
 // The controls a report withdraws keep their place but not their action. The
-// two stepper pairs have no dynamic state, so they are set once; Today and
-// Undo/Redo are updated on every draw beside their own rules.
+// two stepper pairs set their tooltips from their values in their own apply
+// functions, so here they only need disabling; Today and Undo/Redo are updated
+// on every draw beside their own rules.
 function syncReportControls() {
   if (!isReport) return;
   reportDisabledControlIds().forEach(function (id) {

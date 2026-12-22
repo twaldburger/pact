@@ -46,7 +46,7 @@ export function isZoom(level) {
  */
 export const GRID_SPACING_MIN = 2;
 export const GRID_SPACING_MAX = 48;
-export const GRID_SPACING_STEP = 2;
+export const GRID_SPACING_STEP = 1;
 export const GRID_SPACING_DEFAULTS = Object.freeze({
   day: 44,
   week: 16,
@@ -55,16 +55,15 @@ export const GRID_SPACING_DEFAULTS = Object.freeze({
 });
 
 // Keep any value inside the range, rounded to a whole pixel, so a control press
-// can never leave a day at a width the interface does not draw. It does not
-// snap to the two-pixel step, because Month's default of 5px is not on that
-// grid and stepping from it stays odd.
+// can never leave a day at a width the interface does not draw. Every whole
+// pixel is a step, so Month's default of 5px is on the same scale as the rest.
 export function clampGridSpacing(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   return Math.min(GRID_SPACING_MAX, Math.max(GRID_SPACING_MIN, Math.round(n)));
 }
 
-// One step of the Grid spacing pair: two pixels, clamped at both ends. A
+// One step of the Grid spacing pair: one pixel, clamped at both ends. A
 // malformed value has no step, so the caller keeps what it has.
 export function stepGridSpacing(value, delta) {
   const current = clampGridSpacing(value);
@@ -93,6 +92,14 @@ export function clampRowHeight(value) {
 export function stepRowHeight(value, delta) {
   const direction = delta < 0 ? -1 : 1;
   return clampRowHeight(clampRowHeight(value) + direction * ROW_HEIGHT_STEP);
+}
+
+// The native title on one arrow of the row-height or Grid spacing pair: the
+// action, the current value, and the value the press moves to - or the bound
+// the value already sits on when the button is disabled.
+export function stepTooltip(action, current, next, bound) {
+  if (bound) return action + ": " + current + "px (" + bound + ")";
+  return action + ": " + current + "px to " + next + "px";
 }
 
 /*
