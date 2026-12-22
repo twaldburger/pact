@@ -834,11 +834,11 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       };
     })()`);
     assert.equal(initial.nav.length, 6);
-    assert.equal(initial.nav.filter((label) => label === "By tag report").length, 1,
-      "the rail should show one By tag report entry");
+    assert.equal(initial.nav.filter((label) => label === "By tag").length, 1,
+      "the rail should show one By tag entry");
     assert.equal(initial.nav.includes("FTE-days by tag"), false);
     assert.equal(initial.nav.includes("Allocation by tag"), false);
-    assert.equal(initial.current, "By tag report");
+    assert.equal(initial.current, "By tag");
     assert.equal(initial.heading, "FTE-days by tag");
     assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
     assert.deepEqual(initial.measurePressed, ["true", "false"]);
@@ -1279,7 +1279,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         })()
       };
     })()`);
-    assert.equal(migrated.current, "By tag report");
+    assert.equal(migrated.current, "By tag");
     assert.equal(migrated.heading, "Allocation by tag");
     assert.deepEqual(migrated.measurePressed, ["false", "true"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
@@ -1301,12 +1301,12 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
   try {
     await openApp(browser, app.base, 1400, 900, ".report-nav__item", "/report.html");
     const views = [
-      ["By project report", "FTE-days by project"],
-      ["By person report", "FTE-days by person"],
-      ["By tag report", "FTE-days by tag"],
-      ["Allocation against capacity report", "Allocation against capacity report"],
-      ["Tag catalog report", "Tag catalog report"],
-      ["Tag matrix report", "Tags by person"]
+      ["By project", "FTE-days by project"],
+      ["By person", "FTE-days by person"],
+      ["By tag", "FTE-days by tag"],
+      ["Allocation against capacity", "Allocation against capacity"],
+      ["Tag catalog", "Tag catalog"],
+      ["Tag matrix", "Tags by person"]
     ];
     const subtitles = {};
     for (const [label, heading] of views) {
@@ -1347,7 +1347,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     // The merged page's other measure has its own subtitle, not the FTE-days one.
     await browser.evaluate(`(function () {
       var item = [].slice.call(document.querySelectorAll('.report-nav__item')).find(function (entry) {
-        return entry.querySelector('.stack__name').textContent.trim() === 'By tag report';
+        return entry.querySelector('.stack__name').textContent.trim() === 'By tag';
       });
       item.click();
       return true;
@@ -1714,10 +1714,10 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
       };
     })()`);
     assert.equal(initial.nav.length, 6);
-    assert.equal(initial.nav.filter((label) => label === "By project report").length, 1);
+    assert.equal(initial.nav.filter((label) => label === "By project").length, 1);
     assert.equal(initial.nav.includes("FTE-days by project"), false);
     assert.equal(initial.nav.includes("Allocation by project"), false);
-    assert.equal(initial.current, "By project report");
+    assert.equal(initial.current, "By project");
     assert.equal(initial.heading, "FTE-days by project");
     assert.match(initial.sub, /One row per project/);
     assert.match(initial.sub, /Of plan/);
@@ -1987,7 +1987,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         cards: document.querySelectorAll('.report-area').length
       };
     })()`);
-    assert.equal(reloaded.current, "By project report");
+    assert.equal(reloaded.current, "By project");
     assert.equal(reloaded.heading, "Allocation by project");
     assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
     assert.deepEqual(reloaded.modePressed, ["false", "true"]);
@@ -2005,7 +2005,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
         heads: [].slice.call(document.querySelectorAll('.report-projectcard thead th')).map(function (th) { return th.textContent; })
       };
     })()`);
-    assert.equal(migrated.current, "By project report");
+    assert.equal(migrated.current, "By project");
     assert.equal(migrated.heading, "Allocation by project");
     assert.deepEqual(migrated.measurePressed, ["false", "true"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
@@ -2366,7 +2366,7 @@ test("the By project area chart is taller and still fits a laptop viewport", { s
     await openApp(browser, app.base, 1280, 720, ".report-area", "/report.html");
     await until(browser, chartsFitted(), "the By project chart never returned before checking By tag");
     await setProjectFilter(false);
-    await clickNav("By tag report");
+    await clickNav("By tag");
     for (const measure of ["fte", "allocation"]) {
       await clickPage(browser, '.report-mode__btn[data-measure="' + measure + '"]');
       const heading = measure === "fte" ? "FTE-days by tag" : "Allocation by tag";

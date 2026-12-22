@@ -262,10 +262,10 @@ test("the Tag matrix level toggle defaults to People, persists and renames the v
     await openApp(browser, app.base, 1400, 900, ".report-table--coverage", "/report.html");
     const initial = await readMatrix(browser);
     assert.deepEqual(initial.nav, [
-      "By project report", "By person report", "By tag report",
-      "Allocation against capacity report", "Tag catalog report", "Tag matrix report"
+      "By project", "By person", "By tag",
+      "Allocation against capacity", "Tag catalog", "Tag matrix"
     ]);
-    assert.equal(initial.current, "Tag matrix report");
+    assert.equal(initial.current, "Tag matrix");
     assert.equal(initial.heading, "Tags by person");
     assert.deepEqual(initial.toggles.map((t) => [t.text, t.pressed]), [
       ["People", "true"], ["Projects", "false"], ["Assignments", "false"]
@@ -378,7 +378,7 @@ test("the Tag matrix chooser offers the active level's tags and shares each leve
         raw.tagSplit.off.indexOf("Review") !== -1 && raw.tagSplit.off.indexOf("team:Ops") !== -1;
     }, "the Project-level tick did not write the shared off list");
     await waitChip(browser, ".report-tags--tags", "Review", "off");
-    await clickNav(browser, "By tag report");
+    await clickNav(browser, "By tag");
     await until(browser, "!!document.querySelector('.report-tagcards')", "By tag never drew");
     const byTag = await browser.evaluate(`(function () {
       var chips = [].slice.call(document.querySelectorAll('.report-tags--tags .report-tag--choice'));
@@ -387,7 +387,7 @@ test("the Tag matrix chooser offers the active level's tags and shares each leve
     })()`);
     assert.equal(byTag, "off", "By tag did not share the Project-level choice");
 
-    await clickNav(browser, "Tag matrix report");
+    await clickNav(browser, "Tag matrix");
     await until(browser, "!!document.querySelector('.report-table--coverage')", "the Tag matrix never returned");
     await clickLevel(browser, "assignments", "Tags by assignment");
     const assignments = await readMatrix(browser);

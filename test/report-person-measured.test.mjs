@@ -232,10 +232,10 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
       };
     })()`);
     assert.deepEqual(initial.nav, [
-      "By project report", "By person report", "By tag report",
-      "Allocation against capacity report", "Tag catalog report", "Tag matrix report"
+      "By project", "By person", "By tag",
+      "Allocation against capacity", "Tag catalog", "Tag matrix"
     ]);
-    assert.equal(initial.current, "By person report");
+    assert.equal(initial.current, "By person");
     assert.equal(initial.heading, "FTE-days by person");
     assert.match(initial.subText, /One row per person/);
     assert.match(initial.subText, /Of offer/);
@@ -347,7 +347,7 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
     }, "the By person measure was not stored as a view setting");
 
     /* --- the shared choice reaches the Tag matrix and back ----------------- */
-    await clickNav(browser, "Tag matrix report");
+    await clickNav(browser, "Tag matrix");
     await until(browser, "!!document.querySelector('.report-table--coverage')", "the Tag matrix never drew");
     const byTagStates = await chipStates(browser);
     assert.deepEqual(byTagStates, await chipStates(browser));
@@ -362,7 +362,7 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
       const raw = JSON.parse(fs.readFileSync(path.join(path.dirname(app.configFile), "plan.json"), "utf8"));
       return raw.tagSplit && raw.tagSplit.off && raw.tagSplit.off.slice().sort().join(",") === "team:Core";
     }, "the Tag matrix did not update the shared off list");
-    await clickNav(browser, "By person report");
+    await clickNav(browser, "By person");
     await until(browser, "!!document.querySelector('.report-personcard')", "By person never returned");
     const back = await personTable(browser);
     assert.deepEqual(back.rows.map((r) => r.cells[0]), ["Anna Meier", "Ben Okafor", "Total"]);
@@ -557,7 +557,7 @@ test("a stored old allocation-by-person selection opens By person under Allocati
         modeSwitch: !!document.querySelector('.report-mode[aria-label="Display"]')
       };
     })()`);
-    assert.equal(read.current, "By person report");
+    assert.equal(read.current, "By person");
     assert.equal(read.heading, "Allocation by person");
     assert.deepEqual(read.measurePressed, ["false", "true"]);
     assert.equal(read.modeSwitch, false);

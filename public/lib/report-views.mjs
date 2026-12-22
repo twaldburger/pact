@@ -2,13 +2,12 @@
  * PACT reports: the six reports the Report page shows one at a time, and the
  * rule for which one a stored selection names.
  *
- * The list is the report's rail, in its order: the merged By project report,
- * the merged By person report, the merged By tag report, Allocation against
- * capacity report, and the two tag reports last - the Tag catalog report, then
- * the Tag matrix report. Each label names the report by its subject - for the
- * three merged reports, the subject both measures share - rather than by the
- * shape of the chart or table that draws it, which is what makes the rail
- * readable on its own. The Report page draws only the selected report, and the
+ * The list is the report's rail, in its order: By project, By person, By tag,
+ * Allocation against capacity, and the two tag reports last - Tag catalog, then
+ * Tag matrix. Each label names the report by its subject - for the three merged
+ * reports, the subject both measures share - rather than by the shape of the
+ * chart or table that draws it, which is what makes the rail readable under its
+ * Reports heading. The Report page draws only the selected report, and the
  * selection is a report setting kept in the config, so returning to the Report
  * page resumes where the owner left off.
  *
@@ -17,15 +16,15 @@
  */
 
 export const REPORT_VIEWS = Object.freeze([
-  Object.freeze({ key: "by-project", label: "By project report" }),
-  Object.freeze({ key: "by-person", label: "By person report" }),
-  Object.freeze({ key: "by-tag", label: "By tag report" }),
-  Object.freeze({ key: "allocation", label: "Allocation against capacity report" }),
-  Object.freeze({ key: "tags-catalog", label: "Tag catalog report" }),
-  Object.freeze({ key: "tag-matrix", label: "Tag matrix report" })
+  Object.freeze({ key: "by-project", label: "By project" }),
+  Object.freeze({ key: "by-person", label: "By person" }),
+  Object.freeze({ key: "by-tag", label: "By tag" }),
+  Object.freeze({ key: "allocation", label: "Allocation against capacity" }),
+  Object.freeze({ key: "tags-catalog", label: "Tag catalog" }),
+  Object.freeze({ key: "tag-matrix", label: "Tag matrix" })
 ]);
 
-// The Report page opens on its first report: By project report.
+// The Report page opens on its first report: By project.
 export const REPORT_VIEW_DEFAULT = REPORT_VIEWS[0].key;
 
 // A stored selection that named a view before it was merged or renamed. It
@@ -40,9 +39,9 @@ export const REPORT_VIEW_MIGRATIONS = Object.freeze({
   "tags-by-person": Object.freeze({ key: "tag-matrix" })
 });
 
-// The spellings a reader may still type for a report that was renamed or
-// renamed for its rail entry. They are accepted where a report is chosen, and
-// read as the report that replaced them.
+// The spellings a reader may still type for a report that was renamed or that
+// was once listed on the rail with a `report` suffix. They are accepted where
+// a report is chosen, and read as the report that replaced them.
 export const REPORT_VIEW_ALIASES = Object.freeze({
   "tags-by-person": "tag-matrix",
   "tags by person": "tag-matrix",
@@ -53,7 +52,13 @@ export const REPORT_VIEW_ALIASES = Object.freeze({
   "tags catalog": "tags-catalog",
   "tags catalog report": "tags-catalog",
   "tag catalog": "tags-catalog",
-  "tag matrix": "tag-matrix"
+  "tag matrix": "tag-matrix",
+  "by project report": "by-project",
+  "by person report": "by-person",
+  "by tag report": "by-tag",
+  "allocation against capacity report": "allocation",
+  "tag catalog report": "tags-catalog",
+  "tag matrix report": "tag-matrix"
 });
 
 // Whether a stored value names one of the reports at all. Anything else - a

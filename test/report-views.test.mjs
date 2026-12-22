@@ -45,14 +45,14 @@ import {
 
 /* --- the six reports ---------------------------------------------------- */
 
-test("the Report page has six reports, in the rail's order, each named as a report", () => {
+test("the Report page has six reports, in the rail's order, each with a short rail label", () => {
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.label), [
-    "By project report",
-    "By person report",
-    "By tag report",
-    "Allocation against capacity report",
-    "Tag catalog report",
-    "Tag matrix report"
+    "By project",
+    "By person",
+    "By tag",
+    "Allocation against capacity",
+    "Tag catalog",
+    "Tag matrix"
   ]);
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.key), [
     "by-project",
@@ -63,6 +63,11 @@ test("the Report page has six reports, in the rail's order, each named as a repo
     "tag-matrix"
   ]);
   assert.equal(REPORT_VIEWS.length, 6);
+  // The Reports heading already names each entry as a report, so no rail label
+  // repeats the word.
+  REPORT_VIEWS.forEach((entry) => {
+    assert.doesNotMatch(entry.label, /\breport\b/i, entry.label);
+  });
 });
 
 test("the merged By project, By person and By tag reports replace their separate Allocation entries", () => {
@@ -71,11 +76,11 @@ test("the merged By project, By person and By tag reports replace their separate
     assert.equal(isReportViewKey(key), false, key);
   });
   const byTag = REPORT_VIEWS.find((entry) => entry.key === "by-tag");
-  assert.equal(byTag.label, "By tag report");
+  assert.equal(byTag.label, "By tag");
   const byProject = REPORT_VIEWS.find((entry) => entry.key === "by-project");
-  assert.equal(byProject.label, "By project report");
+  assert.equal(byProject.label, "By project");
   const byPerson = REPORT_VIEWS.find((entry) => entry.key === "by-person");
-  assert.equal(byPerson.label, "By person report");
+  assert.equal(byPerson.label, "By person");
   // Each old view opens its merged page in the measure it used to be, and the
   // three migrations never cross over into another view's measure.
   assert.equal(normalizeReportView("allocation-by-tag"), "by-tag");
@@ -104,10 +109,11 @@ test("the merged By project, By person and By tag reports replace their separate
   // The old Tags by person view opens the Tag matrix on its People level, and
   // its old key and label are accepted where a view is chosen.
   assert.equal(normalizeReportView("tags-by-person"), "tag-matrix");
-  assert.equal(reportViewLabel("tags-by-person"), "Tag matrix report");
+  assert.equal(reportViewLabel("tags-by-person"), "Tag matrix");
   assert.equal(REPORT_VIEW_ALIASES["tags-by-person"], "tag-matrix");
   assert.equal(REPORT_VIEW_ALIASES["tags by person"], "tag-matrix");
-  // The earlier labels without the word report are still accepted.
+  // The short rail labels are the canonical ones; the earlier spellings and
+  // the labels that carried a report suffix are still accepted.
   assert.equal(REPORT_VIEW_ALIASES["by project"], "by-project");
   assert.equal(REPORT_VIEW_ALIASES["by person"], "by-person");
   assert.equal(REPORT_VIEW_ALIASES["by tag"], "by-tag");
@@ -116,6 +122,12 @@ test("the merged By project, By person and By tag reports replace their separate
   assert.equal(REPORT_VIEW_ALIASES["tags catalog report"], "tags-catalog");
   assert.equal(REPORT_VIEW_ALIASES["tag catalog"], "tags-catalog");
   assert.equal(REPORT_VIEW_ALIASES["tag matrix"], "tag-matrix");
+  assert.equal(REPORT_VIEW_ALIASES["by project report"], "by-project");
+  assert.equal(REPORT_VIEW_ALIASES["by person report"], "by-person");
+  assert.equal(REPORT_VIEW_ALIASES["by tag report"], "by-tag");
+  assert.equal(REPORT_VIEW_ALIASES["allocation against capacity report"], "allocation");
+  assert.equal(REPORT_VIEW_ALIASES["tag catalog report"], "tags-catalog");
+  assert.equal(REPORT_VIEW_ALIASES["tag matrix report"], "tag-matrix");
 });
 
 test("the reports stay grouped by subject, with each merged report among them", () => {
@@ -180,22 +192,22 @@ test("every report survives a stored selection and is named by its own label", (
 /* --- the By tag headings and measures ------------------------------------ */
 
 test("each merged heading names the active Measure, while its rail label stays its subject", () => {
-  assert.equal(reportViewLabel("by-tag"), "By tag report");
+  assert.equal(reportViewLabel("by-tag"), "By tag");
   assert.equal(reportViewHeading("by-tag", "fte"), "FTE-days by tag");
   assert.equal(reportViewHeading("by-tag", "allocation"), "Allocation by tag");
-  assert.equal(reportViewLabel("by-project"), "By project report");
+  assert.equal(reportViewLabel("by-project"), "By project");
   assert.equal(reportViewHeading("by-project", "fte"), "FTE-days by project");
   assert.equal(reportViewHeading("by-project", "allocation"), "Allocation by project");
   // A malformed measure falls back to FTE-days, like every setting.
   assert.equal(reportViewHeading("by-tag", "nope"), "FTE-days by tag");
   assert.equal(reportViewHeading("by-project", "nope"), "FTE-days by project");
-  assert.equal(reportViewLabel("by-person"), "By person report");
+  assert.equal(reportViewLabel("by-person"), "By person");
   assert.equal(reportViewHeading("by-person", "fte"), "FTE-days by person");
   assert.equal(reportViewHeading("by-person", "allocation"), "Allocation by person");
   assert.equal(reportViewHeading("by-person", "nope"), "FTE-days by person");
   // The Tag matrix heading names its active level; People is the default and
   // an unknown level falls back to it.
-  assert.equal(reportViewLabel("tag-matrix"), "Tag matrix report");
+  assert.equal(reportViewLabel("tag-matrix"), "Tag matrix");
   assert.equal(reportViewHeading("tag-matrix", null, "people"), "Tags by person");
   assert.equal(reportViewHeading("tag-matrix", null, "projects"), "Tags by project");
   assert.equal(reportViewHeading("tag-matrix", null, "assignments"), "Tags by assignment");
@@ -203,8 +215,8 @@ test("each merged heading names the active Measure, while its rail label stays i
   assert.equal(reportViewHeading("tag-matrix", "projects"), "Tags by project");
   assert.equal(reportMatrixHeading("projects"), "Tags by project");
   // Other reports' headings are their own labels, whatever the Measure.
-  assert.equal(reportViewHeading("allocation", "fte"), "Allocation against capacity report");
-  assert.equal(reportViewHeading("tags-catalog", "allocation"), "Tag catalog report");
+  assert.equal(reportViewHeading("allocation", "fte"), "Allocation against capacity");
+  assert.equal(reportViewHeading("tags-catalog", "allocation"), "Tag catalog");
 });
 
 test("the Tag matrix has three levels, People by default, and anything else falls back", () => {

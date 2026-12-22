@@ -64,9 +64,9 @@ async function openCatalog(browser, base, width, height) {
   await openApp(browser, base, width, height, ".report-nav__item", "/report.html");
   await browser.evaluate(
     "[].slice.call(document.querySelectorAll('.report-nav__item'))" +
-    ".filter(function (b) { return b.textContent === 'Tag catalog report'; })[0].click()"
+    ".filter(function (b) { return b.textContent === 'Tag catalog'; })[0].click()"
   );
-  await until(browser, "!!document.querySelector('.report-table--catalog')", "the Tag catalog report never drew");
+  await until(browser, "!!document.querySelector('.report-table--catalog')", "the Tag catalog never drew");
 }
 
 const MEASURE = `(function () {

@@ -221,8 +221,8 @@ test("the feature reference documents the reports under their Reports heading", 
   assert.ok(reports, "the feature reference has no The reports section");
   assert.equal(reports.anchor, "the-reports");
   const text = reports.lines.join("\n");
-  for (const label of ["By project report", "By person report", "By tag report",
-    "Allocation against capacity report", "Tag catalog report", "Tag matrix report"]) {
+  for (const label of ["By project", "By person", "By tag",
+    "Allocation against capacity", "Tag catalog", "Tag matrix"]) {
     assert.ok(text.includes(label), "the reports section does not name " + label);
   }
   for (const control of ["Measure", "Display", "Level", "Rows"]) {
