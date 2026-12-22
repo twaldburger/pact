@@ -123,9 +123,9 @@ export function reportViewLabel(value) {
   return entry ? entry.label : REPORT_VIEWS[0].label;
 }
 
-// A merged report's Measure: the plan's FTE-days, or a share of the capacity
-// the plan offers. FTE-days stays the default.
-export const REPORT_MEASURES = Object.freeze(["fte", "allocation"]);
+// A merged report's Measure: the plan's FTE-days, a share of the capacity
+// the plan offers, or the rated Cost of that work. FTE-days stays the default.
+export const REPORT_MEASURES = Object.freeze(["fte", "allocation", "cost"]);
 export const REPORT_MEASURE_DEFAULT = REPORT_MEASURES[0];
 
 export function isReportMeasure(value) {
@@ -213,17 +213,23 @@ export function reportViewHeading(value, measure, matrixLevel) {
   if (key === "by-tag") {
     return normalizeReportTagMeasure(measure) === "allocation"
       ? "Allocation by tag"
-      : "FTE-days by tag";
+      : normalizeReportTagMeasure(measure) === "cost"
+        ? "Cost by tag"
+        : "FTE-days by tag";
   }
   if (key === "by-project") {
     return normalizeReportProjectMeasure(measure) === "allocation"
       ? "Allocation by project"
-      : "FTE-days by project";
+      : normalizeReportProjectMeasure(measure) === "cost"
+        ? "Cost by project"
+        : "FTE-days by project";
   }
   if (key === "by-person") {
     return normalizeReportPersonMeasure(measure) === "allocation"
       ? "Allocation by person"
-      : "FTE-days by person";
+      : normalizeReportPersonMeasure(measure) === "cost"
+        ? "Cost by person"
+        : "FTE-days by person";
   }
   const entry = REPORT_VIEWS.find(function (e) { return e.key === key; });
   return entry ? entry.label : REPORT_VIEWS[0].label;

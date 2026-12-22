@@ -95,7 +95,9 @@ export function plotKeyTitle(key) {
 
 // The active measure as its y-axis label names it.
 export function plotMeasureAxisLabel(measure) {
-  return measure === "allocation" ? "Allocation" : "FTE-days";
+  if (measure === "allocation") return "Allocation";
+  if (measure === "cost") return "Cost";
+  return "FTE-days";
 }
 
 // The title, axis labels, period subtitle and file name for one plot:
@@ -113,7 +115,8 @@ export function plotExportWording(input) {
   var yLabel;
   if (state.report === "by-tag") {
     var level = state.level === "people" ? "People" : "Project";
-    var measureWord = state.measure === "allocation" ? "allocation" : "FTE-days";
+    var measureWord = state.measure === "allocation" ? "allocation"
+      : state.measure === "cost" ? "cost" : "FTE-days";
     var keyTitle = plotKeyTitle(state.key);
     title = keyTitle
       ? level + " " + measureWord + " by " + keyTitle + " tags"
@@ -300,10 +303,10 @@ function stackedParts(spec) {
   var buckets = Array.isArray(spec.buckets) ? spec.buckets : [];
   var labels = buckets.map(function (bucket) { return bucket.label; });
   var block = spec.block || { rows: [], total: { cells: [] } };
-  var max = areaCeiling(block);
+  var max = areaCeiling(block, spec.measure);
   var geom = exportGeometry(buckets.length, max);
-  var ticks = areaMeasureTicks(spec.measure, max);
-  var bands = areaBands(block);
+  var ticks = areaMeasureTicks(spec.measure, max, spec.currency);
+  var bands = areaBands(block, spec.measure);
   var stacked = areaStack(bands, geom);
   var body = drawAxis(geom, ticks, labels) + drawMilestones(spec, geom);
   stacked.forEach(function (entry) {

@@ -20,6 +20,7 @@ import { addressRefusals, linkGroups } from "./public/lib/ado.mjs";
 import { resolvePlanPath, withPlanSuffix } from "./public/lib/plan-file.mjs";
 import { visiblePlan } from "./public/lib/visibility.mjs";
 import { normalizeStep } from "./public/lib/panels.mjs";
+import { normalizeCurrency } from "./public/lib/cost.mjs";
 import { helpDocument } from "./public/lib/help.mjs";
 import { createLog, requestOrigin } from "./lib/log.mjs";
 
@@ -76,6 +77,9 @@ function planForClient(store, includeArchived) {
     range: plan.range,
     // The step is the interface's rule; an absent one reads as the default 10.
     step: normalizeStep(plan.step),
+    // The plan's Currency, passed through as the rule reads it: USD when the
+    // plan carries none, so every screen prints amounts in one currency.
+    currency: normalizeCurrency(plan.currency),
     // The sprint cadence and its per-sprint adjustments, passed through as
     // stored. Both are absent until sprints are defined, so a plan without a
     // cadence reaches the client exactly as it always has.
@@ -325,6 +329,9 @@ export function createServer(store, options) {
             return readBody(req).then((body) => {
               if (body && Object.prototype.hasOwnProperty.call(body, "step")) {
                 return sendJSON(res, 200, store.setStep(body));
+              }
+              if (body && Object.prototype.hasOwnProperty.call(body, "currency")) {
+                return sendJSON(res, 200, store.setCurrency(body));
               }
               if (body && (Object.prototype.hasOwnProperty.call(body, "cadence") ||
                   Object.prototype.hasOwnProperty.call(body, "sprints"))) {

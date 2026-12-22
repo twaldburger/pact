@@ -204,11 +204,11 @@ test("report subtitles reserve two rows and keep content still across toggles", 
 
       for (const view of MERGED_VIEWS) {
         await clickNav(browser, view.label);
-        for (const measureName of ["fte", "allocation"]) {
+        for (const measureName of ["fte", "allocation", "cost"]) {
           for (const mode of view.modes) {
             await clickControl(browser, "data-measure", measureName);
             if (view.modes.length > 1) await clickControl(browser, "data-mode", mode);
-            const heading = (measureName === "fte" ? "FTE-days " : "Allocation ") + view.slug;
+            const heading = (measureName === "fte" ? "FTE-days " : measureName === "allocation" ? "Allocation " : "Cost ") + view.slug;
             const content = view.content[mode];
             await waitCombo(browser, heading, measureName, view.modes.length > 1 ? mode : null, content);
             measured.push(Object.assign({
@@ -250,7 +250,7 @@ test("report subtitles reserve two rows and keep content still across toggles", 
 
       for (const view of MERGED_VIEWS) {
         const combos = measured.filter((row) => row.view === view.label);
-        assert.equal(combos.length, 2 * view.modes.length,
+        assert.equal(combos.length, 3 * view.modes.length,
           view.label + " did not measure every measure/mode toggle");
         const firstTop = combos[0].contentTop;
         assert.ok(firstTop != null, view.label + " drew no content to measure");

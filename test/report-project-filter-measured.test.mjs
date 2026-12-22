@@ -298,7 +298,7 @@ test("the By project chooser matches By tag and shares its stored selection", { 
     assert.deepEqual(initial.rows, ["Keys", "Tags"]);
     assert.deepEqual(initial.keys, ["All", "api", "skill"]);
     assert.deepEqual(initial.tags, ["All", "api:Lunar", "api:Solar", "Review", "skill:Backend"]);
-    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation", "Cost"]);
     assert.deepEqual(initial.modeLabels, ["Table", "Area"]);
     assert.equal(initial.groupCount, 2, "By project draws a third switch beside measure and Table/Area");
     assert.equal(initial.chipFont, initial.modeFont, "the switches are not the chip row's type");

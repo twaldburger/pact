@@ -9,6 +9,7 @@
  * the caller's own order is returned untouched, and ties always break by name.
  */
 import { absenceProjectIds, absencesFor, isWorkingDay, workingDays } from "./workdays.mjs";
+import { normalizeDailyRate } from "./cost.mjs";
 
 export const ASCENDING = "asc";
 export const DESCENDING = "desc";
@@ -115,7 +116,7 @@ export function inclusiveDays(startISO, endISO) {
 export function projectMeasures(plan) {
   const out = {};
   ((plan && plan.projects) || []).forEach(function (project) {
-    out[project.id] = { firstStart: null, lastEnd: null, fteDays: 0 };
+    out[project.id] = { firstStart: null, lastEnd: null, fteDays: 0, cost: 0, costRated: false, costUnrated: false };
   });
   const people = {};
   ((plan && plan.people) || []).forEach(function (person) {
@@ -144,8 +145,18 @@ export function projectMeasures(plan) {
     if (absenceIds.has(assignment.projectId)) {
       off = off.filter(function (absence) { return absence.id !== assignment.id; });
     }
-    m.fteDays += (Number(assignment.share) || 0) / 100 *
+    const days = (Number(assignment.share) || 0) / 100 *
       workingDays(assignment.start, assignment.end, location, holidays, off);
+    m.fteDays += days;
+    if (days > 0) {
+      const rate = normalizeDailyRate(person && person.dailyRate);
+      if (rate === null) {
+        m.costUnrated = true;
+      } else {
+        m.cost += days * rate;
+        m.costRated = true;
+      }
+    }
   });
   return out;
 }

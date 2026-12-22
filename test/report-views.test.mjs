@@ -260,11 +260,12 @@ test("the Tag catalog has three record levels, People by default, and anything e
   });
 });
 
-test("the By tag view has two measures, FTE-days by default, and anything else falls back", () => {
-  assert.deepEqual([...REPORT_TAG_MEASURES], ["fte", "allocation"]);
+test("the By tag view has three measures, FTE-days by default, and anything else falls back", () => {
+  assert.deepEqual([...REPORT_TAG_MEASURES], ["fte", "allocation", "cost"]);
   assert.equal(REPORT_TAG_MEASURE_DEFAULT, "fte");
   assert.equal(isReportTagMeasure("fte"), true);
   assert.equal(isReportTagMeasure("allocation"), true);
+  assert.equal(isReportTagMeasure("cost"), true);
   [undefined, null, "", "FTE", "Allocation", "percent", 0, 42, true, [], {}].forEach((raw) => {
     assert.equal(isReportTagMeasure(raw), false, String(raw));
     assert.equal(normalizeReportTagMeasure(raw), REPORT_TAG_MEASURE_DEFAULT, String(raw));
@@ -277,11 +278,13 @@ test("the By tag view has two measures, FTE-days by default, and anything else f
   assert.deepEqual(REPORT_PROJECT_MEASURES, REPORT_TAG_MEASURES);
   assert.equal(REPORT_PROJECT_MEASURE_DEFAULT, "fte");
   assert.equal(isReportProjectMeasure("allocation"), true);
+  assert.equal(isReportProjectMeasure("cost"), true);
   assert.equal(normalizeReportProjectMeasure("nope"), "fte");
   // By person report has its own Measure and no Display setting of its own.
   assert.deepEqual(REPORT_PERSON_MEASURES, REPORT_TAG_MEASURES);
   assert.equal(REPORT_PERSON_MEASURE_DEFAULT, "fte");
   assert.equal(isReportPersonMeasure("allocation"), true);
+  assert.equal(isReportPersonMeasure("cost"), true);
   assert.equal(normalizeReportPersonMeasure("allocation"), "allocation");
   assert.equal(normalizeReportPersonMeasure("nope"), "fte");
 });
@@ -299,6 +302,7 @@ test("the By tag report has two levels, Projects by default, and anything else f
   // The level never renames the heading: the measure still names it.
   assert.equal(reportViewHeading("by-tag", "fte"), "FTE-days by tag");
   assert.equal(reportViewHeading("by-tag", "allocation"), "Allocation by tag");
+  assert.equal(reportViewHeading("by-tag", "cost"), "Cost by tag");
 });
 
 /* --- the merged reports' Display settings -------------------------------- */

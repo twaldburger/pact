@@ -201,8 +201,8 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.equal(table.measureLabel, "Measure");
     assert.deepEqual(table.labels, ["Table", "Area"]);
     assert.deepEqual(table.pressed, ["true", "false"]);
-    assert.deepEqual(table.measureLabels, ["FTE-days", "Allocation"]);
-    assert.deepEqual(table.measurePressed, ["true", "false"]);
+    assert.deepEqual(table.measureLabels, ["FTE-days", "Allocation", "Cost"]);
+    assert.deepEqual(table.measurePressed, ["true", "false", "false"]);
     assert.equal(table.modeFont, table.chipFont, "the switch type is not the chip row's");
     assert.equal(table.measureFont, table.chipFont, "the measure switch type is not the chip row's");
     // Two switches side by side in one group at the top-right of the view
@@ -739,7 +739,7 @@ test("the by-tag Table / Area POC measured in the browser", { skip: SKIP }, asyn
     assert.equal(empty.mode, true, "the switches disappeared with nothing selected");
     assert.equal(empty.measure, true, "the measure switch disappeared with nothing selected");
     assert.deepEqual(empty.modePressed, ["true", "false"]);
-    assert.deepEqual(empty.measurePressed, ["true", "false"]);
+    assert.deepEqual(empty.measurePressed, ["true", "false", "false"]);
   } finally {
     await browser.kill();
   }
@@ -840,8 +840,8 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.equal(initial.nav.includes("Allocation by tag"), false);
     assert.equal(initial.current, "By tag");
     assert.equal(initial.heading, "FTE-days by tag");
-    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
-    assert.deepEqual(initial.measurePressed, ["true", "false"]);
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation", "Cost"]);
+    assert.deepEqual(initial.measurePressed, ["true", "false", "false"]);
     assert.deepEqual(initial.modePressed, ["true", "false"], "Table is not the default mode");
     assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
     assert.ok(initial.measureRect.right <= initial.modeRect.left - 1,
@@ -927,7 +927,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     assert.equal(allocation.heading, "Allocation by tag");
     assert.match(allocation.sub, /share of the capacity/);
     assert.match(allocation.sub, /over-allocation/);
-    assert.deepEqual(allocation.measurePressed, ["false", "true"]);
+    assert.deepEqual(allocation.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(allocation.modePressed, ["true", "false"], "switching measure disturbed the mode");
     assert.deepEqual(allocation.cards.map((c) => c.key), ["api", "skill", "No key"]);
     allocation.cards.forEach((card) => {
@@ -1112,7 +1112,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
         cards: [].slice.call(document.querySelectorAll('.report-area')).map(info)
       };
     })()`);
-    assert.deepEqual(area.measurePressed, ["false", "true"]);
+    assert.deepEqual(area.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(area.modePressed, ["false", "true"]);
     assert.deepEqual(area.cards.map((c) => c.key), ["api", "skill", "No key"]);
     area.cards.forEach((card) => {
@@ -1223,7 +1223,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
       };
     })()`);
     assert.equal(reloaded.heading, "Allocation by tag");
-    assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
+    assert.deepEqual(reloaded.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(reloaded.modePressed, ["false", "true"]);
     assert.ok(reloaded.ticks.includes("150%"), "the restored chart lost its percentage scale");
 
@@ -1281,7 +1281,7 @@ test("the merged By tag measure toggle measured in the browser", { skip: SKIP },
     })()`);
     assert.equal(migrated.current, "By tag");
     assert.equal(migrated.heading, "Allocation by tag");
-    assert.deepEqual(migrated.measurePressed, ["false", "true"]);
+    assert.deepEqual(migrated.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
     assert.deepEqual(migrated.headers, ["Tag", "Jan", "Total", "Of plan"]);
   } finally {
@@ -1721,8 +1721,8 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     assert.equal(initial.heading, "FTE-days by project");
     assert.match(initial.sub, /One row per project/);
     assert.match(initial.sub, /Of plan/);
-    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
-    assert.deepEqual(initial.measurePressed, ["true", "false"]);
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation", "Cost"]);
+    assert.deepEqual(initial.measurePressed, ["true", "false", "false"]);
     assert.deepEqual(initial.modePressed, ["true", "false"]);
     assert.equal(initial.modeOrder, true, "Measure is not first in the control group");
     assert.ok(initial.measureRect.right <= initial.modeRect.left - 1, "the two switches are not side by side");
@@ -1781,7 +1781,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     assert.match(allocation.sub, /share of the capacity/);
     assert.match(allocation.sub, /Of plan/);
     assert.match(allocation.sub, /over-allocation/);
-    assert.deepEqual(allocation.measurePressed, ["false", "true"]);
+    assert.deepEqual(allocation.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(allocation.modePressed, ["true", "false"], "switching measure disturbed the mode");
     allocation.titles.forEach((head) => {
       if (head.text === "Total") {
@@ -1848,7 +1848,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     assert.match(area.sub, /delivery projects/);
     assert.match(area.sub, /no capacity/);
     assert.doesNotMatch(area.sub, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
-    assert.deepEqual(area.measurePressed, ["false", "true"]);
+    assert.deepEqual(area.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(area.modePressed, ["false", "true"]);
     assert.equal(area.cards, 1, "Area mode should draw one stacked project chart card");
     assert.equal(area.grids, 0, "the project area mode should not draw a small-multiple grid");
@@ -1989,7 +1989,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     })()`);
     assert.equal(reloaded.current, "By project");
     assert.equal(reloaded.heading, "Allocation by project");
-    assert.deepEqual(reloaded.measurePressed, ["false", "true"]);
+    assert.deepEqual(reloaded.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(reloaded.modePressed, ["false", "true"]);
     assert.equal(reloaded.cards, 1);
 
@@ -2007,7 +2007,7 @@ test("the merged By project view measured in the browser", { skip: SKIP }, async
     })()`);
     assert.equal(migrated.current, "By project");
     assert.equal(migrated.heading, "Allocation by project");
-    assert.deepEqual(migrated.measurePressed, ["false", "true"]);
+    assert.deepEqual(migrated.measurePressed, ["false", "true", "false"]);
     assert.deepEqual(migrated.modePressed, ["true", "false"]);
     assert.deepEqual(migrated.heads, ["Project", "Jan", "Total", "Of plan"]);
   } finally {

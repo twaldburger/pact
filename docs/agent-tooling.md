@@ -66,7 +66,7 @@ command.
 **A read works from the plan file with no app running**, no server and no
 network.
 
-- `plan` - the plan period, Step, counts and totals.
+- `plan` - the plan period, Step, Currency, counts and totals.
 - `people` - each Person's Capacity, Allocated and Remaining, and Allocated as a
   share of what that Person offers.
 - `person <name>` - one Person, and the Assignments that meet the period.
@@ -99,6 +99,11 @@ numbers under the same keys - unrounded, where the text rounds to one decimal.
 - Of offer is Allocated over Capacity; of plan is a row over the plan's own
   total; of capacity is a row over what the whole plan offers in the same
   stretch. A stretch offering no Capacity has no share and reads as `-`.
+- Cost is the report's FTE-days valued at each Person's Daily rate in the
+  plan's Currency; a Person without a Daily rate carries no Cost and reads as
+  `No rate`. `plan` prints the plan's Currency, each Person row carries `dailyRate`
+  and `cost`, and each Project and tag row carries its Cost, Of plan share and
+  whether its Cost is partial.
 
 `lib/query.mjs` is the seam a future protocol adapter would share. It takes a
 plan and a period and returns one answer object, with no printing, no file and
@@ -133,17 +138,20 @@ list would print it: a filter can hide a number, never make one up.
 
 ## Changing a plan
 
-Twenty-one commands change a plan, and every one of them goes through the running
+Twenty-two commands change a plan, and every one of them goes through the running
 app. **Nothing is written without `--apply`**: each prints a preview first -
 what would be created, the old and new value, the figures before and after -
 and the preview is the default. `--dry-run` says the same thing out loud.
 
 - `person add <name>` and `project add <name>` create one record. A name the
-  live plan already answers to is refused, naming the record that holds it.
+  live plan already answers to is refused, naming the record that holds it. A
+  Person takes `--daily-rate <n>` (also `--rate <n>`), a positive whole number
+  from 1 to 9999 in the plan's Currency per working day, and `--rate none` clears
+  it on an edit.
 - `person copy <name>`, `project copy <name>` and
   `assignment copy <project> --person <name>` create a second record from one
   that exists, carrying what the app's own Copy carries: a Project's colour,
-  tags, notes and absence flag; a Person's Location, Availability, tags and
+  tags, notes and absence flag; a Person's Location, Daily rate, Availability, tags and
   note; an Assignment's Person, dates, Share, name, tags, note and thin link. A
   copied Assignment keeps the same work item and reuses the existing shared
   baseline without creating or overwriting one, keeping its dates-assumed
@@ -170,6 +178,9 @@ and the preview is the default. `--dry-run` says the same thing out loud.
 - `holiday add <location> <date>` and `holiday remove <location> <date>` write
   one date of one Location's list. The preview prints that Location's resulting
   list in full, so a lost entry is visible before it is written.
+- `plan currency <code>` sets the plan's Currency to `USD`, `CHF` or `EUR`,
+  previews first and applies with `--apply`. Changing Currency relabels amounts
+  and converts no stored rate.
 - `milestone add <name>` and `milestone edit <name>` create a Milestone and move
   or change one. **A Milestone can be created and edited but never removed**: it
   has no archived state, so there is no action here to take one out of a plan,
@@ -286,18 +297,19 @@ Two commands are about neither the plan nor its figures but how the app draws
 it. Both read the running app, because the display settings live there.
 
 - `view` prints the Saved settings - the Zoom and each zoom's Grid spacing, the
-  Row height, the overlays, the palette, the Block label, whether the Stack rail
+  Row height, the overlays, the palette, the Block label, the Stack value,
+  whether the Stack rail
   is folded, and the two sort orders - together with the report settings: the
   report's zoom, which of its six reports is showing (`By project`, `By
   person`, `By tag`, `Utilisation`, `Tag catalog` or `Tag matrix`), each
-  merged report's Measure (`fte` or `allocation`) and Display
+  merged report's Measure (`fte`, `allocation` or `cost`) and Display
   (`table` or `area`) - `By project report`'s, `By person report`'s and
   `By tag report`'s Measure settings stored apart from each other, and `By
   project report`'s Display apart from `By tag report`'s, with `By person
   report` Table-only - `By tag report`'s Level (`projects` or `people`), the
   Tag catalog report's Rows (`tag` or `record`) and Level (`people`, `projects`
   or `assignments`), the Tag matrix report's Level (`people`, `projects` or
-  `assignments`), the plan period, Step and sprint cadence they rest on, and
+  `assignments`), the plan period, Step, Currency and sprint cadence they rest on, and
   the URL the app serves on,
   so a reader knows where to open. A config still naming the old separate
   `allocation-by-tag` view reads as the By tag report in `allocation` Measure, one
@@ -313,13 +325,15 @@ it. Both read the running app, because the display settings live there.
   `view set blockLabel <project|assignment|both|none>` - an explicit value, never
   a cycle, because a command line has room to say which one it means. It
   defaults to `both`, and `none` (or the menu label `No labels`) draws no block
-  labels at all. Both sort orders default to Name ascending; a sort key accepts
+  labels at all. `view set stackValue <fte|cost>` chooses whether each Projects
+  stack row shows its FTE-days or its Cost, defaulting to `fte`. Both sort
+  orders default to Name ascending; a sort key accepts
   an optional direction, or `none` to keep that list in the plan's own order. The `By tag report`'s
-  Measure is `view set reportTagMeasure <fte|allocation>` and its Display is
+  Measure is `view set reportTagMeasure <fte|allocation|cost>` and its Display is
   `view set reportTagMode <table|area>` and its Level is
   `view set reportTagLevel <projects|people>`, defaulting to `projects` and
   falling back to it for an unknown stored value; the `By project report`'s are
-  `view set reportProjectMeasure <fte|allocation>` and
+  `view set reportProjectMeasure <fte|allocation|cost>` and
   `view set reportProjectMode <table|area>`; the Tag catalog report's Rows is
   `view set reportCatalogMode <tag|record>`, defaulting to `tag` and falling
   back to it for an unknown stored value, and its Level is
@@ -406,6 +420,7 @@ a connection set up as well, which the refusal names.
 | `assignment restore <project>`   | restore an archived Assignment                          | the app                       |
 | `holiday add <location> <date>`  | add one holiday date for one Location                   | the app                       |
 | `holiday remove <location> <date>` | remove one holiday date for one Location                | the app                       |
+| `plan currency <code>`           | set the plan's Currency                                 | the app                       |
 | `milestone add <name>`           | create one Milestone                                    | the app                       |
 | `milestone edit <name>`          | move or change one Milestone                            | the app                       |
 | `ado workitem <id>`              | what ADO holds, and what an import would do             | the app and ADO, reading only |

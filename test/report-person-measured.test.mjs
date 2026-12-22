@@ -242,8 +242,8 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
     assert.equal(initial.groupCount, 1, "By person draws a Table/Area switch or a second switch group");
     assert.equal(initial.modeSwitch, false, "By person still draws a Table/Area switch");
     assert.equal(initial.areaCards, 0);
-    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation"]);
-    assert.deepEqual(initial.measurePressed, ["true", "false"]);
+    assert.deepEqual(initial.measureLabels, ["FTE-days", "Allocation", "Cost"]);
+    assert.deepEqual(initial.measurePressed, ["true", "false", "false"]);
     // Header controls sit top-right, top-aligned with the title and right-
     // aligned with the table content; the chooser takes its own full-width row.
     assert.equal(initial.headerHasControls, true);
@@ -559,7 +559,7 @@ test("a stored old allocation-by-person selection opens By person under Allocati
     })()`);
     assert.equal(read.current, "By person");
     assert.equal(read.heading, "Allocation by person");
-    assert.deepEqual(read.measurePressed, ["false", "true"]);
+    assert.deepEqual(read.measurePressed, ["false", "true", "false"]);
     assert.equal(read.modeSwitch, false);
   } finally {
     await browser.kill();

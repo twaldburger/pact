@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OPTION_TIPS, REPORT_ONLY_TIP_SUFFIX, optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "../public/lib/options.mjs";
+import { OPTION_TIPS, REPORT_ONLY_TIP_SUFFIX, optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "../public/lib/options.mjs";
 import { VIEW_KEYS } from "../public/lib/view.mjs";
 import { ZOOM_DEFAULT, ZOOM_LEVELS } from "../public/lib/timeline.mjs";
 import { sprintsFor } from "../public/lib/sprints.mjs";
@@ -333,9 +333,9 @@ test("the menu reads as five groups in order: the help, what is drawn, what is i
   const items = optionsItems(false, false, true, false, false);
   assert.deepEqual(optionGroups(items), [
     ["help"],
-    ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "palette", "blockLabel", "reset-view"],
+    ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "palette", "blockLabel", "stackValue", "reset-view"],
     ["archived"],
-    ["range", "step", "sprints", "holidays", "tags", "milestones"],
+    ["range", "step", "currency", "sprints", "holidays", "tags", "milestones"],
     ["plan-file", "ado"]
   ]);
   // The Block label follows the palette directly: both are display choices
@@ -345,7 +345,7 @@ test("the menu reads as five groups in order: the help, what is drawn, what is i
   // Show archived is the one row there that is not a view toggle.
   const added = items.concat([{ key: "noise", label: "X" }]);
   assert.deepEqual(optionGroups(added)[0], ["help"]);
-  assert.deepEqual(optionGroups(added)[1], ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "noise", "palette", "blockLabel", "reset-view"]);
+  assert.deepEqual(optionGroups(added)[1], ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "noise", "palette", "blockLabel", "stackValue", "reset-view"]);
   assert.deepEqual(optionGroups(added)[2], ["archived"]);
 });
 
@@ -390,6 +390,7 @@ test("no row is divided because it is an action", () => {
   assert.equal(dividers.includes("help"), false);
   assert.equal(dividers.includes("reset-view"), false);
   assert.equal(dividers.includes("sprints"), false);
+  assert.equal(dividers.includes("currency"), false);
   assert.equal(dividers.includes("holidays"), false);
   assert.equal(dividers.includes("tags"), false);
   assert.equal(dividers.includes("milestones"), false);
@@ -412,6 +413,7 @@ test("every Settings menu row and sub-row carries a non-empty tooltip from the o
   assert.equal(milestonesItem(undefined).tip, OPTION_TIPS["milestones-panel"]);
   [paletteControl("paired"), blockLabelControl("both"), rangeControl(null), stepControl(10),
     paletteItems("paired"), paletteItems("set3"), blockLabelItems("both"),
+    currencyControl("USD"), currencyItems("USD"), stackValueControl("fte"), stackValueItems("fte"),
     helpItem(), sprintsItem(undefined), holidaysItem(undefined), tagsItem(undefined),
     milestonesItem(undefined), adoItem(null)]
     .flat()
@@ -439,6 +441,7 @@ test("a report-disabled row appends the Plan-page availability note to its toolt
   optionsItems(false, false, true, false, false, false, true, false, true, true)
     .forEach((item) => { tips[item.key] = item.tip; });
   tips.blockLabel = blockLabelControl("both").tip;
+  tips.stackValue = stackValueControl("fte").tip;
   tips["reset-view"] = OPTION_TIPS["reset-view"];
   reportDisabledOptionKeys().forEach((key) => {
     assert.ok(tips[key], key + " has no tooltip for the report note");

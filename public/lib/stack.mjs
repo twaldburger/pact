@@ -12,6 +12,21 @@
 
 export const STACK_COLLAPSED_DEFAULT = false;
 
+// What a Projects stack row shows: the Project's whole-plan FTE-days (the
+// default), or its Cost in the plan's Currency. A saved setting kept in the
+// config, independent of the reports' Measures.
+export const STACK_VALUES = Object.freeze(["fte", "cost"]);
+export const STACK_VALUE_DEFAULT = STACK_VALUES[0];
+export const STACK_VALUE_LABELS = Object.freeze({ fte: "FTE-days", cost: "Cost" });
+
+export function isStackValue(value) {
+  return STACK_VALUES.indexOf(value) !== -1;
+}
+
+export function normalizeStackValue(value) {
+  return isStackValue(value) ? value : STACK_VALUE_DEFAULT;
+}
+
 // A stray value is not collapsed: only the boolean true folds the rail away,
 // so a missing or malformed state opens it again rather than hiding it.
 export function isStackCollapsed(value) {

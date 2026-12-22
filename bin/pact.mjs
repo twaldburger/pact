@@ -185,6 +185,7 @@ const WRITE_ROWS = [
   ["assignment restore <project>", "restore an archived Assignment"],
   ["holiday add <location> <date>", "add one holiday date for one Location"],
   ["holiday remove <location> <date>", "remove one holiday date for one Location"],
+  ["plan currency <code>", "set the plan's Currency"],
   ["milestone add <name>", "create one Milestone"],
   ["milestone edit <name>", "move or change one Milestone"]
 ];
@@ -247,12 +248,13 @@ function commandTable() {
 const HELP = `PACT tool
 
 Answer a question about a plan from a checkout, with no server and no browser.
-Twenty-one commands change a plan: person add, project add, assignment add and
+Twenty-two commands change a plan: person add, project add, assignment add and
 assignment move create and change work, person copy, project copy and
 assignment copy create a second record from one that already exists, person edit
 and project edit change a record that already exists, person, project and
 assignment each take archive and restore, holiday add and holiday remove each
-write one holiday date for one Location, milestone add and milestone edit
+write one holiday date for one Location, plan currency sets the plan's Currency,
+milestone add and milestone edit
 create a Milestone and change one, and ado import and ado sync place the work a
 work item describes and compare what is already placed. All of them write
 through the running app, so the change is one step back with its Undo control.
@@ -272,7 +274,7 @@ Usage
   node bin/pact.mjs <command> [name] [options]
 
 Commands
-  plan                 [--period]  the plan period, Step, counts and totals
+  plan                 [--period]  the plan period, Step, Currency, counts and totals
       node bin/pact.mjs plan --period 2026-11
   people               [--period]  each Person: Capacity, Allocated, Remaining, of offer
       node bin/pact.mjs people --period 2026-11
@@ -311,7 +313,7 @@ Commands
       node bin/pact.mjs ado sync --apply
   person add <name>                create one Person, through the app
       node bin/pact.mjs person add "Clara Nowak" --location Berlin \\
-          --availability 80 --tag "skill:frontend" --tag "team:atlas"
+          --availability 80 --daily-rate 850 --tag "skill:frontend" --tag "team:atlas"
   project add <name>               create one Project, through the app
       node bin/pact.mjs project add Northwind --tag "api:Northwind"
   person edit <name>               change one Person's fields, through the app
@@ -348,6 +350,8 @@ Commands
       node bin/pact.mjs holiday add Berlin 2026-12-24
   holiday remove <location> <date> remove one holiday date for one Location, through the app
       node bin/pact.mjs holiday remove Berlin 2026-12-24
+  plan currency <code>             set the plan's Currency, USD, CHF or EUR, through the app
+      node bin/pact.mjs plan currency CHF --apply
   milestone add <name>             create one Milestone, through the app
       node bin/pact.mjs milestone add "API launch" --date 2026-12-04 \\
           --project Atlas --tag "delivery:phase-2"
@@ -422,6 +426,9 @@ person copy, project copy and assignment copy take these as well
 person add takes these as well
   --location <name>    the Person's Location; its holidays are the ones taken out
                        of the Capacity the preview states
+  --daily-rate <n>     the Person's Daily rate in the plan's Currency, a whole
+                       number from 1 to 9999 per day; --rate is the same option.
+                       Left out, the Person has no rate and carries no Cost
   --availability <pct> the Availability, a whole percentage; 100 when left out.
                        The app validates the range and its refusal is printed as
                        the app wrote it
@@ -453,6 +460,9 @@ person edit and project edit take these as well
 person edit takes these as well
   --location <name>    the Person's new Location; its holidays are the ones taken
                        out of the Capacity the preview states, before and after
+  --daily-rate <n>     the Person's new Daily rate, a whole number from 1 to
+                       9999; --rate is the same option, and --rate none clears
+                       the rate so the Person carries no Cost
   --availability <pct> the new Availability, a whole percentage. The preview
                        states the FTE-days it offers before and after, after the
                        Location's holidays; the app validates the range and its
@@ -771,7 +781,7 @@ The view, and how it looks
   person's Measure stored apart from both, since it is Table-only - By tag's
   Level (Project tags or People tags), the Tags
   Catalog's Rows and Level, the Tag matrix's Level, and the plan-level settings
-  a display rests on: the plan's period, its Step and its sprint cadence. It also prints the URL the app serves on, so an agent that
+  a display rests on: the plan's period, its Step, its Currency and its sprint cadence. It also prints the URL the app serves on, so an agent that
   is about to check appearance knows where to open, and the house rule that
   governs that check is docs/checking-appearance.md. --json carries the same
   facts under the store's own keys.
@@ -792,13 +802,14 @@ The view, and how it looks
   gridSpacing.day, gridSpacing.week, gridSpacing.sprint, gridSpacing.month,
   weekends, holidays,
   milestones, availabilityLines, assignments, dividers, minimap, marker,
-  adoMarks, palette, blockLabel, stackCollapsed, sort.projects and sort.people. A value is
+  adoMarks, palette, blockLabel, stackValue, stackCollapsed, sort.projects and sort.people. A value is
   what you would type there: day, week, sprint or month for a zoom, on or off
   for a toggle, a whole number of pixels for the height and the spacing, paired
   or set3 for the palette, project, assignment, both or none for the Block
   label - an explicit value, never a cycle - a report's key or the label it
   wears, including Utilisation or its earlier name Allocation against capacity,
-  fte or allocation for the By tag, By project or By person Measure,
+  fte, allocation or cost for the By tag, By project or By person Measure,
+  fte or cost for the Stack value,
   table or area for the By tag or By project Display, projects or people for
   the By tag Level, tag or record for the
   Tag catalog Rows, people, projects or assignments for the Tag catalog Level
@@ -813,11 +824,11 @@ The view, and how it looks
   step; the preview prints the command that puts the setting back.
 
   The plan-level settings are read-only here, and the refusal says where each is
-  set: view set step 5, or the period, or the cadence, names the app's own
+  set: view set step 5, or the period, or the cadence or the currency, names the app's own
   control. The colour-by-key and by-tag selections are not here either: they
   travel with the plan, under Settings > Tags.
 
-  Nothing here is one of the twenty-one commands above that change a plan: a
+  Nothing here is one of the twenty-two commands above that change a plan: a
   view write touches no plan record, no figure, and nothing that deletes.
 
 Importing and syncing from Azure DevOps
@@ -1164,6 +1175,8 @@ const VALUE_OPTIONS = {
   "--name": "name",
   "--location": "location",
   "--availability": "availability",
+  "--rate": "rate",
+  "--daily-rate": "rate",
   "--colour": "colour",
   "--absence": "absence",
   "--note": "note",
@@ -1202,7 +1215,7 @@ function parseArgs(argv) {
   const out = {
     command: null, subject: [], plan: undefined, period: undefined, person: undefined,
     from: undefined, to: undefined, share: undefined, name: undefined, location: undefined,
-    availability: undefined, colour: undefined, absence: undefined, note: undefined,
+    availability: undefined, rate: undefined, colour: undefined, absence: undefined, note: undefined,
     kind: undefined, date: undefined, top: undefined, over: false, under: false,
     tags: [], untag: [], projects: [], json: false, apply: false, dryRun: false, help: false,
     anyway: false, useExisting: false, asCopy: false, another: false
@@ -1375,6 +1388,7 @@ function renderPlan(data) {
   lines.push.apply(lines, renderPairs([
     ["Plan period", data.planPeriod.start + " to " + data.planPeriod.end],
     ["Step", data.step + "%"],
+    ["Currency", data.currency || "USD"],
     ["People", String(data.counts.people)],
     ["Projects", String(data.counts.projects)],
     ["Assignments", String(data.counts.assignments)],
@@ -1387,6 +1401,22 @@ function renderPlan(data) {
   lines.push("");
   lines.push("Counts are of the live plan; the figures are for the period above.");
   lines.push(ABSENCE_NOTE);
+  return lines.join("\n") + "\n";
+}
+
+function renderPlanCurrency(data) {
+  const lines = header(data).concat([""]);
+  lines.push("Plan Currency");
+  lines.push("  " + data.before + "  ->  " + data.after);
+  lines.push("  Amounts are relabelled in the plan's Currency; no rate is converted.");
+  lines.push("");
+  if (!data.applied) {
+    lines.push("Nothing written. Re-run with --apply.");
+    return lines.join("\n") + "\n";
+  }
+  lines.push("Applied through " + data.server + "; read back from its plan: Currency " +
+    (data.readBack && data.readBack.currency ? data.readBack.currency : data.after) + ".");
+  lines.push("Undo: the change is one step back with the app's Undo control.");
   return lines.join("\n") + "\n";
 }
 
@@ -1887,6 +1917,7 @@ function renderPersonAdd(data) {
   lines.push("New Person");
   lines.push("  " + create.name + (create.location ? ", " + create.location : "") +
     ", available " + create.availability + "%");
+  if (create.dailyRate !== undefined) lines.push("  Daily rate: " + create.dailyRate);
   lines.push("  Tags: " + (create.tags.length > 0 ? create.tags.join(", ") : "-"));
   if (create.note !== "") lines.push("  Note: " + create.note);
   // What the Availability is worth, which is the figure nobody can read off a
@@ -2074,6 +2105,7 @@ function renderCopy(data) {
     lines.push("  Name: " + create.name);
     lines.push("  Location: " + (create.location === "" ? "-" : create.location) +
       ", available " + create.availability + "%");
+    if (create.dailyRate !== undefined) lines.push("  Daily rate: " + create.dailyRate);
     lines.push("  Tags: " + (create.tags.length > 0 ? create.tags.join(", ") : "-"));
     if (create.note !== "") lines.push("  Note: " + create.note);
   } else if (data.kind === "project") {
@@ -2130,13 +2162,14 @@ function renderCopy(data) {
 // the reads use for them: a Person holds a note and a Project notes, and only a
 // Project has a colour and an absence flag.
 const EDIT_ORDERS = {
-  person: ["name", "location", "availability", "note", "tags"],
+  person: ["name", "location", "dailyRate", "availability", "note", "tags"],
   project: ["name", "colour", "absence", "notes", "tags"]
 };
 
 const EDIT_LABELS = {
   name: "Name",
   location: "Location",
+  dailyRate: "Daily rate",
   availability: "Availability",
   colour: "Colour",
   absence: "Absence",
@@ -2150,6 +2183,7 @@ const EDIT_LABELS = {
 // lost has to be visible before the write.
 function editFieldText(field, value) {
   if (field === "availability") return value + "%";
+  if (field === "dailyRate") return value === null || value === undefined ? "none" : String(value);
   if (field === "colour") return "slot " + value;
   if (field === "absence") return value ? "yes" : "no";
   if (field === "tags") return value.length === 0 ? "none" : value.join(", ");
@@ -2430,6 +2464,7 @@ function taken(args, key) {
 function flagOf(key) {
   if (key === "tags") return "--tag";
   if (key === "projects") return "--project";
+  if (key === "rate") return "--rate";
   if (key === "useExisting") return "--use-existing";
   if (key === "asCopy") return "--as-copy";
   if (key === "another") return "--another";
@@ -2533,26 +2568,29 @@ function topCount(value) {
 }
 
 const READ_REFUSALS = ["person", "from", "to", "share", "name", "availability",
-  "colour", "absence", "note", "kind", "date", "projects", "untag", "apply", "dryRun"];
-const ASSIGNMENT_REFUSALS = ["name", "location", "availability", "colour", "absence", "note",
+  "colour", "absence", "note", "kind", "date", "projects", "untag", "apply", "dryRun", "rate"];
+const ASSIGNMENT_REFUSALS = ["name", "location", "availability", "rate", "colour", "absence", "note",
   "kind", "date", "tags", "untag", "projects"];
 const PERSON_ADD_REFUSALS = ["person", "from", "to", "share", "name", "colour", "absence",
   "kind", "date", "untag", "projects"];
 const PROJECT_ADD_REFUSALS = ["person", "from", "to", "share", "name", "location",
-  "availability", "absence", "kind", "date", "untag", "projects"];
+  "availability", "rate", "absence", "kind", "date", "untag", "projects"];
 // A holiday is named by its Location, its date and its kind, and by nothing a
 // Person, a Project or an Assignment is named by.
 const HOLIDAY_REFUSALS = ["person", "from", "to", "share", "name", "location", "availability",
-  "colour", "absence", "note", "tags", "untag", "projects"];
+  "rate", "colour", "absence", "note", "tags", "untag", "projects"];
 // A Milestone is named by its own name, and takes the six fields it has: a date,
 // a colour, tags, a note and the Projects it relates to. Nothing a Person, an
 // Assignment or a holiday is named by belongs here.
 const MILESTONE_REFUSALS = ["person", "from", "to", "share", "name", "location", "availability",
-  "kind", "absence", "untag"];
+  "rate", "kind", "absence", "untag"];
 // A Person's edit takes the fields a Person holds, and a Project's the fields a
 // Project holds: neither takes the other's, and neither renames by id.
 const PERSON_EDIT_REFUSALS = ["person", "from", "to", "share", "colour", "absence", "kind",
   "date", "projects"];
+// A Currency write names a code and nothing a record is named by.
+const CURRENCY_REFUSALS = ["person", "from", "to", "share", "name", "location", "availability",
+  "rate", "colour", "absence", "note", "tags", "untag", "projects", "kind", "date"];
 
 function rejectForeignOptions(args) {
   refuseOptions(args, READ_REFUSALS, "the commands that change a plan do");
@@ -2668,6 +2706,7 @@ async function runPersonAdd(args) {
     name: name,
     location: args.location,
     availability: args.availability,
+    rate: args.rate,
     tags: args.tags,
     note: args.note,
     period: args.period
@@ -2733,7 +2772,7 @@ async function runProjectAdd(args) {
 // record, and the period. A copy carries the record's own fields under the name
 // the copy rule gives it, so there is nothing here to set differently, and
 // nothing it counts.
-const COPY_REFUSALS = ["period", "name", "location", "availability", "colour", "absence",
+const COPY_REFUSALS = ["period", "name", "location", "availability", "rate", "colour", "absence",
   "note", "kind", "date", "tags", "untag", "from", "to", "share", "projects"];
 const RECORD_COPY_REFUSALS = ["person"].concat(COPY_REFUSALS);
 
@@ -2790,7 +2829,7 @@ async function runAssignmentCopy(args) {
 // holiday's kind, and a Person has no colour or absence flag to set while a
 // Project has no Location and no Availability.
 const PROJECT_EDIT_REFUSALS = ["person", "from", "to", "share", "location", "availability",
-  "kind", "date", "projects"];
+  "rate", "kind", "date", "projects"];
 
 // Neither edit takes nothing at all: a command that names no field has no diff
 // to show, and the refusal says which fields it does take.
@@ -2808,10 +2847,10 @@ async function runRecordEdit(args, kind) {
   const person = kind === "person";
   refuseOptions(args, person ? PERSON_EDIT_REFUSALS : PROJECT_EDIT_REFUSALS,
     person
-      ? "a Person is a name, a Location, an Availability, tags and a note"
+      ? "a Person is a name, a Location, a Daily rate, an Availability, tags and a note"
       : "a Project is a name, a colour, an absence flag, tags and notes");
   refuseEmptyEdit(args, person
-    ? ["name", "location", "availability", "note", "tags", "untag"]
+    ? ["name", "location", "availability", "rate", "note", "tags", "untag"]
     : ["name", "colour", "absence", "note", "tags", "untag"]);
 
   const resolved = resolvePlanFile(args.plan);
@@ -2821,6 +2860,7 @@ async function runRecordEdit(args, kind) {
     name: args.name,
     location: args.location,
     availability: args.availability,
+    rate: args.rate,
     colour: args.colour,
     absence: args.absence,
     note: args.note,
@@ -2927,7 +2967,7 @@ async function runMilestone(args) {
 // Allocation. --apply and --dry-run are theirs, as they are every write's.
 const ASSIGNMENT_ARCHIVE_REFUSALS = ASSIGNMENT_REFUSALS.concat(["from", "to", "share"]);
 const RECORD_ARCHIVE_REFUSALS = ["person", "from", "to", "share", "name", "location",
-  "availability", "colour", "absence", "note", "kind", "date", "tags", "untag", "projects"];
+  "availability", "rate", "colour", "absence", "note", "kind", "date", "tags", "untag", "projects"];
 
 // The six commands are one command with two directions and three collections:
 // the same preview-then-apply, the same refusals and the same read back.
@@ -2975,6 +3015,36 @@ async function runSubjectMove(args, action) {
 
   if (args.json) process.stdout.write(JSON.stringify(data, null, 2) + "\n");
   else process.stdout.write(renderSubjectMove(data));
+}
+
+/* --- the plan's Currency ------------------------------------------------ */
+
+async function runPlanCurrency(args) {
+  const code = args.subject.slice(1).join(" ").trim();
+  if (code === "") {
+    throw usage("plan currency needs a code: USD, CHF or EUR");
+  }
+  rejectWriteFlags(args);
+  refuseOptions(args, CURRENCY_REFUSALS,
+    "a Currency write names one of USD, CHF and EUR, and nothing else");
+  const resolved = resolvePlanFile(args.plan);
+  const plan = loadPlan(resolved);
+  const change = query.planCurrency(plan, { currency: code });
+  const data = Object.assign({
+    command: "plan",
+    action: "currency",
+    planFile: resolved.path,
+    planSource: resolved.source,
+    applied: false
+  }, change);
+  if (args.apply) {
+    const base = serverBase();
+    data.server = base;
+    data.readBack = await applyPlanCurrency(base, data, resolved.path);
+    data.applied = true;
+  }
+  if (args.json) process.stdout.write(JSON.stringify(data, null, 2) + "\n");
+  else process.stdout.write(renderPlanCurrency(data));
 }
 
 /* --- one holiday date, added or removed ---------------------------------- */
@@ -3226,17 +3296,25 @@ function tagsText(tags) {
 // field left out is not the tool's to pin, which is what lets one rule verify a
 // creation - whose body carries every field - and an edit - whose patch carries
 // only the ones that differ. The tags are a set, because the store sorts them.
+function rateOfRecord(record) {
+  const value = record && record.dailyRate;
+  return Number.isInteger(value) && value >= 1 && value <= 9999 ? value : null;
+}
+
 function personHolds(record, asked) {
   return (asked.name === undefined || record.name === asked.name) &&
     (asked.location === undefined || record.location === asked.location) &&
     (asked.availability === undefined || record.availability === asked.availability) &&
+    (asked.dailyRate === undefined || rateOfRecord(record) === asked.dailyRate) &&
     (asked.note === undefined || String(record.note || "") === String(asked.note)) &&
     (asked.tags === undefined || sameTags(record.tags, asked.tags));
 }
 
 function personDescription(record) {
+  const rate = rateOfRecord(record);
   return '"' + record.name + '" in ' + (record.location || "no Location") + " at " +
-    record.availability + "% with " + tagsText(record.tags);
+    record.availability + "% with " + tagsText(record.tags) +
+    (rate === null ? " and no Daily rate" : " and a Daily rate of " + rate);
 }
 
 function personRecord(record) {
@@ -3245,6 +3323,7 @@ function personRecord(record) {
     name: record.name,
     location: record.location,
     availability: record.availability,
+    dailyRate: rateOfRecord(record),
     tags: Array.isArray(record.tags) ? record.tags.slice() : [],
     note: typeof record.note === "string" ? record.note : ""
   };
@@ -3531,6 +3610,19 @@ async function applyHoliday(base, change, planPath) {
   return { location: change.location, dates: kept ? kept.dates : [] };
 }
 
+async function applyPlanCurrency(base, change, planPath) {
+  await requireSamePlan(base, planPath);
+  await ask(base, "PATCH", "/api/plan", change.change);
+  const plan = await ask(base, "GET", "/api/plan");
+  const stored = plan && typeof plan.currency === "string" ? plan.currency : "";
+  if (stored !== change.after) {
+    throw new CliError("the write did not land: the app's plan holds Currency " +
+      (stored || "(none)") + " rather than " + change.after, "write-lost", 1,
+      "the app is the authority here: read the plan in the app before trying again");
+  }
+  return { currency: stored };
+}
+
 /* --- the view, and how it looks ------------------------------------------ */
 
 // Where the app's plan file came from, said the way it was chosen. The app's
@@ -3649,12 +3741,14 @@ function renderView(data) {
   ];
   const rows = [
     ["Plan", data.period.label + ", step " + data.step + "%"],
+    ["Currency", data.currency || "USD"],
     ["Cadence", cadenceText(data.cadence)],
     ["Grid", "zoom " + view.zoom + ", row height " + view.rowHeight + ", spacing " +
       spacingText(view.gridSpacing)],
     ["Overlays", overlaysText(view)],
     ["Palette", view.palette],
     ["Block label", view.blockLabel],
+    ["Stack value", view.stackValue],
     ["Report", "zoom " + view.reportZoom + ", " + reportViewLabel(view.reportView) +
       ", by-project " + view.reportProjectMeasure + ", " + view.reportProjectMode +
       ", by-person " + view.reportPersonMeasure +
@@ -3679,8 +3773,8 @@ function renderView(data) {
   });
   lines.push("");
   lines.push("These are the app's own Saved settings, kept in its Config beside the app");
-  lines.push("rather than beside the plan file. The period, the Step and the cadence are the");
-  lines.push("plan's, and the only rows here that travel with it. The Filter and the Marker's");
+  lines.push("rather than beside the plan file. The period, the Step, the Currency and the");
+  lines.push("cadence are the plan's, and the only rows here that travel with it. The Filter and the Marker's");
   lines.push("date are session-only and are not stored at all. None of it changes a figure or");
   lines.push("a plan record.");
   return lines.join("\n") + "\n";
@@ -4478,6 +4572,11 @@ async function run() {
   if ((args.command === "person" || args.command === "project") &&
       args.subject[0] === "copy") {
     await runRecordCopy(args, args.command);
+    return;
+  }
+  // `plan currency <code>` sets the plan's Currency; bare `plan` reads the plan.
+  if (args.command === "plan" && args.subject[0] === "currency") {
+    await runPlanCurrency(args);
     return;
   }
   // `holiday add` and `holiday remove`: one date at a time, for one Location.

@@ -284,7 +284,7 @@ test("importing lib/query.mjs is silent and side-effect free", () => {
   assert.equal(result.stdout, "before" + [
     "QueryError", "archive", "assignmentAdd", "assignmentMove", "capacity", "copy", "holidayChange",
     "holidays", "milestoneAdd", "milestoneEdit", "milestones", "people", "person", "personAdd",
-    "personEdit", "planSummary", "project", "projectAdd", "projectEdit", "projects",
+    "personEdit", "planCurrency", "planSummary", "project", "projectAdd", "projectEdit", "projects",
     "resolvePeriod", "restore", "tag", "tags", "view", "viewSet"
   ].join(","));
 });
