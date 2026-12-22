@@ -66,7 +66,8 @@ import {
   areaMeasureTicks,
   areaStack,
   areaXTickGap,
-  areaXTickIndices
+  areaXTickIndices,
+  areaYTicks
 } from "./lib/report-area.mjs";
 import {
   chartCeiling,
@@ -76,7 +77,9 @@ import {
   chartInPlot,
   chartNearestIndex,
   chartLinePath,
-  chartBandPath,
+  chartAreaPath,
+  chartOverPath,
+  chartFigure,
   chartReadout,
   chartReadoutBox,
   chartReadoutAt,
@@ -5498,156 +5501,218 @@ function reportChartMilestones(svg, buckets, geom) {
   });
 }
 
-function reportChartAxis(svg, width, height, geom) {
-  [0, geom.max / 2, geom.max].forEach(function (v) {
-    var y = chartY(v, geom);
-    svg.appendChild(svgNode("line", {
-      x1: geom.left, x2: geom.left + geom.plotW, y1: y, y2: y, class: "report-chart__grid"
-    }));
-    svg.appendChild(svgNode("text", {
-      x: geom.left - 6, y: y + 3, "text-anchor": "end", class: "report-chart__tick"
-    }, String(Math.round(v))));
+// The allocation chart's legend: the allocation line's ink and the capacity
+// roof's quiet band, each named beside its swatch.
+function reportAllocationLegend() {
+  var legend = el("div", "report-area__legend");
+  [
+    { label: "Allocation", cls: "report-area__swatch report-area__swatch--ink" },
+    { label: "Capacity", cls: "report-area__swatch report-area__swatch--band" }
+  ].forEach(function (entry) {
+    var item = el("span", "report-area__legend-item");
+    item.appendChild(el("i", entry.cls));
+    item.appendChild(document.createTextNode(entry.label));
+    legend.appendChild(item);
   });
-  svg.appendChild(svgNode("line", {
-    x1: geom.left, x2: geom.left + geom.plotW,
-    y1: geom.top + geom.plotH, y2: geom.top + geom.plotH, class: "report-chart__axis"
-  }));
+  return legend;
 }
 
-function reportChartLabels(svg, height, geom, labels) {
-  var every = Math.max(1, Math.ceil(labels.length / 16));
-  labels.forEach(function (label, i) {
-    if (i % every !== 0 && i !== labels.length - 1) return;
-    svg.appendChild(svgNode("text", {
-      x: chartX(i, geom), y: height - 10, "text-anchor": "middle", class: "report-chart__tick"
-    }, label));
-  });
+// The report's four headline figures for Allocation against capacity: the
+// matching People's allocated and offered FTE-days, their utilisation as the
+// whole percentage everywhere else prints, and the headroom between them. A
+// period with no offered capacity has no utilisation to divide and reads as the
+// dash; a negative headroom is the over-allocation its magnitude states, in the
+// signal treatment the report's over-allocation marks wear.
+function reportAllocationStats(stats) {
+  var strip = el("div", "report-stats");
+  var over = stats.headroom < -1e-9;
+  function add(key, label, value, unit, isOver) {
+    var item = el("div", "report-stat" + (isOver ? " is-over" : ""));
+    item.setAttribute("data-stat", key);
+    var name = el("span", "report-stat__label");
+    name.textContent = label;
+    var figure = el("span", "report-stat__value");
+    figure.appendChild(document.createTextNode(value));
+    if (unit) {
+      var unitNode = el("span", "report-stat__unit");
+      unitNode.textContent = unit;
+      figure.appendChild(unitNode);
+    }
+    item.appendChild(name);
+    item.appendChild(figure);
+    strip.appendChild(item);
+  }
+  add("allocated", "Allocated", chartFigure(stats.allocated), "FTE-days", false);
+  add("offered", "Offered capacity", chartFigure(stats.offered), "FTE-days", false);
+  var utilisation = reportSharePercent(stats.utilisation);
+  add("utilisation", "Utilisation", utilisation === null ? "-" : utilisation + "%", "",
+    utilisation !== null && utilisation > 100);
+  add("headroom", "Headroom", chartFigure(over ? -stats.headroom : Math.max(stats.headroom, 0)),
+    over ? "FTE-days over" : "FTE-days", over);
+  return strip;
 }
 
-// The chart itself: one SVG in the app's own tokens. The capacity is a quiet
-// band under a solid edge, painted below the grid so the horizontal guides
-// still read through the roof; the allocation line and its dots ride over it,
-// which is where the eye lands. The band's fill is the quiet neutral --off, so
-// it is one fixed colour whatever palette scheme the plan is read in.
+// The allocation chart itself: one SVG drawn at the card's measured width in
+// CSS pixels, in the report's area-chart language. The capacity offered is a
+// quiet roof band under a solid edge, the allocation a clear line over a soft
+// area beneath it, and any allocation above the roof a signal hatch so
+// over-allocation is visible without clipping its values on the friendly scale.
 //
 // Reading it is the ruler's job, over the pointer or the keyboard: it snaps to
 // the nearest bucket's centre and a readout fixed in the plot's bottom-left
-// corner states that bucket's label, its two figures and the share between
-// them. Both are put away when the pointer leaves the plot or the chart loses
-// focus, and the readout's words are announced through the caller's live
-// region.
-function buildLineChart(model, live) {
-  var width = 780;
-  var height = 240;
-  var pad = { l: 46, r: 8, t: 12, b: 34 };
-  var line = model.chart;
-  var max = chartCeiling(line.reduce(function (m, b) { return Math.max(m, b.capacity); }, 0));
-  var geom = chartGeometry(width, height, pad, line.length, max);
-  var svg = svgNode("svg", {
-    viewBox: "0 0 " + width + " " + height,
-    class: "report-chart",
-    role: "group",
-    tabindex: "0",
-    "aria-label": "Allocation against capacity over " + reportBucketLabel(reportZoom).toLowerCase()
-  });
+// corner states that bucket's label, its allocated and capacity FTE-days, the
+// share between them and the free or over amount. Both are put away when the
+// pointer leaves the plot or the chart loses focus, and the readout's words are
+// announced through the caller's live region.
+function buildAllocationChart(chart, model, live) {
+  var buckets = chart.buckets;
+  var labels = buckets.map(function (b) { return b.label; });
+  var peak = buckets.reduce(function (m, b) {
+    return Math.max(m, b.capacity, b.alloc);
+  }, 0);
+  var max = chartCeiling(peak);
+  var ticks = areaYTicks(max);
+  var chartHeight = AREA_CHART.allocationHeight;
+  var drawn = 0;
 
-  svg.appendChild(svgNode("path", { d: chartBandPath(line, geom), class: "report-chart__band" }));
-  reportChartAxis(svg, width, height, geom);
-  reportChartMilestones(svg, model.buckets, geom);
-  svg.appendChild(svgNode("path", {
-    d: chartLinePath(line, geom, "capacity"), class: "report-chart__cap"
-  }));
-  svg.appendChild(svgNode("path", {
-    d: chartLinePath(line, geom, "alloc"), class: "report-chart__alloc"
-  }));
-  // The allocation keeps its dots; the capacity's went with the dashes, since
-  // the band's solid edge is the line now.
-  line.forEach(function (b, i) {
-    svg.appendChild(svgNode("circle", {
-      cx: chartX(i, geom), cy: chartY(b.alloc, geom), r: 2.4, class: "report-chart__dot-alloc"
+  function draw(width) {
+    var geom = chartGeometry(width, chartHeight, AREA_CHART.pad, buckets.length, max);
+    var svg = svgNode("svg", {
+      viewBox: "0 0 " + width + " " + chartHeight,
+      width: width,
+      height: chartHeight,
+      class: "report-chart report-area__chart report-allocation__chart",
+      role: "group",
+      tabindex: "0",
+      "aria-label": "Allocation against capacity over " + reportBucketLabel(reportZoom).toLowerCase()
+    });
+    // The over-allocation hatch: signal lines over a soft signal wash, defined
+    // once per drawn chart and referenced by the over-capacity shape.
+    var hatchId = "pact-allocation-hatch";
+    var defs = svgNode("defs");
+    var pattern = svgNode("pattern", {
+      id: hatchId, width: 6, height: 6,
+      patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"
+    });
+    pattern.appendChild(svgNode("rect", { width: 6, height: 6, class: "report-chart__hatch-fill" }));
+    pattern.appendChild(svgNode("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "report-chart__hatch-line" }));
+    defs.appendChild(pattern);
+    svg.appendChild(defs);
+
+    svg.appendChild(svgNode("path", {
+      d: chartAreaPath(buckets, geom, "capacity"), class: "report-chart__band"
     }));
-  });
-  reportChartLabels(svg, height, geom, line.map(function (b) { return b.label; }));
+    reportAreaAxis(svg, geom, ticks, labels, chartHeight);
+    reportChartMilestones(svg, model.buckets, geom);
+    svg.appendChild(svgNode("path", {
+      d: chartAreaPath(buckets, geom, "alloc"), class: "report-chart__alloc-band"
+    }));
+    var overPath = chartOverPath(buckets, geom);
+    if (overPath) {
+      svg.appendChild(svgNode("path", {
+        d: overPath, class: "report-chart__over", fill: "url(#" + hatchId + ")"
+      }));
+    }
+    svg.appendChild(svgNode("path", {
+      d: chartLinePath(buckets, geom, "capacity"), class: "report-chart__cap"
+    }));
+    svg.appendChild(svgNode("path", {
+      d: chartLinePath(buckets, geom, "alloc"), class: "report-chart__alloc"
+    }));
 
-  // The ruler and its readout: drawn once, shown by a class on the chart while
-  // someone is reading. The readout is a group of its own, kept down in the
-  // plot's left corner by the capacity's baseline - fixed there, so it never
-  // covers the roof it describes and never flickers between two positions. Its
-  // place is set on each showing, from the words' own measured box.
-  var rule = svgNode("line", {
-    class: "report-chart__rule", y1: geom.top, y2: geom.top + geom.plotH
-  });
-  var readout = svgNode("g", { class: "report-chart__readout" });
-  var box = svgNode("rect", { class: "report-chart__readout-box" });
-  var words = svgNode("text", { class: "report-chart__readout-text", x: 6, y: 13 });
-  readout.appendChild(box);
-  readout.appendChild(words);
-  svg.appendChild(rule);
-  svg.appendChild(readout);
+    // The ruler and its readout: drawn once, shown by a class on the chart
+    // while someone is reading. The readout is a group of its own, kept down in
+    // the plot's left corner by the baseline - fixed there, so it never covers
+    // the roof it describes and never flickers between two positions. Its place
+    // is set on each showing, from the words' own measured box.
+    var rule = svgNode("line", {
+      class: "report-chart__rule", y1: geom.top, y2: geom.top + geom.plotH
+    });
+    var readout = svgNode("g", { class: "report-chart__readout" });
+    var box = svgNode("rect", { class: "report-chart__readout-box" });
+    var words = svgNode("text", { class: "report-chart__readout-text", x: 6, y: 13 });
+    readout.appendChild(box);
+    readout.appendChild(words);
+    svg.appendChild(rule);
+    svg.appendChild(readout);
 
-  var index = null;
-  function show(i) {
-    if (i < 0 || i >= line.length) return hide();
-    index = i;
-    var x = chartX(i, geom);
-    rule.setAttribute("x1", x);
-    rule.setAttribute("x2", x);
-    words.textContent = chartReadout(line[i]);
-    // Shown before it is measured: an undisplayed group measures as nothing.
-    svg.classList.add("is-reading");
-    // The box takes the words' own measured size, and the group is placed from
-    // that same box, so a taller or longer reading still sits inside the plot
-    // and clear of the axis labels under its baseline.
-    var paper = chartReadoutBox(words.getBBox());
-    var at = chartReadoutAt(geom, paper);
-    box.setAttribute("x", paper.x);
-    box.setAttribute("y", paper.y);
-    box.setAttribute("width", paper.width);
-    box.setAttribute("height", paper.height);
-    readout.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
-    if (live) live.textContent = words.textContent;
+    var index = null;
+    function show(i) {
+      if (i < 0 || i >= buckets.length) return hide();
+      index = i;
+      var x = chartX(i, geom);
+      rule.setAttribute("x1", x);
+      rule.setAttribute("x2", x);
+      words.textContent = chartReadout(buckets[i]);
+      // Shown before it is measured: an undisplayed group measures as nothing.
+      svg.classList.add("is-reading");
+      var paper = chartReadoutBox(words.getBBox());
+      var at = chartReadoutAt(geom, paper);
+      box.setAttribute("x", paper.x);
+      box.setAttribute("y", paper.y);
+      box.setAttribute("width", paper.width);
+      box.setAttribute("height", paper.height);
+      readout.setAttribute("transform", "translate(" + at.x + " " + at.y + ")");
+      if (live) live.textContent = words.textContent;
+    }
+    function hide() {
+      index = null;
+      svg.classList.remove("is-reading");
+      if (live) live.textContent = "";
+    }
+
+    svg.addEventListener("pointermove", function (ev) {
+      var frame = svg.getBoundingClientRect();
+      if (!frame.width || !frame.height) return;
+      var x = (ev.clientX - frame.left) * (width / frame.width);
+      var y = (ev.clientY - frame.top) * (chartHeight / frame.height);
+      if (!chartInPlot(x, y, geom)) return hide();
+      show(chartNearestIndex(x, geom));
+    });
+    svg.addEventListener("pointerleave", hide);
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", function () { if (index === null && buckets.length) show(0); });
+    svg.addEventListener("keydown", function (ev) {
+      var i = chartKeyIndex(ev.key, index, buckets.length);
+      if (i === null) return;
+      ev.preventDefault();
+      show(i);
+    });
+    host.replaceChildren(svg);
+    drawn = width;
   }
-  function hide() {
-    index = null;
-    svg.classList.remove("is-reading");
-    if (live) live.textContent = "";
+
+  var host = el("div", "report-area__plot");
+  function fit() {
+    var width = Math.round(host.clientWidth);
+    if (width > 0 && width !== drawn) draw(width);
   }
 
-  // A pointer's position arrives in screen pixels and is converted to the
-  // SVG's own units, which is where the geometry lives.
-  svg.addEventListener("pointermove", function (ev) {
-    var frame = svg.getBoundingClientRect();
-    if (!frame.width || !frame.height) return;
-    var x = (ev.clientX - frame.left) * (width / frame.width);
-    var y = (ev.clientY - frame.top) * (height / frame.height);
-    if (!chartInPlot(x, y, geom)) return hide();
-    show(chartNearestIndex(x, geom));
-  });
-  svg.addEventListener("pointerleave", hide);
-  svg.addEventListener("blur", hide);
-  // Focus is an invitation: the keyboard lands on the first bucket's readout
-  // without having to press an arrow to find out the chart can speak.
-  svg.addEventListener("focus", function () { if (index === null && line.length) show(0); });
-  svg.addEventListener("keydown", function (ev) {
-    var i = chartKeyIndex(ev.key, index, line.length);
-    if (i === null) return;
-    // The arrows and the ends are the chart's while it holds focus; the page
-    // must not scroll under them.
-    ev.preventDefault();
-    show(i);
-  });
-  return svg;
+  draw(AREA_CHART.width);
+  if (reportChartResize) {
+    reportChartFits.set(host, fit);
+    reportChartResize.observe(host);
+  } else {
+    window.requestAnimationFrame(fit);
+  }
+  return host;
 }
 
-function reportLegend(items) {
-  var legend = el("div", "report-legend");
-  items.forEach(function (item) {
-    var entry = el("span", "report-legend__item");
-    entry.appendChild(el("span", "report-legend__swatch " + item.swatchClass));
-    entry.appendChild(document.createTextNode(item.label));
-    legend.appendChild(entry);
-  });
-  return legend;
+// One allocation against capacity card: the same bordered area card head,
+// measured-width plot, live region and swatch-and-name legend the report's
+// other charts wear.
+function reportAllocationCard(chart, model) {
+  var card = el("article", "report-card report-area report-allocationcard");
+  card.appendChild(reportTagCardHead({ label: "Capacity vs allocation" }));
+  var body = el("div", "report-area__body");
+  var live = el("p", "report-chart__live");
+  live.setAttribute("role", "status");
+  live.setAttribute("aria-live", "polite");
+  body.appendChild(buildAllocationChart(chart, model, live));
+  body.appendChild(live);
+  body.appendChild(reportAllocationLegend());
+  card.appendChild(body);
+  return card;
 }
 
 /* --- the report page ----------------------------------------------------- */
@@ -6374,19 +6439,19 @@ function reportAreaAxis(svg, geom, ticks, labels, height) {
   });
 }
 
-// The area charts' one resize observer: each chart fits itself to its card's
+// The report charts' one resize observer: each chart fits itself to its card's
 // measured pixel width, and the report's next redraw replaces them all.
-var areaChartFits = new Map();
-var areaChartResize = typeof ResizeObserver === "function" ? new ResizeObserver(function (entries) {
+var reportChartFits = new Map();
+var reportChartResize = typeof ResizeObserver === "function" ? new ResizeObserver(function (entries) {
   entries.forEach(function (entry) {
-    var fit = areaChartFits.get(entry.target);
+    var fit = reportChartFits.get(entry.target);
     if (fit) fit();
   });
 }) : null;
 
-function resetAreaCharts() {
-  if (areaChartResize) areaChartResize.disconnect();
-  areaChartFits.clear();
+function resetReportCharts() {
+  if (reportChartResize) reportChartResize.disconnect();
+  reportChartFits.clear();
 }
 
 // One key block's stacked area chart: absolute stacked FTE-days or allocation
@@ -6498,9 +6563,9 @@ function buildAreaChart(block, bands, model, live, measure, height) {
   }
 
   draw(AREA_CHART.width);
-  if (areaChartResize) {
-    areaChartFits.set(host, fit);
-    areaChartResize.observe(host);
+  if (reportChartResize) {
+    reportChartFits.set(host, fit);
+    reportChartResize.observe(host);
   } else {
     window.requestAnimationFrame(fit);
   }
@@ -6622,24 +6687,38 @@ function reportProjectEmpty(state) {
   return note;
 }
 
-// Allocation against capacity: the line, per bucket, in the view's one card.
+// Allocation against capacity: the four headline figures and the one plot, per
+// bucket, over the People the shared People-tag choice matches. The chart keeps
+// the report's measured-width area-chart language, with capacity as the quiet
+// roof band and allocation as the clear line and soft area beneath it. The
+// shared Keys and Tags chooser takes its own full-width row below the header,
+// sharing its selection with By person and the Tag matrix's People level; a
+// view with no People tags, nothing ticked or no matching person draws its own
+// clear line instead of figures.
 function reportAllocationSection(model) {
-  var section = reportSection(reportViewLabel("allocation"),
-    "Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() +
-    ", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.");
-  var card = el("div", "report-chartcard");
-  // The readout is drawn in the plot's corner, out of the reading order, so the
-  // same words are announced here whenever they change.
-  var live = el("p", "report-chart__live");
-  live.setAttribute("role", "status");
-  live.setAttribute("aria-live", "polite");
-  card.appendChild(buildLineChart(model, live));
-  card.appendChild(live);
-  card.appendChild(reportLegend([
-    { label: "Allocation", swatchClass: "report-legend__swatch--ink" },
-    { label: "Capacity", swatchClass: "report-legend__swatch--band" }
-  ]));
-  section.appendChild(card);
+  var chart = model.allocationChart;
+  var filter = chart.filter;
+  var sub = filter.state === "filtered"
+    ? "Offered capacity is the quiet roof band and allocated work the line beneath it for the people " +
+      "matching the selected tags; the stats above give their period totals, and the ruler reads each " +
+      reportBucketWord() + "'s share and headroom."
+    : "Offered capacity is the quiet roof band and allocated work the line beneath it; the stats above " +
+      "give the plan's period totals, and the ruler reads each " + reportBucketWord() +
+      "'s share and headroom.";
+  var section = reportSection(reportViewLabel("allocation"), sub);
+  var bar = el("div", "report-tagbar");
+  bar.appendChild(reportTagSplit(["people"]));
+  section.appendChild(bar);
+  var body = el("div", "report-allocation");
+  if (filter.offered === 0) {
+    body.appendChild(reportMatrixNoTags("people"));
+  } else if (filter.state === "none-selected" || filter.state === "no-matches") {
+    body.appendChild(reportPersonEmpty(filter.state));
+  } else {
+    body.appendChild(reportAllocationStats(chart.stats));
+    body.appendChild(reportAllocationCard(chart, model));
+  }
+  section.appendChild(body);
   section.appendChild(reportAbsencesNote());
   return section;
 }
@@ -6955,7 +7034,7 @@ function render(opts) {
   // follows each edit.
   if (!(opts && opts.keepPanel)) closePanel(false);
   tl.innerHTML = "";
-  resetAreaCharts();
+  resetReportCharts();
   // The plan's rail holds Projects and is emptied before its list is redrawn.
   // A report's rail holds reports rather than Projects, so it has nothing here.
   if (stackList) stackList.innerHTML = "";

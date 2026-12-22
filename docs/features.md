@@ -2304,7 +2304,11 @@ Display set to `Area` they describe the chart cards, their bands and the ruler
 under that Measure, never table rows or columns. `By person report` is
 Table-only and its subtitle follows its Measure and its People-tag filter state,
 naming the matching People and their totals instead of all People when the
-choice narrows them. When the `By project report` tag choice narrows the rows its
+choice narrows them. `Allocation against capacity` has its own defined subtitle
+for the unfiltered plan and for the people matching the selected tags, naming
+the quiet roof band, the allocation line, the stats strip above and the ruler's
+share and headroom reading, all within the same reserved two-row height so
+filtering never moves the chart. When the `By project report` tag choice narrows the rows its
 subtitles name the matching Projects and the matching stack target instead of
 all delivery Projects and the plan total or plan utilisation, still within the
 same reserved two-row height so filtering never moves the table or chart. The
@@ -2472,8 +2476,15 @@ FTE-days they offer over the period.
   chart's friendly ceiling applied to the share maximum, values past 100% stay
   unclipped, and a no-capacity bucket draws zero-height shares whose readout
   says `no capacity` rather than 0%.
-- `Allocation against capacity` - the chart, one capacity band with the
-  allocation line riding under it, described below.
+- `Allocation against capacity` - the chart report: a compact four-stat
+  headline strip above one measured-width area-card plot in the `By project`
+  plot language, over the People the shared People-tag choice matches. The
+  capacity offered is the quiet roof band, what is allocated a clear line over a
+  soft area beneath it, and anything allocated past the roof a signal hatch so
+  over-allocation is visible without clipping its values. Its heading keeps
+  `Allocation against capacity`; it draws no Measure or Display control and
+  never splits By person. Its People-tag chooser, stats, empty states, ruler and
+  laptop fit are described under [the chart and its ruler](#the-chart-and-its-ruler).
 - `Tag catalog` - the first report that is not a time series, with a
   compact Rows control (`By tag` / `By record`) at the top-right of the report
   header, top-aligned with the title and right-aligned with the content edge,
@@ -2765,8 +2776,9 @@ exact figures while the POC is evaluated.
 
 **Where the controls are.** The report page's rail, headed `Reports`, lists the
 six reports; the chips
-in the tag reports and in `By project report`'s, `By person report`'s and the
-`Tag matrix report`'s full-width chooser rows are the choice; the Measure
+in the tag reports and in `By project report`'s, `By person report`'s,
+`Allocation against capacity`'s and the `Tag matrix report`'s full-width chooser
+rows are the choice; the Measure
 controls (`FTE-days` / `Allocation`) at the top-right of the `By project
 report`, `By person report` and `By tag report` headers choose that report's
 Measure; the Display controls (`Table` / `Area`) beside Measure on `By project
@@ -2775,10 +2787,12 @@ is Table-only); the Rows control (`By tag` / `By record`) at the top-right of
 the `Tag catalog report` header chooses its Rows; the Level control (`People` /
 `Projects` / `Assignments`) at the top-right of the `Tag matrix report` header
 chooses its Level; and each report remembers its own report settings. In `By
-project report`, `By person report`, `By tag report`, both `Tag catalog report`
-Rows and the `Tag matrix report` the Keys and Tags chooser sits below the header
-on its own full-width row, with its Tags chips in the bounded three-row vertical
-scrollport.
+project report`, `By person report`, `By tag report`, `Allocation against
+capacity`, both `Tag catalog report` Rows and the `Tag matrix report` the Keys
+and Tags chooser sits below the header on its own full-width row, with its Tags
+chips in the bounded three-row vertical scrollport. `Allocation against
+capacity` offers People tags and reads and writes the same stored People-tag
+choice as `By person report` and the `Tag matrix report`'s People level.
 
 ## The report's time buckets
 
@@ -2807,19 +2821,57 @@ the top bar. On the report they set the report's level, not the grid's.
 
 ## The chart and its ruler
 
-`Allocation against capacity` is one chart: the capacity the plan offers, as a
-quiet band whose solid top edge is the roof, and what is allocated, as a line
-riding under it. Its vertical scale stops at the smallest friendly step above
-the largest value - whole multiples such as 1, 1.25, 1.5, 2 and 2.5 times a power
-of ten - so a plan's figures divide into readable ticks rather than into
-whatever the maximum happens to be.
+`Allocation against capacity` is one chart report drawn in the `By project`
+plot language: a bordered report card whose head names `Capacity vs allocation`,
+an SVG drawn at the card's measured width in CSS pixels (so one viewBox unit is
+one CSS pixel and the plot's type keeps the app's size), friendly whole-number
+y ticks and grid, sparse bucket labels, a swatch-and-name legend naming
+`Allocation` and `Capacity`, and the shared ruler, readout and live region. The
+capacity offered is the quiet roof band under a solid edge; what is allocated is
+a clear line over a soft ink area beneath it. Its vertical scale stops at the
+smallest friendly step above the largest value of either series - whole
+multiples such as 1, 1.25, 1.5, 2 and 2.5 times a power of ten - so a plan's
+figures divide into readable ticks and an over-allocated value stays unclipped.
+Where allocation exceeds the roof in a bucket, the over-capacity portion above
+the roof is drawn in the signal treatment (a signal hatch over a soft signal
+wash), so over-allocation is visible and values remain readable.
+
+Above the chart sits a compact four-stat headline strip: `Allocated` in
+FTE-days, `Offered capacity` in FTE-days, `Utilisation` as a whole percentage and
+`Headroom` in FTE-days, offered minus allocated. The stats follow the report
+Filter and the matching People; a period with no offered capacity shows a dash
+for Utilisation rather than dividing by zero (never `Infinity` or `NaN`), and a
+negative Headroom shows the over amount with the signal treatment the report's
+over-allocation marks wear. The strip folds to two pairs on a narrow report, and
+the strip, chooser and chart fit a standard laptop viewport at 1280x720 and
+1366x768 without the report scrolling vertically.
+
+The shared Keys and Tags chooser takes its own full-width row below the report
+header, told to offer People tags (the team, function and skill keys People
+carry), with its Tags chips in the bounded three-row scrollport while the Keys
+row stays fixed. It reads and writes the same stored People-tag choice as `By
+person report` and the `Tag matrix report`'s People level. The selection is an
+allow-list over whole People: with every offered People tag selected every
+Person shows, including untagged ones; otherwise a Person matches when carrying
+at least one selected tag identity, with tag weights ignored, and a matching
+Person stays whole. Both offered capacity and allocated FTE-days are recomputed
+from the matching People - capacity per bucket from their offered FTE-days and
+allocation from their assigned FTE-days - and the report Filter, Show archived
+and the absence exclusions apply as in every report. A view offering no People
+tags draws `No people tags in this report.`; tags offered but none selected
+draws `Nothing is selected yet - tick the tags the people should match.`; a
+selection matching no Person the Filter leaves draws `No people match the
+selected tags.` Instead of stats and chart, each of those states draws its clear
+line, and the report keeps `Absences are left out.` when figures are shown.
 
 The [ruler](../GLOSSARY.md#ruler) is how the chart answers a question. It snaps
 to the nearest bucket's centre and states that bucket's own figures in a readout
 fixed in the plot's bottom-left corner - the bucket's label, allocated over
-capacity in FTE-days, and the share - so a reading never depends on estimating
-from the picture. A bucket that offers no capacity says `no capacity` rather than
-dividing by zero.
+capacity in FTE-days, the utilisation share, and the free capacity or
+over-allocation named in FTE-days (`51.6 FTE-days free` or `12.0 FTE-days over`)
+- so a reading never depends on estimating from the picture. A bucket that
+offers no capacity says `no capacity` rather than dividing by zero, a percentage
+or a free/over amount.
 
 The ruler follows the pointer while it is inside the plot and disappears when the
 pointer leaves. The chart is also focusable: focus opens the first bucket's
@@ -2828,19 +2880,21 @@ the ends. When the Milestones switch is on, each visible Milestone is a vertical
 rule at its own date, in its own colour, under the data ink and under the
 readout's paper so the figure stays legible over it.
 
-The `Area` Display charts of `By tag report` use the same focusable ruler and readout
-language, one chart per key, under either measure. The ruler snaps to each
-chart's nearest bucket and states that bucket's label and the key's total there
-- stacked FTE-days under FTE-days, or the key's share of offered capacity as a
-percentage under Allocation, where a bucket with no capacity says `no capacity`
-instead of 0%. While the pointer is over a band it also states that band's label
-and its own FTE-days or percentage share. The keyboard walks the buckets and
-states the key's total, and the readout is put away when the pointer leaves or
-the chart loses focus.
+The `Area` Display charts of `By tag report` and `By project report` use the
+same focusable ruler and readout language, one chart per key (or one stacked
+project chart), under either measure. The ruler snaps to each chart's nearest
+bucket and states that bucket's label and the key's total there - stacked
+FTE-days under FTE-days, or the key's share of offered capacity as a percentage
+under Allocation, where a bucket with no capacity says `no capacity` instead of
+0%. While the pointer is over a band it also states that band's label and its own
+FTE-days or percentage share. The keyboard walks the buckets and states the
+key's total, and the readout is put away when the pointer leaves or the chart
+loses focus.
 
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is
-`Options` then `Milestones`.
+`Options` then `Milestones`. The `Allocation against capacity` report's People
+tags are the chips in its full-width Keys and Tags chooser below its header.
 
 ## Keyboard shortcuts
 
@@ -2944,5 +2998,5 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
+| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. On `Allocation against capacity` the readout states the bucket's allocated and capacity FTE-days, share and free or over FTE-days, and a no-capacity bucket says `no capacity`. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |

@@ -2,10 +2,11 @@
  * The report's one chart: the rules it is drawn by, kept here rather than in
  * the browser so `node --test` reads the same source the chart draws with.
  *
- * Two series per bucket. The capacity the plan offers is a quiet band whose
- * solid top edge is the roof; what is allocated is a line riding under it. The
- * band is painted first and the line over it, so the eye lands on the
- * allocation.
+ * Two series per bucket. The capacity offered is a quiet roof band whose solid
+ * top edge is the roof; what is allocated is a clear line over a soft area
+ * beneath it. The soft area is painted under the roof line, and whatever is
+ * allocated past the roof is a separate signal hatch above it, unclipped on a
+ * scale that reaches the largest value either series takes.
  *
  * The ruler is the chart's answer to the pointer and to the keyboard. It snaps
  * to the nearest bucket's centre and states that bucket's own figures, so a
@@ -73,36 +74,109 @@ export function chartNearestIndex(x, geom) {
   return Math.min(Math.max(index, 0), geom.count - 1);
 }
 
+// The x positions a series is drawn through: one per bucket centre, or a
+// narrow column either side of the centre for a single-bucket chart so its one
+// point still has a visible width rather than collapsing to a line.
+function bucketXs(count, geom) {
+  if (count === 1) {
+    return [geom.left + geom.bw / 4, geom.left + (geom.bw * 3) / 4];
+  }
+  const xs = [];
+  for (let i = 0; i < count; i++) xs.push(chartX(i, geom));
+  return xs;
+}
+
 // One series as a polyline through the bucket centres: the allocation line, and
 // the capacity's own top edge.
 export function chartLinePath(buckets, geom, key) {
   if (!buckets.length) return "";
+  if (buckets.length === 1) {
+    const xs = bucketXs(1, geom);
+    const y = chartY(buckets[0][key], geom);
+    return "M" + xs[0] + " " + y + " L" + xs[1] + " " + y;
+  }
   return buckets.map(function (bucket, i) {
     return (i === 0 ? "M" : "L") + chartX(i, geom) + " " + chartY(bucket[key], geom);
   }).join(" ");
 }
 
-// The capacity as the area between its line and the baseline, closed along the
-// bottom edge: the band the allocation line rides against.
-export function chartBandPath(buckets, geom) {
+// One series as the area between its line and the baseline, closed along the
+// bottom edge: the capacity roof band, or the allocation's soft area beneath
+// its line.
+export function chartAreaPath(buckets, geom, key) {
   if (!buckets.length) return "";
   const base = geom.top + geom.plotH;
-  const first = chartX(0, geom);
-  const last = chartX(buckets.length - 1, geom);
-  const top = chartLinePath(buckets, geom, "capacity");
-  return top + " L" + last + " " + base + " L" + first + " " + base + " Z";
+  const xs = bucketXs(buckets.length, geom);
+  const points = [];
+  if (buckets.length === 1) {
+    const y = chartY(buckets[0][key], geom);
+    points.push([xs[0], y], [xs[1], y], [xs[1], base], [xs[0], base]);
+  } else {
+    buckets.forEach(function (bucket, i) {
+      points.push([xs[i], chartY(bucket[key], geom)]);
+    });
+    points.push([xs[xs.length - 1], base], [xs[0], base]);
+  }
+  return points.map(function (point, i) {
+    return (i === 0 ? "M" : "L") + point[0] + " " + point[1];
+  }).join(" ") + " Z";
+}
+
+// The portion of allocation that stands above the capacity roof: the area
+// between the roof and the allocation line where allocation is over, and
+// nothing where it is not. Every non-over bucket collapses onto the roof, so
+// the mark only ever rises above capacity and never fills the free space
+// beneath it. A bucket with no offerings has its roof on the baseline, so an
+// allocation there still reads as over it.
+export function chartOverPath(buckets, geom) {
+  if (!buckets.length) return "";
+  const over = buckets.map(function (bucket) {
+    return bucket.alloc > bucket.capacity + 1e-9;
+  });
+  if (!over.some(Boolean)) return "";
+  const xs = bucketXs(buckets.length, geom);
+  if (buckets.length === 1) {
+    const bucket = buckets[0];
+    const top = chartY(bucket.alloc, geom);
+    const bottom = chartY(bucket.capacity, geom);
+    return "M" + xs[0] + " " + top + " L" + xs[1] + " " + top +
+      " L" + xs[1] + " " + bottom + " L" + xs[0] + " " + bottom + " Z";
+  }
+  const points = [];
+  buckets.forEach(function (bucket, i) {
+    points.push([xs[i], chartY(over[i] ? bucket.alloc : bucket.capacity, geom)]);
+  });
+  for (let i = buckets.length - 1; i >= 0; i--) {
+    points.push([xs[i], chartY(buckets[i].capacity, geom)]);
+  }
+  return points.map(function (point, i) {
+    return (i === 0 ? "M" : "L") + point[0] + " " + point[1];
+  }).join(" ") + " Z";
+}
+
+// A figure as the chart writes one: one decimal, whole numbers included, so a
+// capacity of zero reads `0.0` rather than a missing figure.
+export function chartFigure(value) {
+  return typeof value === "number" && isFinite(value)
+    ? (Math.round(value * 10) / 10).toFixed(1)
+    : "-";
 }
 
 // One bucket's reading, as the ruler states it: the bucket's own label as the
-// axis writes it, the allocated and capacity figures as a slash-separated pair
-// and the share after them. A bucket the plan offers no capacity in has no
-// share to divide, and says so instead of claiming 0% or an infinity.
+// axis writes it, allocated over capacity in FTE-days, the utilisation share,
+// and the free capacity or the over-allocation named in FTE-days. A bucket the
+// plan offers no capacity in has no share to divide and no headroom to claim,
+// and says `no capacity` instead of a percentage, an infinity or a free figure.
 export function chartReadout(bucket) {
-  const allocated = Math.round(bucket.alloc);
-  const capacity = Math.round(bucket.capacity);
-  const figures = bucket.label + ": " + allocated + "/" + capacity + " FTE-days";
+  const figures = bucket.label + ": " + chartFigure(bucket.alloc) + " / " +
+    chartFigure(bucket.capacity) + " FTE-days";
   if (!(bucket.capacity > 0)) return figures + " \u00b7 no capacity";
-  return figures + " \u00b7 " + Math.round((bucket.alloc / bucket.capacity) * 100) + "%";
+  const share = Math.round((bucket.alloc / bucket.capacity) * 100);
+  const headroom = bucket.capacity - bucket.alloc;
+  const side = headroom < -1e-9
+    ? chartFigure(-headroom) + " FTE-days over"
+    : chartFigure(Math.max(headroom, 0)) + " FTE-days free";
+  return figures + " \u00b7 " + share + "% \u00b7 " + side;
 }
 
 // The paper under the readout's words: the ink `getBBox` measures plus a small

@@ -34,6 +34,10 @@
  *     what each person offers in the same stretch, so 100% is that person's own
  *     ceiling. A bucket they offer nothing in has no share at all, and reads as
  *     null.
+ *   - Allocation against capacity draws the matching People's offered capacity
+ *     and allocated FTE-days per bucket under the shared People-tag choice,
+ *     with the period's four headline stats, so filtering recomputes both
+ *     series together and the report Filter and absence exclusions apply.
  *   - The By tag view's Allocation measure reads the same selected tag blocks
  *     over the capacity the whole plan offers in the same stretch. One
  *     denominator for every row, so a key's subtotal is that dimension's share
@@ -1420,6 +1424,48 @@ export function reportContent(view, plan, options) {
     };
   });
 
+  // --- Allocation against capacity, over the matching People ----------------
+  //
+  // The shared People-tag choice is an allow-list over whole People, so both
+  // sides of this report follow it: the offered capacity in each bucket is the
+  // matching People's offers, and what is allocated is their assigned work.
+  // The report Filter already narrowed the view, and absences are out of both
+  // sides through the same working-day rule every other figure uses. A bucket
+  // with no offered capacity has no share, and the period's utilisation is
+  // null rather than an infinity; headroom stays offered less allocated, and
+  // when it is negative it is the over-allocation its own magnitude states.
+  const capacityView = buckets.map(function (b, i) {
+    const allocated = shownPersonBuckets[i];
+    const capacity = shownPersonOfferedCells[i];
+    const over = allocated > capacity + 1e-9;
+    return {
+      key: b.key,
+      label: b.label,
+      alloc: allocated,
+      capacity: capacity,
+      share: capacity > 0 ? allocated / capacity : null,
+      headroom: capacity - allocated,
+      over: over
+    };
+  });
+  const allocationChart = {
+    buckets: capacityView,
+    stats: {
+      allocated: shownPersonTotal,
+      offered: shownPersonOffered,
+      utilisation: shownPersonOffered > 0 ? shownPersonTotal / shownPersonOffered : null,
+      headroom: shownPersonOffered - shownPersonTotal,
+      over: shownPersonTotal > shownPersonOffered + 1e-9
+    },
+    filter: {
+      active: personFilter.active,
+      state: personFilter.state,
+      offered: personFilter.offered,
+      selected: personFilter.selected,
+      matching: shownPersonRows.length
+    }
+  };
+
   return {
     buckets: buckets,
     planTotal: planTotal,
@@ -1490,6 +1536,10 @@ export function reportContent(view, plan, options) {
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,
     // Allocation against capacity, per bucket: the report's one chart.
-    chart: chart
+    chart: chart,
+    // Allocation against capacity as the report draws it: the matching
+    // People's allocation and offer per bucket, the period's headline stats,
+    // and the People-tag filter state.
+    allocationChart: allocationChart
   };
 }

@@ -230,6 +230,33 @@ test("the feature reference documents the reports under their Reports heading", 
   }
 });
 
+test("the help documents the Allocation against capacity stats, People filter and readout", () => {
+  const sections = helpSections(FEATURES);
+  const reports = sections.find((section) => section.title === "The reports");
+  const reportsText = reports.lines.join("\n");
+  assert.match(reportsText, /four-stat\s+headline strip/);
+  assert.match(reportsText, /People-tag choice/);
+  assert.match(reportsText, /signal hatch/);
+  const chart = sections.find((section) => section.title === "The chart and its ruler");
+  assert.ok(chart, "the feature reference has no The chart and its ruler section");
+  const chartText = chart.lines.join("\n").replace(/\s+/g, " ");
+  for (const phrase of ["Allocated", "Offered capacity", "Utilisation", "Headroom",
+    "No people tags in this report.", "Nothing is selected yet - tick the tags the people should match.",
+    "No people match the selected tags.", "51.6 FTE-days free", "12.0 FTE-days over",
+    "no capacity", "Absences are left out."]) {
+    assert.ok(chartText.includes(phrase), "the chart section does not mention " + phrase);
+  }
+  // The glossary's Ruler and Tag split carry the report's own readings.
+  const ruler = helpSections(GLOSSARY).find((section) => section.title === "Ruler");
+  assert.ok(ruler && ruler.lines.join("\n").includes("FTE-days free") &&
+    ruler.lines.join("\n").includes("FTE-days over") &&
+    ruler.lines.join("\n").includes("no capacity"), "the Ruler term does not state the allocation readout");
+  const split = helpSections(GLOSSARY).find((section) => section.title === "Tag split");
+  assert.ok(split && split.lines.join("\n").includes("Allocation against capacity") &&
+    split.lines.join("\n").includes("No people tags in this report."),
+    "the Tag split term does not state the allocation report's People-tag choice");
+});
+
 test("no two sections of one document claim the same anchor", () => {
   for (const entry of HELP_DOCUMENTS) {
     const anchors = helpAnchors(read(entry.key));

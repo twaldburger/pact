@@ -299,10 +299,9 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   const calls = {
     byPerson: 'reportSection(reportViewHeading("by-person", measure), sub, reportPersonControls())',
 
-    // The bucket stays the report's own zoom word, not a fixed "month".
-    allocation: 'reportSection(reportViewLabel("allocation"), ' +
-      '"Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() + ' +
-      '", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.")',
+    // The chart's subtitle names the roof band, the allocation line, the
+    // stats and the ruler, and follows whether the People-tag choice narrows it.
+    allocation: 'reportSection(reportViewLabel("allocation"), sub)',
     // The catalogue's own sentence follows its mode: By tag names what a row
     // is and what a dash means, By record names what a record row lists.
     tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), sub, reportCatalogControls())',
@@ -331,6 +330,21 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   assert.match(personSub, /Total is the matching rows' FTE-days, Of plan is those days over the plan's total/);
   assert.match(personSub, /One row per person, their FTE-days in each/);
   assert.match(personSub, /Of offer is their FTE-days against the FTE-days they offer over the period/);
+  // Allocation against capacity has a defined sentence for the unfiltered
+  // plan and for the matching People, describing the roof band, the allocation
+  // line, the stats and the ruler, with the bucket word from the zoom.
+  const allocationSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportAllocationSection"));
+  assert.match(allocationSub, /var chart = model\.allocationChart;/);
+  assert.match(allocationSub, /var filter = chart\.filter;/);
+  assert.match(allocationSub, /Offered capacity is the quiet roof band and allocated work the line beneath it for the people/);
+  assert.match(allocationSub, /the stats above give their period totals, and the ruler reads each/);
+  assert.match(allocationSub, /Offered capacity is the quiet roof band and allocated work the line beneath it; the stats above/);
+  assert.match(allocationSub, /give the plan's period totals, and the ruler reads each/);
+  assert.match(allocationSub, /bar\.appendChild\(reportTagSplit\(\["people"\]\)\);/);
+  assert.match(allocationSub, /if \(filter\.offered === 0\) \{\s*body\.appendChild\(reportMatrixNoTags\("people"\)\);/);
+  assert.match(allocationSub, /body\.appendChild\(reportPersonEmpty\(filter\.state\)\);/);
+  assert.match(allocationSub, /body\.appendChild\(reportAllocationStats\(chart\.stats\)\);/);
+  assert.match(allocationSub, /body\.appendChild\(reportAllocationCard\(chart, model\)\);/);
   // The merged By project page carries a subtitle per mode and measure under its
   // dynamic heading: the compact table in Table mode, the one stacked chart in
   // Area mode, never borrowing the table's wording in Area mode.
@@ -378,7 +392,7 @@ test("the line under the content says absences are left out, on the views it is 
     reportProjectSection: "section.appendChild(table)",
     reportPersonSection: "reportTable(headers, rows",
     reportTagSection: "reportTagTableCards(model, split, headers, measure)",
-    reportAllocationSection: "appendChild(card)",
+    reportAllocationSection: "body.appendChild(reportAllocationCard(chart, model))",
     reportCatalogSection: "reportTable(headers, rows, \"catalog\")"
   };
   Object.keys(figures).forEach((name) => {
@@ -566,7 +580,7 @@ test("every report view passes a defined subtitle to reportSection", () => {
     reportProjectSection: /reportSection\(reportViewHeading\("by-project", measure\), sub, reportProjectControls\(\)\);/,
     reportPersonSection: /reportSection\(reportViewHeading\("by-person", measure\), sub, reportPersonControls\(\)\);/,
     reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\);/,
-    reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
+    reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\), sub\);/,
     reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\);/,
     reportTagMatrixSection: /reportSection\(reportViewHeading\("tag-matrix", null, level\), sub,\s*reportMatrixControls\(\)\);/
   };
@@ -1582,7 +1596,7 @@ test("the chart and the grid read one stored Milestones switch", () => {
   const body = drawn.slice(0, drawn.indexOf("\n}\n"));
   assert.match(body, /return milestoneRules && milestoneMarkList\.length > 0;/);
   const chart = APP.slice(APP.indexOf("function reportChartMilestones("),
-    APP.indexOf("function reportChartAxis("));
+    APP.indexOf("function reportAllocationLegend("));
   assert.match(chart, /milestoneMarkList, milestonesDrawn\(\)/);
 });
 

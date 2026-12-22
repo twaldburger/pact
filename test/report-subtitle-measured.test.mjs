@@ -170,7 +170,7 @@ async function noteLayout(browser) {
 }
 
 const SINGLE_VIEWS = [
-  ["Allocation against capacity", "Allocation against capacity", ".report-chartcard"],
+  ["Allocation against capacity", "Allocation against capacity", ".report-allocation"],
   ["Tag catalog", "Tag catalog", ".report-tablewrap"],
   ["Tag matrix", "Tags by person", ".report__note"]
 ];
