@@ -177,6 +177,11 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
             svg: !!(button && button.querySelector('svg')),
             opacity: button ? getComputedStyle(button).opacity : null,
             pointerEvents: button ? getComputedStyle(button).pointerEvents : null,
+            color: button ? getComputedStyle(button).color : null,
+            keyColor: key ? getComputedStyle(key).color : null,
+            backgroundColor: button ? getComputedStyle(button).backgroundColor : null,
+            borderTopWidth: button ? getComputedStyle(button).borderTopWidth : null,
+            borderTopStyle: button ? getComputedStyle(button).borderTopStyle : null,
             keyRect: rect(key),
             headRect: rect(head),
             buttonRect: button ? rect(button) : null
@@ -193,6 +198,10 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
       assert.equal(card.svg, true, card.key + " copy icon is missing");
       assert.equal(card.opacity, "0", card.key + " copy icon is visible before hover or focus");
       assert.equal(card.pointerEvents, "none", card.key + " hidden copy icon catches the pointer");
+      assert.equal(card.color, card.keyColor, card.key + " copy icon colour does not match the plot title");
+      assert.equal(card.backgroundColor, "rgba(0, 0, 0, 0)", card.key + " copy icon has a filled background");
+      assert.equal(card.borderTopWidth, "0px", card.key + " copy icon has a border");
+      assert.equal(card.borderTopStyle, "none", card.key + " copy icon has a border style");
       assert.ok(card.buttonRect.right <= card.headRect.right + 0.5, card.key + " copy icon is not at the head's right");
       assert.ok(card.buttonRect.left >= card.keyRect.right - 0.5, card.key + " copy icon overlaps the key");
     });
@@ -216,12 +225,19 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
       return {
         opacity: getComputedStyle(button).opacity,
         pointerEvents: getComputedStyle(button).pointerEvents,
+        color: getComputedStyle(button).color,
+        keyColor: getComputedStyle(key).color,
+        backgroundColor: getComputedStyle(button).backgroundColor,
+        borderTopWidth: getComputedStyle(button).borderTopWidth,
         keyRect: rect(key),
         headRect: rect(card.querySelector('.report-card__head'))
       };
     })()`);
     assert.equal(hovered.opacity, "1");
     assert.equal(hovered.pointerEvents, "auto");
+    assert.equal(hovered.color, hovered.keyColor, "the hovered copy icon does not match the plot title colour");
+    assert.equal(hovered.backgroundColor, "rgba(0, 0, 0, 0)", "the hovered copy icon gained a filled background");
+    assert.equal(hovered.borderTopWidth, "0px", "the hovered copy icon gained a border");
     assert.deepEqual(hovered.keyRect, {
       left: first.keyRect.left, right: first.keyRect.right,
       top: first.keyRect.top, bottom: first.keyRect.bottom
