@@ -1416,3 +1416,29 @@ test("the flat linked-items rows keep three Project and four Assignment columns,
   assert.ok(orderRule, "the n/m column has no rule of its own");
   assert.equal(declared(orderRule.body, "font-variant-numeric"), "tabular-nums");
 });
+
+test("the plot copy control is a borderless icon in the plot key's colour with a keyboard focus ring", () => {
+  const copyRules = cssRules(STYLE).filter((rule) => selectorsOf(rule).includes(".report-plot-copy") &&
+    !selectorsOf(rule).some((selector) => selector.includes(":") || selector.includes(" ")));
+  assert.equal(copyRules.length, 1, "the plot copy control does not have one base rule");
+  const copy = copyRules[0];
+  assert.equal(declared(copy.body, "border"), "0", "the plot copy icon still draws a border");
+  assert.equal(declared(copy.body, "background"), "transparent", "the plot copy icon is not backgroundless");
+  assert.equal(declared(copy.body, "width"), "26px");
+  assert.equal(declared(copy.body, "height"), "26px");
+  const key = cssRules(STYLE).find((rule) => selectorsOf(rule).includes(".report-card__key"));
+  assert.ok(key, "the plot card key has no rule");
+  assert.equal(declared(copy.body, "color"), declared(key.body, "color"),
+    "the plot copy icon and plot card key do not share a colour");
+  for (const hover of cssRules(STYLE).filter((rule) => selectorsOf(rule).includes(".report-plot-copy:hover"))) {
+    for (const property of ["border", "border-color", "background", "color"]) {
+      assert.equal(declared(hover.body, property), null,
+        "the hovered plot copy icon paints " + property);
+    }
+  }
+  const focus = cssRules(STYLE).find((rule) =>
+    selectorsOf(rule).includes(".report-plot-copy:focus-visible") && declared(rule.body, "outline"));
+  assert.ok(focus, "the plot copy icon lost its keyboard focus ring");
+  assert.equal(declared(focus.body, "outline"), "2px solid var(--ink)");
+  assert.equal(declared(focus.body, "outline-offset"), "2px");
+});

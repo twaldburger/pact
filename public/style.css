@@ -1710,9 +1710,11 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* A plot card's quiet copy control at the head's top-right: overlaid so
-   revealing it never moves the key or changes the head height, and shown only
-   while the head area is hovered or keyboard focus is inside it. It stays a
-   focusable native button while hidden so the keyboard can reach it. */
+   revealing it never moves the key or changes the head height; borderless and
+   backgroundless so it reads as a quiet icon beside the key, carrying the key's
+   colour, and shown only while the head area is hovered or keyboard focus is
+   inside it. It stays a focusable native button while hidden so the keyboard
+   can reach it. */
 .report-plot-copy {
   appearance: none;
   position: absolute;
@@ -1726,9 +1728,8 @@ h1, h2, h3, p { margin: 0; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--canvas);
+  border: 0;
+  background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
   opacity: 0;
@@ -1740,11 +1741,6 @@ h1, h2, h3, p { margin: 0; }
 .report-plot-copy:focus-visible {
   opacity: 1;
   pointer-events: auto;
-}
-.report-plot-copy:hover {
-  color: var(--ink);
-  border-color: var(--rule-strong);
-  background: var(--off);
 }
 .report-plot-copy:focus-visible {
   outline: 2px solid var(--ink);
