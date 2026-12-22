@@ -103,6 +103,17 @@ function plural(n, word) {
   return n + " " + word + (Math.abs(n) === 1 ? "" : "s");
 }
 
+/* The confirmation a group copy or paste speaks in its toast. */
+export function groupCopyNotice(count) {
+  const n = Math.max(0, round(count));
+  return n === 0 ? "Copied" : "Copied " + plural(n, "Assignment");
+}
+
+export function groupPasteNotice(count) {
+  const n = Math.max(0, round(count));
+  return n === 0 ? "Pasted" : "Pasted " + plural(n, "Assignment");
+}
+
 /* The readout a group drag carries beside the pointer. */
 export function groupMoveReadout(count, dayDelta, rowDelta) {
   const parts = [plural(count, "Assignment")];

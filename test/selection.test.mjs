@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { clampGroupDelta, placeGroup, groupMoveReadout } from "../public/lib/selection.mjs";
+import { clampGroupDelta, placeGroup, groupMoveReadout, groupCopyNotice, groupPasteNotice } from "../public/lib/selection.mjs";
 import {
   ASSIGNMENT_GROUP,
   GRID,
@@ -78,6 +78,14 @@ test("the group move readout names the count, days and rows", () => {
   assert.equal(groupMoveReadout(1, 0, 0), "1 Assignment");
   assert.equal(groupMoveReadout(3, 2, -1), "3 Assignments \u00b7 +2 days \u00b7 -1 row");
   assert.equal(groupMoveReadout(2, 0, 1), "2 Assignments \u00b7 +1 row");
+});
+
+test("the group copy and paste notices name the count", () => {
+  assert.equal(groupCopyNotice(1), "Copied 1 Assignment");
+  assert.equal(groupCopyNotice(3), "Copied 3 Assignments");
+  assert.equal(groupCopyNotice(0), "Copied");
+  assert.equal(groupPasteNotice(2), "Pasted 2 Assignments");
+  assert.equal(groupPasteNotice(1), "Pasted 1 Assignment");
 });
 
 /* --- group paste placement ------------------------------------------------ */
@@ -221,17 +229,23 @@ test("view changes, Undo and Redo clear the selection", () => {
   assert.match(APP, /var next = stepGridSpacing\(gridSpacing\[zoom\], delta\);\n\s+if \(next === null\) return;\n\s+clearSelection\(\);/);
 });
 
-test("the selection visuals are distinct from hover, focus and archived", () => {
-  const selected = STYLE.match(/\.blk\.is-multi-selected\s*\{([^}]*)\}/);
-  assert.ok(selected, "the selected block rule is missing");
-  assert.match(selected[1], /outline:\s*2px solid var\(--ink\)/);
-  assert.match(selected[1], /box-shadow:/);
+test("the selection visuals share the single outline and stay distinct from hover, focus and archived", () => {
+  const selected = STYLE.match(/\.blk\.is-selected,\s*\.blk\.is-multi-selected\s*\{([^}]*)\}/);
+  assert.ok(selected, "the shared selected block rule is missing");
+  assert.match(selected[1], /outline:\s*1px solid var\(--ink\)/);
+  assert.match(selected[1], /outline-offset:\s*2px/);
+  assert.equal(selected[1].includes("box-shadow"), false, "the selection must not add a halo");
+  assert.equal(selected[1].includes("z-index"), false, "the selection must not elevate blocks");
+  assert.equal(STYLE.includes(".blk.is-archived.is-multi-selected"), false,
+    "archived selections must keep the archived dashed outline like single selection");
   const hover = STYLE.match(/\.blk:hover,\s*\.blk:focus-visible\s*\{([^}]*)\}/);
   assert.ok(hover, "the hover/focus rule is missing");
   assert.equal(hover[1].includes("outline"), false, "hover/focus must not draw the selection ring");
   const archived = STYLE.match(/\.blk\.is-archived\s*\{([^}]*)\}/);
   assert.ok(archived, "the archived block rule is missing");
   assert.match(archived[1], /outline:\s*1px dashed/);
+  assert.ok(STYLE.indexOf(".blk.is-archived {") > STYLE.indexOf(".blk.is-selected,"),
+    "the archived rule must follow the selection outline so both selection kinds draw it dashed");
   assert.match(STYLE, /\.box-select\s*\{[\s\S]*pointer-events:\s*none;/);
   assert.match(STYLE, /\.selection-pill\s*\{[\s\S]*position:\s*absolute;/);
   assert.match(STYLE, /\.selection-pill\[hidden\]\s*\{\s*display:\s*none;/);
@@ -241,9 +255,11 @@ test("the documents describe selection, its keys and its clearing", () => {
   const prose = FEATURES.replace(/\s+/g, " ");
   assert.match(prose, /## Selecting Assignments/);
   assert.match(prose, /Shift-click toggles an Assignment in or out of the selection/);
-  assert.match(prose, /solid two-pixel ink ring with a halo/);
+  assert.match(prose, /thin solid one-pixel ink outline/);
   assert.match(prose, /whole group stops at the edge/);
   assert.match(prose, /Deleted 3 Assignments/);
+  assert.match(prose, /Copied 3 Assignments/);
+  assert.match(prose, /Pasted 3 Assignments/);
   assert.match(prose, /archived Assignments are skipped/);
   assert.match(prose, /`Shift\+Space` or `Shift\+Enter`/);
   assert.match(prose, /Clears the Assignment selection/);

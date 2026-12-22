@@ -2786,7 +2786,11 @@ h1, h2, h3, p { margin: 0; }
   background: color-mix(in srgb, var(--block-label) 35%, transparent);
 }
 
-.blk.is-selected {
+/* The one selected look: a block focused by its open panel and a block in the
+   Assignment selection wear the same thin ink outline, so a group reads as a
+   set of ordinarily selected blocks rather than a heavier second style. */
+.blk.is-selected,
+.blk.is-multi-selected {
   outline: 1px solid var(--ink);
   outline-offset: 2px;
 }
@@ -2848,22 +2852,8 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 2px;
 }
 
-/* A selected Assignment carries a stronger solid ink ring and halo than the
-   single focused block's thin outline, distinct from the hover lift (which
-   changes only the fill) and from the archived block's dashed rule. */
-.blk.is-multi-selected {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 12%, transparent);
-  z-index: 5;
-}
-
-.blk.is-archived.is-multi-selected {
-  outline-style: solid;
-}
-
-/* The group in flight keeps its solid ring's weight but dashed while the
-   pointer moves it, before the one write lands. */
+/* The group in flight keeps the selected outline's place but dashes it while
+   the pointer moves it, before the one write lands. */
 .blk.is-multi-moving {
   outline-style: dashed;
   z-index: 6;

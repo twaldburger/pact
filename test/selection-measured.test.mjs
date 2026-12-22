@@ -97,6 +97,19 @@ async function waitFor(check, failure, tries = 100) {
   throw new Error(failure);
 }
 
+// Deliver a real Ctrl+<key> through the DevTools input pipeline, as a person's
+// keyboard does, rather than a synthetic KeyboardEvent dispatched by script.
+async function pressControl(browser, key) {
+  const code = "Key" + key.toUpperCase();
+  const vk = key.toUpperCase().charCodeAt(0);
+  const base = {
+    modifiers: 2, key: key, code: code,
+    windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+  };
+  await browser.send("Input.dispatchKeyEvent", Object.assign({ type: "keyDown" }, base));
+  await browser.send("Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, base));
+}
+
 const HELPERS = `(function () {
   var test = window.__pactTest = window.__pactTest || {};
   test.send = function (target, type, x, y, extra) {
@@ -236,7 +249,7 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
   const browser = await launch(path.join(tempDir(), "profile"));
   browsers.push(browser.kill);
   try {
-    await t.test("Shift-click toggles, the pill counts, and the ring is distinct from archived and hover", async () => {
+    await t.test("Shift-click toggles, the pill counts, and selected blocks share the thin single-selection outline", async () => {
       const app = await startApp();
       await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
       await installHelpers(browser);
@@ -274,12 +287,13 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       const selectedStyle = await browser.evaluate(`(function () {
         var s = getComputedStyle(document.querySelector('.blk[data-assignment="a1"]'));
         return { outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth,
-          boxShadow: s.boxShadow, zIndex: s.zIndex };
+          outlineOffset: s.outlineOffset, boxShadow: s.boxShadow, zIndex: s.zIndex };
       })()`);
       assert.equal(selectedStyle.outlineStyle, "solid");
-      assert.equal(selectedStyle.outlineWidth, "2px");
-      assert.notEqual(selectedStyle.boxShadow, "none");
-      assert.ok(Number(selectedStyle.zIndex) > Number(styles.plain.zIndex || 0));
+      assert.equal(selectedStyle.outlineWidth, "1px");
+      assert.equal(selectedStyle.outlineOffset, "2px");
+      assert.equal(selectedStyle.boxShadow, "none");
+      assert.equal(selectedStyle.zIndex, styles.plain.zIndex);
 
       await browser.evaluate("window.__pactTest.shiftClick('a2')");
       state = await selection(browser);
@@ -295,6 +309,22 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       state = await selection(browser);
       assert.deepEqual(state.selected, []);
       assert.equal(state.pillHidden, true);
+
+      // An archived block in the selection keeps the archived dashed outline
+      // exactly as a single selected archived block does, with no halo.
+      await browser.evaluate("window.__pactTest.shiftClick('arch')");
+      state = await selection(browser);
+      assert.deepEqual(state.selected, ["arch"]);
+      const archivedStyle = await browser.evaluate(`(function () {
+        var s = getComputedStyle(document.querySelector('.blk[data-assignment="arch"]'));
+        return { outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth,
+          outlineOffset: s.outlineOffset, boxShadow: s.boxShadow };
+      })()`);
+      assert.equal(archivedStyle.outlineStyle, "dashed");
+      assert.equal(archivedStyle.outlineWidth, "1px");
+      assert.equal(archivedStyle.outlineOffset, "2px");
+      assert.equal(archivedStyle.boxShadow, "none");
+      await browser.evaluate("window.__pactTest.key('Escape')");
     });
 
     await t.test("Shift-drag draws a selection box and selects every block it touches", async () => {
@@ -467,7 +497,7 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       assert.equal(assignmentOf(restored, "arch").archived, true);
     });
 
-    await t.test("Ctrl+C and Ctrl+V paste the selected group with relative dates and rows and select the new blocks", async () => {
+    await t.test("real Ctrl+C and Ctrl+V paste the selected group with feedback, relative dates and rows, and Undo restores them", async () => {
       const app = await startApp();
       await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
       await installHelpers(browser);
@@ -476,11 +506,13 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       // row and day +7: the new blocks land on Cara and Dan.
       await browser.evaluate("window.__pactTest.shiftClick('a1'); window.__pactTest.shiftClick('a2')");
       await browser.evaluate("window.__pactTest.pointerAt('anna', 6)");
-      await browser.evaluate("window.__pactTest.key('c', { ctrlKey: true })");
+      await pressControl(browser, "c");
       assert.deepEqual((await selection(browser)).selected, ["a1", "a2"], "Copy did not keep the selection");
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied 2 Assignments'",
+        "the group copy did not confirm what it held");
       const pointer = await browser.evaluate("window.__pactTest.pointerAt('cara', 12)");
       assert.ok(pointer);
-      await browser.evaluate("window.__pactTest.key('v', { ctrlKey: true })");
+      await pressControl(browser, "v");
       await waitFor(async () => (await planAssignments(app.base)).length === 7,
         "the group paste did not create two Assignments");
       const after = await planAssignments(app.base);
@@ -496,12 +528,28 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       assert.equal(byPerson.dan.start, day(7));
       assert.equal(byPerson.dan.end, day(10));
       assert.equal(app.store.historyDepth().undo, 1);
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Pasted 2 Assignments'",
+        "the group paste did not confirm the new blocks");
       await until(browser, "document.getElementById('selection-pill') && !document.getElementById('selection-pill').hidden",
         "the pasted group was not selected");
       const state = await selection(browser);
       assert.deepEqual(state.selected, pasted.map((a) => a.id).sort(),
         "the new pasted blocks were not the selection");
       assert.equal(state.count, "2 selected");
+
+      // Undo removes the whole pasted group in one step and leaves the source
+      // assignments untouched, clearing the selection as it goes.
+      await browser.evaluate("document.getElementById('undo-btn').click()");
+      await waitFor(async () => (await planAssignments(app.base)).length === 5,
+        "Undo did not remove the pasted group");
+      const restored = await planAssignments(app.base);
+      assert.equal(assignmentOf(restored, "a1").start, day(0));
+      assert.equal(assignmentOf(restored, "a2").personId, "ben");
+      assert.equal(restored.some((a) => pasted.some((p) => p.id === a.id)), false,
+        "an undone pasted Assignment is still on the plan");
+      await until(browser, "document.getElementById('selection-pill').hidden",
+        "Undo did not clear the pasted selection");
+      assert.equal(app.store.historyDepth().undo, 0);
     });
 
     await t.test("the keyboard toggles the focused block, Enter opens its panel, and Escape clears", async () => {
