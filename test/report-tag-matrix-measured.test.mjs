@@ -218,6 +218,16 @@ const MATRIX_READ = `(function () {
   };
 })()`;
 
+const FOOT_ENTRIES = `(function () {
+  var foot = document.querySelector('.report-table--coverage tbody tr.report-row--total');
+  if (!foot) return [];
+  return [].slice.call(foot.querySelectorAll('td')).map(function (td) {
+    return [].slice.call(td.querySelectorAll('.report-table__entry')).map(function (e) {
+      return { text: e.textContent.trim(), title: e.title };
+    });
+  });
+})()`;
+
 async function readMatrix(browser) {
   return browser.evaluate(MATRIX_READ);
 }
@@ -427,6 +437,12 @@ test("the Project and Assignment matrices measure cells, weights, context column
       return entry ? entry.title : null;
     })()`);
     assert.equal(peopleSkillTitle, "1 person, 0.4 FTE");
+    // People keep their capacity titles, and the `none` entry stays untitled.
+    assert.deepEqual(await browser.evaluate(FOOT_ENTRIES), [
+      [],
+      [{ text: "Python (1)", title: "1 person, 0.4 FTE" }, { text: "none (2)", title: "" }],
+      [{ text: "Core (1)", title: "1 person, 0.6 FTE" }, { text: "Ops (1)", title: "1 person, no weights" }, { text: "none (1)", title: "" }]
+    ]);
 
     await clickLevel(browser, "projects", "Tags by project");
     const projects = await readMatrix(browser);
@@ -439,12 +455,17 @@ test("the Project and Assignment matrices measure cells, weights, context column
     ]);
     assert.deepEqual(projects.table.rows.map((r) => r.cells[0].swatches), [1, 1, 1, 0]);
     assert.equal(projects.table.rows.some((r) => r.cells[0].text === "Annual Leave"), false);
-    // Project foot entries carry no capacity-style hover titles.
-    const projectTitles = await browser.evaluate(`(function () {
-      var foot = document.querySelector('.report-table--coverage tbody tr.report-row--total');
-      return [].slice.call(foot.querySelectorAll('.report-table__entry')).map(function (e) { return e.title; });
-    })()`);
-    projectTitles.forEach((title) => assert.equal(title, ""));
+    // Project foot entries title their carrier count, singular or plural, and
+    // the `none` entry carries no title.
+    assert.deepEqual(await browser.evaluate(FOOT_ENTRIES), [
+      [],
+      [
+        { text: "EVE (2)", title: "2 projects" },
+        { text: "Identity (1)", title: "1 project" },
+        { text: "none (1)", title: "" }
+      ],
+      [{ text: "Review (1)", title: "1 project" }, { text: "none (2)", title: "" }]
+    ]);
     assert.equal(projects.notes.some((text) => text === "Absences are left out."), false);
 
     await clickLevel(browser, "assignments", "Tags by assignment");
@@ -462,11 +483,18 @@ test("the Project and Assignment matrices measure cells, weights, context column
     assignments.table.rows.forEach((row) => {
       row.cells.forEach((cell) => assert.equal(cell.swatches, 0));
     });
-    const assignmentTitles = await browser.evaluate(`(function () {
-      var foot = document.querySelector('.report-table--coverage tbody tr.report-row--total');
-      return [].slice.call(foot.querySelectorAll('.report-table__entry')).map(function (e) { return e.title; });
-    })()`);
-    assignmentTitles.forEach((title) => assert.equal(title, ""));
+    // Assignment foot entries title their carrier count, singular or plural,
+    // and the `none` entry carries no title.
+    assert.deepEqual(await browser.evaluate(FOOT_ENTRIES), [
+      [],
+      [],
+      [],
+      [
+        { text: "Build (2)", title: "2 assignments" },
+        { text: "Review (1)", title: "1 assignment" },
+        { text: "none (1)", title: "" }
+      ]
+    ]);
     assert.equal(assignments.notes.some((text) => text === "Absences are left out."), false);
   } finally {
     await browser.kill();

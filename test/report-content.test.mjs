@@ -2322,7 +2322,7 @@ function matrixFixture() {
   };
 }
 
-test("the Projects level rows are delivery Projects, alphabetical, with weighted cells and no hover titles", () => {
+test("the Projects level rows are delivery Projects, alphabetical, with weighted cells and carrier-count foot titles", () => {
   const plan = matrixFixture();
   const matrix = report(plan).tagMatrix.projects;
   // Absence Projects are never rows, and the remaining rows sort by name.
@@ -2345,14 +2345,15 @@ test("the Projects level rows are delivery Projects, alphabetical, with weighted
   assert.equal(matrix.tags, 3);
   assert.equal(matrix.offered, 3);
   // The foot counts Project carriers and ends in none only when shown Projects
-  // carry nothing under the key; its entries carry no capacity hover title.
+  // carry nothing under the key; each foot entry titles its carrier count,
+  // singular for one and plural otherwise.
   const billing = columnOf(matrix, "billing");
   assert.deepEqual(billing.counts.map((c) => [c.value, c.people, c.title]), [
-    ["Build", 1, undefined],
-    ["Retainer", 2, undefined]
+    ["Build", 1, "1 project"],
+    ["Retainer", 2, "2 projects"]
   ]);
   assert.equal(billing.none, 1);
-  assert.deepEqual(columnOf(matrix, "").counts.map((c) => [c.value, c.people]), [["Review", 1]]);
+  assert.deepEqual(columnOf(matrix, "").counts.map((c) => [c.value, c.people, c.title]), [["Review", 1, "1 project"]]);
   assert.equal(columnOf(matrix, "").none, 2);
 });
 
@@ -2407,14 +2408,35 @@ test("the Assignments level rows keep view order with Person and Project context
   assert.equal(matrix.tags, 2);
   const task = columnOf(matrix, "task");
   assert.deepEqual(task.counts.map((c) => [c.value, c.people, c.title]), [
-    ["Build", 2, undefined],
-    ["Review", 1, undefined]
+    ["Build", 2, "2 assignments"],
+    ["Review", 1, "1 assignment"]
   ]);
   assert.equal(task.none, 1);
   // The Filter narrows Assignment rows the same way.
   const filtered = reportContent(filterPlan(plan, "Second", defaultScopes()), plan, { zoom: "month" }).tagMatrix.assignments;
   assert.deepEqual(filtered.rows.map((r) => r.id), ["a2"]);
   assert.equal(filtered.count, 1);
+});
+
+test("every matrix foot entry titles its carrier count, and none is left untitled", () => {
+  const plan = matrixFixture();
+  const matrix = report(plan).tagMatrix;
+  // One carrier reads singular and two read plural at both levels.
+  assert.deepEqual(columnOf(matrix.projects, "billing").counts.map((c) => [c.people, c.title]), [
+    [1, "1 project"],
+    [2, "2 projects"]
+  ]);
+  assert.deepEqual(columnOf(matrix.assignments, "task").counts.map((c) => [c.people, c.title]), [
+    [2, "2 assignments"],
+    [1, "1 assignment"]
+  ]);
+  // People keep their capacity wording, weights and all.
+  assert.equal(footEntry(report(footWeightFixture()), "function", "function:Pair").title, "2 people, 0.6 FTE");
+  assert.equal(footEntry(report(footWeightFixture()), "function", "function:Plain").title, "2 people, no weights");
+  // `none` is a count with no tag behind it, so it stays a bare number the
+  // view renders without a title.
+  assert.equal(columnOf(matrix.projects, "billing").none, 1);
+  assert.equal(columnOf(matrix.assignments, "task").none, 1);
 });
 
 test("a level with no tags offered reports none instead of dash rows", () => {

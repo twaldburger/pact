@@ -2566,13 +2566,16 @@ FTE-days they offer over the period.
   and absence Projects excluded, and columns are the keys the selected Project
   tags carry; its foot's first cell reads `<n> projects`, and its entries state
   each tag's carrier count (the tag's value and count, with `none (n)` last) and
-  carry no capacity-style hover title because a Project's weights are not
+  explain their count on hover with the carrier count - `1 project` or
+  `2 projects` - since a Project's weights are shares of the record rather than
   availability. At the **Assignments** level one row is one Assignment in view
   order with absence Assignments excluded, no colour swatch, `Assignment`,
   `Person` and `Project` context columns before the tag-key columns, and an
   unnamed Assignment reading as a quiet `an unnamed Assignment`; its foot's
   first cell reads `<n> assignments`, leaves the two context cells blank, and
-  counts carriers the same way with `none (n)` last and no hover title. The
+  counts carriers the same way with `none (n)` last, its entries explaining
+  their count on hover as `1 assignment` or `2 assignments` while `none (n)`
+  carries no title. The
   Filter, Show archived and the absence exclusions apply as everywhere in the
   report; absence and Leave records are never rows. Under each key the foot
   lists only the tags the records shown carry, with the number carrying each,
