@@ -380,9 +380,10 @@ range-from-last-click. Holding Shift and dragging a box across the grid selects
 every Assignment block the box touches, live or archived as the grid draws it.
 Plain drag on a block still moves it, an edge still resizes it, and an
 empty-row drag still draws its date range, so no existing gesture changes
-meaning. A selected block wears a solid two-pixel ink ring with a halo, distinct
-from the hover lift, the focused block's thin outline and an archived block's
-dashed edge; the small selection pill states the count and carries `Clear`.
+meaning. A selected block wears the same thin solid one-pixel ink outline, set
+two pixels outside the block, as a single selected block, distinct from the
+hover lift and an archived block's dashed edge; the small selection pill states
+the count and carries `Clear`.
 
 Dragging any selected block moves the whole selection: every Assignment shifts
 by the same whole-day offset and the same Person-row offset, keeping relative
@@ -400,13 +401,14 @@ archived ones included, immediately and with no dialog, in one write and one
 Undo step, and the toast names the count (`Deleted 3 Assignments`). The
 selection clears after it. `Ctrl+C` or `Cmd+C` over the grid with a selection
 holds the group with its relative day and Person-row offsets instead of the
-single block under the pointer; archived Assignments are skipped, since they are
-uncopyable. `Ctrl+V` or `Cmd+V` over a Person's row and day places the group
-anchored there, keeping relative dates and rows, clamped as a whole inside the
-Plan period and visible rows, with the same Link and create rules as a single
-paste and no read or write of the system clipboard. A refused destination
-pastes nothing and keeps the copy; a successful paste is one write and one Undo
-step and selects the new blocks. With no selection, single-block `Ctrl+C` and
+single block under the pointer and says `Copied 3 Assignments`; archived
+Assignments are skipped, since they are uncopyable. `Ctrl+V` or `Cmd+V` over a
+Person's row and day places the group anchored there, keeping relative dates
+and rows, clamped as a whole inside the Plan period and visible rows, with the
+same Link and create rules as a single paste and no read or write of the system
+clipboard. A refused destination pastes nothing and keeps the copy; a
+successful paste is one write and one Undo step, selects the new blocks and
+says `Pasted 3 Assignments`. With no selection, single-block `Ctrl+C` and
 `Ctrl+V` behave exactly as before, and a copy over the rail or a row header
 still picks up that Project or Person.
 

@@ -167,7 +167,7 @@ import {
 import { blockTitle, hoverTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
 import { copyName } from "./lib/copy.mjs";
 import { deletionNotice, bulkDeletionNotice } from "./lib/delete.mjs";
-import { clampGroupDelta, placeGroup, groupMoveReadout } from "./lib/selection.mjs";
+import { clampGroupDelta, placeGroup, groupMoveReadout, groupCopyNotice, groupPasteNotice } from "./lib/selection.mjs";
 import {
   RAIL,
   GRID,
@@ -2074,7 +2074,10 @@ function pasteSelectionGroup(row, dayIdx) {
     return refresh().then(function () {
       selectedIds = new Set(created.map(function (a) { return a.id; }));
       applySelectionVisuals();
-      if (created.length) focusAssignment(created[0].id);
+      if (created.length) {
+        focusAssignment(created[0].id);
+        showToast(groupPasteNotice(created.length));
+      }
     });
   }).catch(function (err) {
     showError(err);
@@ -2126,7 +2129,10 @@ function onClipboardKey(e) {
     if (!pick) {
       if (selectedIds.size > 0 && clipboardSurfaceAt(x, y) === GRID) {
         e.preventDefault();
-        if (copySelectionGroup()) updatePastePreview();
+        if (copySelectionGroup()) {
+          updatePastePreview();
+          showToast(groupCopyNotice(clipboard && clipboard.items ? clipboard.items.length : 0));
+        }
         return;
       }
       if (copyAssignmentAt(x, y)) {
