@@ -170,9 +170,9 @@ async function noteLayout(browser) {
 }
 
 const SINGLE_VIEWS = [
-  ["Allocation against capacity", ".report-chartcard"],
-  ["Tags Catalog", ".report-tablewrap"],
-  ["Tags by person", ".report__note"]
+  ["Allocation against capacity", "Allocation against capacity", ".report-chartcard"],
+  ["Tags Catalog", "Tags Catalog", ".report-tablewrap"],
+  ["Tag matrix", "Tags by person", ".report__note"]
 ];
 
 const MERGED_VIEWS = [
@@ -192,14 +192,14 @@ test("report subtitles reserve two rows and keep content still across toggles", 
       await openApp(browser, app.base, width, 900, ".report__sub", "/report.html");
       const measured = [];
 
-      for (const [label, content] of SINGLE_VIEWS) {
-        await clickNav(browser, label);
+      for (const [nav, heading, content] of SINGLE_VIEWS) {
+        await clickNav(browser, nav);
         await until(browser, `(function () {
           var h = document.querySelector('.report__heading');
-          return !!h && h.textContent.trim() === ${JSON.stringify(label)} &&
+          return !!h && h.textContent.trim() === ${JSON.stringify(heading)} &&
             !!document.querySelector(${JSON.stringify(content)});
-        })()`, label + " never drew its content");
-        measured.push(Object.assign({ view: label, combo: "-" }, await subtitleLayout(browser, content)));
+        })()`, nav + " never drew its content");
+        measured.push(Object.assign({ view: heading, combo: "-" }, await subtitleLayout(browser, content)));
       }
 
       for (const view of MERGED_VIEWS) {

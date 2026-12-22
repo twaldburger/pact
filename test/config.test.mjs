@@ -195,6 +195,30 @@ test("the Tags Catalog mode round-trips through the config, and Reset view resto
   assert.equal(apart.reportProjectMode, "area");
 });
 
+test("the Tag matrix level round-trips through the config, and Reset view restores People", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportMatrixLevel: "assignments" });
+  assert.equal(readView(file).reportMatrixLevel, "assignments");
+  // An unknown stored level falls back to People rather than breaking the view.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportMatrixLevel = "teams";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportMatrixLevel, "people");
+  // Reset view writes the defaults whole, putting the level back to People.
+  writeView(file, { reportMatrixLevel: "projects" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportMatrixLevel, "people");
+  // It is stored independently of the other report view settings, and a stored
+  // old Tags by person view selection opens the Tag matrix.
+  writeView(file, { reportMatrixLevel: "projects", reportCatalogMode: "record", reportTagMode: "area" });
+  const apart = readView(file);
+  assert.equal(apart.reportMatrixLevel, "projects");
+  assert.equal(apart.reportCatalogMode, "record");
+  assert.equal(apart.reportTagMode, "area");
+  fs.writeFileSync(file, JSON.stringify({ view: { reportView: "tags-by-person" } }, null, 2) + "\n");
+  assert.equal(readView(file).reportView, "tag-matrix");
+});
+
 test("the by-tag measure round-trips through the config, and Reset view restores FTE-days", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);

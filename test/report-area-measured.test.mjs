@@ -1306,7 +1306,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
       ["By tag", "FTE-days by tag"],
       ["Allocation against capacity", "Allocation against capacity"],
       ["Tags Catalog", "Tags Catalog"],
-      ["Tags by person", "Tags by person"]
+      ["Tag matrix", "Tags by person"]
     ];
     const subtitles = {};
     for (const [label, heading] of views) {

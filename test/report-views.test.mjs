@@ -34,7 +34,13 @@ import {
   REPORT_PERSON_MEASURES,
   REPORT_PERSON_MEASURE_DEFAULT,
   isReportPersonMeasure,
-  normalizeReportPersonMeasure
+  normalizeReportPersonMeasure,
+  REPORT_MATRIX_LEVELS,
+  REPORT_MATRIX_LEVEL_DEFAULT,
+  isReportMatrixLevel,
+  normalizeReportMatrixLevel,
+  reportMatrixHeading,
+  REPORT_VIEW_ALIASES
 } from "../public/lib/report-views.mjs";
 
 /* --- the six views ------------------------------------------------------ */
@@ -46,7 +52,7 @@ test("a report has six views, in the panel's order, with the names the owner cho
     "By tag",
     "Allocation against capacity",
     "Tags Catalog",
-    "Tags by person"
+    "Tag matrix"
   ]);
   assert.deepEqual(REPORT_VIEWS.map((entry) => entry.key), [
     "by-project",
@@ -54,7 +60,7 @@ test("a report has six views, in the panel's order, with the names the owner cho
     "by-tag",
     "allocation",
     "tags-catalog",
-    "tags-by-person"
+    "tag-matrix"
   ]);
   assert.equal(REPORT_VIEWS.length, 6);
 });
@@ -95,6 +101,12 @@ test("the merged By project, By person and By tag views replace their separate A
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-project"].measure, "allocation");
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-person"].key, "by-person");
   assert.equal(REPORT_VIEW_MIGRATIONS["allocation-by-person"].measure, "allocation");
+  // The old Tags by person view opens the Tag matrix on its People level, and
+  // its old key and label are accepted where a view is chosen.
+  assert.equal(normalizeReportView("tags-by-person"), "tag-matrix");
+  assert.equal(reportViewLabel("tags-by-person"), "Tag matrix");
+  assert.equal(REPORT_VIEW_ALIASES["tags-by-person"], "tag-matrix");
+  assert.equal(REPORT_VIEW_ALIASES["tags by person"], "tag-matrix");
 });
 
 test("the views stay grouped by subject, with each merged view among them", () => {
@@ -103,7 +115,7 @@ test("the views stay grouped by subject, with each merged view among them", () =
   assert.equal(REPORT_VIEWS[2].key, "by-tag");
   assert.equal(REPORT_VIEWS[3].key, "allocation");
   assert.deepEqual(REPORT_VIEWS.slice(4).map((entry) => entry.key),
-    ["tags-catalog", "tags-by-person"]);
+    ["tags-catalog", "tag-matrix"]);
 });
 
 test("every name says what the view shows, and no two say the same thing", () => {
@@ -172,8 +184,30 @@ test("each merged heading names the active measure, while its rail label stays i
   assert.equal(reportViewHeading("by-person", "fte"), "FTE-days by person");
   assert.equal(reportViewHeading("by-person", "allocation"), "Allocation by person");
   assert.equal(reportViewHeading("by-person", "nope"), "FTE-days by person");
+  // The Tag matrix heading names its active level; People is the default and
+  // an unknown level falls back to it.
+  assert.equal(reportViewLabel("tag-matrix"), "Tag matrix");
+  assert.equal(reportViewHeading("tag-matrix", null, "people"), "Tags by person");
+  assert.equal(reportViewHeading("tag-matrix", null, "projects"), "Tags by project");
+  assert.equal(reportViewHeading("tag-matrix", null, "assignments"), "Tags by assignment");
+  assert.equal(reportViewHeading("tag-matrix", null, "nope"), "Tags by person");
+  assert.equal(reportViewHeading("tag-matrix", "projects"), "Tags by project");
+  assert.equal(reportMatrixHeading("projects"), "Tags by project");
   // Other views' headings are their own labels, whatever the measure.
   assert.equal(reportViewHeading("allocation", "fte"), "Allocation against capacity");
+});
+
+test("the Tag matrix has three levels, People by default, and anything else falls back", () => {
+  assert.deepEqual([...REPORT_MATRIX_LEVELS], ["people", "projects", "assignments"]);
+  assert.equal(REPORT_MATRIX_LEVEL_DEFAULT, "people");
+  ["people", "projects", "assignments"].forEach((level) => {
+    assert.equal(isReportMatrixLevel(level), true);
+    assert.equal(normalizeReportMatrixLevel(level), level);
+  });
+  [undefined, null, "", "People", "PROJECTS", "person", 0, 42, true, [], {}].forEach((raw) => {
+    assert.equal(isReportMatrixLevel(raw), false, String(raw));
+    assert.equal(normalizeReportMatrixLevel(raw), REPORT_MATRIX_LEVEL_DEFAULT, String(raw));
+  });
 });
 
 test("the By tag view has two measures, FTE-days by default, and anything else falls back", () => {

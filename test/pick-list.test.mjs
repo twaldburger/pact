@@ -119,8 +119,8 @@ test("a click away closes and takes nothing, and a typed field still commits its
 /* --- a chip: the tag as stored, and its text as the rename --------------- */
 
 test("a chip reads the tag as it is stored, weight and all", () => {
-  // The field holds `api:Lunar:50`, so that is what the chip says; the report's
-  // Tags by person cells are where a weight is read as a percentage.
+  // The field holds `api:Lunar:50`, so that is what the chip says; the Tag
+  // matrix cells are where a weight is read as a percentage.
   assert.match(TAGS, /textContent = tag;/);
   assert.doesNotMatch(TAGS, /tagWithWeight|%"/, "the chip still renders a percentage");
 });

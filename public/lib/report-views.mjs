@@ -4,8 +4,8 @@
  *
  * The list is the report's navigation panel, in its order: the merged By
  * project view, the merged By person view, the merged By tag view, Allocation
- * against capacity, and the two tag views last - the Tags Catalog, then Tags by
- * person. Each label names the view by its subject - for the three merged
+ * against capacity, and the two tag views last - the Tags Catalog, then the Tag
+ * matrix. Each label names the view by its subject - for the three merged
  * views, the subject both measures share - rather than by the shape of the
  * chart or table that draws it, which is what makes the panel readable on its
  * own. The report draws only the selected view, and the selection is a view
@@ -22,19 +22,29 @@ export const REPORT_VIEWS = Object.freeze([
   Object.freeze({ key: "by-tag", label: "By tag" }),
   Object.freeze({ key: "allocation", label: "Allocation against capacity" }),
   Object.freeze({ key: "tags-catalog", label: "Tags Catalog" }),
-  Object.freeze({ key: "tags-by-person", label: "Tags by person" })
+  Object.freeze({ key: "tag-matrix", label: "Tag matrix" })
 ]);
 
 // A report opens on its first view: the plan's By project view.
 export const REPORT_VIEW_DEFAULT = REPORT_VIEWS[0].key;
 
-// A stored selection that named a separate Allocation view before its two
-// measures were merged into one page. It opens the merged page in the measure
-// it used to be, never silently in the other one.
+// A stored selection that named a view before it was merged or renamed. It
+// opens the view that replaced it - in the measure it used to be where one
+// applies, never silently in the other one.
 export const REPORT_VIEW_MIGRATIONS = Object.freeze({
   "allocation-by-tag": Object.freeze({ key: "by-tag", measure: "allocation" }),
   "allocation-by-project": Object.freeze({ key: "by-project", measure: "allocation" }),
-  "allocation-by-person": Object.freeze({ key: "by-person", measure: "allocation" })
+  "allocation-by-person": Object.freeze({ key: "by-person", measure: "allocation" }),
+  // The matrix was once named for its People level alone. A stored selection
+  // naming the old view opens the matrix on its default People level.
+  "tags-by-person": Object.freeze({ key: "tag-matrix" })
+});
+
+// The spellings a reader may still type for a view that was renamed. They are
+// accepted where a view is chosen, and read as the view that replaced them.
+export const REPORT_VIEW_ALIASES = Object.freeze({
+  "tags-by-person": "tag-matrix",
+  "tags by person": "tag-matrix"
 });
 
 // Whether a stored value names one of the views at all. Anything else - a
@@ -124,11 +134,43 @@ export const REPORT_PERSON_MEASURE_DEFAULT = REPORT_MEASURE_DEFAULT;
 export function isReportPersonMeasure(value) { return isReportMeasure(value); }
 export function normalizeReportPersonMeasure(value) { return normalizeReportMeasure(value); }
 
+// The Tag matrix's three levels: which records its rows are and whose tags its
+// columns list. People stays the default.
+export const REPORT_MATRIX_LEVELS = Object.freeze(["people", "projects", "assignments"]);
+export const REPORT_MATRIX_LEVEL_DEFAULT = REPORT_MATRIX_LEVELS[0];
+
+export function isReportMatrixLevel(value) {
+  return REPORT_MATRIX_LEVELS.indexOf(value) !== -1;
+}
+
+// A stored matrix level as a level: an unknown or malformed value falls back
+// to People.
+export function normalizeReportMatrixLevel(value) {
+  return isReportMatrixLevel(value) ? value : REPORT_MATRIX_LEVEL_DEFAULT;
+}
+
+// The heading the Tag matrix draws for each level.
+export const REPORT_MATRIX_HEADINGS = Object.freeze({
+  people: "Tags by person",
+  projects: "Tags by project",
+  assignments: "Tags by assignment"
+});
+
+export function reportMatrixHeading(value) {
+  return REPORT_MATRIX_HEADINGS[normalizeReportMatrixLevel(value)];
+}
+
 // The heading a view draws. A merged page names the active measure in its
-// heading while its panel entry stays the subject both measures share; every
-// other view's heading is its label.
-export function reportViewHeading(value, measure) {
+// heading while its panel entry stays the subject both measures share; the Tag
+// matrix names its active level; every other view's heading is its label.
+export function reportViewHeading(value, measure, matrixLevel) {
   const key = normalizeReportView(value);
+  if (key === "tag-matrix") {
+    // The second argument is the measure on every other view; accept a level
+    // spelled there too so a caller need not pass an unused null.
+    const level = matrixLevel === undefined && isReportMatrixLevel(measure) ? measure : matrixLevel;
+    return reportMatrixHeading(level);
+  }
   if (key === "by-tag") {
     return normalizeReportTagMeasure(measure) === "allocation"
       ? "Allocation by tag"

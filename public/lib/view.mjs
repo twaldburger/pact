@@ -39,10 +39,12 @@ import {
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
   REPORT_CATALOG_MODE_DEFAULT,
+  REPORT_MATRIX_LEVEL_DEFAULT,
   isReportTagMeasure,
   isReportProjectMeasure,
   isReportPersonMeasure,
   isReportCatalogMode,
+  isReportMatrixLevel,
   migratedReportTagMeasure,
   migratedReportProjectMeasure,
   migratedReportPersonMeasure,
@@ -86,6 +88,9 @@ export const VIEW_DEFAULTS = Object.freeze({
   // People, Projects and Assignments record tables. Independent of every other
   // view setting.
   reportCatalogMode: REPORT_CATALOG_MODE_DEFAULT,
+  // The Tag matrix's own level: People (the default), Projects or Assignments.
+  // Independent of every other report view setting.
+  reportMatrixLevel: REPORT_MATRIX_LEVEL_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -132,6 +137,7 @@ export const VIEW_KEYS = Object.freeze([
   "reportProjectMode",
   "reportPersonMeasure",
   "reportCatalogMode",
+  "reportMatrixLevel",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -237,6 +243,9 @@ export function normalizeView(raw) {
     reportCatalogMode: isReportCatalogMode(source.reportCatalogMode)
       ? source.reportCatalogMode
       : REPORT_CATALOG_MODE_DEFAULT,
+    reportMatrixLevel: isReportMatrixLevel(source.reportMatrixLevel)
+      ? source.reportMatrixLevel
+      : REPORT_MATRIX_LEVEL_DEFAULT,
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

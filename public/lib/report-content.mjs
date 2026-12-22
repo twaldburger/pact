@@ -51,9 +51,10 @@
  *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
  *   - Two views have no time buckets, because neither is a series. The Tags
  *     Catalog draws one row per tag the view lists at any level, with how many
- *     records carry it at each; Tags by person draws one row per Person and one
- *     column per tag key, with the tags a person carries and how many people
- *     carry each of them.
+ *     records carry it at each; the Tag matrix draws one row per record at its
+ *     chosen level - People, Projects or Assignments - and one column per tag
+ *     key, with the tags a record carries and how many records carry each of
+ *     them.
  *   - Absences are excluded entirely: no absence Project contributes an
  *     FTE-day to any pivot or chart, and the offer is read net of the time off.
  *   - The buckets are the report's own zoom level: a month report has months,
@@ -741,7 +742,11 @@ export function tagsCatalog(view, plan) {
   return { rows: rows, total: total, records: records };
 }
 
-/* --- Tags by person ------------------------------------------------------- */
+/* --- the Tag matrix ------------------------------------------------------- */
+
+// The three record levels the Tag matrix can draw: People, Projects, or
+// Assignments in view order with their Person and Project for context.
+export const TAG_MATRIX_LEVELS = Object.freeze(["people", "projects", "assignments"]);
 
 /*
  * A tag as a matrix cell shows it: the value under the column's key, and the
@@ -758,8 +763,8 @@ function tagWord(tag) {
  * the tag carries one, its weight in brackets as a percentage - `EVE (30%)` -
  * so the figure reads as a note beside the value rather than as part of it.
  * The number belongs in the cell because that is where it explains what the
- * Person does with the rest of their availability; the foot below counts
- * carriers of the tag, where no single weight could be stated.
+ * record does with the rest of the dimension; the foot below counts carriers of
+ * the tag, where no single weight could be stated.
  */
 function readingWord(reading) {
   const word = tagWord(reading.identity);
@@ -772,140 +777,180 @@ function personName(person) {
   return name == null ? "" : String(name);
 }
 
-/*
- * Tags by person: a matrix of who carries what, read off the People the view
- * shows and the Person tags the chips leave listed.
- *
- * Rows are the view's own People - the Filter has already narrowed them and the
- * visible plan already holds or hides the archived ones - in alphabetical
- * order, and a Person carrying no tag at all is still a row, every cell a dash.
- *
- * Columns are keys, not tags: one per key the view lists, alphabetical like the
- * catalogue's key groups, plus one `No key` column last whenever any keyless tag
- * is listed. Nothing is configured anywhere - a key somebody invents appears by
- * itself, and `tagKeyGroups` is what decides a key is a key. A key whose every
- * tag is unticked is no column and no footer, which is what collapsing a key
- * means here.
- *
- * A cell holds the Person's own tags for that key as their values, in the order
- * the tag list is read in, and is empty - a dash - when they carry none. A
- * column's `counts` are the tags a shown Person actually carries, with the
- * number of them carrying each exact one, and its `none` is how many of them
- * carry no listed tag of it at all, so a squad footer reads `1 (8), 2 (5), none
- * (2)`. A listed tag nobody shown carries is no entry of the footer: after a
- * Filter it would only pile the zeros up, so it is absent from the foot rather
- * than listed at zero. `none` is the last entry, and absent too when everybody
- * shown carries something. The tags counted are the listed ones, so an unticked
- * tag is in no cell and in no count.
- *
- * Nothing here reads the report's buckets or its zoom: a count of carriers is
- * not a time series, and no period changes a figure.
- */
-export function tagsByPerson(view, plan) {
-  const levels = ["people"];
-  const selected = new Set(tagSelection(plan, levels));
+function matrixRecordName(record) {
+  const name = record && record.name;
+  return name == null ? "" : String(name);
+}
 
-  const columns = tagKeyGroups(plan, levels).map(function (group) {
+function tagUnderColumn(tag, column) {
+  return column.key === "" ? !isTypedTag(tag) : isTypedTag(tag) && tagKind(tag) === column.key;
+}
+
+// The matrix's columns: one per key the level's selected tags carry, sorted
+// case-insensitively by key, plus one `No key` column last whenever any keyless
+// tag is selected. A key whose every tag is unticked is no column at all.
+function matrixColumns(plan, level) {
+  const selected = new Set(tagSelection(plan, [level]));
+  const columns = tagKeyGroups(plan, [level]).map(function (group) {
     return {
       key: group.key,
       label: group.key,
       tags: group.tags.filter(function (tag) { return selected.has(tag); })
     };
   }).filter(function (column) { return column.tags.length > 0; });
-
-  const keyless = tagChoices(plan, levels).filter(function (tag) {
+  const keyless = tagChoices(plan, [level]).filter(function (tag) {
     return !isTypedTag(tag) && selected.has(tag);
   });
   if (keyless.length > 0) columns.push({ key: "", label: "No key", tags: keyless });
+  return columns;
+}
 
-  // A Person's own tags, read as the chips leave them: what their row and a
-  // footer count alike, with the weight each carries beside it.
-  function readingsOf(person) {
-    return recordTagReadings(person).filter(function (reading) { return selected.has(reading.identity); });
+// One level's matrix: one row per record, one column per key and each column's
+// foot counting the carriers of its tags. People carry capacity titles on their
+// foot entries; Projects and Assignments carry plain carrier counts, since a
+// weight there is a share of the record, not availability.
+function buildMatrix(level, records, plan, extra) {
+  const selected = new Set(tagSelection(plan, [level]));
+  const columns = matrixColumns(plan, level);
+
+  function selectedReadings(record) {
+    return recordTagReadings(record).filter(function (reading) {
+      return selected.has(reading.identity);
+    }).sort(function (a, b) { return compareTagText(a.identity, b.identity); });
   }
 
-  function tagsOf(person) {
-    return sortedTags(readingsOf(person).map(function (reading) { return reading.identity; }));
+  function readingsOf(record) {
+    return recordTagReadings(record);
   }
 
-  function underColumn(tag, column) {
-    return column.key === "" ? !isTypedTag(tag) : isTypedTag(tag) && tagKind(tag) === column.key;
-  }
-
-  const people = ((view && view.people) || []).filter(function (person) { return !!person; });
-  const rows = people.slice().sort(function (a, b) {
-    return compareTagText(personName(a), personName(b));
-  }).map(function (person) {
-    const readings = readingsOf(person).sort(function (a, b) {
-      return compareTagText(a.identity, b.identity);
-    });
-    return {
-      id: person.id,
-      name: personName(person),
+  const rows = records.map(function (record) {
+    const readings = selectedReadings(record);
+    return Object.assign({
+      id: record.id,
+      name: matrixRecordName(record),
+      // The listed tags the record carries, which is what a Person row's own
+      // colour mark reads.
       tags: sortedTags(readings.map(function (reading) { return reading.identity; })),
       cells: columns.map(function (column) {
-        return readings.filter(function (reading) { return underColumn(reading.identity, column); })
+        return readings.filter(function (reading) { return tagUnderColumn(reading.identity, column); })
           .map(readingWord).join(", ");
       })
-    };
+    }, extra ? extra(record) : {});
   });
 
-  // The reading a Person's own tag list gives a tag, by identity: the weight
-  // their foot entry's figure is read from, and null when they carry none.
-  function readingOf(person, tag) {
-    return recordTagReadings(person).filter(function (reading) {
+  function readingOf(record, tag) {
+    return readingsOf(record).filter(function (reading) {
       return reading.identity === tag;
     })[0] || null;
   }
 
-  // A column's footer, and the heading's own figure, which are the same number
-  // by construction: `tagsShown` is what the foot below it counts, so the two
-  // cannot drift. A listed tag no shown Person carries keeps its cell empty and
-  // leaves the foot, and the people carrying none are the foot's last entry.
   let tagsShown = 0;
   columns.forEach(function (column) {
     column.counts = column.tags.map(function (tag) {
-      const carriers = people.filter(function (person) { return carriesTag(person, tag); });
-      // The capacity the carriers add up to: a weight is an absolute percentage
-      // of a full-time person, so 60 is 0.6 FTE. A carrier with no weight adds
-      // nothing but is still counted, so the title and the count describe the
-      // same people.
-      let fte = 0;
-      let weighted = 0;
-      carriers.forEach(function (person) {
-        const reading = readingOf(person, tag);
-        if (reading === null || reading.weight === null) return;
-        fte += reading.weight / 100;
-        weighted += 1;
-      });
-      const withoutWeight = carriers.length - weighted;
-      return {
-        tag: tag,
-        value: tagWord(tag),
-        people: carriers.length,
-        fte: fte,
-        withoutWeight: withoutWeight,
-        // The entry explains its own count on hover: the people, the FTE their
-        // weights add up to at the report's own decimal, then how many gave no
-        // weight at all. A count no carrier weighted says so plainly - `3
-        // people, no weights` - because an entry that stayed silent beside the
-        // ones that speak would read as a fault rather than as a statement. The
-        // `none` entry names no tag and carries no title.
-        title: weighted === 0
+      const carriers = records.filter(function (record) { return carriesTag(record, tag); });
+      const count = { tag: tag, value: tagWord(tag), people: carriers.length };
+      if (level === "people") {
+        // The capacity the carriers add up to: a weight is an absolute
+        // percentage of a full-time person, so 60 is 0.6 FTE. A carrier with
+        // no weight adds nothing but is still counted, so the title and the
+        // count describe the same people.
+        let fte = 0;
+        let weighted = 0;
+        carriers.forEach(function (person) {
+          const reading = readingOf(person, tag);
+          if (reading === null || reading.weight === null) return;
+          fte += reading.weight / 100;
+          weighted += 1;
+        });
+        const withoutWeight = carriers.length - weighted;
+        count.fte = fte;
+        count.withoutWeight = withoutWeight;
+        count.title = weighted === 0
           ? peopleCount(carriers.length) + ", no weights"
           : peopleCount(carriers.length) + ", " + reportFigure(fte) + " FTE" +
-            (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "")
-      };
+            (withoutWeight > 0 ? ", " + withoutWeight + " without a weight" : "");
+      }
+      return count;
     }).filter(function (count) { return count.people > 0; });
-    // Read off the listed tags rather than the counted ones: a tag nobody shown
-    // carries is carried by nobody at all, so it can move no one into `none`.
-    column.none = people.filter(function (person) {
-      return !tagsOf(person).some(function (tag) { return column.tags.indexOf(tag) !== -1; });
+    // Read off the selected tags a record carries rather than the counted ones:
+    // a tag nobody shown carries is carried by nobody at all, so it can move no
+    // one into `none`.
+    column.none = records.filter(function (record) {
+      const identities = selectedReadings(record).map(function (reading) { return reading.identity; });
+      return !column.tags.some(function (tag) { return identities.indexOf(tag) !== -1; });
     }).length;
     tagsShown += column.counts.length;
   });
 
-  return { columns: columns, rows: rows, people: rows.length, tags: tagsShown };
+  const offered = tagChoices(plan, [level]);
+  return {
+    level: level,
+    columns: columns,
+    rows: rows,
+    count: rows.length,
+    tags: tagsShown,
+    offered: offered.length
+  };
+}
+
+/*
+ * The Tag matrix: a matrix of who carries what, at the level its view setting
+ * names.
+ *
+ * People level: rows are the view's People in alphabetical order with their
+ * tag colour slot; columns are the keys the selected People tags carry. Project
+ * level: rows are delivery Projects (absence Projects are never rows), also
+ * alphabetical, with their colour swatch; columns are the keys the selected
+ * Project tags carry. Assignment level: rows are the view's Assignments in view
+ * order (absence Assignments excluded), carrying their Person and Project for
+ * context and no colour swatch; columns are the keys the selected Assignment
+ * tags carry.
+ *
+ * All three levels share the same cell and foot rules. A cell holds the
+ * record's values for that key with any weight in brackets, comma-separated,
+ * and is empty - a dash - when the record carries none; keyless tags show their
+ * whole text under `No key`, which is last. A listed tag nobody shown carries
+ * is absent from the foot rather than listed at zero, and `none (n)` is drawn
+ * last only when a shown record carries no listed tag under that key. Nothing
+ * here reads the report's buckets or zoom: a count of carriers is not a time
+ * series.
+ */
+export function tagMatrix(view, plan) {
+  const absenceIds = absenceProjectIds(plan);
+  const people = ((view && view.people) || []).filter(function (person) { return !!person; });
+  const projects = ((view && view.projects) || []).filter(function (project) {
+    return project && project.absence !== true && !absenceIds.has(project.id);
+  });
+  const assignments = ((view && view.assignments) || []).filter(function (assignment) {
+    return assignment && !absenceIds.has(assignment.projectId);
+  });
+
+  // The context names an Assignment row carries, read from the view and the
+  // plan it was filtered from, exactly as the Tags Catalog's record rows read
+  // them.
+  const personNames = new Map();
+  ((plan && plan.people) || []).forEach(function (person) {
+    if (person) personNames.set(person.id, personName(person));
+  });
+  people.forEach(function (person) { personNames.set(person.id, personName(person)); });
+  const projectNames = new Map();
+  ((plan && plan.projects) || []).forEach(function (project) {
+    if (project) projectNames.set(project.id, matrixRecordName(project));
+  });
+  projects.forEach(function (project) { projectNames.set(project.id, matrixRecordName(project)); });
+
+  return {
+    people: buildMatrix("people", people.slice().sort(byRecordName), plan, null),
+    projects: buildMatrix("projects", projects.slice().sort(byRecordName), plan, function (project) {
+      return { colour: project.colour };
+    }),
+    assignments: buildMatrix("assignments", assignments, plan, function (assignment) {
+      return {
+        person: personNames.get(assignment.personId) || "",
+        project: projectNames.get(assignment.projectId) || ""
+      };
+    })
+  };
 }
 
 /*
@@ -1429,9 +1474,10 @@ export function reportContent(view, plan, options) {
     // The Tags Catalog: every tag the view lists, and how many records carry it
     // at each level. No buckets and no period: a count is not a time series.
     catalog: tagsCatalog(view, plan),
-    // Tags by person: one row per Person, one column per tag key, and each
-    // column's footer counts. The other count with no period.
-    tagsByPerson: tagsByPerson(view, plan),
+    // The Tag matrix at each of its three levels: one row per record, one
+    // column per tag key, and each column's footer counts. The other count
+    // with no period.
+    tagMatrix: tagMatrix(view, plan),
     // The same rows as shares of the plan's own capacity, or null while nothing
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,

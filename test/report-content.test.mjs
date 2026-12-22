@@ -225,8 +225,9 @@ test("a plan's by-tag views name the tag, never the percentage, where a tag grou
 });
 
 /*
- * Where the number is shown: the Tags by person cells, where a Person's weight
- * explains what the rest of their availability is, and nowhere a tag groups.
+ * Where the number is shown: the Tag matrix's People cells, where a Person's
+ * weight explains what the rest of their availability is, and nowhere a tag
+ * groups.
  */
 function personWeightsFixture() {
   const plan = weightedFixture([
@@ -239,19 +240,19 @@ function personWeightsFixture() {
   return plan;
 }
 
-test("a Tags by person cell shows a weight beside the value, and the foot counts the tag alone", () => {
+test("a Tag matrix People cell shows a weight beside the value, and the foot counts the tag alone", () => {
   const plan = personWeightsFixture();
   const f = report(plan);
-  const anna = f.tagsByPerson.rows.find((r) => r.name === "Anna");
-  const ben = f.tagsByPerson.rows.find((r) => r.name === "Ben");
-  const functionColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "function");
-  const squadColumn = f.tagsByPerson.columns.findIndex((c) => c.key === "squad");
+  const anna = f.tagMatrix.people.rows.find((r) => r.name === "Anna");
+  const ben = f.tagMatrix.people.rows.find((r) => r.name === "Ben");
+  const functionColumn = f.tagMatrix.people.columns.findIndex((c) => c.key === "function");
+  const squadColumn = f.tagMatrix.people.columns.findIndex((c) => c.key === "squad");
   assert.equal(anna.cells[functionColumn], "Architect (30%), Lead (20%)");
   assert.equal(ben.cells[functionColumn], "Architect (30%)");
   // An unweighted tag of another key reads as itself, with no figure.
   assert.equal(anna.cells[squadColumn], "Atlas");
   // The foot counts carriers of the tag, where no single weight could be read.
-  const foot = f.tagsByPerson.columns[functionColumn].counts.map((c) => c.value + " (" + c.people + ")");
+  const foot = f.tagMatrix.people.columns[functionColumn].counts.map((c) => c.value + " (" + c.people + ")");
   assert.deepEqual(foot, ["Architect (2)", "Lead (1)"]);
   // A Person's weight weights no figure: the report's split is the Project's.
   near(f.byTag.rows.reduce((s, r) => s + r.total, 0), 22);
@@ -377,7 +378,7 @@ function footWeightFixture() {
 }
 
 function footEntry(report, key, tag) {
-  const column = report.tagsByPerson.columns.find(function (entry) { return entry.key === key; });
+  const column = report.tagMatrix.people.columns.find(function (entry) { return entry.key === key; });
   return column.counts.find(function (count) { return count.tag === tag; });
 }
 
@@ -415,12 +416,12 @@ test("the foot's capacity is summed over the carriers its count counts", () => {
     assignments: []
   };
   const narrowed = reportContent(view, footWeightFixture(), { zoom: "month" });
-  const solo = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+  const solo = narrowed.tagMatrix.people.columns.find(function (entry) { return entry.key === "function"; })
     .counts.find(function (count) { return count.tag === "function:Solo"; });
   // Sixty is the only carrier, and the Filter took her out of view: no row and
   // no entry, rather than a figure nobody counted.
   assert.equal(solo, undefined);
-  const pair = narrowed.tagsByPerson.columns.find(function (entry) { return entry.key === "function"; })
+  const pair = narrowed.tagMatrix.people.columns.find(function (entry) { return entry.key === "function"; })
     .counts.find(function (count) { return count.tag === "function:Pair"; });
   assert.equal(pair.people, 2);
   assert.equal(pair.title, "2 people, 0.6 FTE");
@@ -2064,7 +2065,7 @@ test("the catalogue's By record follows the Filter and Show archived, never abse
   assert.deepEqual(filtered.records.assignments.map((r) => r.name), [""]);
 });
 
-/* --- Tags by person ------------------------------------------------------- */
+/* --- the Tag matrix's People level ---------------------------------------- */
 
 /*
  * The matrix reads the People of the view and their own tags. The catalogue's
@@ -2080,7 +2081,7 @@ function coveragePlan() {
   return plan;
 }
 
-const coverageOf = (plan) => report(plan).tagsByPerson;
+const coverageOf = (plan) => report(plan).tagMatrix.people;
 const columnOf = (matrix, key) => matrix.columns.find((c) => c.key === key);
 const coverageRow = (matrix, id) => matrix.rows.find((r) => r.id === id);
 
@@ -2127,7 +2128,7 @@ test("the matrix's rows are the view's people, alphabetical by name", () => {
   plan.people.push({ id: "zoe", name: "Zoe", availability: 100, tags: ["squad:2"] });
   const matrix = coverageOf(plan);
   assert.deepEqual(matrix.rows.map((r) => r.name), ["Anna", "Ben", "Cleo", "Dana", "Zoe"]);
-  assert.equal(matrix.people, 5);
+  assert.equal(matrix.count, 5);
   // The row carries the Person's own listed tags, which is what the name cell's
   // own colour mark reads.
   assert.deepEqual(coverageRow(matrix, "cleo").tags,
@@ -2156,9 +2157,9 @@ test("each column's foot lists the tags a shown person carries, with the people 
   // two values under the one key, as Cleo does under `squad`, and counts in
   // each.
   assert.equal(columnOf(matrix, "function").counts.reduce((s, c) => s + c.people, 0) +
-    columnOf(matrix, "function").none, matrix.people);
+    columnOf(matrix, "function").none, matrix.count);
   assert.equal(columnOf(matrix, "squad").counts.reduce((s, c) => s + c.people, 0) +
-    columnOf(matrix, "squad").none, matrix.people + 1);
+    columnOf(matrix, "squad").none, matrix.count + 1);
 });
 
 test("the heading's tag count is the number of tags the feet list", () => {
@@ -2167,15 +2168,15 @@ test("the heading's tag count is the number of tags the feet list", () => {
   const plan = coveragePlan();
   const tagged = (matrix) => matrix.columns.reduce((s, c) => s + c.counts.length, 0);
   const cases = [coverageOf(plan),
-    reportContent(filterPlan(plan, "cleo", defaultScopes()), plan, { zoom: "month" }).tagsByPerson,
-    reportContent(filterPlan(plan, "ben", defaultScopes()), plan, { zoom: "month" }).tagsByPerson,
-    reportContent(filterPlan(plan, "nobody", defaultScopes()), plan, { zoom: "month" }).tagsByPerson];
+    reportContent(filterPlan(plan, "cleo", defaultScopes()), plan, { zoom: "month" }).tagMatrix.people,
+    reportContent(filterPlan(plan, "ben", defaultScopes()), plan, { zoom: "month" }).tagMatrix.people,
+    reportContent(filterPlan(plan, "nobody", defaultScopes()), plan, { zoom: "month" }).tagMatrix.people];
   cases.forEach((matrix) => assert.equal(matrix.tags, tagged(matrix)));
 });
 
 test("the matrix counts the people it draws and the tags it shows", () => {
   const matrix = coverageOf(coveragePlan());
-  assert.equal(matrix.people, 4);
+  assert.equal(matrix.count, 4);
   // The eight tags listed, less the Project-only one nobody's Person carries:
   // two `function:` values, two `skill:`, two `squad:` and one keyless.
   assert.equal(matrix.tags, 7);
@@ -2209,15 +2210,15 @@ test("nothing listed leaves no column at all, and the People are still the rows"
   assert.equal(matrix.tags, 0);
   // The view hides its tags, not its subjects: the rows are still there for the
   // view to say nothing is selected above.
-  assert.equal(matrix.people, 4);
+  assert.equal(matrix.count, 4);
 });
 
 test("the Filter narrows the Person rows, and a key's foot to the tags they carry", () => {
   const plan = coveragePlan();
   const view = filterPlan(plan, "cleo", defaultScopes());
-  const matrix = reportContent(view, plan, { zoom: "month" }).tagsByPerson;
+  const matrix = reportContent(view, plan, { zoom: "month" }).tagMatrix.people;
   assert.deepEqual(matrix.rows.map((r) => r.id), ["cleo"]);
-  assert.equal(matrix.people, 1);
+  assert.equal(matrix.count, 1);
   // The columns are what the plan's People carry, so a row the Filter removed
   // takes no column with it: removing a Person is no reason to stop asking.
   assert.deepEqual(matrix.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
@@ -2241,7 +2242,7 @@ test("a key a shown person carries nothing under still ends in none", () => {
   // Ben carries no keyless tag, so the `No key` column has nothing to count but
   // the person carrying none of its tags - and keeps its foot for that alone.
   const view = filterPlan(plan, "ben", defaultScopes());
-  const matrix = reportContent(view, plan, { zoom: "month" }).tagsByPerson;
+  const matrix = reportContent(view, plan, { zoom: "month" }).tagMatrix.people;
   assert.deepEqual(matrix.rows.map((r) => r.id), ["ben"]);
   assert.deepEqual(columnOf(matrix, "").counts, []);
   assert.equal(columnOf(matrix, "").none, 1);
@@ -2258,11 +2259,11 @@ test("a Person archived follows Show archived, through the same rule", () => {
   // Cleo carries the keyless tag and one squad value alone, so both go with her
   // record; Ben's `function:QA` stays offered and carried.
   plan.people[2].archived = true;
-  const matrixOf = (visible) => reportContent(visible, visible, { zoom: "month" }).tagsByPerson;
+  const matrixOf = (visible) => reportContent(visible, visible, { zoom: "month" }).tagMatrix.people;
   const shown = matrixOf(visiblePlan(plan, true));
   const hidden = matrixOf(visiblePlan(plan, false));
-  assert.equal(shown.people, 4);
-  assert.equal(hidden.people, 3);
+  assert.equal(shown.count, 4);
+  assert.equal(hidden.count, 3);
   assert.equal(hidden.rows.some((r) => r.id === "cleo"), false);
   // A key only her tags carried is no column, and the `No key` column goes with
   // the one keyless tag the visible plan no longer carries.
@@ -2274,17 +2275,163 @@ test("a Person archived follows Show archived, through the same rule", () => {
   assert.deepEqual(shown.columns.map((c) => c.label), ["function", "skill", "squad", "No key"]);
 });
 
-test("no zoom and no period changes the matrix", () => {
-  const plan = coveragePlan();
+test("no zoom and no period changes the matrix at any level", () => {
+  const plan = matrixFixture();
   const month = reportContent(wholeView(plan), plan, { zoom: "month" });
   const day = reportContent(wholeView(plan), plan, { zoom: "day" });
   const week = reportContent(wholeView(plan), plan, { zoom: "week" });
-  assert.deepEqual(day.tagsByPerson, month.tagsByPerson);
-  assert.deepEqual(week.tagsByPerson, month.tagsByPerson);
+  assert.deepEqual(day.tagMatrix, month.tagMatrix);
+  assert.deepEqual(week.tagMatrix, month.tagMatrix);
   // Nothing in it is shaped like a time series: no cells, no share, no total.
-  month.tagsByPerson.rows.forEach((row) => {
+  month.tagMatrix.people.rows.forEach((row) => {
     assert.deepEqual(Object.keys(row).sort(), ["cells", "id", "name", "tags"]);
   });
+  month.tagMatrix.projects.rows.forEach((row) => {
+    assert.deepEqual(Object.keys(row).sort(), ["cells", "colour", "id", "name", "tags"]);
+  });
+  month.tagMatrix.assignments.rows.forEach((row) => {
+    assert.deepEqual(Object.keys(row).sort(), ["cells", "id", "name", "person", "project", "tags"]);
+  });
+});
+
+/* --- the Tag matrix's Projects and Assignments levels --------------------- */
+
+function matrixFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, tags: [] },
+      { id: "ben", name: "Ben", availability: 100, tags: [] }
+    ],
+    projects: [
+      { id: "zeta", name: "Zeta", colour: 2, tags: ["billing:Retainer:40", "billing:Build:60", "Review"] },
+      { id: "alpha", name: "Alpha", colour: 0, tags: ["billing:Retainer:100"] },
+      { id: "solo", name: "Solo", colour: 1, tags: [] },
+      { id: "leave", name: "Annual Leave", colour: 4, absence: true, tags: ["Absence"] }
+    ],
+    assignments: [
+      { id: "a2", projectId: "zeta", personId: "ben", name: "Second",
+        start: "2026-01-01", end: "2026-01-31", share: 50, tags: ["task:Review:60", "task:Build:40"] },
+      { id: "a1", projectId: "alpha", personId: "anna", name: "",
+        start: "2026-01-01", end: "2026-01-31", share: 50, tags: ["task:Build:100"] },
+      { id: "a3", projectId: "solo", personId: "anna", name: "Third",
+        start: "2026-01-01", end: "2026-01-31", share: 50, tags: [] },
+      { id: "a-leave", projectId: "leave", personId: "anna", name: "Leave work",
+        start: "2026-01-05", end: "2026-01-09", share: 100, tags: ["task:Rest:100"] }
+    ]
+  };
+}
+
+test("the Projects level rows are delivery Projects, alphabetical, with weighted cells and no hover titles", () => {
+  const plan = matrixFixture();
+  const matrix = report(plan).tagMatrix.projects;
+  // Absence Projects are never rows, and the remaining rows sort by name.
+  assert.deepEqual(matrix.rows.map((r) => r.name), ["Alpha", "Solo", "Zeta"]);
+  assert.deepEqual(matrix.rows.map((r) => r.colour), [0, 1, 2]);
+  assert.equal(matrix.count, 3);
+  // Columns are the Project tag keys in alphabetical order with No key last.
+  assert.deepEqual(matrix.columns.map((c) => c.label), ["billing", "No key"]);
+  assert.deepEqual(matrix.columns.map((c) => c.tags), [
+    ["billing:Build", "billing:Retainer"],
+    ["Review"]
+  ]);
+  // Cells read values with weights in brackets, and a Project with no tag
+  // under a key reads as the report's empty cell.
+  assert.deepEqual(matrix.rows.map((r) => r.cells), [
+    ["Retainer (100%)", ""],
+    ["", ""],
+    ["Build (60%), Retainer (40%)", "Review"]
+  ]);
+  assert.equal(matrix.tags, 3);
+  assert.equal(matrix.offered, 3);
+  // The foot counts Project carriers and ends in none only when shown Projects
+  // carry nothing under the key; its entries carry no capacity hover title.
+  const billing = columnOf(matrix, "billing");
+  assert.deepEqual(billing.counts.map((c) => [c.value, c.people, c.title]), [
+    ["Build", 1, undefined],
+    ["Retainer", 2, undefined]
+  ]);
+  assert.equal(billing.none, 1);
+  assert.deepEqual(columnOf(matrix, "").counts.map((c) => [c.value, c.people]), [["Review", 1]]);
+  assert.equal(columnOf(matrix, "").none, 2);
+});
+
+test("the Projects level follows the Filter, the tag choice and absence exclusions", () => {
+  const plan = matrixFixture();
+  // The Filter narrows the rows and the counts; columns stay what Project tags
+  // the plan carries.
+  const filtered = reportContent(filterPlan(plan, "Alpha", defaultScopes()), plan, { zoom: "month" }).tagMatrix.projects;
+  assert.deepEqual(filtered.rows.map((r) => r.name), ["Alpha"]);
+  assert.equal(filtered.count, 1);
+  assert.deepEqual(filtered.columns.map((c) => c.label), ["billing", "No key"]);
+  assert.deepEqual(columnOf(filtered, "billing").counts.map((c) => [c.value, c.people]), [["Retainer", 1]]);
+  assert.equal(columnOf(filtered, "billing").none, 0);
+  // An unticked tag leaves the cells and counts, and an unticked key its column.
+  const off = (tags) => Object.assign({}, plan, { tagSplit: { off: tags } });
+  const one = report(off(["billing:Build", "Review"])).tagMatrix.projects;
+  assert.deepEqual(one.columns.map((c) => c.label), ["billing"]);
+  assert.deepEqual(one.rows.map((r) => r.cells), [["Retainer (100%)"], [""], ["Retainer (40%)"]]);
+  const allOff = report(off(["billing:Build", "billing:Retainer", "Review"])).tagMatrix.projects;
+  assert.deepEqual(allOff.columns, []);
+  assert.equal(allOff.tags, 0);
+  assert.equal(allOff.count, 3);
+  // Show archived passes through the view, and absence records never appear.
+  plan.projects[2].archived = true;
+  const hidden = reportContent(visiblePlan(plan, false), plan, { zoom: "month" }).tagMatrix.projects;
+  assert.equal(hidden.rows.some((r) => r.name === "Solo"), false);
+  assert.equal(hidden.rows.some((r) => r.name === "Annual Leave"), false);
+});
+
+test("the Assignments level rows keep view order with Person and Project context and keyed cells", () => {
+  const plan = matrixFixture();
+  const matrix = report(plan).tagMatrix.assignments;
+  // View order, absence Assignments excluded, unnamed kept empty for the view.
+  assert.deepEqual(matrix.rows.map((r) => r.id), ["a2", "a1", "a3"]);
+  assert.deepEqual(matrix.rows.map((r) => r.name), ["Second", "", "Third"]);
+  assert.deepEqual(matrix.rows.map((r) => [r.person, r.project]), [
+    ["Ben", "Zeta"],
+    ["Anna", "Alpha"],
+    ["Anna", "Solo"]
+  ]);
+  assert.equal(matrix.count, 3);
+  assert.equal(matrix.rows.some((r) => r.id === "a-leave"), false);
+  // Assignment tags alone; the absence Assignment's tag is not offered.
+  assert.deepEqual(matrix.columns.map((c) => c.label), ["task"]);
+  assert.deepEqual(matrix.columns.map((c) => c.tags), [["task:Build", "task:Review"]]);
+  assert.deepEqual(matrix.rows.map((r) => r.cells), [
+    ["Build (40%), Review (60%)"],
+    ["Build (100%)"],
+    [""]
+  ]);
+  assert.equal(matrix.offered, 2);
+  assert.equal(matrix.tags, 2);
+  const task = columnOf(matrix, "task");
+  assert.deepEqual(task.counts.map((c) => [c.value, c.people, c.title]), [
+    ["Build", 2, undefined],
+    ["Review", 1, undefined]
+  ]);
+  assert.equal(task.none, 1);
+  // The Filter narrows Assignment rows the same way.
+  const filtered = reportContent(filterPlan(plan, "Second", defaultScopes()), plan, { zoom: "month" }).tagMatrix.assignments;
+  assert.deepEqual(filtered.rows.map((r) => r.id), ["a2"]);
+  assert.equal(filtered.count, 1);
+});
+
+test("a level with no tags offered reports none instead of dash rows", () => {
+  const plan = matrixFixture();
+  delete plan.assignments;
+  const empty = report(plan).tagMatrix.assignments;
+  assert.equal(empty.offered, 0);
+  assert.deepEqual(empty.columns, []);
+  assert.equal(empty.count, 0);
+  // Tags carried only by an absence Assignment are not offered either.
+  plan.assignments = [
+    { id: "a-leave", projectId: "leave", personId: "anna", name: "Leave work",
+      start: "2026-01-05", end: "2026-01-09", share: 100, tags: ["task:Rest:100"] }
+  ];
+  const absenceOnly = report(plan).tagMatrix.assignments;
+  assert.equal(absenceOnly.offered, 0);
+  assert.equal(absenceOnly.rows.length, 0);
 });
 
 /* --- the By person view's shared People-tag filter ------------------------ */

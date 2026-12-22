@@ -1176,12 +1176,12 @@ h1, h2, h3, p { margin: 0; }
   max-width: 100%;
 }
 
-/* The Tags by person matrix: one row per Person and one column per tag key, so
-   a cell holds a Person's values for that key and the foot below the column
-   lists every tag of it. Both wrap, because a person may carry several values
+/* The Tag matrix: one row per record at its level and one column per tag key,
+   so a cell holds a record's values for that key and the foot below the column
+   lists every tag of it. Both wrap, because a record may carry several values
    under one key and a key's foot is longer than any single one of them: the box
    caps the column, so a long list grows its row rather than the table, and the
-   table itself hugs the columns it holds as the catalogue's does. The Person
+   table itself hugs the columns it holds as the catalogue's does. The name
    column keeps the base rule's single line: a name is one name. */
 .report-table--coverage {
   min-width: 0;
@@ -1201,6 +1201,10 @@ h1, h2, h3, p { margin: 0; }
 .report-table--coverage .report-row--total td {
   vertical-align: top;
 }
+
+/* An unnamed Assignment in the matrix reads as quiet text, as it does in the
+   Tags Catalog's record cards. */
+.report-table--coverage .report-table__quiet { color: var(--ink-soft); }
 
 .report-tablewrap--coverage {
   width: fit-content;
@@ -1560,6 +1564,10 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .report-mode__btn:last-child { border-right: 0; }
+
+/* A three-way switch, such as the Tag matrix's level toggle, gives each of its
+   three labels an equal track in the same shape and height as the two-way. */
+.report-mode--3 { grid-template-columns: 1fr 1fr 1fr; }
 
 .report-mode__btn:hover:not([aria-pressed="true"]) {
   background: var(--off);
