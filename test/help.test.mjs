@@ -334,6 +334,65 @@ test("a search for the log's variable answers with the Logging section", () => {
   assert.equal(results[0].title, "Logging", "a search for the log's variable does not answer with its own section");
 });
 
+/* --- Keyboard shortcuts is one searchable, tabulated section --------------
+ *
+ * The shortcut reference is looked up by any of the words people use for it,
+ * and it draws as real tables through the same Markdown subset the panel uses
+ * for the rest of the documents.
+ */
+
+const SHORTCUTS = helpSections(FEATURES).filter((section) => section.title.toLowerCase() === "keyboard shortcuts");
+
+test("the feature reference has one Keyboard shortcuts section, and the panel can name it", () => {
+  assert.equal(SHORTCUTS.length, 1, "docs/features.md has no single ## Keyboard shortcuts section");
+  assert.equal(SHORTCUTS[0].anchor, "keyboard-shortcuts");
+  assert.ok(SHORTCUTS[0].lines.length > 0, "the Keyboard shortcuts section has no body to show");
+});
+
+test("a search for any keyboard-shortcut synonym answers with the Keyboard shortcuts section", () => {
+  const queries = ["shortcut", "shortcuts", "key binding", "key bindings", "keybinding", "keybindings", "hotkeys"];
+  for (const query of queries) {
+    const results = searchHelp(documents(), query);
+    const hit = results.find((result) => result.doc === "features" && result.title === "Keyboard shortcuts");
+    assert.ok(hit, "searching for " + JSON.stringify(query) + " does not find Keyboard shortcuts");
+    assert.equal(hit.anchor, "keyboard-shortcuts");
+  }
+});
+
+function shortcutsMarkdown() {
+  const start = FEATURES.indexOf("## Keyboard shortcuts\n");
+  assert.notEqual(start, -1, "docs/features.md has no ## Keyboard shortcuts section");
+  const rest = FEATURES.slice(start);
+  const next = rest.indexOf("\n## ", 1);
+  return next === -1 ? rest : rest.slice(0, next + 1);
+}
+
+test("the Keyboard shortcuts tables render through the markdown table renderer", () => {
+  const markdown = shortcutsMarkdown();
+  const html = renderHelpDocument(helpDocument("features"), markdown, null, "help-");
+  assert.match(html, /<h2 class="md-h md-h2" id="help-keyboard-shortcuts">Keyboard shortcuts<\/h2>/);
+  const lines = markdown.split("\n");
+  let tables = 0;
+  let bodyRows = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim().startsWith("|")) continue;
+    if (i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      tables += 1;
+      i += 1;
+      continue;
+    }
+    if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) bodyRows += 1;
+  }
+  assert.ok(tables >= 6, "expected grouped tables, got " + tables);
+  assert.equal((html.match(/<table class="md-table">/g) || []).length, tables, "a table did not render");
+  assert.equal((html.match(/<thead><tr><th>Context<\/th><th>Keys<\/th><th>Action<\/th><th>Notes<\/th><\/tr><\/thead>/g) || []).length,
+    tables, "a table is missing the Context, Keys, Action and Notes header");
+  assert.equal((html.match(/<tr><td>/g) || []).length, bodyRows, "a table row did not render");
+  assert.doesNotMatch(html, /^\s*\|/m, "a table row was left as raw pipes");
+  assert.match(html, /<code class="md-code">Ctrl\+C<\/code> or <code class="md-code">Cmd\+C<\/code>/);
+  assert.match(html, /<code class="md-code">ArrowLeft<\/code>, <code class="md-code">ArrowRight<\/code>/);
+});
+
 /* --- Azure CLI sign-in troubleshooting is one grouped section -------------
  *
  * The sign-in findings belong together in the feature reference, so the help

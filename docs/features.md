@@ -2766,3 +2766,108 @@ the chart loses focus.
 **Where the controls are.** The chart itself: point at it, or focus it and use the
 arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is
 `Options` then `Milestones`.
+
+## Keyboard shortcuts
+
+PACT's keyboard shortcuts are fixed key bindings rather than configurable remapping: there are no custom keybindings or hotkeys to set up.
+Each table below names the context a key acts in and the exact modifier the handler checks;
+`Ctrl` is the Control key, and `Cmd` is the Command key (Meta) where a shortcut accepts either. Keys that a field, list, menu or picker handles are taken before the panel or the board sees them.
+
+**Board-wide shortcuts and clipboard**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
+| Plan view with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. |
+| Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. |
+| Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
+| Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Options menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
+| Assignment body drag or an empty-row range draw | `Escape` | Cancels the drag: a moved block is put back, and a drawn range band is removed. | Only the Assignment body drag and the range draw bind Escape; edge drags and a rail-to-row drag do not. |
+
+**Focused controls on the board**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Focused Assignment block | `Enter` or `Space` | Opens that Assignment's panel, same as clicking the block. | Blocks are focusable buttons (`tabindex="0"`, `role="button"`); an archived Assignment's panel opens too. |
+| Focused Marker | `ArrowLeft`, `ArrowRight` | Moves the Marker one day earlier or later, staying inside the Plan period. | Updates the row-header figures. If People are sorted by `Free at the Marker` or `Load at the Marker`, each keyboard move re-sorts the rows. Modifiers are not checked, and a hidden Marker has no focusable line. |
+| Focused Marker | `Home`, `End` | Moves the Marker to the first or last day of the Plan period. | Same row re-sort as the arrows. |
+| Focused Availability or Share value | `ArrowUp`, `ArrowRight` | Raises the value by one plan Step. | The value is a focusable `spinbutton`; modifiers are not checked. In a panel the change stays part of the panel's value until Save. |
+| Focused Availability or Share value | `ArrowDown`, `ArrowLeft` | Lowers the value by one plan Step. | The stepper stops at its floor of one Step, and a button is disabled at each end of its range. |
+| Focused Availability or Share value | `Home`, `End` | Sets the value to its floor (one Step) or to 100%. | Modifiers are not checked. |
+
+**Filter**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Filter field with suggestions | `ArrowDown`, `ArrowUp` | Moves the highlight through the suggestion rows. | Typing highlights the first row; movement stops at the first and last row. |
+| Filter field with a highlighted suggestion | `Enter` | Applies the highlighted suggestion. | Choosing a prefix keeps the caret in the field and offers that field's own values. |
+| Filter field | `Escape` | Closes the suggestion list; else closes the Look in scope popover; else clears the Filter. | Checked in that order. |
+| Filter field with suggestions open | `Tab` | Closes the suggestion list. | Focus moves on natively. |
+
+**Tag field and tag chips**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Tag field in a Person, Project, Assignment or Milestone panel, suggestion list closed | `ArrowDown` or `ArrowUp` | Opens the suggestion list and highlights its first row. | Typing also narrows the list and highlights its first row. |
+| Tag field with list open | `ArrowDown`, `ArrowUp` | Moves the highlight down or up. | Stops at the first and last row. |
+| Tag field with list open | `Space` | Ticks or unticks the highlighted row. | With the list closed, Space is typed into the tag text. |
+| Tag field with list open or text typed | `Enter` | Adds every ticked row if there are ticks, else the highlighted row, else the typed text as a new tag; closes the list. | Text differing from a row only by case or surrounding space chooses that row. An empty field with nothing ticked or highlighted just closes. |
+| Tag field | `,` (comma) | Commits the typed text as a new tag and closes the list. | A blank value just closes the list. |
+| Tag field with list open | `Escape` | Closes the list, clears the typed text and adds nothing. | Stops the event so the panel stays open; a second Escape closes the panel. |
+| Tag field with list open | `Tab` | Closes the list. | Focus moves on natively; leaving the field commits typed text as a new tag. |
+| Tag field with the input empty | `Backspace` | Removes the last tag chip. | Defined only for tag fields; an Azure DevOps mapping list ignores it. |
+| Focused tag chip text | `Enter` or `Space` | Opens the in-place rename input for that tag. | Native button activation of the chip's text. |
+| Tag chip rename input | `Enter` | Commits the rename. | Empty text leaves the tag unchanged. |
+| Tag chip rename input | `Escape` | Cancels the rename and returns focus to the chip or the tag input. | Blur or clicking away also cancels. |
+
+**Azure DevOps mapping lists**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Mapping list button in Azure DevOps settings, list closed | `ArrowDown`, `ArrowUp`, `Space` or `Enter` | Opens the tick list. | The list opens with the current choice ticked. Nothing can be typed into it, so comma and Backspace are not used. |
+| Mapping list with list open | `ArrowDown`, `ArrowUp` | Moves the highlight down or up. | Stops at the first and last row. |
+| Mapping list with list open | `Space` | Ticks or unticks the highlighted row. | |
+| Mapping list with list open | `Enter` | Commits the ticked rows as the whole choice and closes the list. | Choosing no ticks commits an empty choice; the commit row reads `Use no types` or `Use N types`. |
+| Mapping list with list open | `Escape` | Closes the list without changing the choice. | Stops the event so the panel stays open; a second Escape closes the panel. |
+| Mapping list with list open | `Tab` | Closes the list. | Focus moves on natively. |
+
+**Menus and pickers**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Sort button in the Projects rail or People column header | `ArrowDown` | Opens the sort menu and focuses its first enabled item. | The menu items are buttons, so Enter or Space activates the focused item natively. |
+| Sort menu | `ArrowDown`, `ArrowUp` | Moves through the enabled sort items, wrapping at the ends. | |
+| Sort menu | `Home`, `End` | Moves to the first or last enabled item. | |
+| Sort menu | `Escape` | Closes the menu and returns focus to the sort button. | |
+| Azure DevOps row actions button in the operations panel | `ArrowDown` | Opens that row's actions menu and focuses its first item. | The menu items are buttons, so Enter or Space activates the focused item natively. |
+| Azure DevOps row actions menu | `ArrowDown`, `ArrowUp` | Moves through the menu items, wrapping at the ends. | |
+| Azure DevOps row actions menu | `Home`, `End` | Moves to the first or last item. | |
+| Azure DevOps row actions menu | `Escape` | Closes the menu and returns focus to its trigger. | |
+| Options button | `ArrowDown` | Opens the Options menu. | |
+| Options menu | `Escape` | Closes the Options menu and returns focus to the Options button. | Inside the menu, Tab moves between the native buttons and Enter or Space activates the focused control; there is no arrow-key traversal of the Options menu. |
+| Related projects button in the Milestone panel | `ArrowDown` | Opens the Related projects picker and focuses its search field. | Enter, Space or a click also toggles the button natively. |
+| Related projects search field | `Enter` | Moves focus to the first visible Project checkbox instead of submitting the Milestone form. | If no Project matches, focus stays in the search field. |
+| Related projects search field or visible checkbox | `ArrowDown`, `ArrowUp` | Moves focus through the search field and the visible checkboxes. | Hidden checkboxes are skipped; movement stops at the ends. Space ticks or clears a focused checkbox natively. |
+| Related projects picker | `Escape` | Closes the picker and returns focus to the button, leaving the choice unchanged. | Stops the event so the Milestone panel stays open. |
+| Related projects picker | `Tab` or focus leaving the picker | Closes the picker when focus moves outside it. | |
+
+**Panels and fields**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Any panel form (Person, Project, Assignment, New assignment, Milestone, Sprints, Plan file, Azure DevOps settings or Import) | `Enter` in a single-line field | Submits the form's primary action, such as Save, Create, Open, Save mapping or Import. | Fields that handle Enter themselves keep it: the tag field, the ADO link field and the pickers. In a textarea, Enter inserts a newline. |
+| Options menu: Plan period Start or End date field | `Enter` | Applies the start and end dates, same as Apply. | |
+| Options menu: Percentage step number field | `Enter` | Applies the percentage step, same as Apply. | |
+| ADO link field in a live Assignment panel | `Enter` | Submits the typed work item id or URL, same as the `Link` button. | |
+| ADO link field in a live Assignment panel | `Escape` | Closes the link field without linking and returns focus to `Link...`. | Stops the event so the Assignment panel stays open. |
+| Help search field with results showing | `Enter` | Opens the first result. | Results are buttons; Enter or Space opens a focused result. |
+| Help search field with results showing | `ArrowDown` | Moves focus to the first result. | |
+
+**Report charts**
+
+| Context | Keys | Action | Notes |
+| --- | --- | --- | --- |
+| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
+| Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |
