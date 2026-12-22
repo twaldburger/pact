@@ -506,3 +506,115 @@ test("clicking Copy plot writes a 2x light-paper PNG to the clipboard and falls 
     await browser.kill();
   }
 });
+
+test("plot card heads match table card heads and do not grow on reveal", { skip: SKIP }, async () => {
+  const app = await startApp();
+  const browser = await launch(path.join(tempDir(), "profile"));
+  const measurePlot = (selector) => browser.evaluate(`(function () {
+    var cards = [].slice.call(document.querySelectorAll(${JSON.stringify(selector)}));
+    return cards.map(function (card) {
+      var head = card.querySelector('.report-card__head');
+      var key = card.querySelector('.report-card__key');
+      var button = head.querySelector('.report-plot-copy');
+      function rect(el) {
+        var r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+      }
+      return {
+        key: key.textContent,
+        headRect: rect(head),
+        keyRect: rect(key),
+        buttonRect: rect(button),
+        paddingRight: parseFloat(getComputedStyle(head).paddingRight)
+      };
+    });
+  })()`);
+  const measureTableHeads = (selector) => browser.evaluate(`(function () {
+    return [].slice.call(document.querySelectorAll(${JSON.stringify(selector)})).map(function (head) {
+      return head.getBoundingClientRect().height;
+    });
+  })()`);
+  const assertNoGrowth = async (where, card) => {
+    const center = {
+      x: (card.headRect.left + card.headRect.right) / 2,
+      y: (card.headRect.top + card.headRect.bottom) / 2
+    };
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: center.x, y: center.y, button: "none" });
+    await until(browser, "getComputedStyle(document.querySelector('.report-card__head:hover .report-plot-copy')).opacity === '1'",
+      where + ": hovering the plot head never revealed the copy control");
+    const hovered = await measurePlot(".report-area, .report-allocationcard");
+    const hoveredCard = hovered.find((entry) => Math.abs(entry.headRect.top - card.headRect.top) < 1 &&
+      Math.abs(entry.headRect.left - card.headRect.left) < 1);
+    assert.ok(hoveredCard, where + ": the hovered plot card disappeared");
+    assert.deepEqual(hoveredCard.headRect, card.headRect, where + ": hovering grew or moved the plot card head");
+    assert.deepEqual(hoveredCard.keyRect, card.keyRect, where + ": hovering moved the key");
+
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2, button: "none" });
+    await browser.evaluate(`(function () {
+      document.querySelector('.report-card__head .report-plot-copy').focus();
+      return true;
+    })()`);
+    await until(browser, "getComputedStyle(document.querySelector('.report-card__head .report-plot-copy')).opacity === '1'",
+      where + ": focusing the copy control never revealed it");
+    const focused = await measurePlot(".report-area, .report-allocationcard");
+    const focusedCard = focused.find((entry) => Math.abs(entry.headRect.top - card.headRect.top) < 1 &&
+      Math.abs(entry.headRect.left - card.headRect.left) < 1);
+    assert.ok(focusedCard, where + ": the focused plot card disappeared");
+    assert.deepEqual(focusedCard.headRect, card.headRect, where + ": focusing grew or moved the plot card head");
+    await browser.evaluate(`(function () { document.querySelector('.report-card__head .report-plot-copy').blur(); return true; })()`);
+  };
+  const assertMatchesTableHead = (where, measured, tableHeight) => {
+    for (const card of measured) {
+      assert.ok(Math.abs(card.headRect.height - tableHeight) <= 0.5,
+        where + " " + card.key + ": plot head height " + card.headRect.height + " != table head " + tableHeight);
+      assert.ok(card.paddingRight >= card.buttonRect.width + 8,
+        where + " " + card.key + ": plot head reserves " + card.paddingRight + "px, less than the copy control needs");
+      assert.ok(card.buttonRect.right <= card.headRect.right + 0.5, where + " " + card.key + ": copy control overhangs the head");
+      assert.ok(card.buttonRect.left >= card.keyRect.right - 0.5, where + " " + card.key + ": copy control overlaps the key");
+    }
+  };
+  try {
+    for (const [width, height] of [[1400, 900], [1280, 720], [1366, 768]]) {
+      const where = width + "x" + height;
+      await openApp(browser, app.base, width, height, ".report-nav__item", "/report.html");
+      await clickNav(browser, "By tag");
+      await until(browser, "!!document.querySelector('.report-mode[aria-label=\"Display\"]')", where + ": By tag Display control is missing");
+
+      await clickPage(browser, '.report-mode[aria-label="Display"] .report-mode__btn[data-mode="table"]');
+      await until(browser, "!!document.querySelector('.report-tagcards .report-card__head')", where + ": By tag Table never drew");
+      const tagTableHeads = await measureTableHeads(".report-tagcards .report-card__head");
+      assert.ok(tagTableHeads.length > 0, where + ": By tag Table has no card heads");
+      assert.ok(tagTableHeads.every((value) => Math.abs(value - tagTableHeads[0]) < 0.01),
+        where + ": By tag table card heads differ in height");
+      const tableHeight = tagTableHeads[0];
+
+      await clickPage(browser, '.report-mode[aria-label="Display"] .report-mode__btn[data-mode="area"]');
+      await until(browser, "!!document.querySelector('.report-areagrid .report-area .report-plot-copy')", where + ": By tag Area never drew");
+      await until(browser, chartsFitted(), where + ": By tag area charts never fitted");
+      const tagPlot = await measurePlot(".report-areagrid .report-area");
+      assert.equal(tagPlot.length, 3, where + ": By tag Area cards");
+      assertMatchesTableHead(where + " By tag", tagPlot, tableHeight);
+      await assertNoGrowth(where + " By tag", tagPlot[0]);
+
+      await clickNav(browser, "By project");
+      await until(browser, "!!document.querySelector('.report-mode[aria-label=\"Display\"]')", where + ": By project Display control is missing");
+      await clickPage(browser, '.report-mode[aria-label="Display"] .report-mode__btn[data-mode="area"]');
+      await until(browser, "!!document.querySelector('.report-area .report-plot-copy')", where + ": By project Area never drew");
+      await until(browser, chartsFitted(), where + ": By project area chart never fitted");
+      const projectPlot = await measurePlot(".report-area");
+      assert.ok(projectPlot.length > 0, where + ": By project Area has no card");
+      assertMatchesTableHead(where + " By project", projectPlot, tableHeight);
+      await assertNoGrowth(where + " By project", projectPlot[0]);
+
+      await clickNav(browser, "Utilisation");
+      await until(browser, "!!document.querySelector('.report-allocationcard .report-plot-copy')", where + ": Utilisation never drew");
+      await until(browser, chartsFitted(), where + ": Utilisation chart never fitted");
+      const utilisationPlot = await measurePlot(".report-allocationcard");
+      assert.ok(utilisationPlot.length > 0, where + ": Utilisation has no card");
+      assertMatchesTableHead(where + " Utilisation", utilisationPlot, tableHeight);
+      await assertNoGrowth(where + " Utilisation", utilisationPlot[0]);
+    }
+  } finally {
+    await browser.kill();
+  }
+});

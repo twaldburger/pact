@@ -7082,7 +7082,10 @@ function reportTagCardHead(block, copySpec) {
   var key = el("span", "report-card__key");
   key.textContent = block.label;
   head.appendChild(key);
-  if (typeof copySpec === "function") head.appendChild(reportPlotCopyButton(copySpec));
+  if (typeof copySpec === "function") {
+    head.classList.add("report-card__head--copy");
+    head.appendChild(reportPlotCopyButton(copySpec));
+  }
   return head;
 }
 
