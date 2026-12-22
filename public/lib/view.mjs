@@ -84,12 +84,12 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-person view's own measure, stored apart from the other merged views'
   // so each remembers what the owner last chose there. By person is Table-only.
   reportPersonMeasure: REPORT_PERSON_MEASURE_DEFAULT,
-  // The Tags Catalog's mode: its per-tag counts table (the default) or the
+  // The Tag catalog's mode: its per-tag counts table (the default) or the
   // People, Projects and Assignments record tables. Independent of every other
-  // view setting.
+  // saved setting.
   reportCatalogMode: REPORT_CATALOG_MODE_DEFAULT,
   // The Tag matrix's own level: People (the default), Projects or Assignments.
-  // Independent of every other report view setting.
+  // Independent of every other report setting.
   reportMatrixLevel: REPORT_MATRIX_LEVEL_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
@@ -109,7 +109,7 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The Marker - the line the totals are read at - is drawn by default, which
   // is how the grid opened while its visibility was not a setting.
   marker: true,
-  // The small glyph a linked record wears in the plan view. Drawn by default,
+  // The small glyph a linked record wears on the Plan page. Drawn by default,
   // so a plan with no links looks exactly as it did before there was a mark.
   adoMarks: true,
   palette: PALETTE_DEFAULT,
@@ -225,7 +225,7 @@ export function normalizeView(raw) {
     // The report's own level, so the grid moving to Day never turns the report
     // into 365 columns. A separate key, falling back on its own like the rest.
     reportZoom: isZoom(source.reportZoom) ? source.reportZoom : VIEW_DEFAULTS.reportZoom,
-    // Which of the report's six views is showing. Its own key, falling back
+    // Which of the report's six reports is showing. Its own key, falling back
     // on its own to the first view, so a renamed view opens a report rather
     // than a blank panel.
     reportView: normalizeReportView(source.reportView),

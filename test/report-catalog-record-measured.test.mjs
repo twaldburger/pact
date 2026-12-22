@@ -1,5 +1,5 @@
 /*
- * The Tags Catalog's By tag / By record mode measured in a browser: the
+ * The Tag catalog's By tag / By record mode measured in a browser: the
  * header toggle and its stored default, the unchanged counts table, the three
  * record table cards with selected chips, stored weights, identity colours and
  * untagged rows, the shared chooser as an allow-list over whole records, the
@@ -205,13 +205,13 @@ function assertHeaderControls(seen, where) {
   assert.ok(seen.controls.left >= seen.headingRect.right - 1, where + ": toggle overlaps the title");
 }
 
-test("the Tags Catalog toggle defaults to By tag, persists, and keeps counts unchanged", { skip: SKIP }, async () => {
+test("the Tag catalog toggle defaults to By tag, persists, and keeps counts unchanged", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await launch(path.join(tempDir(), "profile"));
   try {
     await openApp(browser, app.base, 1400, 900, ".report-table--catalog", "/report.html");
     const tagMode = await readCatalog(browser);
-    assert.equal(tagMode.heading, "Tags Catalog");
+    assert.equal(tagMode.heading, "Tag catalog report");
     assert.deepEqual(tagMode.toggles.map((t) => [t.text, t.pressed]), [
       ["By tag", "true"], ["By record", "false"]
     ]);
@@ -303,7 +303,7 @@ test("the Tags Catalog toggle defaults to By tag, persists, and keeps counts unc
   }
 });
 
-test("the Tags Catalog's By record chooser filters whole records and still lists every tag", { skip: SKIP }, async () => {
+test("the Tag catalog's By record chooser filters whole records and still lists every tag", { skip: SKIP }, async () => {
   const app = await startApp({ reportView: "tags-catalog", reportZoom: "month", reportCatalogMode: "record" });
   const browser = await launch(path.join(tempDir(), "profile"));
   try {

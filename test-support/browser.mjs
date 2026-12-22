@@ -1,6 +1,6 @@
 /*
  * A headless Chrome or Chromium for a test that has to measure what the app
- * drew: the footer's one row and the Tags Catalog's width are geometry read
+ * drew: the footer's one row and the Tag catalog's width are geometry read
  * back from the running app, not rules read from the stylesheet.
  *
  * The repository carries no dependency: the browser is spoken to over the

@@ -11,7 +11,7 @@
  * scale. The reading is passed through visiblePlan and filterPlan, the same
  * two rules the grid uses, so the strip and the grid can never disagree.
  *
- * The strip is a view setting stored in the config: it is never sent to the
+ * The strip is a saved setting stored in the config: it is never sent to the
  * plan.
  */
 import { defaultScopes, filterPlan } from "./filter.mjs";

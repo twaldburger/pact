@@ -4,7 +4,7 @@
  * importing only the working-day rule, so the browser (public/app.js) and
  * `node --test` load exactly the same source.
  *
- * Ordering is display order only. It is a view setting stored in the config,
+ * Ordering is display order only. It is a saved setting stored in the config,
  * like Zoom and Row height; it never reaches the plan file. With no key chosen
  * the caller's own order is returned untouched, and ties always break by name.
  */

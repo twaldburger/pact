@@ -74,7 +74,7 @@ test("the defaults are exactly what the app shipped with", () => {
   assert.equal(REPORT_PERSON_MEASURE_DEFAULT, "fte");
   assert.deepEqual([...REPORT_PERSON_MEASURES], ["fte", "allocation"]);
   assert.equal("reportPersonMode" in VIEW_DEFAULTS, false);
-  // The Tags Catalog opens on By tag.
+  // The Tag catalog opens on By tag.
   assert.equal(VIEW_DEFAULTS.reportCatalogMode, REPORT_CATALOG_MODE_DEFAULT);
   assert.equal(REPORT_CATALOG_MODE_DEFAULT, "tag");
   assert.deepEqual([...REPORT_CATALOG_MODES], ["tag", "record"]);
@@ -264,7 +264,7 @@ test("the by-tag display mode round-trips, and an unknown value falls back to Ta
   });
 });
 
-test("the Tags Catalog mode round-trips independently, and an unknown value falls back to By tag", () => {
+test("the Tag catalog mode round-trips independently, and an unknown value falls back to By tag", () => {
   ["tag", "record"].forEach((mode) => {
     assert.equal(normalizeView({ reportCatalogMode: mode }).reportCatalogMode, mode);
   });

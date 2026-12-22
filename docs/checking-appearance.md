@@ -30,9 +30,9 @@ looks for the app when it is not on the default port.
 node bin/pact.mjs view
 ```
 
-That prints the View settings the app is drawing with - the Zoom and each
+That prints the Saved settings the app is drawing with - the Zoom and each
 zoom's Grid spacing, the Row height, the overlays, the palette, the rail's fold,
-the report's zoom and view, the two sorts - and the plan-level settings a
+the report's zoom and report, the two sorts - and the plan-level settings a
 display rests on: the plan's period, its Step and its sprint cadence. `--json`
 gives the same facts to a script.
 

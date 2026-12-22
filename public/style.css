@@ -1946,7 +1946,7 @@ h1, h2, h3, p { margin: 0; }
    name to darken; a live one is already --ink. */
 .stack__item:hover .stack__name { color: var(--ink); }
 
-/* A report's rail lists its views rather than Projects, and the one showing is
+/* A report's rail lists its reports rather than Projects, and the one showing is
    marked the way the Plan/Report switch marks the current page: an ink fill and
    canvas text. One treatment for "this is the one showing" in both rails, so
    the two read as one component. Declared after the hover rules so a pointer

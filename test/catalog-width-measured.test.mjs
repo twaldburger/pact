@@ -1,5 +1,5 @@
 /*
- * The Tags Catalog's table, measured in a browser: four narrow columns of
+ * The Tag catalog's table, measured in a browser: four narrow columns of
  * counts, sized to what they hold rather than to the report, with the tag
  * column as wide as the longest tag it lists and no wider than its cap.
  *
@@ -64,9 +64,9 @@ async function openCatalog(browser, base, width, height) {
   await openApp(browser, base, width, height, ".report-nav__item", "/report.html");
   await browser.evaluate(
     "[].slice.call(document.querySelectorAll('.report-nav__item'))" +
-    ".filter(function (b) { return b.textContent === 'Tags Catalog'; })[0].click()"
+    ".filter(function (b) { return b.textContent === 'Tag catalog report'; })[0].click()"
   );
-  await until(browser, "!!document.querySelector('.report-table--catalog')", "the Tags Catalog never drew");
+  await until(browser, "!!document.querySelector('.report-table--catalog')", "the Tag catalog report never drew");
 }
 
 const MEASURE = `(function () {
@@ -179,7 +179,7 @@ function assertFrame(seen, at) {
 for (const [width, height] of [[1440, 900], [600, 800]]) {
   const at = width + "x" + height;
 
-  test("the Tags Catalog's table is sized to its columns at " + at, { skip: SKIP }, async () => {
+  test("the Tag catalog's table is sized to its columns at " + at, { skip: SKIP }, async () => {
     const base = await startApp();
     const browser = await launch(path.join(tempDir(), "profile"));
     browsers.push(browser.kill);

@@ -1785,8 +1785,8 @@ export function hasLink(link) {
 }
 
 /*
- * Whether a record wears the ADO mark in the plan view: it carries a link, and
- * the view setting is on. The test is `hasLink`, not `linkRow(...).linked`: a
+ * Whether a record wears the ADO mark on the Plan page: it carries a link, and
+ * the saved setting is on. The test is `hasLink`, not `linkRow(...).linked`: a
  * plan whose mapping was removed still holds its links, and the record came
  * from a work item whether or not an address can be built for it.
  */

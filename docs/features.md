@@ -48,7 +48,7 @@ one and renamed over it, so an interrupted save cannot truncate the plan. A
 write is refused when the file changed underneath the app since it last read it,
 which is what stops two windows from silently overwriting each other. The app
 writes only the active plan file and its own settings file, and keeps no
-backups of its own: the view settings live in `data/config.json` beside the
+backups of its own: the saved settings live in `data/config.json` beside the
 app, not in the plan.
 
 **Where the controls are.** The Options glyph (`...`) at the right end of the
@@ -58,7 +58,7 @@ holding the current path, a field to type another, `Open` and `New plan`.
 ## Save status
 
 Three words sit beside the wordmark: `Saved`, `Saving...` and `Not saved`. They
-track writes only - a half-filled panel, a typed filter or a changed view
+track writes only - a half-filled panel, a typed filter or a changed saved
 setting is not a write and says nothing. While any write is in flight the word
 is `Saving...`; with none in flight the most recent write's fate decides, and
 `Not saved` stays on screen in the signal colour until a later write lands.
@@ -389,8 +389,8 @@ colour or a colour-by-key choice says, with its label in the deep ink; it
 takes no stacked space, adds no load, is left out of the row's placement order
 and never triggers the over-allocation band. Its chip in the Projects stack
 draws that same grey too, whatever its stored colour. In the report an absence is not a row at all and contributes no
-FTE-day to any figure, which is why every report view whose figures are net of
-absences says "Absences are left out" underneath. The Tags Catalog carries the
+FTE-day to any figure, which is why every report whose figures are net of
+absences says "Absences are left out" underneath. The Tag catalog carries the
 same line because both its counts and its By record rows leave absence records
 out; the Tag matrix, whose numbers are counts of carriers rather than figures
 net of absences, carries no such line at any of its levels. The Milestones panel does not offer
@@ -474,7 +474,7 @@ both scrolls today into the middle of the view and puts the Marker back on it.
 Hiding the Marker removes the line and its chip, so there is nothing on screen
 to drag, and a click in the axis band no longer places it - but the date stays
 where it was and every figure keeps reading it. Only whether the Marker is drawn
-is a view setting; its date is a cursor and is not stored.
+is a saved setting; its date is a cursor and is not stored.
 
 **Where the controls are.** The line itself, the date chip in the axis band, the
 `Today` button in the top bar, and `Options` then `Marker` to draw or hide it.
@@ -489,7 +489,7 @@ did. The code calls it the ceiling; the interface calls it Availability lines.
 Hiding it hides a mark, never a measurement. The row height, the
 over-allocation hatch and every figure are drawn from the plan, so they stay
 exactly as they were - the only thing lost is the dashed reminder of where the
-ceiling sits. This is a view setting, kept in the config and restored on load.
+ceiling sits. This is a saved setting, kept in the config and restored on load.
 
 **Where the controls are.** `Options` then `Availability lines`.
 
@@ -514,7 +514,7 @@ plan.
 ## Weekends
 
 [Weekends](../GLOSSARY.md#weekend) are Saturday and Sunday, everywhere. The
-weekend band shades those two days across the whole grid as a view setting; it
+weekend band shades those two days across the whole grid as a saved setting; it
 follows the rule rather than making it, so switching the band on or off changes
 no figure. The band draws the same fill at every Zoom level, Month included. It
 is off by default.
@@ -528,7 +528,7 @@ Person's Location. A full day and a half day are drawn differently, and a row
 whose Location has no holidays configured is untouched. The fill is the same at
 every Zoom level, Month included: a full day keeps the grey fill and a half day
 keeps its striped fill. It is off by default and
-is a view setting; the dates themselves are plan data, set in the
+is a saved setting; the dates themselves are plan data, set in the
 [holidays panel](#the-holidays-panel).
 
 **Where the controls are.** `Options` then `Holidays` for the band; `Options`
@@ -549,8 +549,8 @@ over them; a rule is a guide under the work, never a cut through it.
 ## The Minimap
 
 The [Minimap](../GLOSSARY.md#minimap) is an overview strip of the whole period,
-fixed at the board's bottom-right and off by default. It belongs to the plan
-view only: the report page draws no grid and no Minimap, whatever the stored
+fixed at the board's bottom-right and off by default. It belongs to the Plan
+page only: the Report page draws no grid and no Minimap, whatever the stored
 Minimap setting says. Its height is the share of the shown rows' available
 capacity that is used on each day, not an absolute assigned share, so a fully
 allocated day reaches the top of the strip and a day past full is drawn at the
@@ -587,7 +587,7 @@ Projects is drawn while at least one of them is in the grid; one related to no
 Project - because it names none, or because the Projects it named have been
 deleted - is plan-wide and always drawn. A date outside the Plan period is
 simply off the axis. The same switch rules the report's chart, where each
-Milestone is a vertical rule at its own date, and every other report view leaves
+Milestone is a vertical rule at its own date, and every other report leaves
 them out.
 
 A Milestone is an annotation: no total, share or over-allocation check counts
@@ -609,7 +609,7 @@ chevron in its header: folded, the rail and its list are gone and the Timeline
 with its Person column takes the whole board, with the same chevron at the
 board's left edge at the same height to reopen it.
 
-The folded state is a view setting. While the rail is folded and a Filter is
+The folded state is a saved setting. While the rail is folded and a Filter is
 active, the chevron carries the number of Projects the Filter leaves - a count,
 never a reason to expand.
 
@@ -625,7 +625,7 @@ FTE or ADO stack rank; the People by Name, Location, Free at the Marker, Load at
 the Marker or Earliest assignment. A key is applied on its first press in its
 own sensible direction, and a separate Ascending/Descending row flips it.
 
-Ordering is display order only. It is a view setting, never written to the plan,
+Ordering is display order only. It is a saved setting, never written to the plan,
 and with no key chosen each list keeps the plan's own order. Ties break by name
 in every case, and a missing value - a Person with no Location, a Project with no
 Assignment - sorts last in both directions rather than displacing real work.
@@ -640,7 +640,7 @@ then Features, then Stories, then Tasks - and within a level in the order the
 board shows the items, giving each work item its position from 1 upwards. A
 work item that sits in no backlog level falls back to its numeric `StackRank`,
 otherwise its numeric `BacklogPriority`; a string or non-finite value is not a
-rank. The ranks are kept in the view beside the sort, so a reload with that key
+rank. The ranks are kept in the saved settings beside the sort, so a reload with that key
 still orders the rail from them without a call, and flipping the direction
 reuses the held ranks. A lower rank comes first, which is the key's own
 direction. Projects not linked to ADO, or whose work item holds no rank, come
@@ -819,7 +819,7 @@ The Options menu holds the infrequent controls, grouped top to bottom by what
 they do, with a divider above the first row of each group after the first:
 
 - `Help...`, alone, because it opens the help rather than changing anything;
-- the view settings: `Weekends`, `Holidays`, `Milestones`,
+- the saved settings: `Weekends`, `Holidays`, `Milestones`,
   `Availability lines`, `Assignments`, `Grid dividers`, `Minimap`, `Marker`,
   `ADO marks`, then the `Colour palette` disclosure, the `Block label`
   disclosure and `Reset view`;
@@ -838,10 +838,10 @@ closes on `Esc`, on a press outside it, or when it opens a panel.
 The bar is shared with the report, and the menu is the same menu there; a report
 disables the rows it cannot act on - the grid's display settings and `Reset
 view` - rather than moving or hiding them. Which rows those are is stated once,
-beside the menu's own items, so the two views cannot disagree. Note what stays
+beside the menu's own items, so the two pages cannot disagree. Note what stays
 live on a report: `Show archived`, `Help...`, the `Milestones` switch that
 rules its chart, and the plan-facing rows, including Plan period and Percentage
-step, which are plan changes and not view settings.
+step, which are plan changes and not saved settings.
 
 **Where the controls are.** The Options glyph (`...`) at the right end of the
 top bar.
@@ -852,7 +852,7 @@ The palette is one of two ColorBrewer schemes, Paired and Set3, ten fills each.
 A Project's colour is a slot into whichever palette is active, so switching
 palette recolours every Project, every Milestone and every coloured tag chip at
 once without changing which record is which. Exactly one scheme is ticked. It is
-a view setting kept in the config, so the plan never learns which one is active.
+a saved setting kept in the config, so the plan never learns which one is active.
 
 **Where the controls are.** `Options` then `Colour palette`, which expands to the
 two schemes.
@@ -885,7 +885,7 @@ chose, unless that paper label would overlap another block or title anywhere in
 the grid, in which case it is withheld and the hover tooltip still names it.
 Under `No labels` neither label is drawn.
 
-It is a view setting kept in the config, so the plan never learns which one is
+It is a saved setting kept in the config, so the plan never learns which one is
 active, `Reset view` returns it to `Project name`, and a report disables the row
 the same way it disables the other grid-only entries: a report page draws no
 blocks.
@@ -896,7 +896,7 @@ blocks.
 ## ADO marks
 
 A record that carries an Azure DevOps [link](../GLOSSARY.md#link) wears a small
-link glyph in front of its name in the plan view, so a record imported from a
+link glyph in front of its name on the Plan page, so a record imported from a
 work item reads apart from one typed by hand. An Assignment's block leads its
 label with the glyph - inside the block, and on the paper label above a block
 too small for its own - and a linked Project's row in the Projects rail leads
@@ -915,10 +915,10 @@ title names the work item the same way. The test is whether the record carries
 a link, not whether an address can be built for it, so a plan whose mapping was
 removed still marks the records that came from work items.
 
-It is a view setting kept in the config, on by default, so a plan with no links
+It is a saved setting kept in the config, on by default, so a plan with no links
 draws exactly as it did and `Reset view` returns it to on. With it off no mark
 is drawn anywhere. A report disables the row, as it disables the other
-grid-only entries: a report page draws no blocks and its rail lists views rather
+grid-only entries: the Report page draws no blocks and its rail lists reports rather
 than Projects.
 
 **Where the controls are.** `Options` then `ADO marks`, directly below `Marker`.
@@ -927,7 +927,7 @@ than Projects.
 
 The [Plan period](../GLOSSARY.md#plan-period) is the plan's extent: an explicit
 start and end date, both inclusive, set together. It is the extent itself, not a
-view setting, and the app never derives or grows it: an Assignment that would
+saved setting, and the app never derives or grows it: an Assignment that would
 fall outside it is refused with a message naming the period.
 
 The two dates are applied together, so a half-typed pair never re-steps the plan,
@@ -1043,7 +1043,7 @@ when the plan is saved, naming the record and the tag: a Project's weighted key
 must total exactly 100, and a Person's must total at most their Availability and
 more than zero. A Project's weights are the shares of its own FTE-days; a
 Person's are stored and displayed and weight no report figure, because the tag
-views with figures read Project tags alone. The plan's percentage step governs
+reports with figures read Project tags alone. The plan's percentage step governs
 what the editor offers and never what a stored weight may be, exactly as it
 governs no other stored value: lowering or raising it later invalidates nothing.
 
@@ -2245,13 +2245,13 @@ to.
 
 ## Reset view
 
-`Reset view` returns every view setting to the default the app ships with, in
+`Reset view` returns every saved setting to the default the app ships with, in
 one press: zoom and each level's grid spacing, row height, the bands, the
 Milestone rules, the availability lines, the assignment blocks, the Grid
 dividers, the Minimap, the Marker's visibility, the ADO marks, the colour
 palette, what a block's label names, the folded
-rail, the two sort orders, and the report's own zoom, view, measures, display
-modes, Tags Catalog mode and Tag matrix level.
+rail, the two sort orders, and the report settings - the report's own zoom,
+report, Measures, Display settings, Tag catalog Rows and Tag matrix Level.
 
 It leaves the plan alone, and it deliberately leaves the plan path, the Filter,
 the Marker's date and Show archived alone too - which is why it is called Reset
@@ -2262,93 +2262,104 @@ that setting's default on its own, so a broken config never needs this.
 
 ## The report
 
-The report is a second page, `/report.html`, reached from the `Report` link in
-the top bar and returned from by `Plan`. It draws the same plan over the same
-period, from the same bar and the same rail - the rail lists the report's views
-in place of Projects, at the same width, folding by the same chevron, and
-remembering the same folded state.
+The Report page is the second of the two top-level pages, `/report.html`, reached
+from the `Report` link in the top bar and returned from by `Plan`. It draws the
+same plan over the same period, from the same bar and the same rail - the rail
+is headed `Reports` and lists the six reports in place of Projects, at the same
+width, folding by the same chevron, and remembering the same folded state.
 
 The report reads the plan through the Filter and the two sort orders, and
 respects Show archived. It has no grid, so it makes none of the grid's writes:
 nothing is dragged and nothing is created. Its own content writes one thing, the
-tags a tag view leaves out, which is stored in the plan so that it travels with
+tags a tag report leaves out, which is stored in the plan so that it travels with
 the plan like the holidays.
 
 The bar's grid controls stay in place but are disabled on a report: `Today`, the
 row-height pair, the grid-spacing pair and Undo/Redo. The report draws no grid
 and no Minimap. The Filter, the zoom and the Options glyph stay live. Absences
-are left out of every figure, and each view whose figures are net of absences
+are left out of every figure, and each report whose figures are net of absences
 says so.
 
 **Where the controls are.** The `Plan`/`Report` links at the left of the top bar;
-the report's own rail for its views; the zoom group for its buckets.
+the report page's own rail, headed `Reports`, for its reports; the zoom group for
+its buckets.
 
-## The report's views
+## The reports
 
-There are six, drawn one at a time, grouped in the rail by subject. All figures
+There are six reports, drawn one at a time, listed in the rail under the heading
+`Reports`, by subject. All figures
 are [FTE-days](../GLOSSARY.md#fte-day) computed with the grid's own working-day
 rule, so a project's total in the report is the same arithmetic behind the
 number the rail shows for it - clipped to the buckets, where the rail counts the
 whole assignment.
 
-Every view's heading carries a subtitle of one or two rows defining what its
-rows and columns mean - what `Total`, `Of plan` and, on `By person`, `Of offer`
-are in that view. The subtitle always reserves the height of two rows, so a
-shorter line never moves the table or chart underneath when the measure or
-`Table` / `Area` mode is switched. `By project` and `By tag` subtitles follow
-both their switches: in `Table` mode they describe the table's rows, its `Total`
-and `Of plan`, and the active measure, while in `Area` mode they describe the
-chart cards, their bands and the ruler under that mode's measure, never table
-rows or columns. `By person` is Table-only and its subtitle follows its measure
-and its People-tag filter state, naming the matching People and their totals
-instead of all People when the choice narrows them. When the `By project` tag
-choice narrows the rows its subtitles name the matching Projects and the matching
-stack target instead of all delivery Projects and the plan total or plan
-utilisation, still within the same reserved two-row height so filtering never
-moves the table or chart. The `Tags Catalog` subtitle follows its own mode:
-`By tag` names what a row counts and what a dash means, while `By record` names
-the three record tables, the stored tags they list and what the chosen tags
-filter. The `Tag matrix` has a distinct subtitle at each of its levels, naming
+Every report's heading carries a subtitle of one or two rows defining what its
+rows and columns mean - what `Total`, `Of plan` and, on `By person report`,
+`Of offer` are in that report. The subtitle always reserves the height of two rows, so a
+shorter line never moves the table or chart underneath when the Measure or
+Display control is switched. `By project report` and `By tag report` subtitles
+follow both their controls: with Display set to `Table` they describe the
+table's rows, its `Total` and `Of plan`, and the active Measure, while with
+Display set to `Area` they describe the chart cards, their bands and the ruler
+under that Measure, never table rows or columns. `By person report` is
+Table-only and its subtitle follows its Measure and its People-tag filter state,
+naming the matching People and their totals instead of all People when the
+choice narrows them. When the `By project report` tag choice narrows the rows its
+subtitles name the matching Projects and the matching stack target instead of
+all delivery Projects and the plan total or plan utilisation, still within the
+same reserved two-row height so filtering never moves the table or chart. The
+`Tag catalog report` subtitle follows its own Rows: `By tag` names what a row
+counts and what a dash means, while `By record` names the three record tables,
+the stored tags they list and what the chosen tags filter. The `Tag matrix
+report` has a distinct subtitle at each of its Levels, naming
 the record count and tag count and what a dash means, and changes it with the
-Filter without leaving the same reserved two-row height. The three merged views
-- `By project`, `By person` and
-`By tag` - put their measure switch, and their `Table` / `Area` switch where the
-view has one, at the top-right of the view header: the group is top-aligned with
-the title and right-aligned with the table or plot content below, the title and
-subtitle stay left and never overlap it, and it wraps at narrow widths. The
-`Tags Catalog` puts its `By tag` / `By record` switch in the same top-right
-header group, and the `Tag matrix` puts its `People` / `Projects` /
-`Assignments` switch there too. The Keys and Tags chooser takes its own
+Filter without leaving the same reserved two-row height. The three merged reports
+- `By project report`, `By person report` and
+`By tag report` - put their Measure control, and their Display control where the
+report has one, at the top-right of the report header: the group is top-aligned
+with the title and right-aligned with the table or plot content below, the title
+and subtitle stay left and never overlap it, and it wraps at narrow widths. The
+`Tag catalog report` puts its Rows control (`By tag` / `By record`) in the same
+top-right header group, and the `Tag matrix report` puts its Level control
+(`People` / `Projects` / `Assignments`) there too. The report control groups are
+named Measure (`FTE-days` / `Allocation`), Display (`Table` / `Area`), Level
+(`People` / `Projects` / `Assignments`) and Rows (`By tag` / `By record`); the
+visible button labels stay exactly those words. The Keys and Tags chooser takes its own
 full-width row below the header. The table column
 heads for `Total` and `Of plan` carry native title tooltips saying the same:
 under FTE-days `Total` is the total FTE-days over the period; under Allocation on
-`By project` and `By tag` it is the share of the capacity the plan offers over
+`By project report` and `By tag report` it is the share of the capacity the plan
+offers over
 the period (100% is full capacity and above 100% is over-allocation), while on
-`By person` a row's `Total` is the person's own-offer share and the Total row's
+`By person report` a row's `Total` is the person's own-offer share and the Total
+row's
 is the matching People's; `Of plan` is the share of the plan's total FTE-days in
-both measures, and `By person`'s `Of offer` is the person's FTE-days against the
+both measures, and `By person report`'s `Of offer` is the person's FTE-days
+against the
 FTE-days they offer over the period.
 
-- `By project` - one merged page for the plan's project matrix, with the rail
-  entry named `By project` and the view heading naming the active measure:
-  `FTE-days by project` or `Allocation by project`. The compact `FTE-days` /
-  `Allocation` segmented switch sits beside the `Table` / `Area` switch in one
-  control group at the top-right of the view header, top-aligned with the title
+- `By project report` - one merged report for the plan's project matrix, with
+  the rail entry named `By project report` and the report heading naming the
+  active Measure: `FTE-days by project` or `Allocation by project`. Its compact
+  Measure control (`FTE-days` / `Allocation`) sits beside its Display control
+  (`Table` / `Area`) in one group of report controls at the top-right of the
+  report header, top-aligned with the title
   and right-aligned with the table or chart below, using the chip-row type scale
   and the Plan/Report segmented shape; on narrow widths the group wraps without
   overlapping the title or subtitle. The shared Keys and Tags chooser takes its
-  own full-width row below the header. The chooser is the same one `By tag`
+  own full-width row below the header. The chooser is the same one `By tag
+  report`
   draws and writes the same stored Project-tag choice,
-  so both views show the same selection; selected tags are an allow-list over
+  so both reports show the same selection; selected tags are an allow-list over
   delivery Projects. With every offered Project tag selected, every delivery
   Project shows including any untagged one, and no filter is active; otherwise
   only Projects carrying at least one selected tag identity show, each matching
   Project whole and ignoring tag weights, in the existing row order. With no tag
-  selected, or a selection matching no Project the Filter leaves, the view draws
-  a clear empty-state line instead of a table or chart. The project measure is
-  its own view setting stored in the config beside its display mode, independent
-  from `By tag`'s and defaulting to `FTE-days`; switching the measure keeps the
-  Table/Area mode and switching Table/Area keeps the measure. Both measures draw
+  selected, or a selection matching no Project the Filter leaves, the report
+  draws a clear empty-state line instead of a table or chart. Its Measure is its
+  own report setting stored in the config beside its Display setting, independent
+  from `By tag report`'s and defaulting to `FTE-days`; switching Measure keeps
+  Display and switching Display keeps Measure. Both measures draw
   the same compact table columns and column edges - `Project`, one column per
   [time bucket](#the-reports-time-buckets), `Total` and `Of plan` - with no
   `Tags` column, so rows stay compact and switching measure moves no column
@@ -2368,9 +2379,9 @@ FTE-days they offer over the period.
   every Project shown the Total row closes with the plan's total FTE-days or
   plan utilisation in `Total` and 100% in `Of plan`. Project rows keep their
   own palette-colour swatch, and the table uses the same shared column plan and
-  container-query shrinking as `By tag`, so a twelve-month table fits before it
-  scrolls. In `Area` mode the view draws one stacked area chart card across the
-  matching (or all delivery) Projects in table row order: under `FTE-days` each
+  container-query shrinking as `By tag report`, so a twelve-month table fits before it
+  scrolls. With Display set to `Area` the report draws one stacked area chart card across
+  the matching (or all delivery) Projects in table row order: under `FTE-days` each
   band is a project's absolute FTE-days per bucket and the stack reaches the
   matching projects' total, or the plan total when unfiltered; under
   `Allocation` each band is that project's share of the capacity the plan offers
@@ -2380,25 +2391,27 @@ FTE-days they offer over the period.
   Bands wear the project palette colours, a swatch-and-name legend names the
   matching Projects, and the chart reuses the report's ruler, hover readout,
   keyboard handling and responsive sizing; the chart frame is 320 CSS pixels
-  tall - taller than `By tag`'s 196-pixel key charts - so one stack carrying
+  tall - taller than `By tag report`'s 196-pixel key charts - so one stack carrying
   many Projects stays readable, and the card, legend and ruler still fit a
   standard laptop viewport without the report scrolling vertically. The ruler
   and readout name only matching Projects and state the matching total. Stacked
   is the only Area layout - there are no per-project small multiples and no
   layout switch. A
-  stored old `allocation-by-project` selection opens `By project` in
-  `Allocation` measure.
-- `By person` - one merged, Table-only page for the plan's People, with the rail
-  entry named `By person` and the view heading naming the active measure:
-  `FTE-days by person` or `Allocation by person`. Its own compact `FTE-days` /
-  `Allocation` segmented switch sits at the top-right of the view header,
+  stored old `allocation-by-project` selection opens `By project report` in
+  `Allocation` Measure.
+- `By person report` - one merged, Table-only report for the plan's People, with
+  the rail entry named `By person report` and the report heading naming the
+  active Measure: `FTE-days by person` or `Allocation by person`. Its own compact
+  Measure control (`FTE-days` /
+  `Allocation`) sits at the top-right of the report header,
   top-aligned with the title and right-aligned with the table content below,
   using the chip-row type scale and Plan/Report segmented shape; the shared Keys
-  and Tags chooser takes its own full-width row below the header. The measure is
-  its own view setting stored in the config, independent of `By project`'s and
-  `By tag`'s and defaulting to `FTE-days`; a stored old `allocation-by-person`
-  selection opens `By person` in `Allocation` measure. By person is Table-only:
-  it draws no `Table` / `Area` switch and no Area chart. Both measures draw the
+  and Tags chooser takes its own full-width row below the header. Its Measure is
+  its own report setting stored in the config, independent of `By project
+  report`'s and `By tag report`'s and defaulting to `FTE-days`; a stored old
+  `allocation-by-person` selection opens `By person report` in `Allocation`
+  Measure. `By person report` is Table-only:
+  it draws no Display control and no Area chart. Both measures draw the
   same compact
   columns - `Person`, one column per [time bucket](#the-reports-time-buckets),
   `Total`, `Of plan` and `Of offer` - with the Person's colour-slot swatch in
@@ -2410,15 +2423,15 @@ FTE-days they offer over the period.
   over-allocation marked and a bucket they offer nothing in read as a dash,
   never 0% or Infinity; `Of plan` stays their whole-plan FTE-day share, and
   `Of offer` repeats the own-offer share. The `Total` head's hover wording names
-  that measure's denominator. The view draws the shared Keys and Tags chooser
+  that measure's denominator. The report draws the shared Keys and Tags chooser
   told to offer People tags - the same team, function and skill tags the
-  `Tag matrix`'s People level offers - and shares its stored choice with that
-  same level.
+  `Tag matrix report`'s People Level offers - and shares its stored choice with
+  that same Level.
   Selected tags are an allow-list over whole People: with every offered People
   tag selected, every Person shows including untagged ones; otherwise a Person
   stays when carrying at least one selected tag identity, weights ignored, and
   each matching Person stays whole in view order. With no tag selected, or a
-  selection matching no Person the Filter leaves, the view draws a clear
+  selection matching no Person the Filter leaves, the report draws a clear
   empty-state line instead of a table. Filtered rows cover the matching People;
   the Total row's FTE-days and buckets sum the matching rows, its `Of plan` is
   those days over the whole plan's total, its `Of offer` and Allocation `Total`
@@ -2427,18 +2440,19 @@ FTE-days they offer over the period.
   matching offered FTE-days per bucket (a no-offer bucket a dash). Individual
   Allocation rows keep their own-offer denominator and `Of offer` repeats each
   row's own-offer share.
-- `By tag` - one merged page for the plan's tag split, with the rail entry
-  named `By tag` and the view heading naming the active measure: `FTE-days by
-  tag` or `Allocation by tag`. A compact `FTE-days` / `Allocation` segmented
-  switch sits beside the `Table` / `Area` switch in one control group at the
-  top-right of the view header, top-aligned with the title and right-aligned
-  with the table or plot content below, with the measure first and both using
+- `By tag report` - one merged report for the plan's tag split, with the rail
+  entry named `By tag report` and the report heading naming the active Measure:
+  `FTE-days by tag` or `Allocation by tag`. Its compact Measure control
+  (`FTE-days` / `Allocation`) sits beside its Display control (`Table` / `Area`)
+  in one group of report controls at the
+  top-right of the report header, top-aligned with the title and right-aligned
+  with the table or plot content below, with Measure first and both using
   the chip-row type scale and the Plan/Report segmented shape; on narrow widths
   the group wraps without overlapping the title or subtitle, and the shared Keys
-  and Tags chooser takes its own full-width row below the header. The measure is
-  a view setting stored in the config beside the display mode,
-  defaulting to `FTE-days`; switching it keeps the Table/Area mode and switching
-  Table/Area keeps the measure. Both measures draw the same selected tag rows,
+  and Tags chooser takes its own full-width row below the header. Its Measure is
+  a report setting stored in the config beside the Display setting,
+  defaulting to `FTE-days`; switching Measure keeps Display and switching
+  Display keeps Measure. Both measures draw the same selected tag rows,
   in the same key order, as one block per key with a subtotal closing each, in
   bordered table cards or stacked area chart cards bearing the same key-only
   card head. Both measures have the same columns - `Tag`, the buckets, `Total`
@@ -2453,49 +2467,49 @@ FTE-days they offer over the period.
   plan Total row shows 100% `Of plan` and, under Allocation, plan utilisation
   in `Total`. Switching the measure remounts the headers and cells with that
   measure's formatting and hover text, leaving every column in the same place.
-  In the Allocation measure's `Area` mode the same selected bands stack their
+  With Allocation Measure and `Area` Display the same selected bands stack their
   allocation shares per bucket, the y ticks are percentages over the report
   chart's friendly ceiling applied to the share maximum, values past 100% stay
   unclipped, and a no-capacity bucket draws zero-height shares whose readout
   says `no capacity` rather than 0%.
-- `Allocation against capacity` - the chart, one capacity band with the
+- `Allocation against capacity report` - the chart, one capacity band with the
   allocation line riding under it, described below.
-- `Tags Catalog` - the first view that is not a time series, with a compact
-  `By tag` / `By record` segmented switch at the top-right of the view header,
-  top-aligned with the title and right-aligned with the content edge, using the
-  same report header control group as the merged views. `By tag` stays the
-  default; the choice is the `reportCatalogMode` view setting (`tag` or
-  `record`), stored in the config independently of every other view setting,
-  and a missing, unknown or malformed value falls back to `By tag`. In `By tag`
-  the view keeps its counts table unchanged: one row per tag in use at any of
+- `Tag catalog report` - the first report that is not a time series, with a
+  compact Rows control (`By tag` / `By record`) at the top-right of the report
+  header, top-aligned with the title and right-aligned with the content edge,
+  using the same report control group as the merged reports. `By tag` stays the
+  default; the choice is the `reportCatalogMode` report setting (`tag` or
+  `record`), stored in the config independently of every other report setting,
+  and a missing, unknown or malformed value falls back to `By tag`. With Rows
+  set to `By tag` the report keeps its counts table unchanged: one row per tag in use at any of
   the three levels, with `People`, `Projects` and `Assignments` columns counting
   the live records carrying that exact tag at each level. A tag is read without
   its weight, so `api:EVE` counts every record carrying it at any weight and no
   row is split per percentage. A level a tag never appears at is a dash, not a
   zero. The three count columns are equal, and wide enough for the
-  `Assignments` header itself. The tag column grows to the longest tag the view
+  `Assignments` header itself. The tag column grows to the longest tag the report
   lists: it is never narrower than 7.5rem, which is what a table of short tags
   is, and never wider than 16rem, so one long tag widens the table only as far
   as it needs and no further. A tag past that cap is cut with an ellipsis, and
   every tag cell carries its whole tag as its title, so hovering reads a cut
   name out in full; the Total row's first cell states a count of tags rather
   than a tag and carries no title. The Filter narrows it as it narrows the
-  by-tag view: a tag no record in the filtered view carries draws no row, while
-  the unfiltered view is where every tag in the plan appears. The rows are one
+  `By tag report`: a tag no record in the filtered report carries draws no row,
+  while the unfiltered report is where every tag in the plan appears. The rows are one
   flat list ordered by the whole tag text, case-insensitively, the way the
   chips read, with no key blocks: a tag carrying no key falls where its own
   letter puts it, and every first cell keeps the whole tag as it is stored, key
   included. `skill:Python` and `skill:python` are two rows: a case variant
   stays visible as the small wrong row it is. A Total row counts the tags
   listed, and under each level the records tagged, rather than presenting a sum
-  across keys. In `By record` the view draws three table cards - `People`,
-  `Projects` and `Assignments` - matching the `By tag` table-card styling and
+  across keys. With Rows set to `By record` the report draws three table cards - `People`,
+  `Projects` and `Assignments` - matching the `By tag report` table-card styling and
   shared column plan, with one row per record: `Person | Tags`,
   `Project | Tags`, and `Assignment | Person | Project | Tags`. People and
   Projects are ordered alphabetically by name, case-insensitively; Assignments
-  keep the view's own order and carry their Person and Project beside their
+  keep the report's own order and carry their Person and Project beside their
   name, with an unnamed Assignment reading as a quiet `an unnamed Assignment`.
-  The rows are the records the report view leaves, so the Filter and Show
+  The rows are the records the report leaves, so the Filter and Show
   archived apply and absence Projects and their Assignments are left out. A
   record carrying no tags stays a row with a quiet `none` cell. Each `Tags`
   cell lists the record's stored tags as chips, weights included
@@ -2505,27 +2519,28 @@ FTE-days they offer over the period.
   record shows, untagged ones included; otherwise a record stays when carrying
   at least one selected tag identity, weights ignored, and each matching row
   still lists all of its assigned tags rather than only the selected chips.
-  With no tag selected, or no records matching after the Filter, the view draws
+  With no tag selected, or no records matching after the Filter, the report draws
   a clear empty state instead of the cards; a level with no rows inside a
-  matching view reports that clearly in its own card. In `By tag` the chooser
-  keeps its existing meaning: it narrows the listed tag rows and never changes a
-  listed tag's counts. Both modes have a defined subtitle, and both carry the
-  absences note (`Absences are left out.`). The view has no period and draws no
+  matching report says so clearly in its own card. With Rows set to `By tag`
+  the chooser keeps its existing meaning: it narrows the listed tag rows and never changes a
+  listed tag's counts. Both Rows have a defined subtitle, and both carry the
+  absences note (`Absences are left out.`). The report has no period and draws no
   bucket columns.
-- `Tag matrix` - the second view with no period, a matrix of who or what
-  carries what at whichever level is active. The rail entry is named
-  `Tag matrix`; the heading names the active level - `Tags by person`,
-  `Tags by project` or `Tags by assignment` - and a compact `People` /
-  `Projects` / `Assignments` segmented switch sits at the top-right of the view
-  header in the same report header control group as the other views, top-aligned
+- `Tag matrix report` - the second report with no period, a matrix of who or what
+  carries what at whichever Level is active. The rail entry is named
+  `Tag matrix report`; the heading names the active Level - `Tags by person`,
+  `Tags by project` or `Tags by assignment` - and a compact Level control
+  (`People` /
+  `Projects` / `Assignments`) sits at the top-right of the report
+  header in the same report control group as the other reports, top-aligned
   with the title and right-aligned with the table content below. `People` stays
-  the default; the choice is the `reportMatrixLevel` view setting (`people`,
+  the default; the choice is the `reportMatrixLevel` report setting (`people`,
   `projects` or `assignments`), stored in the config independently of every
-  other view setting, with a missing, unknown or malformed value falling back to
-  `people`. A stored old `tags-by-person` view selection opens the matrix on its
-  People level. The shared Keys and Tags chooser takes its own full-width row
+  other report setting, with a missing, unknown or malformed value falling back
+  to `people`. A stored old `tags-by-person` report selection opens the matrix on
+  its People Level. The shared Keys and Tags chooser takes its own full-width row
   below the header, offers only the active level's tags, and shares that
-  level's stored choice with the other report views; its Keys row stays fixed
+  level's stored choice with the other reports; its Keys row stays fixed
   while the Tags chips keep the shared three-row vertical scrollport in every
   level. At every level one row is one record and one column is one tag key
   that level's selected tags carry, alphabetical like the catalogue's key
@@ -2533,7 +2548,7 @@ FTE-days they offer over the period.
   cell holds the record's values for the key, comma-separated, wrapping and
   growing the row when there are several, and a weight rides beside its value in
   brackets as `Architect (30%)` or `Billing (40%)`; a record carrying no
-  selected tag under a key reads as a dash, which is the gap the view exists to
+  selected tag under a key reads as a dash, which is the gap the report exists to
   show. An unticked tag disappears from cells, columns and counts, and a key
   whose every tag is unticked takes its column and its foot with it. Nothing is
   declared and nothing is checked: no key is required, no dimension exists, so a
@@ -2570,43 +2585,45 @@ FTE-days they offer over the period.
   entries in the feet below it. The Filter narrows the rows and the counts under
   them, and nowhere else: the columns are what the plan's tags at that level
   carry, so a Filter that removes a record leaves every key's question standing
-  even when no record shown answers it. If the active level offers no tags at
-  all in the view, the view draws a clear line - `No people tags in this view.`,
-  `No project tags in this view.` or `No assignment tags in this view.` -
+  even when no record shown answers it. If the active Level offers no tags at
+  all in the report, the report draws a clear line - `No people tags in this
+  report.`, `No project tags in this report.` or `No assignment tags in this
+  report.` -
   instead of rows of dashes; if tags exist but none is selected, or selected
   tags produce no columns, it keeps the defined nothing-selected note. Like the
   catalogue's carrier counts, its numbers are counts of carriers, not figures
   net of absences, so it carries no absences line at any level.
 
-The tag chooser views share two rows of chips, one for the keys their tags
-carry and one for every tag they can list. The catalogue offers the keys and
-tags of all three levels; `By tag` and `By project` offer Project tags only,
-because a people or Assignments tag carries no FTE-days and a row with nothing
-under it is not a view of anything; `By person` offers People tags only and
-shares that part of the stored choice with the `Tag matrix`'s People level; and
-the `Tag matrix` offers only the active level's tags - People, Projects or
-Assignments - sharing each level's stored choice with the other report views.
-In every view that
+The tag chooser in the tag reports shares two rows of chips, one for the keys
+their tags carry and one for every tag they can list. The catalogue offers the
+keys and tags of all three levels; `By tag report` and `By project report` offer
+Project tags only, because a people or Assignments tag carries no FTE-days and a
+row with nothing under it says nothing; `By person report` offers People tags
+only and shares that part of the stored choice with the `Tag matrix report`'s
+People Level; and the `Tag matrix report` offers only the active Level's tags -
+People, Projects or Assignments - sharing each Level's stored choice with the
+other reports.
+In every report that
 draws the chooser, the Tags chips sit in a bounded vertical scrollport showing
 at most three chip rows including the row gaps, so a plan carrying many tags
 scrolls the Tags area inside it while the Keys row stays fixed and visible; the
 chooser height stays bounded, the content below it does not move when a chip is
 toggled or a Filter narrows the rows, and the scrollport adds no horizontal
 overflow. Everything is ticked
-to begin with, so a view lists everything unless a tag is left out, and a tag
+to begin with, so a report lists everything unless a tag is left out, and a tag
 added later is listed without being ticked again. A key's chip ticks all of its
-tags or clears all of them; leaving out every chip leaves that view with nothing
-to list rather than falling back to every tag. The chips narrow which tags are
-listed and never a listed tag's counts; in `By project` the same choice filters
-the rows to the matching Projects, as an allow-list, rather than drawing tag
-blocks, and in `By person` the People-tag choice filters the rows to the
-matching People in the same allow-list way, untagged People included only while
-every offered People tag is selected. In the `Tags Catalog`'s `By record` mode
-the all-three-level choice is the same allow-list over whole records, with each
-matching row still listing all its assigned tags, while its `By tag` mode keeps
-narrowing the listed tag rows alone. With no tag selected, or a selection
-matching no Person the Filter leaves, `By person` draws an empty state instead
-of a table; its filtered rows and totals cover the matching People, with the
+tags or clears all of them; leaving out every chip leaves that report with
+nothing to list rather than falling back to every tag. The chips narrow which tags are
+listed and never a listed tag's counts; in `By project report` the same choice
+filters the rows to the matching Projects, as an allow-list, rather than drawing
+tag blocks, and in `By person report` the People-tag choice filters the rows to
+the matching People in the same allow-list way, untagged People included only
+while every offered People tag is selected. With `Tag catalog report`'s Rows
+set to `By record` the all-three-level choice is the same allow-list over whole
+records, with each matching row still listing all its assigned tags, while with
+its Rows set to `By tag` it keeps narrowing the listed tag rows alone. With no
+tag selected, or a selection matching no Person the Filter leaves, `By person
+report` draws an empty state instead of a table; its filtered rows and totals cover the matching People, with the
 Total row's Allocation and `Of offer` read over the matching People's own offer
 while `Of plan` stays the whole plan's FTE-day share and individual Allocation
 rows keep their own-offer denominator.
@@ -2615,12 +2632,12 @@ Each row opens with an `All` chip, scoped to the whole of what that row can
 express, so a whole row is switched without scrolling past every chip first. The
 Keys row's `All` turns every keyed tag on or off and leaves a tag carrying no key
 exactly as it is, because a tag with no key is not a key; the Tags row's `All`
-turns every tag the view offers on or off, keyless ones included. Each reads
+turns every tag the report offers on or off, keyless ones included. Each reads
 pressed when nothing in its own row is off and unpressed when anything is.
 Pressing a wholly on row turns it off; pressing a row with anything off - one
 tag or every one of them - turns the whole row back on, so a press never leaves
 a row half cleared. Like every chip beside them, an `All` writes only the levels
-its own view offers.
+its own report offers.
 
 A key on a project is a dimension of its own, and each key divides all of that
 project's FTE-days across that key's own tags: by their weights where the key is
@@ -2631,9 +2648,9 @@ silently the whole of it. A weighted key's weights are the shares of the
 project's days under that key, so weights totalling 100 read as percentages of
 the project. A keyless tag belongs to a `No key` dimension of its own.
 
-The `By tag` view draws those dimensions as blocks: one block per key, in
+The `By tag report` draws those dimensions as blocks: one block per key, in
 alphabetical order by key and case-insensitively with `No key` last, a block's
-tags in the view's size order and a subtotal line closing it. Because every key
+tags in the report's size order and a subtotal line closing it. Because every key
 counts the same days, the blocks do not add up; the table's Total row is the
 plan's own figure, the plan's days under FTE-days or its utilisation under
 Allocation. A row inside a keyed block prints its tag's value alone under the
@@ -2663,28 +2680,33 @@ every project split evenly has no weight to explain and keeps no title, and the
 `Untagged` row is left alone.
 
 The choice is one setting stored in the plan, and it records the tags that are
-**off**; everything else is listed. `By tag` and `By project` read and write the
-same Project-tag part of it, `By person` and the `Tag matrix`'s People level
-read and write the same People-tag part, and the `Tag matrix`'s Projects and
-Assignments levels read and write those levels' parts, sharing them with
-`By project`, `By tag` and the `Tags Catalog` where those views offer the same
-levels. Each view writes only the part its own levels can offer, so a tick in
-the catalogue leaves the `By tag`, `By project`, `By person` and `Tag matrix`
-choices standing. A plan stored in the shape this replaced - a key plus
+**off**; everything else is listed. `By tag report` and `By project report`
+read and write the
+same Project-tag part of it, `By person report` and the `Tag matrix report`'s
+People Level
+read and write the same People-tag part, and the `Tag matrix report`'s Projects
+and
+Assignments Levels read and write those levels' parts, sharing them with
+`By project report`, `By tag report` and the `Tag catalog report` where those
+reports offer the same Levels. Each report writes only the part its own Levels
+can offer, so a tick in the catalogue leaves the `By tag report`, `By project
+report`, `By person report` and `Tag matrix report` choices standing. A plan stored in the shape this replaced - a key plus
 the tags added beside it - reads as the same rows it selected before, and is
 never written back in that shape.
 
-`By tag` has two display modes, chosen by a lean `Table` / `Area` switch at the
-top-right of the view header beside the measure switch, both top-aligned with
-the title and right-aligned with the tag content below. The switch follows the
+`By tag report` has two Display settings, chosen by its Display control (`Table`
+/ `Area`) at the
+top-right of the report header beside its Measure control, both top-aligned with
+the title and right-aligned with the tag content below. The control follows the
 shape of the `Plan` / `Report` switch at the chip row's own compact type, and
-serves both measures; `Allocation` uses the same cards as `FTE-days`. The mode is a view setting stored in the
-config beside the report's zoom, view and measure, so returning to the report
-resumes it; an unknown stored value falls back to `Table`, and Table stays the
-default while the area plots are a proof of concept. Both modes answer the chips
-above and the report's zoom below.
+serves both Measures; `Allocation` uses the same cards as `FTE-days`. The
+Display setting is a report setting stored in the
+config beside the report's zoom, report and Measure, so returning to the Report
+page resumes it; an unknown stored value falls back to `Table`, and Table stays
+the default while the area plots are a proof of concept. Both Display settings
+answer the chips above and the report's zoom below.
 
-In `Table` mode the view draws one bordered table card per shown key block,
+With Display set to `Table` the report draws one bordered table card per shown key block,
 stacked vertically in the split's own block order. Each card's head names the
 key alone, with no subtotal, and the card repeats the bucket column headings so
 it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
@@ -2707,7 +2729,7 @@ below the key cards as a quiet closing table card in the same column plan,
 because the keys are dimensions that do not add up; the chooser stays above and
 the absences note below.
 
-In `Area` mode the same shown key blocks become one stacked area chart card per
+With Display set to `Area` the same shown key blocks become one stacked area chart card per
 key, in the same order and wearing the same card head naming the key alone,
 laid out as a responsive two-column grid that drops to one column on narrow
 screens. Under `FTE-days` each chart stacks the block's selected bands only,
@@ -2738,19 +2760,22 @@ subtotal, the ruler or hover giving exact figures or shares, and under
 reading as no capacity. The table stays the default and the reference for
 exact figures while the POC is evaluated.
 
-**Where the controls are.** The report's rail lists the six views; the chips
-in the tag views and in `By project`'s, `By person`'s and the `Tag matrix`'s
-full-width chooser rows are the choice; the `FTE-days` / `Allocation` switches
-at the top-right of the `By project`, `By person` and `By tag` view headers
-choose that view's measure, the `Table` / `Area` switch beside the measure on
-`By project` and `By tag` chooses its table or area chart (`By person` is
-Table-only), the `By tag` / `By record` switch at the top-right of the
-`Tags Catalog` header chooses its mode, the `People` / `Projects` /
-`Assignments` switch at the top-right of the `Tag matrix` header chooses its
-level, and each view remembers its own settings. In `By project`, `By person`,
-`By tag`, both `Tags Catalog` modes and the `Tag matrix` the Keys and Tags
-chooser sits below the header on its own full-width row, with its Tags chips in
-the bounded three-row vertical scrollport.
+**Where the controls are.** The report page's rail, headed `Reports`, lists the
+six reports; the chips
+in the tag reports and in `By project report`'s, `By person report`'s and the
+`Tag matrix report`'s full-width chooser rows are the choice; the Measure
+controls (`FTE-days` / `Allocation`) at the top-right of the `By project
+report`, `By person report` and `By tag report` headers choose that report's
+Measure; the Display controls (`Table` / `Area`) beside Measure on `By project
+report` and `By tag report` choose its table or area chart (`By person report`
+is Table-only); the Rows control (`By tag` / `By record`) at the top-right of
+the `Tag catalog report` header chooses its Rows; the Level control (`People` /
+`Projects` / `Assignments`) at the top-right of the `Tag matrix report` header
+chooses its Level; and each report remembers its own report settings. In `By
+project report`, `By person report`, `By tag report`, both `Tag catalog report`
+Rows and the `Tag matrix report` the Keys and Tags chooser sits below the header
+on its own full-width row, with its Tags chips in the bounded three-row vertical
+scrollport.
 
 ## The report's time buckets
 
@@ -2766,9 +2791,12 @@ last buckets are short: a period starting on a Sunday gets a one-day first
 bucket, and one starting midweek gets a first bucket of the days left before its
 Sunday. Month is one bucket per calendar month. Sprint is one bucket per derived
 sprint, clipped to the period and named by the sprint; with no cadence the
-report falls back to months rather than an empty table. In `By project`, `By person` and `By tag` the same
-buckets are the table's columns, and on `By project` and `By tag` the x axis of
-the area chart(s), so changing the zoom rebuckets both modes and all measures
+report falls back to months rather than an empty table. In `By project report`,
+`By person report` and `By tag report` the same
+buckets are the table's columns, and on `By project report` and `By tag report`
+the x axis of
+the area chart(s), so changing the zoom rebuckets both Display settings and all
+Measures
 together.
 
 **Where the controls are.** The `Day`, `Week`, `Sprint` and `Month` buttons in
@@ -2776,7 +2804,7 @@ the top bar. On the report they set the report's level, not the grid's.
 
 ## The chart and its ruler
 
-`Allocation against capacity` is one chart: the capacity the plan offers, as a
+`Allocation against capacity report` is one chart: the capacity the plan offers, as a
 quiet band whose solid top edge is the roof, and what is allocated, as a line
 riding under it. Its vertical scale stops at the smallest friendly step above
 the largest value - whole multiples such as 1, 1.25, 1.5, 2 and 2.5 times a power
@@ -2797,7 +2825,7 @@ the ends. When the Milestones switch is on, each visible Milestone is a vertical
 rule at its own date, in its own colour, under the data ink and under the
 readout's paper so the figure stays legible over it.
 
-The `Area` mode charts of `By tag` use the same focusable ruler and readout
+The `Area` Display charts of `By tag report` use the same focusable ruler and readout
 language, one chart per key, under either measure. The ruler snaps to each
 chart's nearest bucket and states that bucket's label and the key's total there
 - stacked FTE-days under FTE-days, or the key's share of offered capacity as a
@@ -2824,7 +2852,7 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
 | Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
 | Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
-| Plan view with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. |
+| Plan page with no text field focused, no panel or Options menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. |
 | Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. |
 | Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. | Document-level, not limited to a focused field. Stands down while a panel or the Options menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
 | Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Options menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
@@ -2913,5 +2941,5 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
+| Focused `Allocation against capacity report` chart, or a focused `By project report` or `By tag report` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |
