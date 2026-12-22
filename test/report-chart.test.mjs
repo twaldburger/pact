@@ -513,7 +513,9 @@ test("the card announces the readout, carries the stats and the swatch-and-name 
   const card = functionSource(APP, "reportAllocationCard");
   assert.ok(card.length > 0, "reportAllocationCard is missing");
   assert.match(card, /var card = el\("article", "report-card report-area report-allocationcard"\);/);
-  assert.match(card, /card\.appendChild\(reportTagCardHead\(\{ label: "Capacity vs allocation" \}\)\);/);
+  assert.match(card, /card\.appendChild\(reportTagCardHead\(\{ label: "Capacity vs allocation" \}, function \(\) \{/);
+  assert.match(card, /kind: "utilisation"/);
+  assert.match(card, /report: "allocation"/);
   assert.match(card, /var live = el\("p", "report-chart__live"\);/);
   assert.match(card, /live\.setAttribute\("role", "status"\);/);
   assert.match(card, /live\.setAttribute\("aria-live", "polite"\);/);

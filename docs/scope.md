@@ -40,7 +40,7 @@ Designed through the `frontend-design` skill and built. The brief it was given: 
 ## Later, deliberately not in v1
 
 - Rates and cost, and therefore budget views.
-- Exports - the report draws its figures in the app and writes no file.
+- Exports - the report draws its figures in the app and writes no file; copying a plot to the clipboard as a slide PNG has since landed, listed under "Since v1" below.
 - Forecasting and scenario planning (what if this Project moves).
 - Multi-user access and any server-side sharing.
 - Import from other planners or spreadsheets at large: one Azure DevOps work
@@ -64,8 +64,11 @@ since, so a reader is not told in the past tense about work they can use.
 - Holidays, configured per Location and full or half day - see [the holidays
   panel](features.md#the-holidays-panel) and [the holiday
   band](features.md#the-holiday-band).
-- Reports - see [the report](features.md#the-report). Exports have not landed,
-  so that entry stays above on its own.
+- Reports - see [the report](features.md#the-report). Copying a report plot to
+  the clipboard as a slide-ready 2x PNG has landed - see
+  [the chart and its ruler](features.md#the-chart-and-its-ruler) - while the
+  report still writes no report or plan file, so the file-export entry above
+  stays.
 - The By tag report's Projects / People level, its own remembered `reportTagLevel`
   setting and separate People-tag selection, splitting each Person's planned
   FTE-days across People tags with the same measures, display modes and whole-plan

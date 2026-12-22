@@ -3037,9 +3037,37 @@ FTE-days or percentage share. The keyboard walks the buckets and states the
 key's total, and the readout is put away when the pointer leaves or the chart
 loses focus.
 
+Each plot card - `By project` in `Area` Display, every `By tag` `Area` key
+card and `Utilisation` - carries a quiet `Copy plot` control at the top-right of
+its card head. It holds its place in the head and stays hidden until the header
+area is hovered or keyboard focus enters it, with no layout shift, and remains a
+focusable native button named and tooltipped `Copy plot`. Clicking it copies the
+plot as a 2x PNG on a fixed light paper, independent of the active palette
+scheme or theme: the image carries a title, a y-axis label, an x-axis label and
+the period subtitle derived from the current report state and plan period, the
+plot as currently drawn with its bands or capacity/allocation notation and
+legend in the active palette's colours, and the Milestone rules and labels while
+the Milestones switch is on, while the ruler, readout, hover tooltip, focus
+ring, buttons and app chrome stay out. A `By tag` card's title names its level,
+measure and key - `Project allocation by API tags`, `Project FTE-days by API
+tags`, `People ...` at the People level, `api` written `API`, other keys as
+stored and a no-key block falling back to `by tag`; `By project` uses its report
+heading (`Allocation by project` or `FTE-days by project`); `Utilisation` uses
+`Utilisation` with `FTE-days` as its vertical label. The y-axis label is
+`Allocation` or `FTE-days`, the x-axis label is the report zoom bucket (`Month`,
+`Week`, `Day` or `Sprint`), and the PNG file is named from the title, such as
+`pact-project-allocation-by-api-tags.png`. A successful copy confirms with the
+toast `Copied plot to clipboard`; when the browser offers no image clipboard or
+refuses the write, the app explains that and downloads the PNG instead
+(`Clipboard images are not available here - downloaded <file> instead.` or
+`Could not copy to the clipboard - downloaded <file> instead.`). Copying a plot
+changes no selection, opens no panel, and writes no plan or saved setting.
+
 **Where the controls are.** The chart itself: point at it, or focus it and use the
-arrow keys, `Home` and `End`. The Milestones switch that rules its milestones is
-`Settings` then `Milestones`. The `Utilisation` report's People
+arrow keys, `Home` and `End`. Each plot card's `Copy plot` icon at the top-right
+of its head copies that plot: `By project` in `Area` Display, each `By tag`
+`Area` key card and `Utilisation`. The Milestones switch that rules its
+milestones is `Settings` then `Milestones`. The `Utilisation` report's People
 tags are the chips in its full-width Keys and Tags chooser below its header.
 
 ## Keyboard shortcuts
@@ -3147,5 +3175,6 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
+| Focused `Copy plot` button in a plot card head | `Enter` or `Space` | Copies that plot's PNG to the clipboard, or downloads it when image clipboard writing is unavailable or refused. | The button is a native button named and tooltipped `Copy plot`. Its icon is hidden until the card head is hovered or keyboard focus enters it, and it stays in the tab order while hidden. |
 | Focused `Utilisation` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. On `Utilisation` the readout states the bucket's allocated and capacity FTE-days, share and free or over FTE-days, and a no-capacity bucket says `no capacity`. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |
