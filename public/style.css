@@ -1701,14 +1701,24 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: 0.02em;
 }
 
-/* A plot card's quiet copy control at the head's top-right: it holds its place
-   in the head so revealing it never moves the key, and shows only while the
-   head area is hovered or keyboard focus is inside it. It stays a focusable
-   native button while hidden so the keyboard can reach it. */
+/* A head that carries the plot copy control reserves room for it on the right
+   so a long key cannot run underneath, and anchors the control absolutely so
+   the 26px button never sets the head's height. */
+.report-card__head--copy {
+  position: relative;
+  padding-right: calc(var(--sp-3) * 2 + 26px);
+}
+
+/* A plot card's quiet copy control at the head's top-right: overlaid so
+   revealing it never moves the key or changes the head height, and shown only
+   while the head area is hovered or keyboard focus is inside it. It stays a
+   focusable native button while hidden so the keyboard can reach it. */
 .report-plot-copy {
   appearance: none;
-  margin-left: auto;
-  align-self: center;
+  position: absolute;
+  top: 50%;
+  right: var(--sp-3);
+  transform: translateY(-50%);
   flex: none;
   width: 26px;
   height: 26px;

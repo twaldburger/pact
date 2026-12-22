@@ -3039,8 +3039,9 @@ loses focus.
 
 Each plot card - `By project` in `Area` Display, every `By tag` `Area` key
 card and `Utilisation` - carries a quiet `Copy plot` control at the top-right of
-its card head. It holds its place in the head and stays hidden until the header
-area is hovered or keyboard focus enters it, with no layout shift, and remains a
+its card head. It is overlaid at the head's top-right without changing the
+head's height or moving the key, and stays hidden until the header area is
+hovered or keyboard focus enters it, with no layout shift, and remains a
 focusable native button named and tooltipped `Copy plot`. Clicking it copies the
 plot as a 2x PNG on a fixed light paper, independent of the active palette
 scheme or theme: the image carries a title, a y-axis label, an x-axis label and
