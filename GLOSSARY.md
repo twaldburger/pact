@@ -199,7 +199,7 @@ The drawn width of one day. It changes what you see and never what is stored: da
 _Avoid_: granularity, resolution, scale
 
 **Grid spacing**:
-The drawn width of one day for the active Zoom, in whole pixels, set by the horizontal-arrow pair between the row-height stepper and Undo/Redo. Each of the four zooms remembers its own value, so re-entering a zoom returns to the width last set for it rather than resetting. The Zoom buttons open the defaults - Day 44, Week 16, Sprint 8, Month 5 - and the pair then moves the active zoom's width in 2px steps between 2 and 48, disabled at each end. A block too narrow for its label draws nothing, exactly as before, and its label above names it in the words the Block label setting chose, when that setting draws labels at all.
+The drawn width of one day for the active Zoom, in whole pixels, set by the horizontal-arrow pair between the row-height stepper and Undo/Redo. Each of the four zooms remembers its own value, so re-entering a zoom returns to the width last set for it rather than resetting. The Zoom buttons open the defaults - Day 44, Week 16, Sprint 8, Month 5 - and the pair then moves the active zoom's width in 1px steps between 2 and 48, disabled at each end. A block too narrow for its label draws nothing, exactly as before, and its label above names it in the words the Block label setting chose, when that setting draws labels at all.
 _Avoid_: day width, column width, density, gap
 
 **Sprint**:

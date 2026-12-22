@@ -436,12 +436,13 @@ their text size gets the roomier treatment back on the same row height.
 
 **Where the controls are.** The vertical-arrow pair in the top bar, after the
 zoom group: down for shorter rows, up for taller. Each button disables at its
-end of the range.
+end of the range. Its native tooltip names the action, the current height and
+the height the next press sets, or the bound once it is disabled.
 
 ## Grid spacing
 
 [Grid spacing](../GLOSSARY.md#grid-spacing) is the drawn width of one day for
-the active zoom: whole pixels, 2 to 48 in 2px steps. The four levels open at Day
+the active zoom: whole pixels, 2 to 48 in 1px steps. The four levels open at Day
 44, Week 16, Sprint 8 and Month 5, and each remembers its own width afterwards,
 so a level returns to the spacing last set for it rather than to its default.
 
@@ -453,7 +454,8 @@ is withheld keep their whole label in the hover tooltip.
 
 **Where the controls are.** The horizontal-arrow pair in the top bar, beside the
 row-height pair: left for narrower days, right for wider. Each button disables
-at its end of the range.
+at its end of the range. Its native tooltip names the action, the current width
+and the width the next press sets, or the bound once it is disabled.
 
 ## The Marker
 

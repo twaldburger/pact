@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { VIEW_DEFAULTS, VIEW_KEYS, normalizeView, normalizeSort, normalizeAdoStackRanks } from "../public/lib/view.mjs";
 import {
   ZOOM_DEFAULT,
+  ZOOM_LEVELS,
   GRID_SPACING_DEFAULTS,
   GRID_SPACING_MIN,
   GRID_SPACING_MAX,
+  GRID_SPACING_STEP,
   clampGridSpacing,
   stepGridSpacing
 } from "../public/lib/timeline.mjs";
@@ -377,20 +379,28 @@ test("each zoom keeps its own spacing, a missing or malformed one falling back a
     { day: 30, week: 16, sprint: 2, month: 48 });
 });
 
-test("a spacing is clamped to 2..48 and stepped in twos", () => {
+test("a spacing is clamped to 2..48 and stepped by one pixel across zooms", () => {
+  assert.equal(GRID_SPACING_STEP, 1);
   assert.equal(clampGridSpacing(-10), GRID_SPACING_MIN);
   assert.equal(clampGridSpacing(0), GRID_SPACING_MIN);
   assert.equal(clampGridSpacing(1000), GRID_SPACING_MAX);
   assert.equal(clampGridSpacing(30), 30);
   assert.equal(clampGridSpacing(Number.NaN), null);
-  // The step keeps Month's odd default odd and clamps at each end.
-  assert.equal(stepGridSpacing(5, 1), 7);
-  assert.equal(stepGridSpacing(5, -1), 3);
+  // Every whole pixel is a step, including either side of Month's default.
+  assert.equal(stepGridSpacing(5, 1), 6);
+  assert.equal(stepGridSpacing(5, -1), 4);
   assert.equal(stepGridSpacing(3, -1), GRID_SPACING_MIN);
   assert.equal(stepGridSpacing(47, 1), GRID_SPACING_MAX);
   assert.equal(stepGridSpacing(2, -1), GRID_SPACING_MIN);
   assert.equal(stepGridSpacing(48, 1), GRID_SPACING_MAX);
   assert.equal(stepGridSpacing("wide", 1), null);
+  // Each zoom's default is one pixel from its neighbours.
+  for (const zoom of ZOOM_LEVELS) {
+    const value = GRID_SPACING_DEFAULTS[zoom];
+    assert.ok(value > GRID_SPACING_MIN && value < GRID_SPACING_MAX, zoom);
+    assert.equal(stepGridSpacing(value, 1), value + 1, zoom + " wider");
+    assert.equal(stepGridSpacing(value, -1), value - 1, zoom + " narrower");
+  }
 });
 
 test("the milestone rules start off, are restored on load, and Reset view returns them to off", () => {

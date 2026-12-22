@@ -14,6 +14,7 @@ import {
   ZOOM_DEFAULT,
   clampRowHeight,
   stepRowHeight,
+  stepTooltip,
   rowGeometry,
   isRowHeaderTight,
   isZoom
@@ -93,6 +94,15 @@ test("the row height steps by 8 and clamps at both ends and the default", () => 
   assert.equal(clampRowHeight(33), 32);
   assert.equal(clampRowHeight(59), 56);
   assert.equal(clampRowHeight(undefined), ROW_HEIGHT_DEFAULT);
+});
+
+test("a stepper's tooltip states the current value and the next press or its bound", () => {
+  assert.equal(stepTooltip("Shorter rows", 48, 40, ""), "Shorter rows: 48px to 40px");
+  assert.equal(stepTooltip("Taller rows", 48, 56, ""), "Taller rows: 48px to 56px");
+  assert.equal(stepTooltip("Narrower days", 16, 15, ""), "Narrower days: 16px to 15px");
+  assert.equal(stepTooltip("Wider days", 16, 17, ""), "Wider days: 16px to 17px");
+  assert.equal(stepTooltip("Shorter rows", 32, 32, "minimum"), "Shorter rows: 32px (minimum)");
+  assert.equal(stepTooltip("Wider days", 48, 48, "maximum"), "Wider days: 48px (maximum)");
 });
 
 test("the drawable height and the step are derived from the row height", () => {
