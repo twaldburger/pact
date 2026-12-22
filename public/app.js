@@ -7148,7 +7148,7 @@ function plotExportMeasureText(text) {
   return context.measureText(text).width;
 }
 
-// The exported SVG to a 2x canvas and PNG blob, on the fixed light paper.
+// The exported SVG to a 3x canvas and PNG blob, on the fixed light paper.
 function renderPlotPng(svg, width, height) {
   return new Promise(function (resolve, reject) {
     var svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });

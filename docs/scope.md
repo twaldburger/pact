@@ -65,7 +65,7 @@ since, so a reader is not told in the past tense about work they can use.
   panel](features.md#the-holidays-panel) and [the holiday
   band](features.md#the-holiday-band).
 - Reports - see [the report](features.md#the-report). Copying a report plot to
-  the clipboard as a slide-ready 2x PNG has landed - see
+  the clipboard as a slide-ready 3x PNG has landed - see
   [the chart and its ruler](features.md#the-chart-and-its-ruler) - while the
   report still writes no report or plan file, so the file-export entry above
   stays.

@@ -52,13 +52,16 @@ export const PLOT_PAPER = Object.freeze({
   font: "Archivo, 'Helvetica Neue', Arial, sans-serif"
 });
 
-// The slide's own 16:9-friendly frame in SVG units. At the 2x export scale a
-// 960-wide slide lands on a 1920-pixel PNG, in the slide-ready range.
+// The slide's own 16:9-friendly frame in SVG units. At the 3x export scale a
+// 960-wide slide lands on a 2880-pixel PNG, in the slide-ready range. The left
+// margin leaves room for the tick labels and a clear gap before the rotated
+// y-axis label.
 export const PLOT_EXPORT = Object.freeze({
   width: 960,
-  scale: 2,
-  left: 84,
+  scale: 3,
+  left: 108,
   right: 904,
+  yLabelX: 40,
   top: 96,
   plotHeight: 360,
   titleY: 54,
@@ -423,9 +426,9 @@ export function buildPlotExportSvg(spec) {
       fill: PLOT_PAPER.inkSoft,
       "font-size": PLOT_EXPORT.periodSize
     }) +
-    textEl(42, midY, wording.yLabel || "", {
+    textEl(PLOT_EXPORT.yLabelX, midY, wording.yLabel || "", {
       "text-anchor": "middle",
-      transform: "rotate(-90 42 " + fmt(midY) + ")",
+      transform: "rotate(-90 " + PLOT_EXPORT.yLabelX + " " + fmt(midY) + ")",
       fill: PLOT_PAPER.inkSoft,
       "font-size": PLOT_EXPORT.axisLabelSize,
       "font-weight": "600"
