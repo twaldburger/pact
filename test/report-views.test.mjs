@@ -25,6 +25,10 @@ import {
   REPORT_MODE_DEFAULT,
   REPORT_TAG_MODES,
   REPORT_TAG_MODE_DEFAULT,
+  REPORT_TAG_LEVELS,
+  REPORT_TAG_LEVEL_DEFAULT,
+  isReportTagLevel,
+  normalizeReportTagLevel,
   isReportTagMode,
   normalizeReportTagMode,
   REPORT_PROJECT_MODES,
@@ -263,6 +267,21 @@ test("the By tag view has two measures, FTE-days by default, and anything else f
   assert.equal(isReportPersonMeasure("allocation"), true);
   assert.equal(normalizeReportPersonMeasure("allocation"), "allocation");
   assert.equal(normalizeReportPersonMeasure("nope"), "fte");
+});
+
+test("the By tag report has two levels, Projects by default, and anything else falls back", () => {
+  assert.deepEqual([...REPORT_TAG_LEVELS], ["projects", "people"]);
+  assert.equal(REPORT_TAG_LEVEL_DEFAULT, "projects");
+  assert.equal(isReportTagLevel("projects"), true);
+  assert.equal(isReportTagLevel("people"), true);
+  [undefined, null, "", "Projects", "PEOPLE", "person", "teams", 0, 42, true, [], {}].forEach((raw) => {
+    assert.equal(isReportTagLevel(raw), false, String(raw));
+    assert.equal(normalizeReportTagLevel(raw), REPORT_TAG_LEVEL_DEFAULT, String(raw));
+  });
+  assert.equal(normalizeReportTagLevel("people"), "people");
+  // The level never renames the heading: the measure still names it.
+  assert.equal(reportViewHeading("by-tag", "fte"), "FTE-days by tag");
+  assert.equal(reportViewHeading("by-tag", "allocation"), "Allocation by tag");
 });
 
 /* --- the merged reports' Display settings -------------------------------- */

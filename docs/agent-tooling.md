@@ -294,7 +294,8 @@ it. Both read the running app, because the display settings live there.
   (`table` or `area`) - `By project report`'s, `By person report`'s and
   `By tag report`'s Measure settings stored apart from each other, and `By
   project report`'s Display apart from `By tag report`'s, with `By person
-  report` Table-only - the Tag catalog report's Rows (`tag` or `record`), the
+  report` Table-only - `By tag report`'s Level (`projects` or `people`), the
+  Tag catalog report's Rows (`tag` or `record`), the
   Tag matrix report's Level (`people`, `projects` or `assignments`), the plan
   period, Step and sprint cadence they rest on, and the URL the app serves on,
   so a reader knows where to open. A config still naming the old separate
@@ -314,7 +315,9 @@ it. Both read the running app, because the display settings live there.
   labels at all. Both sort orders default to Name ascending; a sort key accepts
   an optional direction, or `none` to keep that list in the plan's own order. The `By tag report`'s
   Measure is `view set reportTagMeasure <fte|allocation>` and its Display is
-  `view set reportTagMode <table|area>`; the `By project report`'s are
+  `view set reportTagMode <table|area>` and its Level is
+  `view set reportTagLevel <projects|people>`, defaulting to `projects` and
+  falling back to it for an unknown stored value; the `By project report`'s are
   `view set reportProjectMeasure <fte|allocation>` and
   `view set reportProjectMode <table|area>`; the Tag catalog report's Rows is
   `view set reportCatalogMode <tag|record>`, defaulting to `tag` and falling
@@ -322,8 +325,8 @@ it. Both read the running app, because the display settings live there.
   `view set reportMatrixLevel <people|projects|assignments>`, defaulting to
   `people` and falling back to it for an unknown stored value. Each report's
   settings are independent, the two merged reports' Measures are independent of
-  each other, and the Tag catalog report's Rows and the Tag matrix report's
-  Level are independent of every other setting. The old `Tags by person` report
+  each other, and the By tag Level, the Tag catalog report's Rows and the Tag
+  matrix report's Level are independent of every other setting. The old `Tags by person` report
   key and label are accepted where a report is chosen and read as the Tag
   matrix report, the `Utilisation` report is chosen by its key `allocation` or
   its label `Utilisation` as well as its earlier `Allocation against capacity`

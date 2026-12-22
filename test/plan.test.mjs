@@ -1128,6 +1128,15 @@ test("a plan with the report's tag choice validates, and a malformed one is refu
   assert.deepEqual(validatePlan(plan), ["tagSplit.off must be an array of non-empty strings"]);
   plan.tagSplit = { off: ["QA", ""] };
   assert.deepEqual(validatePlan(plan), ["tagSplit.off must be an array of non-empty strings"]);
+  // The By tag People level's own off list validates beside the shared one.
+  plan.tagSplit = { off: ["QA"], byTagPeopleOff: ["team:Core"] };
+  assert.deepEqual(validatePlan(plan), []);
+  plan.tagSplit = { byTagPeopleOff: ["team:Core", 3] };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.byTagPeopleOff must be an array of non-empty strings"]);
+  plan.tagSplit = { byTagPeopleOff: "team:Core" };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.byTagPeopleOff must be an array of non-empty strings"]);
+  plan.tagSplit = { byTagPeopleOff: ["team:Core", ""] };
+  assert.deepEqual(validatePlan(plan), ["tagSplit.byTagPeopleOff must be an array of non-empty strings"]);
 
   // The shape this replaced still validates, so a plan carrying it keeps
   // opening: a display setting must never stop a plan from opening.
@@ -1182,6 +1191,10 @@ test("clearing or emptying the report's tag choice removes the key and a refusal
   assert.equal(store.get().tagSplit, undefined);
   store.setTagSplit({ tagSplit: { key: "api" } });
   assert.deepEqual(store.get().tagSplit, { key: "api" });
+  store.setTagSplit({ tagSplit: { byTagPeopleOff: ["team:Core"] } });
+  assert.deepEqual(store.get().tagSplit, { byTagPeopleOff: ["team:Core"] });
+  store.setTagSplit({ tagSplit: { off: ["QA"], byTagPeopleOff: ["team:Core"] } });
+  assert.deepEqual(store.get().tagSplit, { off: ["QA"], byTagPeopleOff: ["team:Core"] });
   store.setTagSplit({ tagSplit: { off: ["QA"] } });
   store.setTagSplit({ tagSplit: null });
   assert.equal(store.get().tagSplit, undefined);
@@ -1189,6 +1202,7 @@ test("clearing or emptying the report's tag choice removes the key and a refusal
   const before = fs.readFileSync(file, "utf8");
   assert.throws(() => store.setTagSplit({ tagSplit: { off: ["QA", ""] } }), /array of non-empty strings/);
   assert.throws(() => store.setTagSplit({ tagSplit: { tags: ["QA", ""] } }), /array of non-empty strings/);
+  assert.throws(() => store.setTagSplit({ tagSplit: { byTagPeopleOff: ["team:Core", ""] } }), /array of non-empty strings/);
   assert.throws(() => store.setTagSplit({ tagSplit: { key: "api:Solar" } }), /tag kind, without a colon/);
   assert.throws(() => store.setTagSplit({ tagSplit: {}, extra: 1 }), ValidationError);
   assert.equal(fs.readFileSync(file, "utf8"), before);

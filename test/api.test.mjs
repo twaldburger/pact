@@ -183,6 +183,20 @@ test("the report's tag choice can be set, read back and refused over the plan ro
   const cleared = await api(base, "PATCH", "/api/plan", { tagSplit: null });
   assert.equal(cleared.status, 200);
   assert.equal(store.get().tagSplit, undefined);
+
+  // The By tag People level's own off list travels in the same plan choice and
+  // validates beside the shared one.
+  const scoped = { off: ["api:Solar"], byTagPeopleOff: ["team:Core"] };
+  const setScoped = await api(base, "PATCH", "/api/plan", { tagSplit: scoped });
+  assert.equal(setScoped.status, 200);
+  assert.deepEqual(store.get().tagSplit, scoped);
+  const badScoped = await api(base, "PATCH", "/api/plan", { tagSplit: { byTagPeopleOff: ["team:Core", 3] } });
+  assert.equal(badScoped.status, 400);
+  assert.match(badScoped.body.error, /byTagPeopleOff must be an array of non-empty strings/);
+  assert.deepEqual(store.get().tagSplit, scoped);
+  const clearedScoped = await api(base, "PATCH", "/api/plan", { tagSplit: null });
+  assert.equal(clearedScoped.status, 200);
+  assert.equal(store.get().tagSplit, undefined);
 });
 
 test("the server accepts an off-step whole value over the API", async () => {

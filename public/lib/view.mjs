@@ -35,12 +35,14 @@ import {
   REPORT_VIEW_DEFAULT,
   REPORT_TAG_MEASURE_DEFAULT,
   REPORT_TAG_MODE_DEFAULT,
+  REPORT_TAG_LEVEL_DEFAULT,
   REPORT_PROJECT_MEASURE_DEFAULT,
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
   REPORT_CATALOG_MODE_DEFAULT,
   REPORT_MATRIX_LEVEL_DEFAULT,
   isReportTagMeasure,
+  isReportTagLevel,
   isReportProjectMeasure,
   isReportPersonMeasure,
   isReportCatalogMode,
@@ -76,6 +78,8 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-tag view's display mode: its table (the default) or stacked area
   // charts, one per key.
   reportTagMode: REPORT_TAG_MODE_DEFAULT,
+  // The by-tag view's own level: Project tags (the default) or People tags.
+  reportTagLevel: REPORT_TAG_LEVEL_DEFAULT,
   // The by-project view's own measure, stored apart from By tag's so each
   // merged view remembers what the owner last chose there.
   reportProjectMeasure: REPORT_PROJECT_MEASURE_DEFAULT,
@@ -136,6 +140,7 @@ export const VIEW_KEYS = Object.freeze([
   "reportView",
   "reportTagMeasure",
   "reportTagMode",
+  "reportTagLevel",
   "reportProjectMeasure",
   "reportProjectMode",
   "reportPersonMeasure",
@@ -246,6 +251,9 @@ export function normalizeView(raw) {
       ? source.reportTagMeasure
       : (migratedTag || REPORT_TAG_MEASURE_DEFAULT),
     reportTagMode: normalizeReportTagMode(source.reportTagMode),
+    reportTagLevel: isReportTagLevel(source.reportTagLevel)
+      ? source.reportTagLevel
+      : REPORT_TAG_LEVEL_DEFAULT,
     reportProjectMeasure: isReportProjectMeasure(source.reportProjectMeasure)
       ? source.reportProjectMeasure
       : (migratedProject || REPORT_PROJECT_MEASURE_DEFAULT),

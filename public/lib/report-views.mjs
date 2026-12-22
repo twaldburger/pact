@@ -145,6 +145,21 @@ export const REPORT_TAG_MEASURE_DEFAULT = REPORT_MEASURE_DEFAULT;
 export function isReportTagMeasure(value) { return isReportMeasure(value); }
 export function normalizeReportTagMeasure(value) { return normalizeReportMeasure(value); }
 
+// The By tag report's own Level: whether its rows pivot Project tags or People
+// tags. Projects stays the default.
+export const REPORT_TAG_LEVELS = Object.freeze(["projects", "people"]);
+export const REPORT_TAG_LEVEL_DEFAULT = REPORT_TAG_LEVELS[0];
+
+export function isReportTagLevel(value) {
+  return REPORT_TAG_LEVELS.indexOf(value) !== -1;
+}
+
+// A stored By tag level as a level: an unknown or malformed value falls back to
+// Projects, so an old stored view stays on the project-tag pivot.
+export function normalizeReportTagLevel(value) {
+  return isReportTagLevel(value) ? value : REPORT_TAG_LEVEL_DEFAULT;
+}
+
 // The By project report's own Measure setting, independent from By tag's.
 export const REPORT_PROJECT_MEASURES = REPORT_MEASURES;
 export const REPORT_PROJECT_MEASURE_DEFAULT = REPORT_MEASURE_DEFAULT;

@@ -768,7 +768,8 @@ The view, and how it looks
   the report's own
   zoom, which of its six reports is showing, each merged report's Measure
   and Display - By project's and By tag's stored separately, and By
-  person's Measure stored apart from both, since it is Table-only - the Tags
+  person's Measure stored apart from both, since it is Table-only - By tag's
+  Level (Project tags or People tags), the Tags
   Catalog's Rows, the Tag matrix's Level, and the plan-level settings a display
   rests on: the plan's period, its Step and its sprint cadence. It also prints the URL the app serves on, so an agent that
   is about to check appearance knows where to open, and the house rule that
@@ -784,7 +785,8 @@ The view, and how it looks
   POST /api/view, which stores only the keys it is sent over the stored view:
   the tool reads the current value, shows the change, and sends the one key. The
   keys it writes are zoom, reportZoom, reportView, reportTagMeasure,
-  reportTagMode, reportProjectMeasure, reportProjectMode, reportPersonMeasure,
+  reportTagMode, reportTagLevel, reportProjectMeasure, reportProjectMode,
+  reportPersonMeasure,
   reportCatalogMode, reportMatrixLevel,
   rowHeight,
   gridSpacing.day, gridSpacing.week, gridSpacing.sprint, gridSpacing.month,
@@ -797,7 +799,8 @@ The view, and how it looks
   label - an explicit value, never a cycle - a report's key or the label it
   wears, including Utilisation or its earlier name Allocation against capacity,
   fte or allocation for the By tag, By project or By person Measure,
-  table or area for the By tag or By project Display, tag or record for the
+  table or area for the By tag or By project Display, projects or people for
+  the By tag Level, tag or record for the
   Tag catalog Rows, people, projects or assignments for the Tag matrix Level,
   and a sort key by its
   name or label with an optional direction - or none. Both sort orders default
@@ -3656,6 +3659,7 @@ function renderView(data) {
       ", by-project " + view.reportProjectMeasure + ", " + view.reportProjectMode +
       ", by-person " + view.reportPersonMeasure +
       ", by-tag " + view.reportTagMeasure + ", " + view.reportTagMode +
+      ", level " + view.reportTagLevel +
       ", catalog " + view.reportCatalogMode + ", matrix " + view.reportMatrixLevel],
     ["Sort", "projects: " + sortText("projects", view.sort.projects) + ", people: " +
       sortText("people", view.sort.people)],

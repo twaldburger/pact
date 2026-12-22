@@ -385,6 +385,23 @@ test("Milestones draw on every report plot, clear with the switch, and leave tab
       assertMilestoneRules(chart, "By tag Area chart " + i);
     });
 
+    // The By tag People level draws the same key charts with the same rules.
+    await clickPage(browser, '.report-mode__btn[data-tag-level="people"]');
+    await until(browser,
+      "document.querySelectorAll('.report-area__chart').length === 1 && " +
+      "document.querySelectorAll('.report-chart__milestone').length >= 3",
+      "By tag People Area never drew its key chart with milestone rules");
+    await until(browser, chartsFitted(), "the By tag People area charts never fitted their card widths");
+    await settle(browser);
+    const peopleCharts = await measureCharts(browser);
+    assert.equal(peopleCharts.length, 1, "By tag People Area should draw its one key card");
+    assertMilestoneRules(peopleCharts[0], "By tag People Area chart");
+    // Back to Projects before the table-only checks below.
+    await clickPage(browser, '.report-mode__btn[data-tag-level="projects"]');
+    await until(browser,
+      "document.querySelectorAll('.report-area__chart').length >= 2",
+      "By tag Projects Area never returned");
+
     /* --- Utilisation ---------------------------------------------------- */
     await clickNav(browser, "Utilisation");
     await until(browser, "!!document.querySelector('.report-allocation__chart .report-chart__milestone')",
