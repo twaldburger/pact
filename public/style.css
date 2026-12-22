@@ -2091,6 +2091,9 @@ h1, h2, h3, p { margin: 0; }
 
 .minimap[hidden] { display: none; }
 
+/* The strip belongs to the grid; a report page never shows one. */
+[data-view="report"] .minimap { display: none; }
+
 .minimap__svg {
   display: block;
   width: 100%;

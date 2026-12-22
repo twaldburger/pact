@@ -14,7 +14,7 @@
        width, folded by the same control and remembering the same collapsed
        state, listing the report's own views in place of Projects. public/app.js
        draws that list and the selected view's content into #tl; the report has
-       no timeline, so it has nothing to drop a Project onto. -->
+       no timeline, so it has nothing to drop a Project onto and no Minimap. -->
   <header class="topbar" id="topbar"></header>
 
   <main class="board" id="board">
@@ -39,13 +39,6 @@
       </div>
     </div>
 
-    <div class="minimap" id="minimap" role="group" aria-label="Timeline overview" hidden>
-      <svg class="minimap__svg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-        <path class="minimap__fill" d=""></path>
-        <path class="minimap__over" d=""></path>
-      </svg>
-      <div class="minimap__window" aria-hidden="true"></div>
-    </div>
   </main>
 
   <div class="panel-layer" id="panel-layer" hidden></div>

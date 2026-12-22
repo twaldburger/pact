@@ -1451,6 +1451,17 @@ test("a report withdraws exactly the grid's own controls", () => {
   ]);
 });
 
+test("a report draws no Minimap, while the plan keeps its own", () => {
+  const index = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
+  const report = fs.readFileSync(path.join(PUBLIC, "report.html"), "utf8");
+  assert.match(index, /class="minimap" id="minimap"/);
+  assert.doesNotMatch(report, /class="minimap"|id="minimap"|minimap__|Timeline overview/);
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  assert.match(functionSource(APP, "syncMinimap"), /minimapShown\(minimapEnabled, isReport\)/);
+  assert.match(functionSource(APP, "renderMinimap"), /isReport/);
+  assert.match(functionSource(APP, "updateMinimapWindow"), /isReport/);
+});
+
 test("a report withdraws the grid-only Options entries and no plan-facing one", () => {
   assert.deepEqual(reportDisabledOptionKeys(), [
     "weekends",
