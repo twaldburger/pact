@@ -3064,7 +3064,7 @@ its card head. It is overlaid at the head's top-right without changing the
 head's height or moving the key, and stays hidden until the header area is
 hovered or keyboard focus enters it, with no layout shift, and remains a
 focusable native button named and tooltipped `Copy plot`. Clicking it copies the
-plot as a 2x PNG on a fixed light paper, independent of the active palette
+plot as a 3x PNG on a fixed light paper, independent of the active palette
 scheme or theme: the image carries a title, a y-axis label, an x-axis label and
 the period subtitle derived from the current report state and plan period, the
 plot as currently drawn with its bands or capacity/allocation notation and

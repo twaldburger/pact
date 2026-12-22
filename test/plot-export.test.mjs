@@ -198,8 +198,62 @@ test("the stacked export is a standalone light-paper slide with title, axes, ban
   assert.doesNotMatch(out.svg, /report-chart__readout|report-chart__rule|is-reading/);
   assert.doesNotMatch(out.svg, /tabindex|role="button"|Copy plot|<button|<foreignObject|pact-toast/);
   assert.equal(out.width, PLOT_EXPORT.width);
-  assert.equal(out.width * PLOT_EXPORT.scale, 1920);
+  assert.equal(out.width * PLOT_EXPORT.scale, 2880);
   assert.ok(out.height > 0);
+});
+
+test("the 3x export pins its slide dimensions and keeps clear space beside the y-axis label", () => {
+  const plan = fixture();
+  const model = modelFor(plan);
+  const block = model.allocationByTag.blocks.find((b) => b.key === "api");
+  const wording = plotExportWording({
+    report: "by-tag", level: "projects", measure: "allocation", key: block.key,
+    zoom: "month", range: plan.range
+  });
+  const out = buildPlotExportSvg({
+    kind: "stacked", wording, measure: "allocation", buckets: model.buckets, block,
+    palette: "paired", milestones: { on: false, marks: marksFor(plan) }
+  });
+  assert.equal(PLOT_EXPORT.scale, 3);
+  assert.equal(PLOT_EXPORT.width, 960);
+  assert.equal(out.width, 960);
+  assert.equal(out.width * PLOT_EXPORT.scale, 2880);
+  assert.equal(out.height, 606);
+  assert.equal(out.height * PLOT_EXPORT.scale, 1818);
+  assert.match(out.svg, /width="960" height="606"/);
+
+  const texts = [];
+  for (const match of out.svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+    const attrs = {};
+    for (const attr of match[1].matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[attr[1]] = attr[2];
+    texts.push({ attrs, text: match[2] });
+  }
+  const yLabel = texts.find((entry) => (entry.attrs.transform || "").startsWith("rotate(-90 "));
+  assert.ok(yLabel, "the rotated y-axis label is missing");
+  assert.equal(yLabel.text, "Allocation");
+  assert.equal(Number(yLabel.attrs.x), PLOT_EXPORT.yLabelX);
+  // A rotated label's horizontal extent is half its font size either side of
+  // its centre; the widest percentage tick is 100% at the tick type's size.
+  const yLabelRight = PLOT_EXPORT.yLabelX + PLOT_EXPORT.axisLabelSize / 2;
+  const tickLabels = texts.filter((entry) =>
+    entry.attrs["text-anchor"] === "end" &&
+    Number(entry.attrs.x) === PLOT_EXPORT.left - 10 &&
+    Number(entry.attrs.y) >= PLOT_EXPORT.top &&
+    Number(entry.attrs.y) <= PLOT_EXPORT.top + PLOT_EXPORT.plotHeight + 10);
+  assert.ok(tickLabels.length >= 3, "the y tick labels are missing");
+  const tickLeft = (PLOT_EXPORT.left - 10) - "100%".length * PLOT_EXPORT.tickSize * 0.56;
+  assert.ok(tickLeft - yLabelRight >= 16,
+    "the y-axis label has only " + (tickLeft - yLabelRight) + "px before the tick labels");
+  assert.ok(yLabelRight < PLOT_EXPORT.left - 16, "the y-axis label is too close to the plot axis");
+
+  const title = texts.find((entry) => entry.text === wording.title);
+  const period = texts.find((entry) => entry.text === wording.period);
+  const xLabel = texts.find((entry) => entry.text === wording.xLabel);
+  assert.equal(Number(title.attrs.x), PLOT_EXPORT.left);
+  assert.equal(Number(period.attrs.x), PLOT_EXPORT.right);
+  assert.equal(period.attrs["text-anchor"], "end");
+  assert.equal(Number(xLabel.attrs.x), (PLOT_EXPORT.left + PLOT_EXPORT.right) / 2);
+  assert.equal(xLabel.attrs["text-anchor"], "middle");
 });
 
 test("the export carries one palette's project colours and the light paper whatever theme is active", () => {

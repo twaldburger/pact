@@ -3,7 +3,7 @@
  * quiet Copy plot control (By project Area, every By tag Area key card and the
  * Utilisation chart), table cards carry none, the icon stays hidden until its
  * header is hovered or keyboard focus enters it without moving the layout, and
- * clicking it writes a 2x light-paper PNG through the clipboard API or falls
+ * clicking it writes a 3x light-paper PNG through the clipboard API or falls
  * back to a named download with a clear message.
  *
  * The launch, the page and the waiting live in `test-support/browser.mjs`, so a
@@ -16,7 +16,13 @@ import path from "node:path";
 import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { PALETTES } from "../public/lib/palette.mjs";
-import { PLOT_EXPORT } from "../public/lib/plot-export.mjs";
+import { reportContent } from "../public/lib/report-content.mjs";
+import { milestoneMarks } from "../public/lib/milestones.mjs";
+import {
+  PLOT_EXPORT,
+  buildPlotExportSvg,
+  plotExportWording
+} from "../public/lib/plot-export.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
 
@@ -52,6 +58,26 @@ function fixturePlan() {
     ],
     tagColours: { colours: {} }
   };
+}
+
+function fixtureExportSvg() {
+  const plan = fixturePlan();
+  const model = reportContent({
+    projects: plan.projects,
+    people: plan.people,
+    assignments: plan.assignments
+  }, plan, { zoom: "month" });
+  const block = model.allocationByTag.blocks.find((b) => b.key === "api");
+  const marks = milestoneMarks(plan.milestones, plan.projects, plan.projects.map((p) => p.id),
+    plan.range.start, 365);
+  const wording = plotExportWording({
+    report: "by-tag", level: "projects", measure: "allocation", key: block.key,
+    zoom: "month", range: plan.range
+  });
+  return buildPlotExportSvg({
+    kind: "stacked", wording, measure: "allocation", buckets: model.buckets, block,
+    palette: "paired", milestones: { on: true, marks }
+  });
 }
 
 async function startApp() {
@@ -363,13 +389,57 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
   }
 });
 
-test("clicking Copy plot writes a 2x light-paper PNG to the clipboard and falls back to a download", { skip: SKIP }, async () => {
+test("clicking Copy plot writes a 3x light-paper PNG to the clipboard and falls back to a download", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await launch(path.join(tempDir(), "profile"));
   try {
     await openApp(browser, app.base, 1400, 900, ".report-areagrid .report-area .report-plot-copy", "/report.html");
     await until(browser, chartsFitted(), "the By tag area charts never fitted their cards");
     const configBefore = fs.readFileSync(app.configFile, "utf8");
+
+    const exported = fixtureExportSvg();
+    const geometry = await browser.evaluate(`(function () {
+      var wrapper = document.createElement("div");
+      wrapper.style.position = "fixed";
+      wrapper.style.left = "-10000px";
+      wrapper.style.top = "0";
+      wrapper.innerHTML = ${JSON.stringify(exported.svg)};
+      document.body.appendChild(wrapper);
+      var svg = wrapper.querySelector("svg");
+      var texts = [].slice.call(svg.querySelectorAll("text"));
+      var yLabel = texts.find(function (el) {
+        return (el.getAttribute("transform") || "").indexOf("rotate(-90") === 0;
+      });
+      var ticks = texts.filter(function (el) {
+        return el.getAttribute("text-anchor") === "end" &&
+          Number(el.getAttribute("y")) > ${PLOT_EXPORT.top};
+      });
+      var origin = wrapper.getBoundingClientRect().left;
+      var labelRight = yLabel.getBoundingClientRect().right - origin;
+      var tickLeft = Math.min.apply(null, ticks.map(function (el) {
+        return el.getBoundingClientRect().left - origin;
+      }));
+      var measured = {
+        label: yLabel.textContent,
+        tickCount: ticks.length,
+        labelRight: labelRight,
+        tickLeft: tickLeft,
+        gap: tickLeft - labelRight,
+        axisGap: ${PLOT_EXPORT.left} - labelRight,
+        width: Number(svg.getAttribute("width")),
+        height: Number(svg.getAttribute("height"))
+      };
+      wrapper.remove();
+      return measured;
+    })()`);
+    assert.equal(geometry.label, "Allocation");
+    assert.ok(geometry.tickCount >= 3, "the exported slide drew no y tick labels");
+    assert.equal(geometry.width, 960);
+    assert.equal(geometry.height, 606);
+    assert.ok(geometry.gap >= 16,
+      "the y-axis label is too close to the y tick labels: " + JSON.stringify(geometry));
+    assert.ok(geometry.axisGap >= 32,
+      "the y-axis label is too close to the plot axis: " + JSON.stringify(geometry));
 
     await installClipboardCapture(browser);
     await clickPage(browser, '.report-areagrid .report-area .report-plot-copy');
@@ -419,8 +489,8 @@ test("clicking Copy plot writes a 2x light-paper PNG to the clipboard and falls 
     })()`);
     assert.equal(png.type, "image/png");
     assert.equal(png.width, PLOT_EXPORT.width * PLOT_EXPORT.scale);
-    assert.ok(png.width >= 1600 && png.width <= 2000, "the PNG width is outside the slide range");
-    assert.ok(png.height > 0);
+    assert.equal(png.width, 2880);
+    assert.equal(png.height, 1818);
     assert.ok(png.corner[0] >= 250 && png.corner[1] >= 250 && png.corner[2] >= 250,
       "the PNG paper background is not light: " + JSON.stringify(png.corner));
     assert.ok(png.paperShare > 0.5, "the PNG is not mostly light paper: " + png.paperShare);
