@@ -534,6 +534,10 @@ export function createServer(store, options) {
           }
           return sendError(res, 404, "no such endpoint");
         }
+        if (pathname === "/api/assignments/batch") {
+          if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+          return readBody(req).then((body) => sendJSON(res, 200, store.applyAssignments(body)));
+        }
         const route = matchApi(pathname);
         if (route) return handleApi(req, res, store, route);
         if (pathname.startsWith("/api/")) return sendError(res, 404, "no such endpoint");

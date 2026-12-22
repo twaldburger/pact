@@ -166,16 +166,19 @@ import {
 } from "./lib/filter.mjs";
 import { blockTitle, hoverTitle, blockLabel, hoverText, isBlockLabel, labelText, rangeLabel, OUTER_LABEL_BAND, paperLabelRect, rectCollides } from "./lib/label.mjs";
 import { copyName } from "./lib/copy.mjs";
-import { deletionNotice } from "./lib/delete.mjs";
+import { deletionNotice, bulkDeletionNotice } from "./lib/delete.mjs";
+import { clampGroupDelta, placeGroup, groupMoveReadout } from "./lib/selection.mjs";
 import {
   RAIL,
   GRID,
   PEOPLE,
   PROJECT,
   PERSON,
+  ASSIGNMENT_GROUP,
   projectCopy,
   personCopy,
   assignmentCopy,
+  assignmentGroupCopy,
   clipboardKind,
   pickUpIntent,
   pasteIntent,
@@ -458,6 +461,13 @@ var pasteDropRow = null;
 // The row the pointer tints: one slot, because the clipboard holds one kind at
 // a time and only one of them can be tinting a row.
 var clipboardTint = null;
+// The Assignment selection: the ids of the visible blocks picked out on the
+// grid. The ids are kept beside the drawn blocks so a redraw re-marks the same
+// Assignment, and pruned to what the grid actually draws on every render.
+var selectedIds = new Set();
+var assignmentById = {};
+var selectionPill = null;
+var selectionCount = null;
 
 /* --- dates (UTC, so day arithmetic never crosses a DST edge) ------------- */
 
@@ -557,6 +567,8 @@ function indexData() {
   var shown = {};
   view.assignments.forEach(function (a) { shown[a.id] = true; });
   gridAssignments = assignments.filter(function (a) { return shown[a.id]; });
+  assignmentById = {};
+  assignments.forEach(function (a) { assignmentById[a.id] = a; });
 
   // The milestones the view leaves shown, one mark per date, read through the
   // model. A milestone term narrows this list, and the visibility rule still
@@ -1076,10 +1088,11 @@ function blockFor(entry) {
   var labelNone = blockLabelSetting === "none";
   var b = el("div", "blk" + (archived ? " is-archived" : "") + (absence ? " is-absence" : "") +
     (entry.joinLeft ? " is-join-left" : "") + (entry.joinRight ? " is-join-right" : "") +
-    (draw.hollow ? " is-hollow" : ""));
+    (draw.hollow ? " is-hollow" : "") + (selectedIds.has(a.id) ? " is-multi-selected" : ""));
   b.setAttribute("role", "button");
   b.setAttribute("tabindex", "0");
   b.setAttribute("data-assignment", a.id);
+  b.setAttribute("aria-selected", selectedIds.has(a.id) ? "true" : "false");
   // The full label on hover, whatever the grid can show: a block too narrow or
   // too short for its own label still names what its label names and its share
   // under the pointer, with the Assignment's note on a second line when it has
@@ -1138,14 +1151,16 @@ function blockFor(entry) {
     b.appendChild(badge);
   }
 
-  b.addEventListener("click", function () {
+  b.addEventListener("click", function (e) {
     if (Date.now() - lastDragAt < 300) return;
+    if (e && e.shiftKey) return;
     select(b);
     openAssignmentPanel(a, b);
   });
   b.addEventListener("keydown", function (e) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
+      if (e.shiftKey) { toggleSelectedId(a.id); return; }
       select(b);
       openAssignmentPanel(a, b);
     }
@@ -1156,9 +1171,14 @@ function blockFor(entry) {
   if (archived) return b;
 
   // Dragging the body carries the whole Assignment along time and across
-  // rows. The edges stop the event before it reaches here, so their own
-  // drags are untouched.
+  // rows. When the block is part of a selection the drag carries the whole
+  // selected group instead; an unselected block clears the old selection and
+  // moves alone as before. The edges stop the event before it reaches here, so
+  // their own drags are untouched.
   b.addEventListener("pointerdown", function (e) {
+    if (e.shiftKey) return;
+    if (selectedIds.has(a.id)) { beginGroupDrag(a, b, e); return; }
+    if (selectedIds.size > 0) clearSelection();
     beginBodyDrag(a, b, e);
   });
 
@@ -1853,6 +1873,49 @@ function copyAssignmentAt(x, y) {
   return true;
 }
 
+// Remember the selected group: each live Assignment's Project, Share, name,
+// tags, note, length and thin link, with the day and Person-row offset from
+// the group's earliest day and topmost row. An archived Assignment is history
+// and is skipped, as Ctrl+C over its block copies nothing.
+function copySelectionGroup() {
+  if (selectedIds.size === 0) return false;
+  var rowIndexByPerson = {};
+  gridPeople.forEach(function (person, i) { rowIndexByPerson[person.id] = i; });
+  var picked = [];
+  var minStart = Infinity;
+  var minRow = Infinity;
+  selectedIds.forEach(function (id) {
+    var a = assignmentById[id];
+    if (!a || (a.raw && a.raw.archived)) return;
+    var rowIndex = rowIndexByPerson[a.person.id];
+    if (rowIndex === undefined) return;
+    picked.push({ a: a, rowIndex: rowIndex });
+    if (a.startIdx < minStart) minStart = a.startIdx;
+    if (rowIndex < minRow) minRow = rowIndex;
+  });
+  if (!picked.length) return false;
+  picked.sort(function (left, right) {
+    if (left.rowIndex !== right.rowIndex) return left.rowIndex - right.rowIndex;
+    if (left.a.startIdx !== right.a.startIdx) return left.a.startIdx - right.a.startIdx;
+    return String(left.a.id) < String(right.a.id) ? -1 : String(left.a.id) > String(right.a.id) ? 1 : 0;
+  });
+  clipboard = assignmentGroupCopy(picked.map(function (entry) {
+    var a = entry.a;
+    return {
+      projectId: a.project.id,
+      share: a.share,
+      name: (a.raw && a.raw.name) || "",
+      tags: a.raw && a.raw.tags ? a.raw.tags : [],
+      note: (a.raw && a.raw.note) || "",
+      days: a.endIdx - a.startIdx + 1,
+      link: a.raw && a.raw.link ? a.raw.link : null,
+      dayOffset: a.startIdx - minStart,
+      rowOffset: entry.rowIndex - minRow
+    };
+  }));
+  return true;
+}
+
 function clearPastePreview() {
   if (pasteDropRow) { pasteDropRow.classList.remove("is-drop"); pasteDropRow = null; }
   if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
@@ -1905,6 +1968,10 @@ function updatePastePreview() {
     pasteDropRow.classList.add("is-drop");
   }
   var project = projectById[clipboard.projectId];
+  if (clipboardKind(clipboard) === ASSIGNMENT_GROUP) {
+    if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
+    return;
+  }
   if (!project || gridCreateRefusal(personById[row.personId], project)) {
     if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
     return;
@@ -1949,6 +2016,72 @@ function pasteAssignment(row, dayIdx) {
   postAssignment(payload);
 }
 
+// A group paste places the held copy at the Person row and day under the
+// pointer, keeping every Assignment's relative day and row offset. Every target
+// must pass the grid's create rules before anything is written, so a refusal
+// pastes nothing and keeps the copy retryable; the whole group is one write
+// and one Undo step, and the new blocks become the selection.
+function pasteSelectionGroup(row, dayIdx) {
+  var copy = clipboard;
+  if (clipboardKind(copy) !== ASSIGNMENT_GROUP || !copy.items || !copy.items.length) return;
+  var rowIndex = -1;
+  for (var i = 0; i < gridPeople.length; i++) {
+    if (gridPeople[i].id === row.personId) { rowIndex = i; break; }
+  }
+  if (rowIndex < 0) return;
+  var placements = placeGroup(copy.items, dayIdx, rowIndex, DAYS, gridPeople.length);
+  if (!placements) {
+    showError(new Error("The copied Assignments do not fit inside the plan's period and visible rows."));
+    render();
+    return;
+  }
+  var payloads = [];
+  var refusal = null;
+  placements.forEach(function (placed) {
+    if (refusal) return;
+    var item = placed.item;
+    var person = personById[gridPeople[placed.rowIndex].id];
+    var project = projectById[item.projectId];
+    if (!project) {
+      refusal = "The copied Assignment's Project is no longer on the plan.";
+      return;
+    }
+    var gridRefusal = gridCreateRefusal(person, project);
+    if (gridRefusal) { refusal = gridRefusal; return; }
+    var payload = {
+      projectId: item.projectId,
+      personId: person.id,
+      start: iso(addDays(rangeStart, placed.startIdx)),
+      end: iso(addDays(rangeStart, placed.startIdx + item.days - 1)),
+      share: item.share,
+      name: item.name,
+      tags: item.tags.slice(),
+      note: item.note
+    };
+    var link = copiedLink(item.link, false);
+    if (link) payload.link = link;
+    payloads.push(payload);
+  });
+  if (refusal) {
+    showError(new Error(refusal));
+    render();
+    return;
+  }
+  clipboard = null;
+  clearPastePreview();
+  api("POST", "/api/assignments/batch", { create: payloads }).then(function (result) {
+    var created = (result && result.created) || [];
+    return refresh().then(function () {
+      selectedIds = new Set(created.map(function (a) { return a.id; }));
+      applySelectionVisuals();
+      if (created.length) focusAssignment(created[0].id);
+    });
+  }).catch(function (err) {
+    showError(err);
+    render();
+  });
+}
+
 // A Project paste makes the copy at once, through the same function the Project
 // panel's Copy button calls - one creation path, one name rule, one Undo step -
 // with no target position to name. Like an Assignment paste it uses the copy up.
@@ -1991,6 +2124,11 @@ function onClipboardKey(e) {
     // something nobody pointed at.
     var pick = pickupAt(x, y);
     if (!pick) {
+      if (selectedIds.size > 0 && clipboardSurfaceAt(x, y) === GRID) {
+        e.preventDefault();
+        if (copySelectionGroup()) updatePastePreview();
+        return;
+      }
       if (copyAssignmentAt(x, y)) {
         e.preventDefault();
         updatePastePreview();
@@ -2025,7 +2163,8 @@ function onClipboardKey(e) {
   if (!row) return;
   e.preventDefault();
   clearPastePreview();
-  pasteAssignment(row, indexFromClientX(x));
+  if (intent === ASSIGNMENT_GROUP) pasteSelectionGroup(row, indexFromClientX(x));
+  else pasteAssignment(row, indexFromClientX(x));
 }
 
 // The Delete key deletes the record under the pointer, with no dialog: the
@@ -2038,6 +2177,12 @@ function onClipboardKey(e) {
 function onDeleteKey(e) {
   if (e.key !== "Delete" || isTextEditing() || !clipboardPointer) return;
   var x = clipboardPointer.x, y = clipboardPointer.y;
+  if (selectedIds.size > 0 && clipboardSurfaceAt(x, y) === GRID) {
+    e.preventDefault();
+    closePanel(false);
+    destroySelection();
+    return;
+  }
   var node = document.elementFromPoint(x, y);
   var block = node && node.closest ? node.closest("[data-assignment]") : null;
   if (block) {
@@ -2065,6 +2210,7 @@ function onDeleteKey(e) {
 function beginEdgeDrag(a, edge, block, e) {
   if (e.pointerType === "mouse" && e.button !== 0) return;
   e.stopPropagation();
+  if (selectedIds.size > 0) clearSelection();
   select(block);
 
   var startX = e.clientX, startY = e.clientY;
@@ -2124,6 +2270,253 @@ function beginEdgeDrag(a, edge, block, e) {
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
+}
+
+/* --- interaction: drag a selected group of assignments ------------------- */
+
+// Which visible Person row a pointer at x/y names, clamped to the first or last
+// row when the pointer is past them vertically, or -1 when it is outside the
+// grid's horizontal extent. Used by the group drag so the whole group stops at
+// the first and last row rather than moving partly.
+function rowTargetIndexAt(x, y) {
+  var body = tl.querySelector(".tl__body");
+  if (!body) return -1;
+  var rowEls = body.querySelectorAll(".row");
+  if (!rowEls.length) return -1;
+  var tlRect = tl.getBoundingClientRect();
+  if (x < tlRect.left || x > tlRect.right) return -1;
+  var first = rowEls[0].getBoundingClientRect();
+  var last = rowEls[rowEls.length - 1].getBoundingClientRect();
+  if (y < first.top) return 0;
+  if (y > last.bottom) return rowEls.length - 1;
+  for (var i = 0; i < rowEls.length; i++) {
+    var r = rowEls[i].getBoundingClientRect();
+    if (y >= r.top && y <= r.bottom) return i;
+  }
+  return -1;
+}
+
+function beginGroupDrag(a, block, e) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  var entries = [];
+  var archivedInSelection = false;
+  var rowIndexByPerson = {};
+  gridPeople.forEach(function (person, i) { rowIndexByPerson[person.id] = i; });
+  selectedIds.forEach(function (id) {
+    var item = assignmentById[id];
+    if (!item) return;
+    if (item.raw && item.raw.archived) archivedInSelection = true;
+    var rowIndex = rowIndexByPerson[item.person.id];
+    if (rowIndex === undefined) return;
+    entries.push({
+      a: item,
+      rowIndex: rowIndex,
+      startIdx: item.startIdx,
+      endIdx: item.endIdx
+    });
+  });
+  if (archivedInSelection) {
+    e.preventDefault();
+    lastDragAt = Date.now();
+    showError(new Error("An archived Assignment is in the selection and cannot be moved. Clear it from the selection to move the rest."));
+    return;
+  }
+  if (!entries.length) return;
+  var grabbedRowIndex = rowIndexByPerson[a.person.id];
+  if (grabbedRowIndex === undefined) return;
+  var blockNodes = {};
+  var nodes = tl.querySelectorAll(".blk[data-assignment]");
+  for (var i = 0; i < nodes.length; i++) {
+    blockNodes[nodes[i].getAttribute("data-assignment")] = nodes[i];
+  }
+  var startX = e.clientX, startY = e.clientY;
+  var fromIndex = indexFromClientX(startX);
+  var started = false;
+  var dayDelta = 0;
+  var rowDelta = 0;
+  var readout = null;
+
+  function resetNodes() {
+    entries.forEach(function (entry) {
+      var node = blockNodes[entry.a.id];
+      if (!node) return;
+      node.style.removeProperty("transform");
+      node.classList.remove("is-multi-moving");
+    });
+  }
+  function endDrag() {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    document.removeEventListener("keydown", onKey);
+    root.classList.remove("is-dragging");
+    resetNodes();
+    if (readout) { readout.remove(); readout = null; }
+  }
+  function onMove(ev) {
+    var dx = ev.clientX - startX, dy = ev.clientY - startY;
+    if (!started) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      started = true;
+      root.classList.add("is-dragging");
+      select(block);
+      entries.forEach(function (entry) {
+        var node = blockNodes[entry.a.id];
+        if (node) node.classList.add("is-multi-moving");
+      });
+      readout = el("span", "readout");
+      document.body.appendChild(readout);
+    }
+    var rawDay = indexFromClientX(ev.clientX) - fromIndex;
+    var targetIndex = rowTargetIndexAt(ev.clientX, ev.clientY);
+    var rawRow = targetIndex < 0 ? 0 : targetIndex - grabbedRowIndex;
+    var clamped = clampGroupDelta(entries, rawDay, rawRow, DAYS, gridPeople.length);
+    dayDelta = clamped.dayDelta;
+    rowDelta = clamped.rowDelta;
+    var dxp = dayDelta * dayWidth();
+    var dyp = rowDelta * rowHeight;
+    entries.forEach(function (entry) {
+      var node = blockNodes[entry.a.id];
+      if (node) node.style.transform = "translate(" + dxp + "px," + dyp + "px)";
+    });
+    readout.textContent = groupMoveReadout(entries.length, dayDelta, rowDelta);
+    readout.style.left = (ev.clientX + 14) + "px";
+    readout.style.top = (ev.clientY + 14) + "px";
+  }
+  function onUp() {
+    var moved = started;
+    endDrag();
+    if (!moved) return;
+    lastDragAt = Date.now();
+    if (dayDelta === 0 && rowDelta === 0) return;
+    var updates = [];
+    var refusal = null;
+    entries.forEach(function (entry) {
+      var targetPerson = gridPeople[entry.rowIndex + rowDelta];
+      if (!targetPerson) { refusal = "The selection would leave the visible rows."; return; }
+      if (targetPerson.archived && rowDelta !== 0) {
+        refusal = archivedPersonRefusal(targetPerson.name);
+        return;
+      }
+      var patch = {};
+      if (dayDelta !== 0) {
+        patch.start = iso(addDays(rangeStart, entry.startIdx + dayDelta));
+        patch.end = iso(addDays(rangeStart, entry.endIdx + dayDelta));
+      }
+      if (rowDelta !== 0) patch.personId = targetPerson.id;
+      updates.push({ id: entry.a.id, patch: patch });
+    });
+    if (refusal) {
+      showError(new Error(refusal));
+      render();
+      return;
+    }
+    api("POST", "/api/assignments/batch", { updates: updates }).then(refresh).catch(function (err) {
+      showError(err);
+      render();
+    });
+  }
+  function onKey(ev) {
+    if (ev.key !== "Escape") return;
+    ev.preventDefault();
+    endDrag();
+  }
+  function onCancel() {
+    endDrag();
+  }
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+  document.addEventListener("keydown", onKey);
+}
+
+/* --- interaction: Shift-drag selection box and Shift-click toggle -------- */
+
+function onGridShiftPointerDown(e) {
+  if (!e.shiftKey) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  var target = e.target;
+  if (!target || !target.closest) return;
+  var row = target.closest(".row");
+  if (!row) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var block = target.closest("[data-assignment]");
+  var startX = e.clientX, startY = e.clientY;
+  var pointerId = e.pointerId;
+  var moved = false;
+  var boxEl = null;
+  var rect = null;
+
+  function pointRect(ev) {
+    var body = tl.querySelector(".tl__body");
+    if (!body) return null;
+    var b = body.getBoundingClientRect();
+    var sx = Math.min(Math.max(startX, b.left), b.right);
+    var sy = Math.min(Math.max(startY, b.top), b.bottom);
+    var x = Math.min(Math.max(ev.clientX, b.left), b.right);
+    var y = Math.min(Math.max(ev.clientY, b.top), b.bottom);
+    return {
+      left: Math.min(sx, x), right: Math.max(sx, x),
+      top: Math.min(sy, y), bottom: Math.max(sy, y),
+      bodyLeft: b.left, bodyTop: b.top
+    };
+  }
+  function cleanup() {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    document.removeEventListener("keydown", onKey);
+    root.classList.remove("is-dragging");
+    if (boxEl) { boxEl.remove(); boxEl = null; }
+  }
+  function onMove(ev) {
+    if (ev.pointerId !== pointerId) return;
+    if (!moved) {
+      if (Math.abs(ev.clientX - startX) < 3 && Math.abs(ev.clientY - startY) < 3) return;
+      moved = true;
+      root.classList.add("is-dragging");
+      var body = tl.querySelector(".tl__body");
+      if (!body) return;
+      boxEl = el("div", "box-select");
+      body.appendChild(boxEl);
+    }
+    rect = pointRect(ev);
+    if (!rect || !boxEl) return;
+    boxEl.style.left = (rect.left - rect.bodyLeft) + "px";
+    boxEl.style.top = (rect.top - rect.bodyTop) + "px";
+    boxEl.style.width = (rect.right - rect.left) + "px";
+    boxEl.style.height = (rect.bottom - rect.top) + "px";
+  }
+  function onUp(ev) {
+    if (ev.pointerId !== pointerId) return;
+    cleanup();
+    if (moved && rect) {
+      lastDragAt = Date.now();
+      var hits = [];
+      var blocks = tl.querySelectorAll(".blk[data-assignment]");
+      for (var i = 0; i < blocks.length; i++) {
+        var br = blocks[i].getBoundingClientRect();
+        if (br.right >= rect.left && br.left <= rect.right &&
+            br.bottom >= rect.top && br.top <= rect.bottom) {
+          hits.push(blocks[i].getAttribute("data-assignment"));
+        }
+      }
+      setSelection(hits);
+      return;
+    }
+    if (block) toggleSelectedId(block.getAttribute("data-assignment"));
+  }
+  function onKey(ev) {
+    if (ev.key !== "Escape") return;
+    ev.preventDefault();
+    cleanup();
+  }
+  function onCancel() { cleanup(); }
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onCancel);
+  document.addEventListener("keydown", onKey);
 }
 
 /* --- interaction: drag an assignment's body (move and reassign) ---------- */
@@ -2214,6 +2607,7 @@ function onBodyPointerDown(e) {
   if (e.target.closest && e.target.closest(".blk")) return;
   var row = e.target.closest ? e.target.closest(".row") : null;
   if (!row) return;
+  if (selectedIds.size > 0) clearSelection();
   var person = personById[row.getAttribute("data-person")];
   if (!person) return;
   // Dragging on a row is how an Assignment is made, so while the blocks are
@@ -2490,6 +2884,24 @@ function destroyAssignment(id) {
   });
 }
 
+// Board-wide Delete with a selection: every selected Assignment (archived ones
+// included) goes in one write and one Undo step, and the toast names the count
+// the store answered with. The selection clears at once.
+function destroySelection() {
+  var ids = [];
+  selectedIds.forEach(function (id) { ids.push(id); });
+  if (!ids.length) return;
+  clearSelection();
+  api("POST", "/api/assignments/batch", { destroy: ids }).then(function (result) {
+    return refresh().then(function () {
+      showToast(bulkDeletionNotice(result && result.destroyed));
+    });
+  }).catch(function (err) {
+    showError(err);
+    render();
+  });
+}
+
 function restorePerson(person) {
   api("PATCH", "/api/people/" + encodeURIComponent(person.id), { archived: false }).then(refresh).catch(showError);
 }
@@ -2509,10 +2921,12 @@ function restoreAssignment(id) {
 // One step through the server's in-memory history. The server writes the
 // restored plan and the screen refreshes from it, as it does after any change.
 function undoPlan() {
+  clearSelection();
   api("POST", "/api/undo").then(refresh).then(loadAdoState).catch(showError);
 }
 
 function redoPlan() {
+  clearSelection();
   api("POST", "/api/redo").then(refresh).then(loadAdoState).catch(showError);
 }
 
@@ -2558,6 +2972,84 @@ function showToast(message) {
 
 function showError(err) {
   showToast(err && err.message ? err.message : "Could not save the change.");
+}
+
+/* --- Assignment selection ------------------------------------------------- */
+
+// Keep the selection to the blocks the grid actually draws: with Assignments
+// hidden nothing can be selected, and an id no longer in the filtered view is
+// dropped rather than acted on later.
+function pruneSelection() {
+  if (!assignmentsVisible) { selectedIds.clear(); return; }
+  var shown = {};
+  gridAssignments.forEach(function (a) { shown[a.id] = true; });
+  var keep = [];
+  selectedIds.forEach(function (id) { if (shown[id]) keep.push(id); });
+  selectedIds = new Set(keep);
+}
+
+function updateSelectionSurface() {
+  if (!selectionPill) return;
+  var count = selectedIds.size;
+  selectionPill.hidden = count === 0;
+  if (selectionCount) selectionCount.textContent = count + " selected";
+}
+
+function applySelectionVisuals() {
+  var nodes = tl.querySelectorAll(".blk[data-assignment]");
+  for (var i = 0; i < nodes.length; i++) {
+    var node = nodes[i];
+    var on = selectedIds.has(node.getAttribute("data-assignment"));
+    node.classList.toggle("is-multi-selected", on);
+    node.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  updateSelectionSurface();
+}
+
+function clearSelection() {
+  if (selectedIds.size === 0) { updateSelectionSurface(); return; }
+  selectedIds = new Set();
+  applySelectionVisuals();
+}
+
+function setSelection(ids) {
+  selectedIds = new Set(ids || []);
+  applySelectionVisuals();
+}
+
+function toggleSelectedId(id) {
+  if (!assignmentById[id]) return;
+  if (selectedIds.has(id)) selectedIds.delete(id);
+  else selectedIds.add(id);
+  applySelectionVisuals();
+}
+
+function initSelectionSurface() {
+  if (isReport || !boardEl) return;
+  selectionPill = el("div", "selection-pill");
+  selectionPill.id = "selection-pill";
+  selectionPill.hidden = true;
+  selectionPill.setAttribute("role", "status");
+  selectionPill.setAttribute("aria-live", "polite");
+  selectionCount = el("span", "selection-pill__count");
+  var clear = el("button", "selection-pill__clear");
+  clear.type = "button";
+  clear.textContent = "Clear";
+  clear.setAttribute("aria-label", "Clear selection");
+  clear.addEventListener("click", function () { clearSelection(); });
+  selectionPill.appendChild(selectionCount);
+  selectionPill.appendChild(clear);
+  boardEl.appendChild(selectionPill);
+  updateSelectionSurface();
+}
+
+function onSelectionEscape(e) {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  if (panel || (optionsMenu && !optionsMenu.hidden)) return;
+  if (root.classList.contains("is-dragging")) return;
+  if (selectedIds.size === 0) return;
+  clearSelection();
+  e.preventDefault();
 }
 
 /* --- panels -------------------------------------------------------------- */
@@ -4944,6 +5436,7 @@ function applyZoom(zoom) {
     return;
   }
   // Hold the Marker where it sits on screen while the scale changes.
+  clearSelection();
   var sRect = scroller.getBoundingClientRect();
   var before = marker ? marker.getBoundingClientRect().left - sRect.left : 0;
   root.setAttribute("data-zoom", zoom);
@@ -5035,6 +5528,7 @@ function bumpGridSpacing(delta) {
   if (!isZoom(zoom)) zoom = ZOOM_DEFAULT;
   var next = stepGridSpacing(gridSpacing[zoom], delta);
   if (next === null) return;
+  clearSelection();
   gridSpacing[zoom] = next;
   applyGridSpacing();
   // A wider or narrower day changes how much room a block label has, so the
@@ -7176,6 +7670,8 @@ function render(opts) {
   // A report's rail holds reports rather than Projects, so it has nothing here.
   if (stackList) stackList.innerHTML = "";
   indexData();
+  pruneSelection();
+  updateSelectionSurface();
   contextEl.textContent = rangeLabel(data.range.start, data.range.end);
   syncSaveStatus();
   syncHistoryControls();
@@ -7275,6 +7771,7 @@ function render(opts) {
   // A held copy outlives the redraw, so the tint and the ghost are put back
   // over the freshly drawn rows.
   updatePastePreview();
+  applySelectionVisuals();
 }
 
 /* --- wiring -------------------------------------------------------------- */
@@ -7306,6 +7803,11 @@ function bindChrome() {
   document.addEventListener("pointerdown", function (e) {
     if (adoRowMenuCloser) adoRowMenuCloser(e);
   });
+  // A selection's Escape stands down to a panel, the Settings menu or a drag in
+  // flight, and clears the selection before the clipboard handler sees the key.
+  // Registered before the panel's own Escape so an open panel still claims the
+  // first press.
+  document.addEventListener("keydown", onSelectionEscape);
   // Escape clears the Session clipboard for all three kinds, so a copy picked up
   // by mistake is abandoned the same way whatever it holds - and with it the
   // row's tint and the paste's ghost. It stands down when something nearer
@@ -7332,6 +7834,10 @@ function bindChrome() {
   document.addEventListener("keydown", onDeleteKey);
   // Ctrl+Z and Ctrl+Y step the plan's history, beside the Undo and Redo buttons.
   document.addEventListener("keydown", onHistoryKey);
+  // Shift-drag on the grid draws the selection box; Shift-click toggles one
+  // block. The capture phase keeps every plain drag, resize and range draw
+  // untouched.
+  tl.addEventListener("pointerdown", onGridShiftPointerDown, true);
   window.addEventListener("pointermove", onClipboardPointerMove);
   // A sideways scroll moves the grid's visible left edge, and with it which
   // paper labels the sticky column would cover, so the labels are re-decided
@@ -7465,6 +7971,7 @@ function updateSuggestions() {
 }
 
 function applySuggestion(item) {
+  clearSelection();
   // A prefix is only a start: keep the caret in the field and offer the
   // field's own vocabulary. A value completes the term.
   filterInput.value = item.insert || item.value;
@@ -7481,6 +7988,7 @@ function applySuggestion(item) {
 }
 
 function clearFilter() {
+  clearSelection();
   filterInput.value = "";
   filterQuery = "";
   hideSuggestions();
@@ -7490,6 +7998,7 @@ function clearFilter() {
 }
 
 function setScope(key, on) {
+  clearSelection();
   filterScopes[key] = on;
   updateFilterChrome();
   updateSuggestions();
@@ -7520,6 +8029,7 @@ function initFilter() {
   filterInput.value = filterQuery;
   filterInput.addEventListener("input", function () {
     filterQuery = filterInput.value;
+    clearSelection();
     updateFilterChrome();
     updateSuggestions();
     render();
@@ -7884,6 +8394,7 @@ function persistView() {
 // is the Marker's date - only its visibility is a saved setting - which is why
 // the owner named it Reset view rather than Reset config.
 function resetView() {
+  clearSelection();
   adoptView(VIEW_DEFAULTS);
   applyZoom(root.getAttribute("data-zoom"));
   applyRowHeight();
@@ -7979,6 +8490,7 @@ var OPTION_ACTIONS = {
 };
 
 function setShowArchived(on) {
+  clearSelection();
   showArchived = on;
   updateOptionsMenu();
   refresh().catch(showError);
@@ -8027,6 +8539,7 @@ function setAvailabilityLines(on) {
 // no figure moves - hidden blocks are hidden drawing, not hidden work, so the
 // People column's figures and the Marker's totals are the same either way.
 function setAssignmentsVisible(on) {
+  clearSelection();
   assignmentsVisible = on === true;
   updateOptionsMenu();
   render();
@@ -8517,6 +9030,7 @@ function openPlanFilePanel(trigger) {
     function succeeded(result) {
       error.clear();
       offerBtn.hidden = true;
+      clearSelection();
       showPath(result.path);
       setStatus("Opened " + result.path);
       planFileState = result;
@@ -10953,6 +11467,7 @@ function boot() {
     initMinimap();
     initSortControls();
     initPalette();
+    initSelectionSurface();
     render();
     initZoom();
     bindChrome();
