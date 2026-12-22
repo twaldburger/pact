@@ -365,6 +365,20 @@ async function openRowMenuByIndex(browser, kindClass, index) {
     "the " + kindClass + " row menu at index " + index + " never opened");
 }
 
+// A row's Sync applies on the server, then refreshes the plan and re-reads the
+// linked list; that redraw closes any row menu open at the time. Wait for the
+// row result note to replace "Syncing..." on screen before opening another
+// menu, or the redraw can close it between the click and the assertion.
+async function waitForRowSyncSettled(browser) {
+  await until(browser,
+    "(function () {" +
+    "var notes = [].slice.call(document.querySelectorAll('#ado-link-list .ado__links-note'));" +
+    "return notes.some(function (n) { return n.textContent.indexOf('Synced:') === 0; }) &&" +
+    "notes.every(function (n) { return n.textContent !== 'Syncing...'; });" +
+    "})()",
+    "the row sync never settled its result note");
+}
+
 async function closeMenu(browser) {
   await browser.evaluate("document.getElementById('ado-row-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
 }
@@ -711,6 +725,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     assert.equal(projectOnly.apply, true);
     assert.deepEqual(projectOnly.workItemIds, [39]);
     await until(browser, "!document.getElementById('ado-row-menu').hidden === false", "the menu never closed");
+    await waitForRowSyncSettled(browser);
 
     await openRowMenuByIndex(browser, "ado__links-node--project", 0);
     await browser.evaluate(`(function () {
@@ -724,6 +739,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     const projectAll = await browser.evaluate("window.__syncBodies[1]");
     assert.equal(projectAll.apply, true);
     assert.deepEqual(projectAll.workItemIds, [39, 40, 41, 42]);
+    await waitForRowSyncSettled(browser);
 
     // Project with no linked Project work item: syncing its linked children
     // sends the child work item's id.
@@ -768,6 +784,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     })()`);
     await until(browser, "window.__syncBodies.length === 4", "the single-Assignment sync never posted");
     assert.deepEqual((await browser.evaluate("window.__syncBodies[3]")).workItemIds, [41]);
+    await waitForRowSyncSettled(browser);
 
     // Any flat row of the three-Assignment work item offers only its own Sync
     // and Unlink; the sync still covers the whole work item by id.
@@ -784,6 +801,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     })()`);
     await until(browser, "window.__syncBodies.length === 5", "the shared-work-item sync never posted");
     assert.deepEqual((await browser.evaluate("window.__syncBodies[4]")).workItemIds, [40]);
+    await waitForRowSyncSettled(browser);
 
     /* --- Sync all findings open the section and every Project ancestor ---- */
     await browser.evaluate("document.querySelector('.panel__close').click()");
@@ -1165,6 +1183,7 @@ test("a Project item shared with its Assignments draws flat rows, counts, n/m an
     })()`);
     await until(browser, "window.__syncBodies.length === 1", "the Project-and-children sync never posted");
     assert.deepEqual((await browser.evaluate("window.__syncBodies[0]")).workItemIds, [1000, 1001]);
+    await waitForRowSyncSettled(browser);
 
     // Unlink this Project on the shared item: only the Project link goes, its
     // three Assignments stay linked to #1000 and the shared baseline stays.
