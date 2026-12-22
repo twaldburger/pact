@@ -233,7 +233,7 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
     })()`);
     assert.deepEqual(initial.nav, [
       "By project", "By person", "By tag",
-      "Allocation against capacity", "Tag catalog", "Tag matrix"
+      "Utilisation", "Tag catalog", "Tag matrix"
     ]);
     assert.equal(initial.current, "By person");
     assert.equal(initial.heading, "FTE-days by person");

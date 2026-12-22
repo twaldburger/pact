@@ -1,6 +1,7 @@
 /*
- * Allocation against capacity measured in a browser: the restyled area-card
- * plot, its four headline stats, the shared People-tag chooser and its
+ * Utilisation measured in a browser: the restyled area-card
+ * plot, its four headline stats beneath the chart, the shared People-tag
+ * chooser and its
  * filtered capacity/allocation figures, the free/over/no-capacity readout, the
  * over-allocation signal hatch, the keyboard and pointer ruler, the clear empty
  * states, and a laptop-fit check at 1280x720 and 1366x768 with and without the
@@ -206,7 +207,7 @@ async function hoverBucket(browser, index) {
   })()`);
 }
 
-test("Allocation against capacity draws the area-card plot, stats, People filter and readout", { skip: SKIP }, async () => {
+test("Utilisation draws the area-card plot, stats, People filter and readout", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await launch(path.join(tempDir(), "profile"));
   try {
@@ -220,6 +221,7 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
       }
       var card = document.querySelector('.report-allocationcard');
+      var body = document.querySelector('.report-allocation');
       var svg = document.querySelector('.report-allocation__chart');
       var head = card.querySelector('.report-card__head');
       var legend = card.querySelector('.report-area__legend');
@@ -260,6 +262,7 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
         }),
         legendInsideCard: legend.getBoundingClientRect().top >= svg.getBoundingClientRect().bottom - 0.5,
         statsCount: document.querySelectorAll('.report-stat').length,
+        bodyOrder: [].slice.call(body.children).map(function (el) { return el.className; }),
         chooserRows: document.querySelectorAll('.report-taghead__row').length,
         keys: [].slice.call(document.querySelectorAll('.report-tags--keys .report-tag--choice')).map(function (c) { return c.textContent.trim(); }),
         tags: [].slice.call(document.querySelectorAll('.report-tags--tags .report-tag--choice')).map(function (c) { return c.textContent.trim(); }),
@@ -278,10 +281,10 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
         })
       };
     })()`);
-    assert.equal(initial.heading, "Allocation against capacity");
+    assert.equal(initial.heading, "Utilisation");
     assert.match(initial.sub, /quiet roof band/);
     assert.match(initial.sub, /allocated work the line beneath it/);
-    assert.match(initial.sub, /stats above/);
+    assert.match(initial.sub, /stats below/);
     assert.match(initial.sub, /ruler reads each month's share and headroom/);
     assert.ok(initial.subLines >= 1 && initial.subLines <= 2, "the subtitle wraps to " + initial.subLines + " rows");
     assert.ok(Math.abs(initial.subHeight - initial.subLineHeight * 2) <= 0.6,
@@ -293,7 +296,7 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
     assert.match(initial.svgClass, /report-area__chart/);
     assert.equal(initial.svgRole, "group");
     assert.equal(initial.svgTabIndex, "0");
-    assert.match(initial.svgLabel, /Allocation against capacity over month/);
+    assert.match(initial.svgLabel, /Utilisation over month/);
     assert.equal(initial.svgHeight, 280);
     assert.equal(initial.svgViewBox, "0 0 " + initial.hostWidth + " 280");
     assert.equal(initial.svgWidth, initial.hostWidth);
@@ -303,6 +306,8 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
     assert.match(initial.legendItems[1].swatchClass, /report-area__swatch--band/);
     assert.equal(initial.legendInsideCard, true);
     assert.equal(initial.statsCount, 4);
+    assert.match(initial.bodyOrder[0], /report-allocationcard/);
+    assert.match(initial.bodyOrder[1], /report-stats/);
     assert.equal(initial.chooserRows, 2);
     assert.deepEqual(initial.keys, ["All", "skill", "team"]);
     assert.deepEqual(initial.tags, ["All", "skill:Python", "team:Core", "team:Ops"]);
@@ -441,7 +446,7 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
       };
     })()`);
     assert.match(filtered.sub, /people matching the selected tags/);
-    assert.match(filtered.sub, /the stats above give their period totals/);
+    assert.match(filtered.sub, /the stats below give their period totals/);
     // The scale reaches the filtered allocation's 55, so the top tick is 60 and
     // the allocation line stays inside the plot rather than being clipped.
     assert.ok(filtered.ticks.includes("60"), "the top tick does not cover the allocation: " + filtered.ticks.join(","));
@@ -485,7 +490,7 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
       return tr.querySelector('td').textContent;
     })`);
     assert.deepEqual(personRows, ["Anna Meier", "Ben Okafor", "Total"]);
-    // A tick in By person reaches Allocation against capacity in turn: clearing
+    // A tick in By person reaches Utilisation in turn: clearing
     // skill:Python leaves team:Ops, which matches Ben alone (42 over 32).
     await clickChipByText(browser, ".report-tags--tags", "skill:Python");
     await clickChipByText(browser, ".report-tags--tags", "team:Ops");
@@ -495,12 +500,12 @@ test("Allocation against capacity draws the area-card plot, stats, People filter
       chips.forEach(function (c) { states[c.textContent.trim()] = c.getAttribute('data-state'); });
       return states["team:Ops"] === "on" && states["skill:Python"] === "off" && states["team:Core"] === "off";
     })()`, "the By person chips never left team:Ops alone on");
-    await clickNav(browser, "Allocation against capacity");
+    await clickNav(browser, "Utilisation");
     await until(browser, `(function () {
       var item = document.querySelector('.report-stat[data-stat="offered"]');
       if (!item) return false;
       return item.querySelector('.report-stat__value').childNodes[0].textContent === '32.0';
-    })()`, "Allocation against capacity never followed By person's shared People-tag choice");
+    })()`, "Utilisation never followed By person's shared People-tag choice");
     const benStats = await stats(browser);
     assert.deepEqual(benStats.map((s) => [s.key, s.value, s.unit, s.over]), [
       ["allocated", "42.0", "FTE-days", false],
@@ -593,6 +598,7 @@ const LAYOUT = `(function () {
     svg: svg ? box(svg) : null,
     legend: legend ? box(legend) : null,
     noteBottom: note ? box(note).bottom : null,
+    noteTop: note ? box(note).top : null,
     hostWidth: Math.round(plot ? plot.clientWidth : 0),
     svgWidthAttr: svg ? Number(svg.getAttribute('width')) : null,
     svgHeightAttr: svg ? Number(svg.getAttribute('height')) : null,
@@ -600,7 +606,7 @@ const LAYOUT = `(function () {
   };
 })()`;
 
-test("Allocation against capacity fits a laptop viewport with and without the People-tag filter", { skip: SKIP }, async () => {
+test("Utilisation fits a laptop viewport with and without the People-tag filter", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await launch(path.join(tempDir(), "profile"));
   try {
@@ -631,8 +637,10 @@ test("Allocation against capacity fits a laptop viewport with and without the Pe
           measured.scroller.bottom + ")");
         assert.ok(measured.noteBottom !== null && measured.noteBottom <= measured.scroller.bottom + 0.5,
           where + ": the absences note falls below the viewport");
-        assert.ok(measured.stats.box.bottom <= measured.card.top + 0.5,
-          where + ": the stats overlap or sit below the chart card");
+        assert.ok(measured.stats.box.top >= measured.card.bottom - 0.5,
+          where + ": the stats sit above or overlap the chart card");
+        assert.ok(measured.noteTop !== null && measured.stats.box.bottom <= measured.noteTop + 0.5,
+          where + ": the stats fall at or below the absences note");
         assert.ok(measured.legend.top >= measured.svg.bottom - 0.5,
           where + ": the legend overlaps the chart");
         assert.ok(measured.legend.bottom <= measured.card.bottom + 0.5,

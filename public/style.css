@@ -1363,10 +1363,10 @@ h1, h2, h3, p { margin: 0; }
   padding-right: var(--sp-2);
 }
 
-/* Allocation against capacity's own content: the compact four-stat strip and
-   the chart card beneath it, inside the view under its chooser. The strip
-   keeps one row of four on a laptop and folds to two pairs on a narrow report
-   rather than widening the page or pushing the chart off the viewport. */
+/* Utilisation's own content: the chart card and the compact four-stat strip
+   beneath it, inside the view under its chooser. The strip keeps one row of
+   four on a laptop and folds to two pairs on a narrow report rather than
+   widening the page or pushing the chart off the viewport. */
 .report-allocation {
   display: flex;
   flex-direction: column;

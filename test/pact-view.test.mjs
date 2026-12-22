@@ -350,10 +350,25 @@ test("an old Tags by person view key or label writes the Tag matrix", async () =
 test("a report is chosen by its short rail label or an earlier label ending in report", async () => {
   const started = await app({ view: STORED_VIEW });
   for (const [typed, key] of [["By tag", "by-tag"], ["By tag report", "by-tag"],
-    ["Tag matrix", "tag-matrix"], ["Tag matrix report", "tag-matrix"]]) {
+    ["Tag matrix", "tag-matrix"], ["Tag matrix report", "tag-matrix"],
+    ["Utilisation", "allocation"], ["utilisation", "allocation"]]) {
     const result = await set(started, "reportView", typed, ["--apply"]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(started.config().view.reportView, key, typed);
+  }
+});
+
+test("view names the allocation report Utilisation and accepts its earlier names", async () => {
+  const started = await app({ view: { reportView: "allocation", reportZoom: "month" } });
+  const data = await viewJSON(started);
+  assert.equal(data.view.reportView, "allocation");
+  const text = await view(started);
+  assert.match(row(text.stdout, "Report"), /^zoom month, Utilisation,/);
+  for (const typed of ["Allocation against capacity", "Allocation against capacity report",
+    "utilisation", "Utilisation report"]) {
+    const result = await set(started, "reportView", typed, ["--apply"]);
+    assert.equal(result.status, 0, typed + ": " + result.stderr);
+    assert.equal(started.config().view.reportView, "allocation", typed);
   }
 });
 

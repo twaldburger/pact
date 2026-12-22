@@ -3,8 +3,8 @@
  * rule for which one a stored selection names.
  *
  * The list is the report's rail, in its order: By project, By person, By tag,
- * Allocation against capacity, and the two tag reports last - Tag catalog, then
- * Tag matrix. Each label names the report by its subject - for the three merged
+ * Utilisation, and the two tag reports last - Tag catalog, then Tag matrix. Each
+ * label names the report by its subject - for the three merged
  * reports, the subject both measures share - rather than by the shape of the
  * chart or table that draws it, which is what makes the rail readable under its
  * Reports heading. The Report page draws only the selected report, and the
@@ -19,7 +19,7 @@ export const REPORT_VIEWS = Object.freeze([
   Object.freeze({ key: "by-project", label: "By project" }),
   Object.freeze({ key: "by-person", label: "By person" }),
   Object.freeze({ key: "by-tag", label: "By tag" }),
-  Object.freeze({ key: "allocation", label: "Allocation against capacity" }),
+  Object.freeze({ key: "allocation", label: "Utilisation" }),
   Object.freeze({ key: "tags-catalog", label: "Tag catalog" }),
   Object.freeze({ key: "tag-matrix", label: "Tag matrix" })
 ]);
@@ -49,6 +49,9 @@ export const REPORT_VIEW_ALIASES = Object.freeze({
   "by person": "by-person",
   "by tag": "by-tag",
   "allocation against capacity": "allocation",
+  "allocation against capacity report": "allocation",
+  "utilisation": "allocation",
+  "utilisation report": "allocation",
   "tags catalog": "tags-catalog",
   "tags catalog report": "tags-catalog",
   "tag catalog": "tags-catalog",
@@ -56,7 +59,6 @@ export const REPORT_VIEW_ALIASES = Object.freeze({
   "by project report": "by-project",
   "by person report": "by-person",
   "by tag report": "by-tag",
-  "allocation against capacity report": "allocation",
   "tag catalog report": "tags-catalog",
   "tag matrix report": "tag-matrix"
 });
@@ -73,12 +75,20 @@ function reportViewMigration(value) {
     : null;
 }
 
+function reportViewAlias(value) {
+  return Object.prototype.hasOwnProperty.call(REPORT_VIEW_ALIASES, value)
+    ? REPORT_VIEW_ALIASES[value]
+    : null;
+}
+
 // A stored selection read as a report: an old view key migrates to the report
-// that replaced it, and an unknown or malformed one is the default rather than
-// a blank panel.
+// that replaced it, an earlier name aliases to the report that wears it now,
+// and an unknown or malformed one is the default rather than a blank panel.
 export function normalizeReportView(value) {
   const migration = reportViewMigration(value);
   if (migration) return migration.key;
+  const alias = reportViewAlias(value);
+  if (alias) return alias;
   return isReportViewKey(value) ? value : REPORT_VIEW_DEFAULT;
 }
 

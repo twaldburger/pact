@@ -34,7 +34,7 @@
  *     what each person offers in the same stretch, so 100% is that person's own
  *     ceiling. A bucket they offer nothing in has no share at all, and reads as
  *     null.
- *   - Allocation against capacity draws the matching People's offered capacity
+ *   - Utilisation draws the matching People's offered capacity
  *     and allocated FTE-days per bucket under the shared People-tag choice,
  *     with the period's four headline stats, so filtering recomputes both
  *     series together and the report Filter and absence exclusions apply.
@@ -1424,7 +1424,7 @@ export function reportContent(view, plan, options) {
     };
   });
 
-  // --- Allocation against capacity, over the matching People ----------------
+  // --- Utilisation, over the matching People ------------------------------
   //
   // The shared People-tag choice is an allow-list over whole People, so both
   // sides of this report follow it: the offered capacity in each bucket is the
@@ -1535,9 +1535,9 @@ export function reportContent(view, plan, options) {
     // The same rows as shares of the plan's own capacity, or null while nothing
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,
-    // Allocation against capacity, per bucket: the report's one chart.
+    // Utilisation, per bucket: the report's one chart.
     chart: chart,
-    // Allocation against capacity as the report draws it: the matching
+    // Utilisation as the report draws it: the matching
     // People's allocation and offer per bucket, the period's headline stats,
     // and the People-tag filter state.
     allocationChart: allocationChart

@@ -222,7 +222,7 @@ test("the feature reference documents the reports under their Reports heading", 
   assert.equal(reports.anchor, "the-reports");
   const text = reports.lines.join("\n");
   for (const label of ["By project", "By person", "By tag",
-    "Allocation against capacity", "Tag catalog", "Tag matrix"]) {
+    "Utilisation", "Tag catalog", "Tag matrix"]) {
     assert.ok(text.includes(label), "the reports section does not name " + label);
   }
   for (const control of ["Measure", "Display", "Level", "Rows"]) {
@@ -230,7 +230,7 @@ test("the feature reference documents the reports under their Reports heading", 
   }
 });
 
-test("the help documents the Allocation against capacity stats, People filter and readout", () => {
+test("the help documents the Utilisation stats, People filter and readout", () => {
   const sections = helpSections(FEATURES);
   const reports = sections.find((section) => section.title === "The reports");
   const reportsText = reports.lines.join("\n");
@@ -252,7 +252,7 @@ test("the help documents the Allocation against capacity stats, People filter an
     ruler.lines.join("\n").includes("FTE-days over") &&
     ruler.lines.join("\n").includes("no capacity"), "the Ruler term does not state the allocation readout");
   const split = helpSections(GLOSSARY).find((section) => section.title === "Tag split");
-  assert.ok(split && split.lines.join("\n").includes("Allocation against capacity") &&
+  assert.ok(split && split.lines.join("\n").includes("Utilisation") &&
     split.lines.join("\n").includes("No people tags in this report."),
     "the Tag split term does not state the allocation report's People-tag choice");
 });
