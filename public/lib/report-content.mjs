@@ -52,7 +52,11 @@
  *     days: a key's block counts those same days once per key.
  *   - The by-tag views' rows are the tags the plan's choice lists: every
  *     Project tag, unless it was switched off in the shared chips, which are
- *     stored in the plan as `tagSplit` (issues #168, #173 and #344).
+ *     stored in the plan as `tagSplit` (issues #168, #173 and #344). The By tag
+ *     report's People level pivots People tags over each Person's planned
+ *     FTE-days from non-absence Assignments by the same key-and-weight rule,
+ *     and reads its own `byTagPeopleOff` part of that choice, apart from the
+ *     shared People-tag selection the other People reports use (issue #407).
  *   - Two views have no time buckets, because neither is a series. The Tags
  *     Catalog draws one row per tag the view lists at any level, with how many
  *     records carry it at each; the Tag matrix draws one row per record at its
@@ -299,14 +303,15 @@ function peopleCount(n) {
  * same weight are one clause. A row every Project split evenly has no weight to
  * explain, so it keeps no title; the Untagged row is no tag of a key at all.
  */
-function weightTitle(row) {
+function weightTitle(row, countWord) {
   if (row.feederWeights.size === 0) return "";
+  const count = countWord || projectCount;
   const clauses = [];
   Array.from(row.feederWeights.keys()).sort(function (a, b) { return b - a; })
     .forEach(function (weight) {
-      clauses.push(weight + " on " + projectCount(row.feederWeights.get(weight)));
+      clauses.push(weight + " on " + count(row.feederWeights.get(weight)));
     });
-  if (row.feederEven > 0) clauses.push("even split on " + projectCount(row.feederEven));
+  if (row.feederEven > 0) clauses.push("even split on " + count(row.feederEven));
   return clauses.join(", ");
 }
 
@@ -393,19 +398,32 @@ function legacyTagSelection(plan) {
  * rather than a broken draw, and the server's validator never lets a saved one
  * be malformed anyway.
  */
-export function tagOff(plan) {
+export const TAG_SELECTION_SHARED = "shared";
+// The By tag report's People-level choice is its own: it must not change the
+// shared People-tag selection that By person, Utilisation and the Tag matrix's
+// People level read and write.
+export const TAG_SELECTION_BY_TAG_PEOPLE = "byTagPeople";
+
+function cleanOffList(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  list.forEach(function (tag) {
+    if (typeof tag !== "string" || tag === "" || seen.has(tag)) return;
+    seen.add(tag);
+    out.push(tag);
+  });
+  return out;
+}
+
+export function tagOff(plan, scope) {
   const split = plan && plan.tagSplit;
   if (!split || typeof split !== "object" || Array.isArray(split)) return [];
-  if (Array.isArray(split.off)) {
-    const seen = new Set();
-    const out = [];
-    split.off.forEach(function (tag) {
-      if (typeof tag !== "string" || tag === "" || seen.has(tag)) return;
-      seen.add(tag);
-      out.push(tag);
-    });
-    return out;
-  }
+  if (scope === TAG_SELECTION_BY_TAG_PEOPLE) return cleanOffList(split.byTagPeopleOff);
+  if (Array.isArray(split.off)) return cleanOffList(split.off);
+  // A plan holding only the By tag People-level off list has made no shared
+  // choice at all: it is not the legacy key-and-tags shape, so nothing is off.
+  if (split.byTagPeopleOff !== undefined && split.key === undefined && split.tags === undefined) return [];
   const selected = new Set(legacyTagSelection(plan));
   return tagOffered(plan, ["projects"]).filter(function (tag) { return !selected.has(tag); });
 }
@@ -415,8 +433,8 @@ export function tagOff(plan) {
  * switched off. Each view subtracts the off list from its own offering, so a
  * tag switched off at a level this view does not read is no business of it.
  */
-export function tagSelection(plan, levels) {
-  const off = new Set(tagOff(plan));
+export function tagSelection(plan, levels, scope) {
+  const off = new Set(tagOff(plan, scope));
   return tagOffered(plan, levels).filter(function (tag) { return !off.has(tag); });
 }
 
@@ -426,11 +444,11 @@ export function tagSelection(plan, levels) {
  * becomes the tags the tick left out. One stored choice serves every tag view,
  * so a tick in the catalogue leaves the by-tag views' own choice standing.
  */
-export function nextTagOff(plan, levels, selected) {
+export function nextTagOff(plan, levels, selected, scope) {
   const chosen = new Set(Array.isArray(selected) ? selected : []);
   const offered = tagOffered(plan, levels);
   const here = new Set(offered);
-  const kept = tagOff(plan).filter(function (tag) { return !here.has(tag); });
+  const kept = tagOff(plan, scope).filter(function (tag) { return !here.has(tag); });
   return kept.concat(offered.filter(function (tag) { return !chosen.has(tag); }));
 }
 
@@ -1137,17 +1155,20 @@ export function reportContent(view, plan, options) {
     };
   });
 
+  const personReadings = new Map();
   const personRows = people.map(function (p) {
     const cells = personCells[p.id] || zeros(bucketCount);
     const offeredCells = offerCells(p);
     const offered = sum(offeredCells);
+    const readings = recordTagReadings(p);
+    personReadings.set(p.id, readings);
     return {
       id: p.id,
       name: p.name,
       tags: sortedTags(Array.isArray(p.tags) ? p.tags : []),
       // The identity each tag groups under, with any weight taken off, read
       // for the shared People-tag allow-list.
-      tagIdentities: recordTagReadings(p).map(function (reading) { return reading.identity; }),
+      tagIdentities: readings.map(function (reading) { return reading.identity; }),
       cells: cells,
       total: sum(cells),
       offeredCells: offeredCells,
@@ -1218,6 +1239,65 @@ export function reportContent(view, plan, options) {
     return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
   });
 
+  // --- the people tag pivot: each key divides the person's own FTE-days ----
+  //
+  // The People-level By tag pivot is the same rule read over People: each
+  // Person's planned FTE-days from non-absence Assignments are divided within
+  // each key across that Person's tags, by weight where the key carries them
+  // and evenly otherwise. A Person carrying no tag at all is one `Untagged`
+  // row, and a keyless tag belongs to the No key dimension. The rows are
+  // ordered by FTE-days like the project pivot's, so both levels read the same.
+  const peopleTagRows = new Map();
+  function peopleTagRow(tag, label) {
+    if (!peopleTagRows.has(tag)) {
+      peopleTagRows.set(tag, {
+        tag: tag,
+        label: label,
+        slot: Object.prototype.hasOwnProperty.call(tagSlots, tag) ? tagSlots[tag] : null,
+        cells: zeros(bucketCount),
+        people: 0,
+        feederWeights: new Map(),
+        feederEven: 0
+      });
+    }
+    return peopleTagRows.get(tag);
+  }
+  personRows.forEach(function (row) {
+    const readings = personReadings.get(row.id) || [];
+    if (readings.length === 0) {
+      const target = peopleTagRow("", "Untagged");
+      target.people += 1;
+      for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b];
+      return;
+    }
+    const byKey = new Map();
+    readings.forEach(function (reading) {
+      const key = isTypedTag(reading.identity) ? tagKind(reading.identity) : "";
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(reading);
+    });
+    byKey.forEach(function (list) {
+      const shares = tagShares(list);
+      list.forEach(function (reading, i) {
+        const target = peopleTagRow(reading.identity, reading.identity);
+        target.people += 1;
+        if (reading.weight === null) target.feederEven += 1;
+        else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
+        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
+      });
+    });
+  });
+  const peopleTagList = Array.from(peopleTagRows.values()).map(function (r) {
+    r.total = sum(r.cells);
+    r.title = weightTitle(r, peopleCount);
+    delete r.feederWeights;
+    delete r.feederEven;
+    return r;
+  }).sort(function (a, b) {
+    if (a.total !== b.total) return b.total - a.total;
+    return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+  });
+
   // --- totals ---------------------------------------------------------------
   const projectBuckets = buckets.map(function (_, i) {
     return projectRows.reduce(function (s, r) { return s + r.cells[i]; }, 0);
@@ -1240,6 +1320,7 @@ export function reportContent(view, plan, options) {
   withShare(projectRows, planTotal);
   withShare(personRows, planTotal);
   withShare(tagList, planTotal);
+  withShare(peopleTagList, planTotal);
 
   // --- the by-tag views' own selection ---------------------------------------
   //
@@ -1258,6 +1339,14 @@ export function reportContent(view, plan, options) {
     // Each block's subtotal also carries its share of the plan's own days, the
     // value both measures print in the Of plan column.
     tagSplit.blocks.forEach(function (block) {
+      block.total.share = planTotal > 0 ? block.total.total / planTotal : 0;
+    });
+  }
+  const peopleSelection = tagSelection(plan, ["people"], TAG_SELECTION_BY_TAG_PEOPLE);
+  const peopleTagSplit = tagSplitRows(peopleTagList, peopleSelection);
+  if (peopleTagSplit) {
+    peopleTagSplit.total = { cells: personBuckets, total: planTotal };
+    peopleTagSplit.blocks.forEach(function (block) {
       block.total.share = planTotal > 0 ? block.total.total / planTotal : 0;
     });
   }
@@ -1414,6 +1503,25 @@ export function reportContent(view, plan, options) {
       share: 1
     }
   } : null;
+  const allocationByTagPeople = peopleTagSplit ? {
+    blocks: peopleTagSplit.blocks.map(function (block) {
+      return {
+        key: block.key,
+        label: block.label,
+        rows: block.rows.map(capacityRow),
+        other: null,
+        total: capacityRow({
+          tag: "", label: block.label, slot: null,
+          cells: block.total.cells, total: block.total.total
+        })
+      };
+    }),
+    total: {
+      cells: personBuckets.map(shareOfCapacity),
+      total: offeredTotal > 0 ? planTotal / offeredTotal : null,
+      share: 1
+    }
+  } : null;
 
   const chart = buckets.map(function (b, i) {
     return {
@@ -1522,9 +1630,17 @@ export function reportContent(view, plan, options) {
       rows: tagList,
       total: { cells: projectBuckets, total: planTotal }
     },
+    // The By tag report's People-level pivot, shaped like the project pivot.
+    byTagPeople: {
+      rows: peopleTagList,
+      total: { cells: personBuckets, total: planTotal }
+    },
     // The by-tag view's rows as the plan's choice leaves them, or null while
     // nothing is listed. The complete pivot above is what they are shaped from.
     byTagSplit: tagSplit,
+    // The same for the By tag report's own People-tag choice: independent of
+    // the shared People-tag selection the other People reports read.
+    byTagPeopleSplit: peopleTagSplit,
     // The Tag catalog: every tag the view lists, and how many records carry it
     // at each level. No buckets and no period: a count is not a time series.
     catalog: tagsCatalog(view, plan),
@@ -1535,6 +1651,9 @@ export function reportContent(view, plan, options) {
     // The same rows as shares of the plan's own capacity, or null while nothing
     // is ticked. One selection, two readings.
     allocationByTag: allocationByTag,
+    // The By tag report's People-level rows as shares of the same whole-plan
+    // capacity, or null while nothing is ticked.
+    allocationByTagPeople: allocationByTagPeople,
     // Utilisation, per bucket: the report's one chart.
     chart: chart,
     // Utilisation as the report draws it: the matching

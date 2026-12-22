@@ -14,7 +14,7 @@ import {
 import { PALETTE_DEFAULT } from "../public/lib/palette.mjs";
 import { STACK_COLLAPSED_DEFAULT } from "../public/lib/stack.mjs";
 import { MINIMAP_DEFAULT } from "../public/lib/minimap.mjs";
-import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES, REPORT_PERSON_MEASURE_DEFAULT, REPORT_PERSON_MEASURES, REPORT_CATALOG_MODE_DEFAULT, REPORT_CATALOG_MODES, REPORT_MATRIX_LEVEL_DEFAULT, REPORT_MATRIX_LEVELS } from "../public/lib/report-views.mjs";
+import { REPORT_VIEW_DEFAULT, REPORT_VIEWS, REPORT_TAG_MEASURE_DEFAULT, REPORT_TAG_MEASURES, REPORT_TAG_MODE_DEFAULT, REPORT_TAG_MODES, REPORT_TAG_LEVEL_DEFAULT, REPORT_TAG_LEVELS, REPORT_PROJECT_MEASURE_DEFAULT, REPORT_PROJECT_MEASURES, REPORT_PROJECT_MODE_DEFAULT, REPORT_PROJECT_MODES, REPORT_PERSON_MEASURE_DEFAULT, REPORT_PERSON_MEASURES, REPORT_CATALOG_MODE_DEFAULT, REPORT_CATALOG_MODES, REPORT_MATRIX_LEVEL_DEFAULT, REPORT_MATRIX_LEVELS } from "../public/lib/report-views.mjs";
 import { ASCENDING, DESCENDING } from "../public/lib/sort.mjs";
 
 /* --- the defaults --------------------------------------------------------- */
@@ -26,6 +26,7 @@ test("the defaults are exactly what the app shipped with", () => {
     reportView: "by-project",
     reportTagMeasure: "fte",
     reportTagMode: "table",
+    reportTagLevel: "projects",
     reportProjectMeasure: "fte",
     reportProjectMode: "table",
     reportPersonMeasure: "fte",
@@ -65,6 +66,10 @@ test("the defaults are exactly what the app shipped with", () => {
   assert.equal(VIEW_DEFAULTS.reportTagMode, REPORT_TAG_MODE_DEFAULT);
   assert.equal(REPORT_TAG_MODE_DEFAULT, "table");
   assert.deepEqual([...REPORT_TAG_MODES], ["table", "area"]);
+  // The By tag view opens on its Projects level.
+  assert.equal(VIEW_DEFAULTS.reportTagLevel, REPORT_TAG_LEVEL_DEFAULT);
+  assert.equal(REPORT_TAG_LEVEL_DEFAULT, "projects");
+  assert.deepEqual([...REPORT_TAG_LEVELS], ["projects", "people"]);
   // The By project view has its own measure and mode, defaulting the same way.
   assert.equal(VIEW_DEFAULTS.reportProjectMeasure, REPORT_PROJECT_MEASURE_DEFAULT);
   assert.equal(REPORT_PROJECT_MEASURE_DEFAULT, "fte");
@@ -97,6 +102,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       reportView: "by-project",
       reportTagMeasure: "fte",
       reportTagMode: "table",
+      reportTagLevel: "projects",
       reportProjectMeasure: "fte",
       reportProjectMode: "table",
       reportPersonMeasure: "fte",
@@ -146,6 +152,7 @@ test("every key survives a normalise at a non-default value", () => {
     reportView: "by-tag",
     reportTagMeasure: "allocation",
     reportTagMode: "area",
+    reportTagLevel: "people",
     reportProjectMeasure: "allocation",
     reportProjectMode: "area",
     reportPersonMeasure: "allocation",
@@ -270,6 +277,27 @@ test("the by-tag display mode round-trips, and an unknown value falls back to Ta
   });
 });
 
+test("the By tag level round-trips independently, and an unknown value falls back to Projects", () => {
+  ["projects", "people"].forEach((level) => {
+    assert.equal(normalizeView({ reportTagLevel: level }).reportTagLevel, level);
+  });
+  ["person", "", null, 0, "PEOPLE"].forEach((bad) => {
+    assert.equal(normalizeView({ reportTagLevel: bad }).reportTagLevel, "projects", String(bad));
+  });
+  const apart = normalizeView({
+    reportTagLevel: "people",
+    reportTagMeasure: "allocation",
+    reportTagMode: "area",
+    reportMatrixLevel: "projects"
+  });
+  assert.equal(apart.reportTagLevel, "people");
+  assert.equal(apart.reportTagMeasure, "allocation");
+  assert.equal(apart.reportTagMode, "area");
+  assert.equal(apart.reportMatrixLevel, "projects");
+  // An old stored view with no level opens on Projects.
+  assert.equal(normalizeView({ reportView: "by-tag", reportTagMode: "area" }).reportTagLevel, "projects");
+});
+
 test("the Tag catalog mode round-trips independently, and an unknown value falls back to By tag", () => {
   ["tag", "record"].forEach((mode) => {
     assert.equal(normalizeView({ reportCatalogMode: mode }).reportCatalogMode, mode);
@@ -385,6 +413,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     reportView: "by-project",
     reportTagMeasure: "fte",
     reportTagMode: "table",
+    reportTagLevel: "projects",
     reportProjectMeasure: "fte",
     reportProjectMode: "table",
     reportPersonMeasure: "fte",

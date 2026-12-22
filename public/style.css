@@ -1620,6 +1620,11 @@ h1, h2, h3, p { margin: 0; }
    three labels an equal track in the same shape and height as the two-way. */
 .report-mode--3 { grid-template-columns: 1fr 1fr 1fr; }
 
+/* The By tag report's Level switch sits before Measure and Display in the same
+   group, its border a touch stronger so the pivot it chooses reads as the
+   first question. */
+.report-mode--level { border-color: var(--ink-soft); }
+
 .report-mode__btn:hover:not([aria-pressed="true"]) {
   background: var(--off);
   color: var(--ink);

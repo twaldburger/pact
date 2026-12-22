@@ -34,12 +34,13 @@ import { planQuery } from "./lib/visibility.mjs";
 import { optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, reportFigure, reportSharePercent, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
-import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS } from "./lib/report-content.mjs";
+import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS, TAG_SELECTION_BY_TAG_PEOPLE } from "./lib/report-content.mjs";
 import {
   REPORT_VIEWS,
   REPORT_VIEW_DEFAULT,
   REPORT_TAG_MEASURE_DEFAULT,
   REPORT_TAG_MODE_DEFAULT,
+  REPORT_TAG_LEVEL_DEFAULT,
   REPORT_PROJECT_MEASURE_DEFAULT,
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
@@ -48,6 +49,7 @@ import {
   normalizeReportView,
   normalizeReportTagMeasure,
   normalizeReportTagMode,
+  normalizeReportTagLevel,
   normalizeReportProjectMeasure,
   normalizeReportProjectMode,
   normalizeReportPersonMeasure,
@@ -351,6 +353,8 @@ var reportView = REPORT_VIEW_DEFAULT;
 var reportTagMode = REPORT_TAG_MODE_DEFAULT;
 // The By tag view's measure, chosen independently of its Table / Area mode.
 var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;
+// The By tag view's own level: Project tags (the default) or People tags.
+var reportTagLevel = REPORT_TAG_LEVEL_DEFAULT;
 // The By project view's own measure and mode, kept apart from By tag's so each
 // merged view remembers what the owner last chose there.
 var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;
@@ -5772,8 +5776,9 @@ function reportAllocationCard(chart, model) {
  * Filter and the rail's sort leave. The figures come from
  * public/lib/report-content.mjs, which reads the app's own working-day rule, so
  * the report and the grid agree by construction. The one thing the report
- * writes is the tags a tag view does not list - the shared chips' choice,
- * stored in the plan like the holidays. The rail is drawn beside it and lists
+ * writes is the tags a tag view does not list - the shared chips' choice and
+ * the By tag report's own People-level choice, stored in the plan like the
+ * holidays. The rail is drawn beside it and lists
  * those six reports - the plan's own panel, folded by the same control and
  * remembering the same collapsed state. */
 function renderReport() {
@@ -5909,8 +5914,16 @@ function reportSwitchGroup() {
   return controls;
 }
 
+function reportTagLevelSwitch() {
+  var group = reportModeSwitch("Level", "data-tag-level",
+    [["projects", "Projects"], ["people", "People"]],
+    reportTagLevel, selectReportTagLevel);
+  group.classList.add("report-mode--level");
+  return group;
+}
+
 function reportTagControls() {
-  return reportSwitchGroup(reportTagMeasureSwitch(), reportTagModeSwitch());
+  return reportSwitchGroup(reportTagLevelSwitch(), reportTagMeasureSwitch(), reportTagModeSwitch());
 }
 
 function reportProjectMeasureSwitch() {
@@ -5981,6 +5994,18 @@ function selectReportTagMode(mode, pressedWithKeyboard) {
   render();
   if (pressedWithKeyboard) {
     var current = tl.querySelector('.report-mode__btn[data-mode="' + next + '"]');
+    if (current) current.focus();
+  }
+  persistView();
+}
+
+function selectReportTagLevel(level, pressedWithKeyboard) {
+  var next = normalizeReportTagLevel(level);
+  if (next === reportTagLevel) return;
+  reportTagLevel = next;
+  render();
+  if (pressedWithKeyboard) {
+    var current = tl.querySelector('.report-mode__btn[data-tag-level="' + next + '"]');
     if (current) current.focus();
   }
   persistView();
@@ -6293,11 +6318,13 @@ function reportPersonEmpty(state) {
  * added tomorrow included. One stored choice serves every tag view, each
  * reading and writing the part of it the levels it is told to read can offer -
  * so a tick in the catalogue leaves the by-tag views' own choice standing.
+ * The By tag report's People level passes its own scope so its People-tag
+ * choice stays apart from the shared People-tag part the other reports use.
  * Unticking every chip leaves nothing listed there, which is what that press
  * means. */
-function reportTagSplit(levels) {
+function reportTagSplit(levels, scope) {
   var offered = tagChoices(data, levels);
-  var selected = tagSelection(data, levels);
+  var selected = tagSelection(data, levels, scope);
   var head = el("div", "report-taghead");
 
   // The two rows share one list; the Tags row's own chip box is the bounded
@@ -6319,8 +6346,23 @@ function reportTagSplit(levels) {
     selected = next;
     error.clear();
     // Only this view's part of the stored choice is replaced; the tags another
-    // tag view offers keep whatever it set them to.
-    api("PATCH", "/api/plan", { tagSplit: { off: nextTagOff(data, levels, next) } })
+    // tag view offers keep whatever it set them to. The By tag report's People
+    // level keeps its own off list beside the shared one the other People
+    // reports read.
+    var current = data && data.tagSplit && typeof data.tagSplit === "object" && !Array.isArray(data.tagSplit)
+      ? data.tagSplit
+      : {};
+    var patch;
+    if (scope === TAG_SELECTION_BY_TAG_PEOPLE) {
+      var own = Object.assign({}, current);
+      own.byTagPeopleOff = nextTagOff(data, levels, next, scope);
+      patch = { tagSplit: own };
+    } else {
+      var shared = { off: nextTagOff(data, levels, next) };
+      if (Array.isArray(current.byTagPeopleOff)) shared.byTagPeopleOff = current.byTagPeopleOff;
+      patch = { tagSplit: shared };
+    }
+    api("PATCH", "/api/plan", patch)
       .then(function () { return refresh({ keepPanel: true }); })
       .catch(function (err) {
         error.set(err && err.message ? err.message : "Could not save the tags.");
@@ -6674,6 +6716,9 @@ function reportAreaGrid(model, split, measure) {
 function reportTagSection(model) {
   var measure = reportTagMeasure;
   var allocation = measure === "allocation";
+  var people = reportTagLevel === "people";
+  var levels = people ? ["people"] : ["projects"];
+  var scope = people ? TAG_SELECTION_BY_TAG_PEOPLE : undefined;
   var headers = [{ text: "Tag", cls: "report-table__name" }]
     .concat(reportBucketHeaders(model))
     .concat([
@@ -6684,40 +6729,65 @@ function reportTagSection(model) {
       },
       { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
     ]);
-  var split = allocation ? model.allocationByTag : model.byTagSplit;
-  // The subtitle describes what the active mode draws: the table cards' rows and
-  // columns in Table mode, the per-key chart cards and their bands in Area mode.
+  var split;
+  if (allocation) split = people ? model.allocationByTagPeople : model.allocationByTag;
+  else split = people ? model.byTagPeopleSplit : model.byTagSplit;
+  // The subtitle describes what the active level and mode draw: the table
+  // cards' rows and columns in Table mode, the per-key chart cards and their
+  // bands in Area mode, wording people tags and project tags apart.
   var sub;
   if (reportTagMode === "area") {
-    sub = allocation
-      ? "One stacked area chart card per key for the selected tags, each band that tag's " +
-        "share of the capacity the plan offers in each " + reportBucketWord() + ", the stack " +
-        "reaching the key's subtotal; above 100% is over-allocation, a bucket with no " +
-        "capacity reads as no capacity, and the ruler or hover gives exact shares."
-      : "One stacked area chart card per key for the selected tags, each band a selected " +
-        "tag's FTE-days in each " + reportBucketWord() + ", stacked bottom-up in the " +
-        "table's own order, the stack reaching the key's subtotal from the selected tags " +
-        "alone, and the ruler or hover gives exact bucket and band figures.";
+    if (allocation) {
+      sub = people
+        ? "Stacked area charts per people key, one band per selected people tag, each band " +
+          "its share of the whole-plan offered capacity in each " + reportBucketWord() +
+          "; the stack reaches plan utilisation, above 100% is over-allocation, a " +
+          "no-capacity bucket reads as no capacity, and the ruler or hover gives exact shares."
+        : "Stacked area charts per key, one band per selected project tag, each band its " +
+          "share of the capacity the plan offers in each " + reportBucketWord() + "; the " +
+          "stack reaches plan utilisation, above 100% is over-allocation, a no-capacity " +
+          "bucket reads as no capacity, and the ruler or hover gives exact shares.";
+    } else {
+      sub = people
+        ? "Stacked area charts per people key, one band per selected people tag, each band " +
+          "the planned FTE-days of the people carrying it in each " + reportBucketWord() +
+          ", stacked bottom-up in the table's own order; the stack reaches the plan total " +
+          "and the ruler or hover gives exact bucket and tag figures."
+        : "Stacked area charts per key, one band per selected project tag, each band the " +
+          "project FTE-days carrying it in each " + reportBucketWord() + ", stacked " +
+          "bottom-up in the table's own order; the stack reaches the plan total and the " +
+          "ruler or hover gives exact bucket and tag figures.";
+    }
+  } else if (allocation) {
+    sub = people
+      ? "One row per people tag, showing each tag's share of the whole-plan offered capacity " +
+        "in each " + reportBucketWord() + "; Total is its share over the period, Of plan is " +
+        "its share of the plan's total FTE-days, and above 100% is over-allocation."
+      : "One row per project tag, showing each tag's share of the capacity the plan offers " +
+        "in each " + reportBucketWord() + "; Total is its share over the period, Of plan is " +
+        "its share of the plan's total FTE-days, and above 100% is over-allocation.";
   } else {
-    sub = allocation
-      ? "The rows are the selected tags in one block per key, showing each tag's share of " +
-        "the capacity the plan offers in each " + reportBucketWord() + "; each block closes " +
-        "on its subtotal of the selected tags, Total is the share of the capacity offered " +
-        "over the period, Of plan is the row's share of the plan's total FTE-days, and " +
-        "above 100% is over-allocation."
-      : "The rows are the selected tags in one block per key, showing each tag's FTE-days " +
-        "in each " + reportBucketWord() + "; each block closes on its subtotal of the " +
-        "selected tags, Total is the row's FTE-days over the period, Of plan is its share " +
-        "of the plan's total FTE-days, and the closing Total row is the plan's total.";
+    sub = people
+      ? "One row per people tag, splitting each Person's planned FTE-days across that key's " +
+        "tags; Total is the tag's FTE-days over the period and Of plan is its share of the " +
+        "plan's total FTE-days."
+      : "One row per project tag, splitting each Project's FTE-days across that key's tags; " +
+        "Total is the tag's FTE-days over the period and Of plan is its share of the plan's " +
+        "total FTE-days.";
   }
   var section = reportSection(reportViewHeading("by-tag", measure), sub, reportTagControls());
   var bar = el("div", "report-tagbar");
-  bar.appendChild(reportTagSplit(["projects"]));
+  bar.appendChild(reportTagSplit(levels, scope));
   section.appendChild(bar);
 
-  if (!split) {
+  var offered = tagChoices(data, levels);
+  if (people && offered.length === 0) {
+    section.appendChild(reportMatrixNoTags("people"));
+  } else if (!split) {
     // Nothing is ticked: the view says so rather than guessing at a taxonomy.
     section.appendChild(reportNothingSelected());
+  } else if (people && split.blocks.length === 0) {
+    section.appendChild(reportTagNoMatches());
   } else if (reportTagMode === "area") {
     section.appendChild(reportAreaGrid(model, split, measure));
   } else {
@@ -6725,6 +6795,14 @@ function reportTagSection(model) {
   }
   section.appendChild(reportAbsencesNote());
   return section;
+}
+
+// The By tag People level's clear state when a selected tag matches no Person
+// the Filter leaves: no rows to split, so the line says which state it is in.
+function reportTagNoMatches() {
+  var note = el("p", "report__note");
+  note.textContent = "No people match the selected tags.";
+  return note;
 }
 
 // The one line both tag views carry where nothing is ticked: they say so rather
@@ -7713,6 +7791,7 @@ function currentView() {
     reportView: reportView,
     reportTagMeasure: reportTagMeasure,
     reportTagMode: reportTagMode,
+    reportTagLevel: reportTagLevel,
     reportProjectMeasure: reportProjectMeasure,
     reportProjectMode: reportProjectMode,
     reportPersonMeasure: reportPersonMeasure,
@@ -7759,6 +7838,7 @@ function adoptView(view) {
   reportView = v.reportView;
   reportTagMeasure = v.reportTagMeasure;
   reportTagMode = v.reportTagMode;
+  reportTagLevel = v.reportTagLevel;
   reportProjectMeasure = v.reportProjectMeasure;
   reportProjectMode = v.reportProjectMode;
   reportPersonMeasure = v.reportPersonMeasure;

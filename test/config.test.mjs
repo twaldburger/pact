@@ -178,6 +178,27 @@ test("the by-tag display mode round-trips through the config, and Reset view res
   assert.equal(writeView(file, VIEW_DEFAULTS).reportTagMode, "table");
 });
 
+test("the By tag level round-trips through the config, and Reset view restores Projects", () => {
+  const dir = tempDir();
+  const file = path.join(dir, CONFIG_FILENAME);
+  writeView(file, { reportTagLevel: "people" });
+  assert.equal(readView(file).reportTagLevel, "people");
+  // An unknown stored level falls back to Projects rather than breaking the view.
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.view.reportTagLevel = "teams";
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
+  assert.equal(readView(file).reportTagLevel, "projects");
+  // Reset view writes the defaults whole, putting the level back to Projects.
+  writeView(file, { reportTagLevel: "people" });
+  assert.equal(writeView(file, VIEW_DEFAULTS).reportTagLevel, "projects");
+  // It is stored independently of the other report view settings.
+  writeView(file, { reportTagLevel: "people", reportTagMeasure: "allocation", reportTagMode: "area" });
+  const apart = readView(file);
+  assert.equal(apart.reportTagLevel, "people");
+  assert.equal(apart.reportTagMeasure, "allocation");
+  assert.equal(apart.reportTagMode, "area");
+});
+
 test("the Tag catalog mode round-trips through the config, and Reset view restores By tag", () => {
   const dir = tempDir();
   const file = path.join(dir, CONFIG_FILENAME);

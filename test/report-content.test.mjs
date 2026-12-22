@@ -18,7 +18,8 @@ import {
   tagToggled,
   tagsCatalog,
   nextTagOff,
-  TAG_CATALOG_LEVELS
+  TAG_CATALOG_LEVELS,
+  TAG_SELECTION_BY_TAG_PEOPLE
 } from "../public/lib/report-content.mjs";
 
 /*
@@ -2754,4 +2755,193 @@ test("Utilisation respects the report Filter and absence exclusions", () => {
   assert.equal(empty.allocationChart.buckets[0].share, null);
   assert.equal(empty.allocationChart.buckets[0].over, false);
   near(empty.allocationChart.stats.headroom, 0);
+});
+
+/* --- the By tag People level's own pivot and its own selection ------------ */
+
+/*
+ * January 2026 at Month zoom: 22 weekdays. Anna works full-time on Solar (22
+ * FTE-days) and carries weighted team:Core:60/team:Ops:40, weighted
+ * skill:Python:25/skill:SQL:75 and function:Engineering. Ben works full-time on
+ * Solar too (22 days, over his half-time offer of 11) and carries team:Core and
+ * skill:Python. Cleo carries no tag and has no work; Dana carries team:Core and
+ * her whole month is an absence on the Annual Leave Project, which contributes
+ * no work and leaves her offer at zero. The plan total is 44 FTE-days over 55
+ * offered, 80% utilisation.
+ */
+function peopleLevelFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100,
+        tags: ["team:Core:60", "team:Ops:40", "skill:Python:25", "skill:SQL:75", "function:Engineering"] },
+      { id: "ben", name: "Ben", availability: 50, tags: ["team:Core", "skill:Python"] },
+      { id: "cleo", name: "Cleo", availability: 100, tags: [] },
+      { id: "dana", name: "Dana", availability: 100, tags: ["team:Core"] }
+    ],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: [] },
+      { id: "leave", name: "Annual Leave", colour: 4, absence: true, tags: [] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a2", projectId: "solar", personId: "ben", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a3", projectId: "leave", personId: "dana", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] }
+    ]
+  };
+}
+
+test("the People-level tag pivot splits each Person's days by key weights and sets aside untagged People", () => {
+  const plan = peopleLevelFixture();
+  const f = report(plan);
+  near(f.planTotal, 44);
+  near(f.offeredTotal, 55);
+  // One row per People tag identity in use, ordered by split FTE-days; Anna's
+  // weighted team and skill splits and Ben's unweighted tags share their keys.
+  assert.deepEqual(f.byTagPeople.rows.map((r) => r.tag),
+    ["team:Core", "skill:Python", "function:Engineering", "skill:SQL", "team:Ops", ""]);
+  const row = (tag) => f.byTagPeople.rows.find((r) => r.tag === tag);
+  near(row("team:Core").total, 13.2 + 22);
+  near(row("team:Ops").total, 8.8);
+  near(row("skill:Python").total, 5.5 + 22);
+  near(row("skill:SQL").total, 16.5);
+  near(row("function:Engineering").total, 22);
+  near(row("").total, 0);
+  // Weight title wording names People, not Projects.
+  assert.equal(row("team:Core").title, "60 on 1 person, even split on 2 people");
+  assert.equal(row("skill:Python").title, "25 on 1 person, even split on 1 person");
+  assert.equal(row("function:Engineering").title, "");
+  // Every row's Of plan is its share of the whole plan's FTE-days.
+  near(row("team:Core").share, 35.2 / 44);
+  near(row("function:Engineering").share, 0.5);
+
+  // Key blocks are alphabetical (function, skill, team), each closing on its
+  // shown rows, with No key absent because no keyless tag is selected.
+  const split = f.byTagPeopleSplit;
+  assert.deepEqual(split.blocks.map((b) => b.key), ["function", "skill", "team"]);
+  assert.deepEqual(split.blocks.map((b) => b.rows.map((r) => r.label)), [
+    ["Engineering"],
+    ["Python", "SQL"],
+    ["Core", "Ops"]
+  ]);
+  near(split.blocks[0].total.total, 22);
+  near(split.blocks[1].total.total, 44);
+  near(split.blocks[2].total.total, 44);
+  split.blocks.forEach((block) => {
+    near(block.total.total, block.rows.reduce((s, r) => s + r.total, 0));
+  });
+  near(split.total.total, f.planTotal);
+
+  // Allocation reads the same split rows over the whole plan's offered capacity;
+  // key subtotals sum their rows and the plan Total reconciles with utilisation.
+  const alloc = f.allocationByTagPeople;
+  assert.deepEqual(alloc.blocks.map((b) => b.key), ["function", "skill", "team"]);
+  near(alloc.blocks[0].total.total, 22 / 55);
+  near(alloc.blocks[1].total.total, 44 / 55);
+  near(alloc.blocks[2].total.total, 44 / 55);
+  near(alloc.total.total, f.planTotal / f.offeredTotal);
+  near(alloc.total.total, 44 / 55);
+  alloc.blocks.forEach((block) => {
+    near(block.total.total, block.rows.reduce((s, r) => s + r.total, 0));
+    block.rows.forEach((r) => near(r.share, r.total * f.offeredTotal / f.planTotal));
+  });
+  // Allocation row shares equal the FTE-days measure's Of plan shares.
+  const teamCore = alloc.blocks.find((b) => b.key === "team").rows.find((r) => r.tag === "team:Core");
+  near(teamCore.share, 35.2 / 44);
+});
+
+test("the By tag People-level selection is independent of the shared People choice", () => {
+  const plan = peopleLevelFixture();
+  // Default: every People tag selected.
+  assert.deepEqual(tagSelection(plan, ["people"], TAG_SELECTION_BY_TAG_PEOPLE),
+    ["team:Core", "team:Ops", "skill:Python", "skill:SQL", "function:Engineering"]);
+
+  // Leaving a People tag off for By tag writes its own off list, while the
+  // shared People-tag choice the other People reports read stays empty.
+  plan.tagSplit = { byTagPeopleOff: ["skill:SQL", "team:Ops"] };
+  assert.deepEqual(tagSelection(plan, ["people"], TAG_SELECTION_BY_TAG_PEOPLE),
+    ["team:Core", "skill:Python", "function:Engineering"]);
+  assert.deepEqual(tagSelection(plan, ["people"]),
+    ["team:Core", "team:Ops", "skill:Python", "skill:SQL", "function:Engineering"]);
+  // A plan carrying only that off list has made no shared choice at all, so
+  // neither the shared People tags nor the shared Project tags are left out.
+  plan.projects[0].tags = ["api:Solar"];
+  assert.deepEqual(tagSelection(plan, ["projects"]), ["api:Solar"]);
+  const own = report(plan);
+  assert.deepEqual(own.byTagPeopleSplit.blocks.map((b) => b.key), ["function", "skill", "team"]);
+  assert.deepEqual(own.byTagPeopleSplit.blocks[1].rows.map((r) => r.tag), ["skill:Python"]);
+  assert.deepEqual(own.byTagPeopleSplit.blocks[2].rows.map((r) => r.tag), ["team:Core"]);
+
+  // A shared People-tag off list leaves the By tag People level untouched,
+  // and each scope's tick keeps the other scope's tags as they were.
+  plan.tagSplit = { off: ["team:Core"], byTagPeopleOff: ["skill:SQL"] };
+  assert.deepEqual(tagSelection(plan, ["people"], TAG_SELECTION_BY_TAG_PEOPLE),
+    ["team:Core", "team:Ops", "skill:Python", "function:Engineering"]);
+  assert.deepEqual(tagSelection(plan, ["people"]),
+    ["team:Ops", "skill:Python", "skill:SQL", "function:Engineering"]);
+  assert.deepEqual(
+    nextTagOff(plan, ["people"], ["team:Ops", "skill:Python", "function:Engineering"], TAG_SELECTION_BY_TAG_PEOPLE),
+    ["team:Core", "skill:SQL"]);
+  // The shared write leaves byTagPeopleOff alone.
+  assert.deepEqual(nextTagOff(plan, ["people"], ["team:Ops", "skill:Python", "skill:SQL", "function:Engineering"]),
+    ["team:Core"]);
+
+  // Nothing selected means no split at all, in both measures.
+  plan.tagSplit = { byTagPeopleOff: tagChoices(plan, ["people"]) };
+  const none = report(plan);
+  assert.equal(none.byTagPeopleSplit, null);
+  assert.equal(none.allocationByTagPeople, null);
+});
+
+test("the People-level pivot follows the Filter and leaves absence records out", () => {
+  const plan = peopleLevelFixture();
+  // Dana's absence Project assignment contributes no work, and her offer is net
+  // of the absence, so team:Core is Anna's 13.2 plus Ben's 22 only.
+  const f = report(plan);
+  const team = f.byTagPeopleSplit.blocks.find((b) => b.key === "team");
+  near(team.rows.find((r) => r.tag === "team:Core").total, 35.2);
+
+  // A filtered view without Ben narrows the pivot to Anna, Cleo and Dana, with
+  // the plan total and offered capacity following the remaining People.
+  const view = wholeView(plan);
+  view.people = plan.people.filter((p) => p.id !== "ben");
+  view.assignments = plan.assignments.filter((a) => a.personId !== "ben");
+  const filtered = report(plan, view);
+  near(filtered.planTotal, 22);
+  near(filtered.offeredTotal, 44);
+  const filteredTeam = filtered.byTagPeopleSplit.blocks.find((b) => b.key === "team");
+  near(filteredTeam.rows.find((r) => r.tag === "team:Core").total, 13.2);
+  near(filteredTeam.total.total, 22);
+  near(filtered.allocationByTagPeople.blocks.find((b) => b.key === "team").total.total, 22 / 44);
+  near(filtered.allocationByTagPeople.total.total, 22 / 44);
+
+  // A view whose only Person is untagged and has no work draws no tagged block.
+  const cleo = wholeView(plan);
+  cleo.people = plan.people.filter((p) => p.id === "cleo");
+  cleo.assignments = [];
+  const none = report(plan, cleo);
+  assert.deepEqual(none.byTagPeopleSplit.blocks, []);
+});
+
+test("the People-level No key block follows the existing keyless and Untagged rules", () => {
+  const plan = peopleLevelFixture();
+  // Give Cleo work and a keyless tag, leaving Dana untagged; Cleo's keyless
+  // tag draws the No key block, with the untagged row riding along beside it.
+  plan.people.find((p) => p.id === "cleo").tags = ["Mentor"];
+  plan.people.find((p) => p.id === "dana").tags = [];
+  plan.assignments.push({ id: "a4", projectId: "solar", personId: "cleo",
+    start: "2026-01-01", end: "2026-01-31", share: 50, tags: [] });
+  const f = report(plan);
+  const noKey = f.byTagPeopleSplit.blocks.find((b) => b.key === "");
+  assert.ok(noKey, "the keyless tag drew no No key block");
+  assert.deepEqual(noKey.rows.map((r) => r.tag), ["Mentor", ""]);
+  assert.deepEqual(noKey.rows.map((r) => r.label), ["Mentor", "Untagged"]);
+  near(noKey.rows[0].total, 11);
+  near(noKey.rows[1].total, 0);
+  near(noKey.total.total, 11);
+  // Leaving the keyless tag off hides the No key block even though an untagged
+  // Person is still in the view.
+  plan.tagSplit = { byTagPeopleOff: ["Mentor"] };
+  const gone = report(plan);
+  assert.equal(gone.byTagPeopleSplit.blocks.some((b) => b.key === ""), false);
 });

@@ -1341,7 +1341,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
       "two report views share one subtitle wording");
     assert.match(subtitles["FTE-days by project"], /bucket|month/i);
     assert.match(subtitles["FTE-days by person"], /Of offer/);
-    assert.match(subtitles["FTE-days by tag"], /selected tags/);
+    assert.match(subtitles["FTE-days by tag"], /One row per project tag/);
     assert.match(subtitles["FTE-days by tag"], /Of plan/);
 
     // The merged page's other measure has its own subtitle, not the FTE-days one.
@@ -1404,7 +1404,7 @@ test("every report view draws a non-empty, defined subtitle, in both measures", 
     await clickPage(browser, '.report-mode__btn[data-mode="table"]');
     await until(browser, `(function () {
       var sub = document.querySelector('.report__sub');
-      return !!sub && /rows/.test(sub.textContent);
+      return !!sub && /One row per project tag/.test(sub.textContent);
     })()`, "Table mode never restored the table subtitle");
     const fteTableSub = await browser.evaluate("document.querySelector('.report__sub').textContent.trim()");
     assert.equal(fteTableSub, subtitles["FTE-days by tag"]);

@@ -66,6 +66,10 @@ since, so a reader is not told in the past tense about work they can use.
   band](features.md#the-holiday-band).
 - Reports - see [the report](features.md#the-report). Exports have not landed,
   so that entry stays above on its own.
+- The By tag report's Projects / People level, its own remembered `reportTagLevel`
+  setting and separate People-tag selection, splitting each Person's planned
+  FTE-days across People tags with the same measures, display modes and whole-plan
+  Allocation denominator - see [the reports](features.md#the-reports).
 - The Azure DevOps connection and its operations - the settings that hold the
   connection, importing a work item, writing an Assignment back, syncing the
   linked records and unlinking one - see [the Azure DevOps

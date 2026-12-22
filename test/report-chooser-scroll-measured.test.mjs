@@ -146,6 +146,8 @@ const CASES = [
   { label: "By project", nav: "By project", wait: ".report-projectcard", content: ".report-projecttable" },
   { label: "By person", nav: "By person", wait: ".report-persontable", content: ".report-persontable" },
   { label: "By tag", nav: "By tag", wait: ".report-tagcards", content: ".report-tagcards" },
+  { label: "By tag People", nav: "By tag", wait: ".report-tagcards", content: ".report-tagcards",
+    before: '.report-mode__btn[data-tag-level="people"]' },
   { label: "Utilisation", nav: "Utilisation",
     wait: ".report-allocationcard", content: ".report-allocation" },
   { label: "Tag catalog By tag", nav: "Tag catalog", wait: ".report-table--catalog", content: ".report-table--catalog" },

@@ -367,17 +367,20 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   // dynamic heading: the table cards' rows, Total and Of plan in Table mode,
   // the chart cards and their bands in Area mode.
   const tagSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportTagSection"));
-  assert.match(tagSub, /if \(reportTagMode === "area"\) \{ sub = allocation \? "One stacked area chart card per key for the selected tags, each band that tag's " \+ "share of the capacity the plan offers in each " \+ reportBucketWord\(\)/);
-  assert.match(tagSub, /"reaching the key's subtotal; above 100% is over-allocation, a bucket with no " \+ "capacity reads as no capacity, and the ruler or hover gives exact shares\."/);
-  assert.match(tagSub, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days in each " \+ reportBucketWord\(\)/);
-  assert.match(tagSub, /"table's own order, the stack reaching the key's subtotal from the selected tags " \+ "alone, and the ruler or hover gives exact bucket and band figures\."/);
-  assert.match(tagSub, /sub = allocation \? "The rows are the selected tags in one block per key, showing each tag's share of " \+ "the capacity the plan offers in each " \+ reportBucketWord\(\)/);
-  assert.match(tagSub, /"over the period, Of plan is the row's share of the plan's total FTE-days, and " \+ "above 100% is over-allocation\."/);
-  assert.match(tagSub, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days " \+ "in each " \+ reportBucketWord\(\)/);
-  assert.match(tagSub, /"of the plan's total FTE-days, and the closing Total row is the plan's total\."/);
-  const areaBranch = tagSub.slice(tagSub.indexOf('if (reportTagMode === "area")'), tagSub.indexOf("} else {"));
-  assert.ok(areaBranch.length > 0, "the Area subtitle branch is missing");
-  assert.doesNotMatch(areaBranch, /\brows?\b|\bcolumns?\b|Of plan|\bTotal\b/);
+  assert.match(tagSub, /Stacked area charts per people key, one band per selected people tag/);
+  assert.match(tagSub, /its share of the whole-plan offered capacity in each/);
+  assert.match(tagSub, /Stacked area charts per key, one band per selected project tag/);
+  assert.match(tagSub, /share of the capacity the plan offers in each/);
+  assert.match(tagSub, /the stack reaches plan utilisation, above 100% is over-allocation/);
+  assert.match(tagSub, /the planned FTE-days of the people carrying it in each/);
+  assert.match(tagSub, /project FTE-days carrying it in each/);
+  assert.match(tagSub, /One row per people tag, showing each tag's share of the whole-plan offered capacity/);
+  assert.match(tagSub, /One row per project tag, showing each tag's share of the capacity the plan offers/);
+  assert.match(tagSub, /One row per people tag, splitting each Person's planned FTE-days across that key's/);
+  assert.match(tagSub, /One row per project tag, splitting each Project's FTE-days across that key's tags/);
+  assert.match(tagSub, /above 100% is over-allocation\./);
+  assert.match(tagSub, /var people = reportTagLevel === "people";/);
+  assert.match(tagSub, /bar\.appendChild\(reportTagSplit\(levels, scope\)\);/);
   // The dynamic bucket word is still the zoom's own label, in the sentence's case.
   assert.match(APP, /function reportBucketWord\(\) \{ return reportBucketLabel\(reportZoom\)\.toLowerCase\(\); \}/);
 });
@@ -601,9 +604,10 @@ test("every report view passes a defined subtitle to reportSection", () => {
   // Both By tag measures carry their own full sentence in both modes, not only
   // the FTE-days Table one.
   const tag = flatSource(functionSource(APP, "reportTagSection"));
-  assert.match(tag, /if \(reportTagMode === "area"\) \{ sub = allocation \? "One stacked area chart card per key/);
-  assert.match(tag, /: "One stacked area chart card per key for the selected tags, each band a selected " \+ "tag's FTE-days/);
-  assert.match(tag, /: "The rows are the selected tags in one block per key, showing each tag's FTE-days/);
+  assert.match(tag, /if \(reportTagMode === "area"\) \{ if \(allocation\) \{ sub = people \? "Stacked area charts per people key/);
+  assert.match(tag, /Stacked area charts per key, one band per selected project tag/);
+  assert.match(tag, /One row per people tag, splitting each Person's planned FTE-days/);
+  assert.match(tag, /One row per project tag, splitting each Project's FTE-days/);
   assert.match(tag, /above 100% is over-allocation\./);
   // Six view calls plus the definition itself, no call left without a subtitle.
   assert.equal((APP.match(/var section = reportSection\(/g) || []).length, 6);
@@ -637,8 +641,10 @@ test("the by-tag head offers two flat rows of chips, keys over tags", () => {
   assert.match(head, /return tagToggled\(selected, group\.tags\);/);
   assert.match(head, /return tagToggled\(selected, \[tag\]\);/);
   // The choice records what is OFF, so a press writes the tags the row leaves
-  // out - and only the part of that list its own levels can offer.
-  assert.match(head, /tagSplit: \{ off: nextTagOff\(data, levels, next\) \}/);
+  // out - and only the part of that list its own levels can offer, with the
+  // By tag People level keeping its own off list beside the shared one.
+  assert.match(head, /var shared = \{ off: nextTagOff\(data, levels, next\) \};/);
+  assert.match(head, /own\.byTagPeopleOff = nextTagOff\(data, levels, next, scope\);/);
   // The old dropdown and the ticks it became are gone, from the script and
   // from the stylesheet both.
   ["report-split__select", "Choose a key", "tagSplitSuggestions", "report-split__field",
@@ -716,10 +722,12 @@ test("an All chip reads the off list and writes only the off list", () => {
   // set; and with anything in the set off, even one tag, it turns the whole set
   // back on. A partly cleared row clears rather than clearing the rest.
   assert.match(head, /return tagToggled\(selected, tags\);/);
-  // Every chip still writes the one off list, and no chip stores its state:
-  // nothing here writes anything but tagSplit.off.
-  assert.equal((head.match(/api\("PATCH", "\/api\/plan", \{ tagSplit: \{ off:/g) || []).length, 1,
-    "the tag choice is written somewhere other than the one off list");
+  // Every chip still writes one tagSplit patch, and no chip stores its state:
+  // nothing here writes key, all or none.
+  assert.equal((head.match(/api\("PATCH", "\/api\/plan", patch\)/g) || []).length, 1,
+    "the tag choice is not written through one patch");
+  assert.match(head, /var shared = \{ off: nextTagOff\(data, levels, next\) \};/);
+  assert.match(head, /own\.byTagPeopleOff = nextTagOff\(data, levels, next, scope\);/);
   assert.equal(/tagSplit: \{[^}]*\b(key|all|none)\b/.test(head), false,
     "a second field is written beside the off list");
 });
@@ -1319,11 +1327,13 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const section = functionSource(APP, "reportTagSection");
   assert.ok(section.length > 0, "reportTagSection is missing");
-  // One section serves both measures, choosing the split and formatting from
-  // the measure switch; the heading still names the active measure.
+  // One section serves both measures and both levels, choosing the split and
+  // formatting from the switches; the heading still names the active measure.
   assert.match(section, /var measure = reportTagMeasure;/);
   assert.match(section, /var allocation = measure === "allocation";/);
-  assert.match(section, /var split = allocation \? model\.allocationByTag : model\.byTagSplit;/);
+  assert.match(section, /var people = reportTagLevel === "people";/);
+  assert.match(section, /if \(allocation\) split = people \? model\.allocationByTagPeople : model\.allocationByTag;/);
+  assert.match(section, /else split = people \? model\.byTagPeopleSplit : model\.byTagSplit;/);
   assert.match(section, /reportSection\(reportViewHeading\("by-tag", measure\),/);
   assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
   assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure\)\);/);
@@ -1373,9 +1383,9 @@ test("one stored selection serves both measures, and one line says it is empty",
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   const tagSection = functionSource(APP, "reportTagSection");
   assert.ok(tagSection.length > 0, "reportTagSection is missing");
-  // One chooser, writing the plan's own `tagSplit`, offers Project tags alone
-  // and is drawn in the bar beside both switches.
-  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  // One chooser, writing the plan's own `tagSplit`, offers the active level's
+  // tags and is drawn in the bar beside the switches.
+  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(levels, scope\)\);/);
   // And the same sentence where nothing is ticked, from one definition.
   assert.match(tagSection, /reportNothingSelected\(\)/);
   assert.equal((tagSection.match(/reportNothingSelected\(\)/g) || []).length, 1);
@@ -1751,10 +1761,11 @@ test("both merged views carry the lean switches, pressed from their stored setti
   // + Table, and both the reader and the writer carry them.
   assert.match(APP, /var reportTagMode = REPORT_TAG_MODE_DEFAULT;/);
   assert.match(APP, /var reportTagMeasure = REPORT_TAG_MEASURE_DEFAULT;/);
+  assert.match(APP, /var reportTagLevel = REPORT_TAG_LEVEL_DEFAULT;/);
   assert.match(APP, /var reportProjectMode = REPORT_PROJECT_MODE_DEFAULT;/);
   assert.match(APP, /var reportProjectMeasure = REPORT_PROJECT_MEASURE_DEFAULT;/);
   assert.match(APP, /var reportPersonMeasure = REPORT_PERSON_MEASURE_DEFAULT;/);
-  ["reportTagMode", "reportTagMeasure", "reportProjectMode", "reportProjectMeasure", "reportPersonMeasure"].forEach((key) => {
+  ["reportTagMode", "reportTagMeasure", "reportTagLevel", "reportProjectMode", "reportProjectMeasure", "reportPersonMeasure"].forEach((key) => {
     assert.match(APP, new RegExp(key + ": " + key + ","), key + " is not written");
     assert.match(APP, new RegExp(key + " = v\\." + key + ";"), key + " is not adopted");
   });
@@ -1813,6 +1824,9 @@ test("both merged views carry the lean switches, pressed from their stored setti
   const tagModeSwitch = functionSource(APP, "reportTagModeSwitch");
   assert.ok(tagModeSwitch.length > 0, "reportTagModeSwitch is missing");
   assert.match(tagModeSwitch, /"Display", "data-mode",\s*\[\["table", "Table"\], \["area", "Area"\]\],\s*reportTagMode, selectReportTagMode/);
+  const tagLevelSwitch = functionSource(APP, "reportTagLevelSwitch");
+  assert.ok(tagLevelSwitch.length > 0, "reportTagLevelSwitch is missing");
+  assert.match(tagLevelSwitch, /"Level", "data-tag-level",\s*\[\["projects", "Projects"\], \["people", "People"\]\],\s*reportTagLevel, selectReportTagLevel/);
   const projectMeasureSwitch = functionSource(APP, "reportProjectMeasureSwitch");
   assert.ok(projectMeasureSwitch.length > 0, "reportProjectMeasureSwitch is missing");
   assert.match(projectMeasureSwitch, /"Measure", "data-measure",\s*\[\["fte", "FTE-days"\], \["allocation", "Allocation"\]\],\s*reportProjectMeasure, selectReportProjectMeasure/);
@@ -1842,7 +1856,7 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.match(group, /\[\]\.slice\.call\(arguments\)\.forEach/);
   assert.match(group, /if \(switcher\) controls\.appendChild\(switcher\);/);
   assert.match(functionSource(APP, "reportTagControls"),
-    /return reportSwitchGroup\(reportTagMeasureSwitch\(\), reportTagModeSwitch\(\)\);/);
+    /return reportSwitchGroup\(reportTagLevelSwitch\(\), reportTagMeasureSwitch\(\), reportTagModeSwitch\(\)\);/);
   assert.match(functionSource(APP, "reportProjectControls"),
     /return reportSwitchGroup\(reportProjectMeasureSwitch\(\), reportProjectModeSwitch\(\)\);/);
   assert.match(functionSource(APP, "reportPersonControls"),
@@ -1850,7 +1864,7 @@ test("both merged views carry the lean switches, pressed from their stored setti
   const tagSection = functionSource(APP, "reportTagSection");
   assert.match(tagSection, /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\)/);
   assert.match(tagSection, /var bar = el\("div", "report-tagbar"\);/);
-  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
+  assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(levels, scope\)\);/);
   assert.doesNotMatch(tagSection, /bar\.appendChild\(reportTagControls/);
   assert.match(tagSection, /section\.appendChild\(bar\);/);
   const projectSection = functionSource(APP, "reportProjectSection");
@@ -1874,6 +1888,7 @@ test("the four report controls carry Measure, Display, Level and Rows labels", (
     ["reportProjectMeasureSwitch", "Measure"],
     ["reportPersonMeasureSwitch", "Measure"],
     ["reportTagModeSwitch", "Display"],
+    ["reportTagLevelSwitch", "Level"],
     ["reportProjectModeSwitch", "Display"],
     ["reportCatalogModeSwitch", "Rows"],
     ["reportMatrixLevelSwitch", "Level"]

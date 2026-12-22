@@ -67,6 +67,7 @@ const STORED_VIEW = {
   reportView: "by-tag",
   reportTagMeasure: "allocation",
   reportTagMode: "area",
+  reportTagLevel: "people",
   reportProjectMeasure: "allocation",
   reportProjectMode: "area",
   reportPersonMeasure: "allocation",
@@ -200,7 +201,7 @@ test("view reads the stored View settings in plain words", async () => {
     "dividers off, minimap on, marker off, ADO marks off");
   assert.equal(row(result.stdout, "Palette"), "set3");
   assert.equal(row(result.stdout, "Block label"), "both");
-  assert.equal(row(result.stdout, "Report"), "zoom day, By tag, by-project allocation, area, by-person allocation, by-tag allocation, area, catalog record, matrix projects");
+  assert.equal(row(result.stdout, "Report"), "zoom day, By tag, by-project allocation, area, by-person allocation, by-tag allocation, area, level people, catalog record, matrix projects");
   assert.equal(row(result.stdout, "Sort"), "projects: Total assigned FTE, ascending, people: Name, descending");
   assert.equal(row(result.stdout, "Rail"), "folded away");
 });
@@ -229,7 +230,7 @@ test("view --json migrates a stored old allocation-by-tag view to By tag in Allo
   assert.equal(data.view.reportView, "by-tag");
   assert.equal(data.view.reportTagMeasure, "allocation");
   const text = await view(started);
-  assert.equal(row(text.stdout, "Report"), "zoom month, By tag, by-project fte, table, by-person fte, by-tag allocation, table, catalog tag, matrix people");
+  assert.equal(row(text.stdout, "Report"), "zoom month, By tag, by-project fte, table, by-person fte, by-tag allocation, table, level projects, catalog tag, matrix people");
 });
 
 test("view --json migrates a stored old allocation-by-project view to By project in Allocation measure", async () => {
@@ -239,7 +240,7 @@ test("view --json migrates a stored old allocation-by-project view to By project
   assert.equal(data.view.reportProjectMeasure, "allocation");
   assert.equal(data.view.reportTagMeasure, "fte");
   const text = await view(started);
-  assert.equal(row(text.stdout, "Report"), "zoom month, By project, by-project allocation, table, by-person fte, by-tag fte, table, catalog tag, matrix people");
+  assert.equal(row(text.stdout, "Report"), "zoom month, By project, by-project allocation, table, by-person fte, by-tag fte, table, level projects, catalog tag, matrix people");
 });
 
 test("view --json migrates a stored old allocation-by-person view to By person in Allocation measure", async () => {
@@ -250,7 +251,7 @@ test("view --json migrates a stored old allocation-by-person view to By person i
   assert.equal(data.view.reportProjectMeasure, "fte");
   assert.equal(data.view.reportTagMeasure, "fte");
   const text = await view(started);
-  assert.equal(row(text.stdout, "Report"), "zoom month, By person, by-project fte, table, by-person allocation, by-tag fte, table, catalog tag, matrix people");
+  assert.equal(row(text.stdout, "Report"), "zoom month, By person, by-project fte, table, by-person allocation, by-tag fte, table, level projects, catalog tag, matrix people");
 });
 
 test("view --json migrates a stored old tags-by-person view to the Tag matrix", async () => {
@@ -259,7 +260,7 @@ test("view --json migrates a stored old tags-by-person view to the Tag matrix", 
   assert.equal(data.view.reportView, "tag-matrix");
   assert.equal(data.view.reportMatrixLevel, "people");
   const text = await view(started);
-  assert.equal(row(text.stdout, "Report"), "zoom month, Tag matrix, by-project fte, table, by-person fte, by-tag fte, table, catalog tag, matrix people");
+  assert.equal(row(text.stdout, "Report"), "zoom month, Tag matrix, by-project fte, table, by-person fte, by-tag fte, table, level projects, catalog tag, matrix people");
 });
 
 test("the By project measure and mode are writable with view set and leave By tag alone", async () => {
@@ -307,6 +308,20 @@ test("the by-tag measure is writable with view set and leaves every other key al
   assert.match(applied.stdout, /read back from its view: reportTagMeasure is fte/);
   assert.equal(started.config().view.reportTagMeasure, "fte");
   assert.deepEqual(Object.assign({}, started.config().view, { reportTagMeasure: STORED_VIEW.reportTagMeasure }), STORED_VIEW);
+});
+
+test("the by-tag level is writable with view set and leaves every other key alone", async () => {
+  const started = await app({ view: STORED_VIEW });
+  const preview = await set(started, "reportTagLevel", "projects");
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /reportTagLevel: people -> projects/);
+  const applied = await set(started, "reportTagLevel", "projects", ["--apply"]);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(applied.stdout, /read back from its view: reportTagLevel is projects/);
+  assert.equal(started.config().view.reportTagLevel, "projects");
+  assert.equal(started.config().view.reportTagMeasure, "allocation");
+  assert.equal(started.config().view.reportTagMode, "area");
+  assert.deepEqual(Object.assign({}, started.config().view, { reportTagLevel: STORED_VIEW.reportTagLevel }), STORED_VIEW);
 });
 
 test("the Tag catalog mode is writable with view set and leaves every other key alone", async () => {
@@ -595,6 +610,7 @@ test("a value the app would refuse, or store as something else, names what it ta
     { key: "reportView", value: "nope", says: /they are by-project, by-person, by-tag/ },
     { key: "reportTagMeasure", value: "percent", says: /a By tag Measure setting|they are fte and allocation/ },
     { key: "reportTagMode", value: "chart", says: /a By tag Display setting|they are table and area/ },
+    { key: "reportTagLevel", value: "teams", says: /a By tag Level setting|they are projects and people/ },
     { key: "reportProjectMeasure", value: "percent", says: /a By project Measure setting|they are fte and allocation/ },
     { key: "reportProjectMode", value: "chart", says: /a By project Display setting|they are table and area/ },
     { key: "reportPersonMeasure", value: "percent", says: /a By person Measure setting|they are fte and allocation/ },

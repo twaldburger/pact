@@ -1048,8 +1048,10 @@ a key means replacing its tags in a single edit. A half-weighted key is refused
 when the plan is saved, naming the record and the tag: a Project's weighted key
 must total exactly 100, and a Person's must total at most their Availability and
 more than zero. A Project's weights are the shares of its own FTE-days; a
-Person's are stored and displayed and weight no report figure, because the tag
-reports with figures read Project tags alone. The plan's percentage step governs
+Person's are stored and displayed, and in the By tag report's People level they
+divide that Person's planned FTE-days across the key's own tags just as a
+Project's do, while the other reports ignore Person tag weights when matching
+whole People. The plan's percentage step governs
 what the editor offers and never what a stored weight may be, exactly as it
 governs no other stored value: lowering or raising it later invalidates nothing.
 
@@ -2330,12 +2332,15 @@ Filter without leaving the same reserved two-row height. The three merged report
 `By tag report` - put their Measure control, and their Display control where the
 report has one, at the top-right of the report header: the group is top-aligned
 with the title and right-aligned with the table or plot content below, the title
-and subtitle stay left and never overlap it, and it wraps at narrow widths. The
+and subtitle stay left and never overlap it, and it wraps at narrow widths.
+`By tag report` also puts its Level control (`Projects` / `People`) in that
+group before Measure. The
 `Tag catalog report` puts its Rows control (`By tag` / `By record`) in the same
 top-right header group, and the `Tag matrix report` puts its Level control
 (`People` / `Projects` / `Assignments`) there too. The report control groups are
 named Measure (`FTE-days` / `Allocation`), Display (`Table` / `Area`), Level
-(`People` / `Projects` / `Assignments`) and Rows (`By tag` / `By record`); the
+(`Projects` / `People` on `By tag report`, `People` / `Projects` / `Assignments`
+on `Tag matrix report`) and Rows (`By tag` / `By record`); the
 visible button labels stay exactly those words. The Keys and Tags chooser takes its own
 full-width row below the header. The table column
 heads for `Total` and `Of plan` carry native title tooltips saying the same:
@@ -2454,17 +2459,33 @@ FTE-days they offer over the period.
   row's own-offer share.
 - `By tag` - one merged report for the plan's tag split, with the rail
   entry named `By tag` and the report heading naming the active Measure:
-  `FTE-days by tag` or `Allocation by tag`. Its compact Measure control
-  (`FTE-days` / `Allocation`) sits beside its Display control (`Table` / `Area`)
+  `FTE-days by tag` or `Allocation by tag`. Its compact Level control
+  (`Projects` / `People`) sits before its Measure control
+  (`FTE-days` / `Allocation`) and Display control (`Table` / `Area`)
   in one group of report controls at the
   top-right of the report header, top-aligned with the title and right-aligned
-  with the table or plot content below, with Measure first and both using
+  with the table or plot content below, with Level, Measure and Display using
   the chip-row type scale and the Plan/Report segmented shape; on narrow widths
   the group wraps without overlapping the title or subtitle, and the shared Keys
-  and Tags chooser takes its own full-width row below the header. Its Measure is
-  a report setting stored in the config beside the Display setting,
+  and Tags chooser takes its own full-width row below the header. Its Level is
+  the `reportTagLevel` report setting (`projects` or `people`), stored in the
+  config beside Measure and Display, defaulting to `projects`, with an unknown
+  or malformed stored value falling back to `projects` and old stored views
+  remaining on Projects; switching Level keeps Measure and Display. Its Measure
+  is a report setting stored in the config beside the Display setting,
   defaulting to `FTE-days`; switching Measure keeps Display and switching
-  Display keeps Measure. Both measures draw the same selected tag rows,
+  Display keeps Measure. At its Projects level the rows are Project tags and
+  the chooser offers Project tags from the shared Project-tag choice. At its
+  People level the chooser offers only People tags (`team`, `function`, `skill`)
+  and reads and writes its own People-tag choice, independent of the shared
+  People-tag choice `By person report`, `Utilisation` and the `Tag matrix
+  report`'s People level use, defaulting to every People tag selected; each
+  Person's planned FTE-days from non-absence Assignments are split across each
+  key's tags using trailing weights where present and evenly otherwise, untagged
+  People follow the existing `Untagged` / `No key` rules, the key blocks are
+  `function`, `skill` and `team`, and `No people tags in this report.`,
+  the nothing-selected note and `No people match the selected tags.` are the
+  clear states. Both levels and both measures draw the same selected tag rows,
   in the same key order, as one block per key with a subtotal closing each, in
   bordered table cards or stacked area chart cards bearing the same key-only
   card head. Both measures have the same columns - `Tag`, the buckets, `Total`
@@ -2477,7 +2498,11 @@ FTE-days they offer over the period.
   total FTE-days - the same figure under either measure - and each key's
   subtotal takes its `Of plan` share from its selected rows alone. The closing
   plan Total row shows 100% `Of plan` and, under Allocation, plan utilisation
-  in `Total`. Switching the measure remounts the headers and cells with that
+  in `Total`. At the People level the same rules hold: FTE-days cells and totals
+  are the split FTE-days, `Of plan` is the share of the whole plan's total
+  FTE-days, and Allocation divides every row, subtotal and the Total row by the
+  whole-plan offered capacity in the same bucket and over the period, so key
+  subtotals reconcile with plan utilisation. Switching the measure remounts the headers and cells with that
   measure's formatting and hover text, leaving every column in the same place.
   With Allocation Measure and `Area` Display the same selected bands stack their
   allocation shares per bucket, the y ticks are percentages over the report
@@ -2620,13 +2645,16 @@ FTE-days they offer over the period.
 
 The tag chooser in the tag reports shares two rows of chips, one for the keys
 their tags carry and one for every tag they can list. The catalogue offers the
-keys and tags of all three levels; `By tag report` and `By project report` offer
-Project tags only, because a people or Assignments tag carries no FTE-days and a
-row with nothing under it says nothing; `By person report` offers People tags
+keys and tags of all three levels; `By tag report` offers the active level's
+tags - Project tags at Projects and People tags at People - with its People
+level keeping its own People-tag choice apart from the shared one; `By project
+report` offers Project tags only and shares that choice with `By tag report`'s
+Projects level; `By person report` offers People tags
 only and shares that part of the stored choice with the `Tag matrix report`'s
-People Level; and the `Tag matrix report` offers only the active Level's tags -
+People Level and `Utilisation`; and the `Tag matrix report` offers only the
+active Level's tags -
 People, Projects or Assignments - sharing each Level's stored choice with the
-other reports.
+other reports that offer that level.
 In every report that
 draws the chooser, the Tags chips sit in a bounded vertical scrollport showing
 at most three chip rows including the row gaps, so a plan carrying many tags
@@ -2663,14 +2691,18 @@ tag or every one of them - turns the whole row back on, so a press never leaves
 a row half cleared. Like every chip beside them, an `All` writes only the levels
 its own report offers.
 
-A key on a project is a dimension of its own, and each key divides all of that
-project's FTE-days across that key's own tags: by their weights where the key is
+A key on a record is a dimension of its own, and each key divides all of that
+record's FTE-days across that key's own tags: by their weights where the key is
 weighted, evenly where it is not. An unweighted project with `api:EVE` and
 `skill:Java` therefore puts all of its days under api to EVE and all of them
 under skill to Java rather than half under each, and a single tag under a key is
 silently the whole of it. A weighted key's weights are the shares of the
-project's days under that key, so weights totalling 100 read as percentages of
-the project. A keyless tag belongs to a `No key` dimension of its own.
+record's days under that key, so weights totalling 100 read as percentages of
+the record. At `By tag report`'s People level the same rule divides each
+Person's planned FTE-days from non-absence Assignments across the Person's tags,
+so a Person with weighted `skill:Python:40` and `skill:SQL:60` puts 40 and 60
+percent of their days under those two rows. A keyless tag belongs to a `No key`
+dimension of its own.
 
 The `By tag report` draws those dimensions as blocks: one block per key, in
 alphabetical order by key and case-insensitively with `No key` last, a block's
@@ -2694,25 +2726,28 @@ days. The plan's own Total row stays below the key cards (the plan's days under
 FTE-days, plan utilisation under Allocation).
 
 A tag row's own name explains the weights behind its figure the same way: the
-weights its projects gave it, largest first, each with the number of projects
-that gave it, then the projects whose key carries no weights and so split it
+weights its records gave it, largest first, each with the number of records
+that gave it, then the records whose key carries no weights and so split it
 evenly - `80 on 1 project, even split on 4 projects`, or `80 on 3 projects,
-50 on 1 project, even split on 2 projects`. The numbers are whole, with no
-percent sign; two projects giving one weight are one clause; the count is the
-projects the pivot summed into that row, so it reconciles with its block. A row
-every project split evenly has no weight to explain and keeps no title, and the
+50 on 1 project, even split on 2 projects`; at the People level the same
+clauses say `person` and `people`. The numbers are whole, with no
+percent sign; two records giving one weight are one clause; the count is the
+records the pivot summed into that row, so it reconciles with its block. A row
+every record split evenly has no weight to explain and keeps no title, and the
 `Untagged` row is left alone.
 
-The choice is one setting stored in the plan, and it records the tags that are
-**off**; everything else is listed. `By tag report` and `By project report`
-read and write the
-same Project-tag part of it, `By person report` and the `Tag matrix report`'s
-People Level
-read and write the same People-tag part, and the `Tag matrix report`'s Projects
-and
+The choice is stored in the plan, under `tagSplit`, and it records the tags that
+are **off**; everything else is listed. `By tag report` at Projects and `By
+project report` read and write the
+same Project-tag part of it (`off`), `By person report`, `Utilisation` and the
+`Tag matrix report`'s People Level
+read and write the same shared People-tag part (`off`), the `Tag matrix
+report`'s Projects and
 Assignments Levels read and write those levels' parts, sharing them with
 `By project report`, `By tag report` and the `Tag catalog report` where those
-reports offer the same Levels. Each report writes only the part its own Levels
+reports offer the same Levels, and `By tag report`'s People Level reads and
+writes its own separate People-tag off list (`byTagPeopleOff`), defaulting to
+nothing off and staying independent of the shared People-tag part. Each report writes only the part its own Levels
 can offer, so a tick in the catalogue leaves the `By tag report`, `By project
 report`, `By person report` and `Tag matrix report` choices standing. A plan stored in the shape this replaced - a key plus
 the tags added beside it - reads as the same rows it selected before, and is
@@ -2776,12 +2811,14 @@ that bucket - FTE-days under FTE-days, or the key's share with its percentage
 under Allocation - adding the band under the pointer and that band's own figure
 or share while hovering a band; the readout goes away when the pointer leaves
 or focus is lost. Its subtitle describes those chart cards rather than the
-table - one stacked area chart card per key for the selected tags, each band
-a selected tag's FTE-days (or under `Allocation` that tag's share of the
-capacity the plan offers) in each bucket, the stack reaching the key's
-subtotal, the ruler or hover giving exact figures or shares, and under
-`Allocation` above 100% as over-allocation and a bucket with no capacity
-reading as no capacity. The table stays the default and the reference for
+table at both levels - at Projects, stacked area charts per key with one band
+per selected project tag, each band the project FTE-days carrying it (or under
+`Allocation` its share of the capacity the plan offers); at People, stacked
+area charts per people key with one band per selected people tag, each band the
+planned FTE-days of the people carrying it (or under `Allocation` its share of
+the whole-plan offered capacity); the stack reaches the plan total or plan
+utilisation, the ruler or hover gives exact figures or shares, and under
+`Allocation` above 100% is over-allocation. The table stays the default and the reference for
 exact figures while the POC is evaluated.
 
 **Where the controls are.** The report page's rail, headed `Reports`, lists the
@@ -2793,7 +2830,9 @@ controls (`FTE-days` / `Allocation`) at the top-right of the `By project
 report`, `By person report` and `By tag report` headers choose that report's
 Measure; the Display controls (`Table` / `Area`) beside Measure on `By project
 report` and `By tag report` choose its table or area chart (`By person report`
-is Table-only); the Rows control (`By tag` / `By record`) at the top-right of
+is Table-only); the Level control (`Projects` / `People`) at the top-right of
+the `By tag report` header chooses its pivot level; the Rows control (`By tag` /
+`By record`) at the top-right of
 the `Tag catalog report` header chooses its Rows; the Level control (`People` /
 `Projects` / `Assignments`) at the top-right of the `Tag matrix report` header
 chooses its Level; and each report remembers its own report settings. In `By
