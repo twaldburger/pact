@@ -124,7 +124,6 @@ const REPORT_RAIL = [
 // timeline. A report has no timeline to drop one onto, so it mounts none of it.
 const PLAN_ONLY_RAIL = [
   'id="stack-list"',
-  'id="stack-hint"',
   'id="add-project"'
 ];
 
@@ -137,7 +136,7 @@ test("the report mounts the same rail as the plan, headed Reports and holding re
   PLAN_ONLY_RAIL.forEach((part) => {
     assert.equal(report.includes(part), false, "the report still mounts " + part);
   });
-  // And the plan keeps its own list, hint and add control.
+  // And the plan keeps its own list and add control.
   PLAN_ONLY_RAIL.forEach((part) => {
     assert.equal(index.includes(part), true, "the plan lost " + part);
   });

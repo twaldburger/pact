@@ -2063,12 +2063,6 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 
-.stack__hint {
-  margin: var(--sp-4) var(--sp-5) 0;
-  font-size: var(--fs-data);
-  color: var(--ink-soft);
-}
-
 /* Archived entries ---------------------------------------------------------- */
 
 /* While Show archived is on, an archived Person or Project stays in its list,
