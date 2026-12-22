@@ -38,9 +38,11 @@ import {
   REPORT_PROJECT_MEASURE_DEFAULT,
   REPORT_PROJECT_MODE_DEFAULT,
   REPORT_PERSON_MEASURE_DEFAULT,
+  REPORT_CATALOG_MODE_DEFAULT,
   isReportTagMeasure,
   isReportProjectMeasure,
   isReportPersonMeasure,
+  isReportCatalogMode,
   migratedReportTagMeasure,
   migratedReportProjectMeasure,
   migratedReportPersonMeasure,
@@ -80,6 +82,10 @@ export const VIEW_DEFAULTS = Object.freeze({
   // The by-person view's own measure, stored apart from the other merged views'
   // so each remembers what the owner last chose there. By person is Table-only.
   reportPersonMeasure: REPORT_PERSON_MEASURE_DEFAULT,
+  // The Tags Catalog's mode: its per-tag counts table (the default) or the
+  // People, Projects and Assignments record tables. Independent of every other
+  // view setting.
+  reportCatalogMode: REPORT_CATALOG_MODE_DEFAULT,
   rowHeight: ROW_HEIGHT_DEFAULT,
   gridSpacing: GRID_SPACING_DEFAULTS,
   weekends: false,
@@ -125,6 +131,7 @@ export const VIEW_KEYS = Object.freeze([
   "reportProjectMeasure",
   "reportProjectMode",
   "reportPersonMeasure",
+  "reportCatalogMode",
   "rowHeight",
   "gridSpacing",
   "weekends",
@@ -227,6 +234,9 @@ export function normalizeView(raw) {
     reportPersonMeasure: isReportPersonMeasure(source.reportPersonMeasure)
       ? source.reportPersonMeasure
       : (migratedPerson || REPORT_PERSON_MEASURE_DEFAULT),
+    reportCatalogMode: isReportCatalogMode(source.reportCatalogMode)
+      ? source.reportCatalogMode
+      : REPORT_CATALOG_MODE_DEFAULT,
     rowHeight: typeof source.rowHeight === "number" && Number.isFinite(source.rowHeight)
       ? clampRowHeight(source.rowHeight)
       : VIEW_DEFAULTS.rowHeight,

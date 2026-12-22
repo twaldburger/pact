@@ -292,11 +292,9 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
     allocation: 'reportSection(reportViewLabel("allocation"), ' +
       '"Allocation against capacity compares the capacity the plan offers in each " + reportBucketWord() + ' +
       '", as a band, with what is allocated, as a line; hover the chart to read both figures and the share.")',
-    // The one view with no period says so in its own line rather than in its
-    // heading: its sentence names what a row is and what a dash means.
-    tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), ' +
-      '"One row per tag in use, key and all, with how many people, projects and assignments carry it; ' +
-      'a dash is a level the tag never appears at.")',
+    // The catalogue's own sentence follows its mode: By tag names what a row
+    // is and what a dash means, By record names what a record row lists.
+    tagsCatalog: 'reportSection(reportViewLabel("tags-catalog"), sub, reportCatalogControls())',
     // The matrix's two figures lead, so the counts sit above the table rather
     // than in a foot: the sentence then names what a dash is.
     tagsByPerson: 'reportSection(reportViewLabel("tags-by-person"), ' +
@@ -306,6 +304,11 @@ test("each view's heading carries its own sentence, in the owner's words", () =>
   Object.keys(calls).forEach((view) => {
     assert.ok(APP.includes(calls[view]), view + " does not carry its own sentence");
   });
+  // The Tags Catalog carries a defined sentence for each of its modes.
+  const catalogSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportCatalogSection"));
+  assert.match(catalogSub, /One table per level and one row per record, listing every tag it carries as stored;/);
+  assert.match(catalogSub, /One row per tag in use, key and all, with how many people, projects and assignments/);
+  assert.match(catalogSub, /a dash is a level the tag never appears at\./);
   const personSub = flatSource(functionSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"), "reportPersonSection"));
   assert.match(personSub, /var measure = reportPersonMeasure;/);
   assert.match(personSub, /var allocation = measure === "allocation";/);
@@ -357,14 +360,16 @@ test("the line under the content says absences are left out, on the views it is 
   // One line, defined once, so the views that carry it cannot drift apart on it.
   assert.equal((APP.match(/"Absences are left out\."/g) || []).length, 1,
     "the absences line is defined more than once or not at all");
-  // Appended where each figure view builds its content: the five views whose
-  // figures are net of absences, the project table included. Below that
-  // content, never between it and the heading.
+  // Appended where each view that leaves absences out builds its content: the
+  // four figure views and the Tags Catalog, whose By tag counts and By record
+  // rows both exclude absence records. Below that content, never between it
+  // and the heading.
   const figures = {
     reportProjectSection: "section.appendChild(table)",
     reportPersonSection: "reportTable(headers, rows",
     reportTagSection: "reportTagTableCards(model, split, headers, measure)",
-    reportAllocationSection: "appendChild(card)"
+    reportAllocationSection: "appendChild(card)",
+    reportCatalogSection: "reportTable(headers, rows, \"catalog\")"
   };
   Object.keys(figures).forEach((name) => {
     const source = functionSource(APP, name);
@@ -373,15 +378,12 @@ test("the line under the content says absences are left out, on the views it is 
     assert.ok(source.lastIndexOf("reportAbsencesNote()") > source.indexOf(figures[name]),
       name + " puts the absences line above its content");
   });
-  // The two count-only views carry no line, by the owner's decision of
-  // 2026-12-10: the absences line belongs to the views whose figures are net of
-  // absences, so neither count-only view may inherit it by copy-paste.
-  ["reportCatalogSection", "reportTagsByPersonSection"].forEach((name) => {
-    const source = functionSource(APP, name);
-    assert.ok(source.length > 0, name + " is missing");
-    assert.doesNotMatch(source, /reportAbsencesNote\(/, name + " carries the absences line");
-  });
-  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 4,
+  // Tags by person counts carriers of tags, not figures net of absences, so it
+  // carries no line.
+  const tagsByPerson = functionSource(APP, "reportTagsByPersonSection");
+  assert.ok(tagsByPerson.length > 0, "reportTagsByPersonSection is missing");
+  assert.doesNotMatch(tagsByPerson, /reportAbsencesNote\(/, "Tags by person carries the absences line");
+  assert.equal((APP.match(/section\.appendChild\(reportAbsencesNote\(\)\);/g) || []).length, 5,
     "a view appends the absences line twice, or one does not append it");
   // The line wears the sub line's quiet treatment rather than the browser's
   // default paragraph, and the sub keeps its own class for its own place.
@@ -555,7 +557,7 @@ test("every report view passes a defined subtitle to reportSection", () => {
     reportPersonSection: /reportSection\(reportViewHeading\("by-person", measure\), sub, reportPersonControls\(\)\);/,
     reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\);/,
     reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\),\s*"Allocation against capacity/,
-    reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\),\s*"One row per tag in use/,
+    reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\);/,
     reportTagsByPersonSection: /reportSection\(reportViewLabel\("tags-by-person"\),\s*matrix\.people \+ " people, " \+ matrix\.tags \+ " tags;/
   };
   Object.keys(builders).forEach((name) => {
@@ -799,15 +801,20 @@ test("a chip has two states, and no partial one is drawn or set", () => {
   assert.deepEqual([...new Set(states)].sort(), ["off", "on"]);
 });
 
-test("the chooser is capped at about three lines, and scrolls inside them", () => {
+test("the Tags chips scroll inside a bounded three-row box while the Keys row stays fixed", () => {
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  const tags = STYLE.match(/\.report-taghead__row \.report-tags--tags\s*\{([^}]*)\}/);
+  assert.ok(tags, "the Tags chips have no scrollport rule of their own");
+  assert.match(tags[1], /max-height: var\(--chooser-h\);/);
+  assert.match(tags[1], /overflow-y: auto;/);
+  assert.match(tags[1], /overflow-x: hidden;/);
+  // The Keys row and the Tags scrollport sit inside a plain flow list, so the
+  // Keys row is outside the scrollport and cannot scroll with the Tags chips.
   const list = STYLE.match(/\.report-taghead__list\s*\{([^}]*)\}/);
-  assert.ok(list, "the by-tag list has no rule of its own");
-  assert.match(list[1], /max-height: var\(--chooser-h\);/);
-  assert.match(list[1], /overflow-y: auto;/);
-  // The cap is a height in the tokens, not a share of the window: three chip
-  // lines is roughly 3rem of type at the chip's own scale, and it is stated
-  // once so the rows and the table below it cannot disagree.
+  assert.ok(list, "the chooser list has no rule of its own");
+  assert.doesNotMatch(list[1], /max-height|overflow/);
+  // The cap is three chip rows including the two row gaps, stated once so the
+  // Tags scrollport and the table below it cannot disagree.
   const token = STYLE.match(/--chooser-h:\s*([0-9.]+)rem;/);
   assert.ok(token, "the chooser's cap is not a rem token");
   const px = Number(token[1]) * 16;
@@ -887,9 +894,9 @@ test("the Tags Catalog heads its three counts and draws no bucket", () => {
   // No period: no bucket head, no zoom word and no share of delivered work.
   assert.doesNotMatch(table, /reportBucketHeaders|reportBucketWord|reportZoom/);
   assert.doesNotMatch(table, /reportPercent|Of plan|Of offer/);
-  // And the view says no more on screen than its heading and its counts: its
-  // records are counted, never subtracted, so it carries no absences line.
-  assert.doesNotMatch(table, /reportAbsencesNote|report__note/);
+  // Both modes close on the absences note: absence Projects and their
+  // Assignments are left out of the counts and the record rows alike.
+  assert.match(table, /section\.appendChild\(reportAbsencesNote\(\)\);/);
 });
 
 test("the Tags Catalog counts with a dash where a tag never appears", () => {
@@ -936,6 +943,103 @@ test("the Tags Catalog's chips read all three levels, the by-tag views theirs", 
   assert.match(functionSource(APP, "reportCatalogSection"), /reportTagSplit\(TAG_CATALOG_LEVELS\)/);
   // The levels are the rule's own constant rather than a list written twice.
   assert.match(APP, /import \{[^}]*TAG_CATALOG_LEVELS[^}]*\} from "\.\/lib\/report-content\.mjs";/);
+});
+
+test("the Tags Catalog's By tag / By record switch sits in the header and persists", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(APP, /var reportCatalogMode = REPORT_CATALOG_MODE_DEFAULT;/);
+  assert.match(APP, /reportCatalogMode: reportCatalogMode,/);
+  assert.match(APP, /reportCatalogMode = v\.reportCatalogMode;/);
+  const switcher = functionSource(APP, "reportCatalogModeSwitch");
+  assert.ok(switcher.length > 0, "reportCatalogModeSwitch is missing");
+  assert.match(switcher, /"Catalog mode", "data-catalog-mode",\s*\[\["tag", "By tag"\], \["record", "By record"\]\],\s*reportCatalogMode, selectReportCatalogMode/);
+  const select = functionSource(APP, "selectReportCatalogMode");
+  assert.ok(select.length > 0, "selectReportCatalogMode is missing");
+  assert.match(select, /var next = normalizeReportCatalogMode\(mode\);/);
+  assert.match(select, /if \(next === reportCatalogMode\) return;/);
+  assert.match(select, /render\(\);/);
+  assert.match(select, /if \(pressedWithKeyboard\) \{/);
+  assert.match(select, /\.report-mode__btn\[data-catalog-mode="/);
+  assert.match(select, /persistView\(\);/);
+  // The switch is the shared header control group, beside the title on the
+  // content edge, while the chooser keeps its own full-width row below it.
+  assert.match(functionSource(APP, "reportCatalogControls"),
+    /return reportSwitchGroup\(reportCatalogModeSwitch\(\)\);/);
+  const section = functionSource(APP, "reportCatalogSection");
+  assert.match(section, /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\)/);
+  assert.match(section, /section\.appendChild\(reportTagSplit\(TAG_CATALOG_LEVELS\)\);/);
+  assert.match(STYLE, /\.report__header \.report__controls\s*\{[^}]*grid-column:\s*2;[^}]*grid-row:\s*1;[^}]*justify-self:\s*end;/);
+  // The shared header and switch styles are the merged views' own, not a
+  // parallel catalog-only control.
+  assert.doesNotMatch(STYLE, /\.report-catalog-mode/);
+});
+
+test("the Tags Catalog's By record mode draws three record table cards", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const section = functionSource(APP, "reportCatalogSection");
+  assert.match(section, /var recordMode = reportCatalogMode === "record";/);
+  assert.match(section, /if \(recordMode\) \{/);
+  assert.match(section, /section\.appendChild\(reportCatalogRecords\(model\)\);/);
+  // By tag keeps the unchanged counts table and its modifier.
+  assert.match(section, /section\.appendChild\(reportTable\(headers, rows, "catalog"\)\);/);
+  const records = functionSource(APP, "reportCatalogRecords");
+  assert.ok(records.length > 0, "reportCatalogRecords is missing");
+  // People, Projects and Assignments cards in that order.
+  assert.match(records, /stack\.appendChild\(reportRecordCard\("People",/);
+  assert.match(records, /stack\.appendChild\(reportRecordCard\("Projects",/);
+  assert.match(records, /stack\.appendChild\(reportRecordCard\("Assignments",/);
+  assert.ok(records.indexOf('"People"') < records.indexOf('"Projects"'));
+  assert.ok(records.indexOf('"Projects"') < records.indexOf('"Assignments"'));
+  // The exact column heads and column plan for each level.
+  assert.match(records, /\{ text: "Person", cls: "report-table__name" \}, \{ text: "Tags", cls: "report-table__tags" \}/);
+  assert.match(records, /\{ text: "Project", cls: "report-table__name" \}, \{ text: "Tags", cls: "report-table__tags" \}/);
+  assert.match(records, /\{ text: "Assignment", cls: "report-table__name" \},\s*\{ text: "Person", cls: "report-table__context" \},\s*\{ text: "Project", cls: "report-table__context" \},\s*\{ text: "Tags", cls: "report-table__tags" \}/);
+  assert.match(records, /\["report-col--name", "report-col--tags"\]/);
+  assert.match(records, /\["report-col--name", "report-col--context", "report-col--context", "report-col--tags"\]/);
+  // Cards reuse the By tag key-card head and the shared fixed column plan.
+  const card = functionSource(APP, "reportRecordCard");
+  assert.match(card, /el\("div", "report-card report-recordcard"\)/);
+  assert.match(card, /card\.appendChild\(reportTagCardHead\(\{ label: title \}\)\);/);
+  assert.match(card, /card\.appendChild\(reportTable\(headers, rows, null, cols\)\);/);
+  // An unnamed Assignment keeps a quiet fallback name; untagged records keep
+  // a row and the Tags cell reads none.
+  assert.match(records, /reportQuietText\("an unnamed Assignment"\)/);
+  assert.match(functionSource(APP, "reportRecordTagsCell"),
+    /return \{ node: reportTagList\(record\.tags, record\.tagLabels\), cls: "report-table__tags" \};/);
+  // Empty record states are clear: a global line for nothing selected or no
+  // matches, and a per-card line when one level has no records in the view.
+  const empty = functionSource(APP, "reportCatalogEmpty");
+  assert.match(empty, /"Nothing is selected yet - tick the tags the records should match\."/);
+  assert.match(empty, /"No records match the selected tags\."/);
+  assert.match(records, /if \(filter\.state === "none-selected" \|\| filter\.state === "no-matches"\) \{/);
+  assert.match(records, /return reportCatalogEmpty\(filter\.state\);/);
+  assert.match(records, /emptyRow\("people", 2\)/);
+  assert.match(records, /emptyRow\("projects", 2\)/);
+  assert.match(records, /emptyRow\("assignments", 4\)/);
+});
+
+test("a By record Tags cell prints stored tag text with its identity colour and tooltip", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  const helper = functionSource(APP, "reportTagList");
+  assert.ok(helper.length > 0, "reportTagList is missing");
+  // Empty tags read as the quiet none chip, in the report chip's own shape.
+  assert.match(helper, /el\("span", "report-tag report-tag--none"\)/);
+  assert.match(helper, /none\.textContent = "none";/);
+  // Stored text is the label, the identity chooses the colour slot, and the
+  // whole stored text is the chip's tooltip.
+  assert.match(helper, /var slot = Object\.prototype\.hasOwnProperty\.call\(tagSlotMap, tag\) \? tagSlotMap\[tag\] : null;/);
+  assert.match(helper, /var text = labels && labels\[i\] \? labels\[i\] : tag;/);
+  assert.match(helper, /var chip = reportTagChip\(text, slot\);/);
+  assert.match(helper, /chip\.title = text;/);
+  assert.match(STYLE, /\.report-tag--none\s*\{[^}]*color:\s*var\(--ink-soft\);/);
+  // The record cards use the shared chips and column plan, and wrap their
+  // chips inside the Tags column rather than clipping them.
+  assert.match(STYLE, /\.report-recordcard \.report-table--cols th\.report-table__tags,\s*\.report-recordcard \.report-table--cols td\.report-table__tags \{[^}]*overflow:\s*visible;[^}]*white-space:\s*normal;/);
+  assert.match(STYLE, /\.report-recordcard \.report-table--cols td\.report-table__tags \.report-tags \{[^}]*display:\s*flex;/);
+  assert.match(STYLE, /\.report-col--tags \{[^}]*width:\s*clamp\(/);
+  assert.match(STYLE, /\.report-col--context \{[^}]*width:\s*clamp\(/);
 });
 
 /* --- Tags by person (issue #355) ----------------------------------------- */
@@ -1167,7 +1271,7 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
   assert.match(STYLE, /\.report-row--group td \{[^}]*text-transform: uppercase;/);
   assert.match(STYLE, /\.report-row--subtotal td \{[^}]*border-top: var\(--base\) solid var\(--rule\);/);
-  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable,\s*\.report-persontable\s*\{/);
+  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable,\s*\.report-persontable,\s*\.report-recordcards\s*\{/);
   assert.match(STYLE, /\.report-card\s*\{[^}]*border: var\(--base\) solid var\(--rule\);/);
 });
 
@@ -1216,8 +1320,9 @@ test("the By project table drops the Tags column and the by-person table has non
     "the by-person table still carries the tags column");
   assert.doesNotMatch(person, /reportTagList/);
   assert.doesNotMatch(person, /"Tags"/);
-  assert.equal(APP.includes("function reportTagList("), false,
-    "the obsolete TAGS column helper is still defined");
+  // The Tags-cell helper belongs to the Tags Catalog's By record cards alone.
+  assert.match(APP, /function reportTagList\(tags, labels\)/);
+  assert.match(functionSource(APP, "reportRecordTagsCell"), /reportTagList\(record\.tags, record\.tagLabels\)/);
 });
 
 test("each person table marks a person with the colour the grid marks them with", () => {
@@ -1234,7 +1339,10 @@ test("each person table marks a person with the colour the grid marks them with"
   // that name a Person cannot disagree.
   assert.match(functionSource(APP, "reportTagsByPersonSection"),
     /reportNameCell\(row\.name, personSlot\(row\.tags, tagKeyMap, tagSlotMap\)\)/);
-  assert.equal((APP.match(/personSlot\(/g) || []).length, 3,
+  // The By record People card resolves the same way, through the same helper.
+  assert.match(functionSource(APP, "reportCatalogRecords"),
+    /reportNameCell\(r\.name, personSlot\(r\.tags, tagKeyMap, tagSlotMap\)\)/);
+  assert.equal((APP.match(/personSlot\(/g) || []).length, 4,
     "a caller resolves a person's colour some other way");
 });
 
@@ -1700,7 +1808,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   assert.match(STYLE, /\.report-table--cols \{[^}]*table-layout:\s*fixed;/);
   // The stack is the size container that plan measures its shrinking column
   // widths and cell padding against, so the columns give way before scrolling.
-  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable,\s*\.report-persontable \{[^}]*container-type:\s*inline-size;/);
+  assert.match(STYLE, /\.report-tagcards,\s*\.report-projecttable,\s*\.report-persontable,\s*\.report-recordcards \{[^}]*container-type:\s*inline-size;/);
   assert.match(STYLE, /\.report-table--cols th,\s*\.report-table--cols td \{[^}]*padding:[^;]*clamp\(/);
   assert.match(STYLE, /\.report-col--name \{[^}]*width:\s*clamp\(/);
   assert.match(STYLE, /\.report-col--num \{[^}]*width:\s*clamp\(/);
