@@ -24,6 +24,20 @@ function day(offset) {
   return new Date(Date.parse(todayISO() + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
 }
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function rangeLabel(startOffset, endOffset) {
+  const a = new Date(day(startOffset) + "T00:00:00Z");
+  const b = new Date(day(endOffset) + "T00:00:00Z");
+  let s = a.getUTCDate() + " " + MONTHS_SHORT[a.getUTCMonth()];
+  let e = b.getUTCDate() + " " + MONTHS_SHORT[b.getUTCMonth()];
+  if (a.getUTCFullYear() !== b.getUTCFullYear()) {
+    s += " " + a.getUTCFullYear();
+    e += " " + b.getUTCFullYear();
+  }
+  return s + " - " + e;
+}
+
 function planFixture() {
   const start = day(-5);
   const end = day(14);
@@ -234,6 +248,34 @@ const HELPERS = `(function () {
         ? pill.querySelector(".selection-pill__count").textContent : ""
     };
   };
+  test.previews = function () {
+    return [].slice.call(document.querySelectorAll(".tl__body .row > .preview")).map(function (node) {
+      var row = node.closest(".row");
+      var r = node.getBoundingClientRect();
+      var rowRect = row.getBoundingClientRect();
+      var label = node.querySelector(".preview__label");
+      var dayW = test.dayWidth();
+      return {
+        person: row.getAttribute("data-person"),
+        i: Number(node.style.getPropertyValue("--i")),
+        n: Number(node.style.getPropertyValue("--n")),
+        bottom: parseFloat(node.style.getPropertyValue("--blk-bottom")),
+        height: parseFloat(node.style.getPropertyValue("--blk-height")),
+        ink: node.style.getPropertyValue("--block-ink"),
+        label: label ? label.textContent : "",
+        left: Math.round(r.left - rowRect.left),
+        width: Math.round(r.width),
+        dayWidth: dayW,
+        pointerEvents: getComputedStyle(node).pointerEvents,
+        hasAssignment: node.hasAttribute("data-assignment"),
+        classes: node.className
+      };
+    });
+  };
+  test.dropRows = function () {
+    return [].slice.call(document.querySelectorAll(".tl__body .row.is-drop"))
+      .map(function (row) { return row.getAttribute("data-person"); }).sort();
+  };
   return true;
 })()`;
 
@@ -243,6 +285,16 @@ async function installHelpers(browser) {
 
 async function selection(browser) {
   return browser.evaluate("window.__pactTest.selectionState()");
+}
+
+async function previewState(browser) {
+  return browser.evaluate("({ previews: window.__pactTest.previews(), dropRows: window.__pactTest.dropRows() })");
+}
+
+function previewsByPerson(previews) {
+  const out = {};
+  previews.forEach((preview) => { out[preview.person] = preview; });
+  return out;
 }
 
 test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP }, async (t) => {
@@ -550,6 +602,237 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       await until(browser, "document.getElementById('selection-pill').hidden",
         "Undo did not clear the pasted selection");
       assert.equal(app.store.historyDepth().undo, 0);
+    });
+
+    await t.test("a held group ghosts every copy onto its target row and day, follows the pointer, and clears on Escape or leaving the grid", async () => {
+      const app = await startApp();
+      await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
+      await installHelpers(browser);
+      await browser.evaluate("window.__pactTest.shiftClick('a1'); window.__pactTest.shiftClick('a2')");
+      await browser.evaluate("window.__pactTest.pointerAt('anna', 6)");
+      await pressControl(browser, "c");
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied 2 Assignments'",
+        "the group copy did not confirm what it held");
+
+      // Anchor at Cara day index 7: a1 (Atlas, 3 days, 50%) lands on Cara
+      // days 7..9, and a2 (Borealis, 4 days, 50%) lands on Dan days 7..10.
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      let state = await previewState(browser);
+      assert.equal(state.previews.length, 2, "a held group did not ghost every copied Assignment");
+      assert.deepEqual(state.dropRows, ["cara", "dan"], "the group did not tint every destination row");
+      const first = previewsByPerson(state.previews);
+      assert.deepEqual(Object.keys(first).sort(), ["cara", "dan"]);
+      assert.equal(first.cara.i, 7, "the Atlas copy did not land on the pointer's day");
+      assert.equal(first.cara.n, 3, "the Atlas copy did not show its own length");
+      assert.equal(first.cara.ink, "var(--proj-0)", "the Atlas copy did not carry its Project colour");
+      assert.equal(first.cara.label, rangeLabel(2, 4), "the Atlas copy did not name its landing dates");
+      assert.equal(first.dan.i, 7, "the Borealis copy did not land on the pointer's day");
+      assert.equal(first.dan.n, 4, "the Borealis copy did not show its own length");
+      assert.equal(first.dan.ink, "var(--proj-1)", "the Borealis copy did not carry its Project colour");
+      assert.equal(first.dan.label, rangeLabel(2, 5), "the Borealis copy did not name its landing dates");
+      state.previews.forEach((preview) => {
+        assert.equal(preview.classes, "preview");
+        assert.equal(preview.hasAssignment, false, "a paste ghost was built as a real Assignment block");
+        assert.equal(preview.pointerEvents, "none", "a paste ghost took pointer hit-testing");
+        assert.ok(Math.abs(preview.left - preview.i * preview.dayWidth) <= 1,
+          "the ghost did not sit on its target day: " + JSON.stringify(preview));
+        assert.ok(Math.abs(preview.width - preview.n * preview.dayWidth) <= 1,
+          "the ghost did not span its length: " + JSON.stringify(preview));
+        assert.ok(preview.height >= 24 && preview.height <= 27,
+          "the ghost height did not follow the 50% share: " + preview.height);
+      });
+
+      // Moving the pointer moves every ghost and its row tint: anchored on Ben
+      // day index 1, Atlas lands on Ben days 1..3 and Borealis on Cara 1..4.
+      await browser.evaluate("window.__pactTest.pointerAt('ben', 1)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 2);
+      assert.deepEqual(state.dropRows, ["ben", "cara"], "moving the pointer did not move the row tints");
+      const moved = previewsByPerson(state.previews);
+      assert.deepEqual(Object.keys(moved).sort(), ["ben", "cara"]);
+      assert.equal(moved.ben.i, 1);
+      assert.equal(moved.ben.n, 3);
+      assert.equal(moved.ben.ink, "var(--proj-0)");
+      assert.equal(moved.ben.label, rangeLabel(-4, -2));
+      assert.equal(moved.cara.i, 1);
+      assert.equal(moved.cara.n, 4);
+      assert.equal(moved.cara.ink, "var(--proj-1)");
+      assert.equal(moved.cara.label, rangeLabel(-4, -1));
+
+      // Leaving the grid, and then the page, clears every ghost and tint.
+      await browser.evaluate("window.__pactTest.send(window, 'pointermove', 5, 5)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "moving off the grid left group ghosts");
+      assert.deepEqual(state.dropRows, [], "moving off the grid left a row tint");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 2);
+      await browser.evaluate("document.documentElement.dispatchEvent(new PointerEvent('pointerleave')); true");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "the pointer leaving the page left group ghosts");
+      assert.deepEqual(state.dropRows, [], "the pointer leaving the page left a row tint");
+
+      // Escape clears the selection first, then the held group with its ghosts
+      // and tints.
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 2);
+      await browser.evaluate("window.__pactTest.key('Escape')");
+      assert.equal((await previewState(browser)).previews.length, 2,
+        "the first Escape dropped the held group before the selection");
+      await browser.evaluate("window.__pactTest.key('Escape')");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "Escape left group ghosts behind");
+      assert.deepEqual(state.dropRows, [], "Escape left a row tint behind");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 0,
+        "the cleared group came back on the next pointer move");
+    });
+
+    await t.test("group paste ghosts clear for a refused or out-of-bounds target and after the paste", async () => {
+      const app = await startApp();
+      await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
+      await installHelpers(browser);
+      await browser.evaluate("window.__pactTest.shiftClick('a1'); window.__pactTest.shiftClick('a2')");
+      await browser.evaluate("window.__pactTest.pointerAt('anna', 6)");
+      await pressControl(browser, "c");
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied 2 Assignments'",
+        "the group copy did not confirm what it held");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 2);
+
+      // A two-row group has nowhere to fit when the Filter leaves one row.
+      await browser.evaluate(`(function () {
+        var input = document.getElementById("filter-input");
+        input.value = "person: Cara";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      await until(browser, "document.querySelectorAll('.tl__body .row').length === 1",
+        "the Filter did not narrow the grid to one Person row");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      let state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "a group too tall for the visible rows still drew ghosts");
+      assert.deepEqual(state.dropRows, [], "a group too tall for the visible rows still tinted a row");
+
+      await browser.evaluate("document.getElementById('filter-clear').click()");
+      await browser.evaluate("document.getElementById('filter-input').blur(); true");
+      await until(browser, "!!document.querySelector('.row[data-person=\"dan\"]')",
+        "clearing the Filter did not restore the rows");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 2,
+        "clearing the Filter did not restore the group ghosts");
+
+      // With Assignments hidden the grid refuses every create, so the group
+      // ghosts and tints stand down and return when the blocks do.
+      await browser.evaluate("document.getElementById('options-btn').click(); true");
+      await until(browser, "!document.getElementById('options-menu').hidden", "the Options menu did not open");
+      await browser.evaluate("document.getElementById('option-assignments').click(); true");
+      await until(browser, "!document.querySelector('.blk[data-assignment=\"a1\"]')",
+        "hiding Assignments did not remove the blocks");
+      await browser.evaluate("document.getElementById('options-btn').click(); true");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "a refused target row still drew group ghosts");
+      assert.deepEqual(state.dropRows, [], "a refused target row still tinted a row");
+
+      await browser.evaluate("document.getElementById('options-btn').click(); true");
+      await until(browser, "!document.getElementById('options-menu').hidden", "the Options menu did not open");
+      await browser.evaluate("document.getElementById('option-assignments').click(); true");
+      await until(browser, "!!document.querySelector('.blk[data-assignment=\"a1\"]')",
+        "turning Assignments back on did not redraw the blocks");
+      await browser.evaluate("document.getElementById('options-btn').click(); true");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      assert.equal((await previewState(browser)).previews.length, 2,
+        "the ghosts did not return when the blocks did");
+
+      await pressControl(browser, "v");
+      await waitFor(async () => (await planAssignments(app.base)).length === 7,
+        "the group paste did not create two Assignments");
+      await until(browser, "document.querySelectorAll('.preview').length === 0",
+        "the group paste left a ghost behind");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0);
+      assert.deepEqual(state.dropRows, [], "the group paste left a row tint behind");
+    });
+
+    await t.test("single Assignment paste ghosts and Project and Person clipboard previews still work", async () => {
+      const app = await startApp();
+      await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
+      await installHelpers(browser);
+
+      await browser.evaluate("window.__pactTest.pointerAtBlock('a1')");
+      await pressControl(browser, "c");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      let state = await previewState(browser);
+      assert.equal(state.previews.length, 1, "a held Assignment did not draw its single ghost");
+      assert.deepEqual(state.dropRows, ["cara"]);
+      assert.equal(state.previews[0].person, "cara");
+      assert.equal(state.previews[0].i, 7);
+      assert.equal(state.previews[0].n, 3);
+      assert.equal(state.previews[0].ink, "var(--proj-0)");
+      assert.equal(state.previews[0].label, rangeLabel(2, 4));
+      assert.equal(state.previews[0].pointerEvents, "none");
+
+      await browser.evaluate("window.__pactTest.pointerAt('dan', 1)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 1, "the single ghost did not follow the pointer");
+      assert.equal(state.previews[0].person, "dan");
+      assert.equal(state.previews[0].i, 1);
+      assert.equal(state.previews[0].label, rangeLabel(-4, -2));
+      assert.deepEqual(state.dropRows, ["dan"]);
+      await browser.evaluate("window.__pactTest.send(window, 'pointermove', 5, 5)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "moving off the grid left the single ghost");
+      assert.deepEqual(state.dropRows, []);
+      await browser.evaluate("window.__pactTest.pointerAt('dan', 1)");
+      assert.equal((await previewState(browser)).previews.length, 1);
+      await browser.evaluate("window.__pactTest.key('Escape')");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "Escape left the single ghost behind");
+      assert.deepEqual(state.dropRows, []);
+
+      // A held Project tints only its rail row and draws no Assignment ghost,
+      // even when the pointer moves over the grid afterwards.
+      const rail = await browser.evaluate(`(function () {
+        var item = document.querySelector('.stack__item[data-project="atlas"]');
+        if (!item) return null;
+        var r = item.getBoundingClientRect();
+        var x = r.left + r.width / 2, y = r.top + r.height / 2;
+        window.__pactTest.send(window, 'pointermove', x, y);
+        return { x: x, y: y };
+      })()`);
+      assert.ok(rail, "the Project rail row was not found");
+      await pressControl(browser, "c");
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied Atlas'",
+        "the Project copy did not confirm what it held");
+      assert.equal((await previewState(browser)).previews.length, 0,
+        "a held Project drew an Assignment ghost");
+      assert.equal(await browser.evaluate("document.querySelector('.stack__item[data-project=\"atlas\"]').classList.contains('is-drop')"), true,
+        "a held Project did not tint its rail row");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "a held Project drew a ghost over the grid");
+      assert.deepEqual(state.dropRows, [], "a held Project tinted a grid row");
+      assert.equal(await browser.evaluate("document.querySelector('.stack__item[data-project=\"atlas\"]').classList.contains('is-drop')"), false,
+        "a held Project kept its rail tint over the grid");
+
+      // A held Person tints only their row header and draws no ghost either.
+      await browser.evaluate(`(function () {
+        var head = document.querySelector('.rowhead[data-person="anna"]');
+        var r = head.getBoundingClientRect();
+        window.__pactTest.send(window, 'pointermove', r.left + r.width / 2, r.top + r.height / 2);
+        return true;
+      })()`);
+      await pressControl(browser, "c");
+      await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied \"Anna Meier\"'",
+        "the Person copy did not confirm what it held");
+      assert.equal((await previewState(browser)).previews.length, 0,
+        "a held Person drew an Assignment ghost");
+      assert.equal(await browser.evaluate("document.querySelector('.rowhead[data-person=\"anna\"]').classList.contains('is-drop')"), true,
+        "a held Person did not tint their row header");
+      await browser.evaluate("window.__pactTest.pointerAt('cara', 7)");
+      state = await previewState(browser);
+      assert.equal(state.previews.length, 0, "a held Person drew a ghost over the grid");
+      assert.deepEqual(state.dropRows, [], "a held Person tinted a grid row");
     });
 
     await t.test("the keyboard toggles the focused block, Enter opens its panel, and Escape clears", async () => {

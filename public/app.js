@@ -174,6 +174,7 @@ import {
   PEOPLE,
   PROJECT,
   PERSON,
+  ASSIGNMENT,
   ASSIGNMENT_GROUP,
   projectCopy,
   personCopy,
@@ -455,9 +456,12 @@ var clipboard = null;
 var clipboardPointer = null;
 // What the pointer drives while the clipboard holds something: the tinted rail
 // row for a held Project, the tinted row header for a held Person, the tinted
-// target row and the ghost of the copy for a held Assignment.
+// target row and the ghost of the copy for a held Assignment, and one ghost per
+// copied Assignment on every target row for a held group.
 var pastePreview = null;
 var pasteDropRow = null;
+var groupPastePreviews = [];
+var groupPasteDropRows = [];
 // The row the pointer tints: one slot, because the clipboard holds one kind at
 // a time and only one of them can be tinting a row.
 var clipboardTint = null;
@@ -1916,9 +1920,90 @@ function copySelectionGroup() {
   return true;
 }
 
-function clearPastePreview() {
+function clearSinglePastePreview() {
   if (pasteDropRow) { pasteDropRow.classList.remove("is-drop"); pasteDropRow = null; }
   if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
+}
+
+function tintPasteDropRow(rowEl) {
+  if (rowEl === pasteDropRow) return;
+  if (pasteDropRow) pasteDropRow.classList.remove("is-drop");
+  pasteDropRow = rowEl;
+  pasteDropRow.classList.add("is-drop");
+}
+
+function clearGroupPastePreview() {
+  groupPasteDropRows.forEach(function (rowEl) { rowEl.classList.remove("is-drop"); });
+  groupPasteDropRows = [];
+  groupPastePreviews.forEach(function (preview) { preview.node.remove(); });
+  groupPastePreviews = [];
+}
+
+function clearPastePreview() {
+  clearSinglePastePreview();
+  clearGroupPastePreview();
+}
+
+// The drawn row for a Person, or null when the grid is not drawing one.
+function personRowElement(personId) {
+  var rows = tl.querySelectorAll(".tl__body .row");
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].getAttribute("data-person") === personId) return rows[i];
+  }
+  return null;
+}
+
+// A held group draws a ghost for every copied Assignment at the row and day
+// the paste would use, placing the whole group through the paste's own rule.
+// Every target is checked before anything is drawn, so a missing Project, a
+// refused target row or a group too large for the visible rows clears every
+// ghost and tint rather than promising a paste that would fail.
+function updateGroupPastePreview(row, dayIdx) {
+  var items = clipboard && clipboard.items;
+  var rowIndex = -1;
+  for (var i = 0; i < gridPeople.length; i++) {
+    if (gridPeople[i].id === row.personId) { rowIndex = i; break; }
+  }
+  var placements = rowIndex < 0 ? null : placeGroup(items, dayIdx, rowIndex, DAYS, gridPeople.length);
+  if (!placements) { clearGroupPastePreview(); return; }
+  var targets = [];
+  for (var p = 0; p < placements.length; p++) {
+    var placed = placements[p];
+    var item = placed.item;
+    var target = gridPeople[placed.rowIndex];
+    var person = target ? personById[target.id] : null;
+    var project = projectById[item.projectId];
+    var rowEl = person ? personRowElement(person.id) : null;
+    if (!project || !person || !rowEl || gridCreateRefusal(person, project)) {
+      clearGroupPastePreview();
+      return;
+    }
+    var range = dropRange(placed.startIdx, DAYS, item.days);
+    targets.push({ rowEl: rowEl, project: project, item: item, range: range });
+  }
+  // Reuse the ghost nodes by index, so a pointer move only re-places them.
+  targets.forEach(function (targetPlacement, t) {
+    var preview = groupPastePreviews[t];
+    if (!preview) {
+      preview = makeExtentPreview();
+      groupPastePreviews.push(preview);
+    }
+    placePreview(preview, targetPlacement.rowEl, targetPlacement.range, targetPlacement.project,
+      targetPlacement.item.share / 100,
+      stackBaseFor(targetPlacement.rowEl, targetPlacement.range, targetPlacement.project,
+        targetPlacement.item.share));
+  });
+  while (groupPastePreviews.length > targets.length) {
+    groupPastePreviews.pop().node.remove();
+  }
+  groupPasteDropRows.forEach(function (rowEl) { rowEl.classList.remove("is-drop"); });
+  groupPasteDropRows = [];
+  targets.forEach(function (targetPlacement) {
+    if (groupPasteDropRows.indexOf(targetPlacement.rowEl) === -1) {
+      targetPlacement.rowEl.classList.add("is-drop");
+      groupPasteDropRows.push(targetPlacement.rowEl);
+    }
+  });
 }
 
 function clearClipboardTint() {
@@ -1950,28 +2035,26 @@ function tintRowUnderPointer() {
 // with it. A held Project and a held Person have no position to ghost, so the
 // row under the pointer carries the tint instead. A held Assignment tints its
 // target row and follows the pointer with a ghost of the copy, at the day the
-// paste would land on; it stands down over an archived Person, whose paste is
-// refused, and anywhere off the grid, where a paste would do nothing.
+// paste would land on; a held group draws a ghost for every copied Assignment
+// on its target row. Either stands down over a refused target and anywhere off
+// the grid, where a paste would do nothing; a held Project or Person over the
+// grid also draws nothing, since neither pastes there.
 function updatePastePreview() {
   clearClipboardTint();
   if (tintRowUnderPointer()) { clearPastePreview(); return; }
   if (!clipboard || !clipboardPointer) { clearPastePreview(); return; }
-  if (clipboardSurfaceAt(clipboardPointer.x, clipboardPointer.y) !== GRID) {
-    clearPastePreview();
-    return;
-  }
+  if (clipboardSurfaceAt(clipboardPointer.x, clipboardPointer.y) !== GRID) { clearPastePreview(); return; }
   var row = rowInfoAt(clipboardPointer.x, clipboardPointer.y);
   if (!row) { clearPastePreview(); return; }
-  if (row.el !== pasteDropRow) {
-    if (pasteDropRow) pasteDropRow.classList.remove("is-drop");
-    pasteDropRow = row.el;
-    pasteDropRow.classList.add("is-drop");
-  }
-  var project = projectById[clipboard.projectId];
   if (clipboardKind(clipboard) === ASSIGNMENT_GROUP) {
-    if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
+    clearSinglePastePreview();
+    updateGroupPastePreview(row, indexFromClientX(clipboardPointer.x));
     return;
   }
+  clearGroupPastePreview();
+  if (clipboardKind(clipboard) !== ASSIGNMENT) { clearSinglePastePreview(); return; }
+  tintPasteDropRow(row.el);
+  var project = projectById[clipboard.projectId];
   if (!project || gridCreateRefusal(personById[row.personId], project)) {
     if (pastePreview) { pastePreview.node.remove(); pastePreview = null; }
     return;
@@ -2111,6 +2194,14 @@ function pastePerson() {
 function onClipboardPointerMove(ev) {
   clipboardPointer = { x: ev.clientX, y: ev.clientY };
   if (clipboard) updatePastePreview();
+}
+
+// The pointer leaving the page is off every surface: no tint and no ghost may
+// stay behind after it has gone.
+function onClipboardPointerLeave() {
+  clipboardPointer = null;
+  clearClipboardTint();
+  clearPastePreview();
 }
 
 function onClipboardKey(e) {
@@ -7845,6 +7936,7 @@ function bindChrome() {
   // untouched.
   tl.addEventListener("pointerdown", onGridShiftPointerDown, true);
   window.addEventListener("pointermove", onClipboardPointerMove);
+  document.documentElement.addEventListener("pointerleave", onClipboardPointerLeave);
   // A sideways scroll moves the grid's visible left edge, and with it which
   // paper labels the sticky column would cover, so the labels are re-decided
   // as the timeline scrolls.

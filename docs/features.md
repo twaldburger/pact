@@ -298,7 +298,10 @@ length and thin link. If the source carries a [Link](../GLOSSARY.md#link), the
 paste keeps the same work item on the same Project and marks the new dates as
 decided rather than assumed, because the paste's dates are a person's choice.
 That copy lives in memory only; the system clipboard is never read or written,
-and a copy is used up by the paste it makes.
+and a copy is used up by the paste it makes. While the copy is held, its target
+row carries the drop tint and a paste ghost follows the pointer at the day the
+paste would land on, with the Project's fill, the Share's height and the
+landing dates; it stands down over a refused target and off the grid.
 An archived Assignment is history: it is drawn, marked, and can be restored,
 but it cannot be dragged or copied until it is.
 
@@ -408,7 +411,12 @@ and rows, clamped as a whole inside the Plan period and visible rows, with the
 same Link and create rules as a single paste and no read or write of the system
 clipboard. A refused destination pastes nothing and keeps the copy; a
 successful paste is one write and one Undo step, selects the new blocks and
-says `Pasted 3 Assignments`. With no selection, single-block `Ctrl+C` and
+says `Pasted 3 Assignments`. While the group is held, every copied Assignment
+draws its own paste ghost on the row and day it would land on, with its own
+Project fill, Share height and landing dates, and every destination row carries
+the drop tint; a missing Project, a refused target row or a group too large for
+the visible rows clears every ghost and tint rather than showing one that cannot
+land. With no selection, single-block `Ctrl+C` and
 `Ctrl+V` behave exactly as before, and a copy over the rail or a row header
 still picks up that Project or Person.
 

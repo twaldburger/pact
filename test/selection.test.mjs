@@ -215,6 +215,23 @@ test("a group move writes through the one batch endpoint and keeps selection", (
   assert.match(APP, /api\("POST", "\/api\/assignments\/batch", \{ create: payloads \}\)/);
 });
 
+test("a held group previews every copy through the same placement rule the paste uses", () => {
+  const preview = APP.match(/function updateGroupPastePreview\(row, dayIdx\) \{[\s\S]*?\n\}/);
+  assert.ok(preview, "updateGroupPastePreview is defined");
+  assert.match(preview[0], /placeGroup\(items, dayIdx, rowIndex, DAYS, gridPeople\.length\)/);
+  assert.match(preview[0], /placePreview\(preview, targetPlacement\.rowEl, targetPlacement\.range, targetPlacement\.project,/);
+  assert.match(preview[0], /targetPlacement\.item\.share \/ 100/);
+  assert.match(preview[0], /stackBaseFor\(targetPlacement\.rowEl, targetPlacement\.range, targetPlacement\.project,/);
+  assert.match(preview[0], /if \(!project \|\| !person \|\| !rowEl \|\| gridCreateRefusal\(person, project\)\)/);
+  assert.match(preview[0], /clearGroupPastePreview\(\)/);
+  assert.match(preview[0], /targetPlacement\.rowEl\.classList\.add\("is-drop"\)/);
+  const clear = APP.match(/function clearGroupPastePreview\(\) \{[\s\S]*?\n\}/);
+  assert.ok(clear, "clearGroupPastePreview is defined");
+  assert.match(clear[0], /classList\.remove\("is-drop"\)/);
+  assert.match(clear[0], /preview\.node\.remove\(\)/);
+  assert.match(APP, /document\.documentElement\.addEventListener\("pointerleave", onClipboardPointerLeave\);/);
+});
+
 test("view changes, Undo and Redo clear the selection", () => {
   const undo = APP.match(/function undoPlan\(\) \{[\s\S]*?\n\}/);
   const redo = APP.match(/function redoPlan\(\) \{[\s\S]*?\n\}/);
