@@ -377,7 +377,9 @@ test("with nothing stored the read is the app's own defaults", async () => {
   const data = await viewJSON(started);
   assert.deepEqual(data.view, VIEW_DEFAULTS);
   const text = await view(started);
-  assert.equal(row(text.stdout, "Sort"), "projects: none, people: none");
+  assert.equal(row(text.stdout, "Sort"), "projects: Name, ascending, people: Name, ascending");
+  assert.equal(row(text.stdout, "Block label"), "both");
+  assert.match(overlays(text.stdout), /availability lines off/);
   assert.equal(row(text.stdout, "Rail"), "open");
 });
 
@@ -439,6 +441,28 @@ test("a nested key writes its own part and leaves the others in that object", as
     projects: { key: "name", direction: "asc" },
     people: { key: "name", direction: "desc" }
   });
+});
+
+test("an explicit none keeps a list in plan order while a missing sort defaults to Name ascending", async () => {
+  const started = await app({});
+  const none = await set(started, "sort.projects", "none", ["--apply"]);
+  assert.equal(none.status, 0, none.stderr);
+  assert.equal(started.config().view.sort.projects, null);
+  assert.deepEqual(started.config().view.sort.people, { key: "name", direction: "asc" });
+  assert.equal(row((await view(started)).stdout, "Sort"),
+    "projects: none, people: Name, ascending");
+  // Choosing Name again writes the default object back.
+  const named = await set(started, "sort.projects", "name", ["--apply"]);
+  assert.equal(named.status, 0, named.stderr);
+  assert.deepEqual(started.config().view.sort.projects, { key: "name", direction: "asc" });
+  // A malformed stored sort falls back to Name ascending on read.
+  fs.writeFileSync(started.configPath, JSON.stringify({
+    view: Object.assign({}, started.config().view, {
+      sort: { projects: { key: "bogus" }, people: { key: "bogus" } }
+    })
+  }, null, 2) + "\n");
+  assert.equal(row((await view(started)).stdout, "Sort"),
+    "projects: Name, ascending, people: Name, ascending");
 });
 
 test("ADO stack rank is a Projects sort key the CLI writes, keeping the held ranks", async () => {

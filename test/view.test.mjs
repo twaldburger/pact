@@ -36,16 +36,19 @@ test("the defaults are exactly what the app shipped with", () => {
     weekends: false,
     holidays: false,
     milestones: false,
-    availabilityLines: true,
+    availabilityLines: false,
     assignments: true,
     dividers: true,
     minimap: false,
     marker: true,
     adoMarks: true,
     palette: "paired",
-    blockLabel: "project",
+    blockLabel: "both",
     stackCollapsed: false,
-    sort: { projects: null, people: null },
+    sort: {
+      projects: { key: "name", direction: "asc" },
+      people: { key: "name", direction: "asc" }
+    },
     adoStackRanks: {}
   });
   // The single owners of each value, so the two cannot drift.
@@ -104,16 +107,19 @@ test("an absent view, or any non-object, reads as every default", () => {
       weekends: false,
       holidays: false,
       milestones: false,
-      availabilityLines: true,
+      availabilityLines: false,
       assignments: true,
       dividers: true,
       minimap: false,
       marker: true,
       adoMarks: true,
       palette: "paired",
-      blockLabel: "project",
+      blockLabel: "both",
       stackCollapsed: false,
-      sort: { projects: null, people: null },
+      sort: {
+        projects: { key: "name", direction: "asc" },
+        people: { key: "name", direction: "asc" }
+      },
       adoStackRanks: {}
     });
   });
@@ -150,14 +156,14 @@ test("every key survives a normalise at a non-default value", () => {
     weekends: true,
     holidays: true,
     milestones: true,
-    availabilityLines: false,
+    availabilityLines: true,
     assignments: false,
     dividers: false,
     minimap: true,
     marker: false,
     adoMarks: false,
     palette: "set3",
-    blockLabel: "both",
+    blockLabel: "assignment",
     stackCollapsed: true,
     sort: {
       projects: { key: "fte", direction: ASCENDING },
@@ -311,8 +317,8 @@ test("every Block label setting round-trips, including No labels", () => {
   ["project", "assignment", "both", "none"].forEach((name) => {
     assert.equal(normalizeView({ blockLabel: name }).blockLabel, name);
   });
-  // An unknown setting still falls back to the default of the Project's name.
-  assert.equal(normalizeView({ blockLabel: "no labels" }).blockLabel, "project");
+  // An unknown setting still falls back to the default of Both.
+  assert.equal(normalizeView({ blockLabel: "no labels" }).blockLabel, "both");
 });
 
 test("the ADO stack ranks keep only finite numbers, dropping the rest alone", () => {
@@ -343,9 +349,12 @@ test("the two sort lists carry their own key and direction", () => {
   assert.deepEqual(projects, { key: "end", direction: ASCENDING });
   const people = normalizeSort("people", { key: "name", direction: DESCENDING });
   assert.deepEqual(people, { key: "name", direction: DESCENDING });
-  // No stored order is a valid value, not a malformed one.
+  // An explicit null is the plan-order choice, not a malformed one.
   assert.equal(normalizeSort("people", null), null);
-  assert.equal(normalizeSort("people", undefined), null);
+  // A missing or malformed sort falls back to Name ascending.
+  assert.deepEqual(normalizeSort("people", undefined), { key: "name", direction: ASCENDING });
+  assert.deepEqual(normalizeSort("projects", "name"), { key: "name", direction: ASCENDING });
+  assert.deepEqual(normalizeSort("projects", { key: "weight" }), { key: "name", direction: ASCENDING });
 });
 
 /* --- one bad key falls back alone ----------------------------------------- */
@@ -386,16 +395,19 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     weekends: false,
     holidays: false,
     milestones: false,
-    availabilityLines: true,
+    availabilityLines: false,
     assignments: true,
     dividers: true,
     minimap: false,
     marker: true,
     adoMarks: true,
     palette: "paired",
-    blockLabel: "project",
+    blockLabel: "both",
     stackCollapsed: false,
-    sort: { projects: null, people: null },
+    sort: {
+      projects: { key: "name", direction: "asc" },
+      people: null
+    },
     adoStackRanks: {}
   });
 });
@@ -414,8 +426,10 @@ test("a malformed direction reads as the key's own direction, not a lost sort", 
     { key: "free", direction: DESCENDING });
   assert.deepEqual(normalizeSort("projects", { key: "name", direction: "" }),
     { key: "name", direction: ASCENDING });
-  // An unknown key is no order at all, whatever direction it carries.
-  assert.equal(normalizeSort("projects", { key: "weight", direction: ASCENDING }), null);
+  // An unknown key falls back to the default of Name ascending, whatever
+  // direction it carries.
+  assert.deepEqual(normalizeSort("projects", { key: "weight", direction: ASCENDING }),
+    { key: "name", direction: ASCENDING });
 });
 
 test("a row height is snapped and clamped, never left off the scale", () => {
@@ -476,18 +490,38 @@ test("the milestone rules start off, are restored on load, and Reset view return
   });
 });
 
-test("the availability lines start drawn, are restored on load, and Reset view returns them to drawn", () => {
-  // Drawn on a first run and in any config that never stored it: that is how
-  // every row opened while the line was not a setting.
-  assert.equal(VIEW_DEFAULTS.availabilityLines, true);
-  assert.equal(normalizeView({}).availabilityLines, true);
-  // Switched off, the stored view brings them back hidden.
-  assert.equal(normalizeView({ availabilityLines: false }).availabilityLines, false);
-  // Reset view writes the defaults whole, so the toggle comes back on.
-  assert.equal(normalizeView(VIEW_DEFAULTS).availabilityLines, true);
+test("both sort lists default to Name ascending, with an explicit plan-order choice kept", () => {
+  assert.deepEqual(VIEW_DEFAULTS.sort, {
+    projects: { key: "name", direction: ASCENDING },
+    people: { key: "name", direction: ASCENDING }
+  });
+  assert.deepEqual(normalizeView({}).sort, VIEW_DEFAULTS.sort);
+  // Missing or malformed sort values fall back to Name ascending.
+  [undefined, null, "name", [], 42, { projects: { key: "nonsense" }, people: "name" }].forEach((sort) => {
+    assert.deepEqual(normalizeView({ sort: sort }).sort, {
+      projects: { key: "name", direction: ASCENDING },
+      people: { key: "name", direction: ASCENDING }
+    }, JSON.stringify(sort));
+  });
+  // A well-formed sort object with an explicit null keeps the plan's own order.
+  const none = normalizeView({ sort: { projects: null, people: null } });
+  assert.equal(none.sort.projects, null);
+  assert.equal(none.sort.people, null);
+  // Reset view carries both defaults.
+  assert.deepEqual(normalizeView(VIEW_DEFAULTS).sort, VIEW_DEFAULTS.sort);
+});
+
+test("the availability lines start hidden, are restored on load, and Reset view returns them to hidden", () => {
+  // Hidden on a first run and in any config that never stored it.
+  assert.equal(VIEW_DEFAULTS.availabilityLines, false);
+  assert.equal(normalizeView({}).availabilityLines, false);
+  // Switched on, the stored view brings them back drawn.
+  assert.equal(normalizeView({ availabilityLines: true }).availabilityLines, true);
+  // Reset view writes the defaults whole, so the toggle comes back off.
+  assert.equal(normalizeView(VIEW_DEFAULTS).availabilityLines, false);
   // Only a boolean is a stored value; anything else is the default.
   [1, 0, "yes", null, [], {}].forEach((raw) => {
-    assert.equal(normalizeView({ availabilityLines: raw }).availabilityLines, true);
+    assert.equal(normalizeView({ availabilityLines: raw }).availabilityLines, false);
   });
 });
 
@@ -539,9 +573,9 @@ test("the ADO marks start drawn, are restored on load, and Reset view returns th
 test("normalise returns a fresh object every time", () => {
   const a = normalizeView({});
   const b = normalizeView({});
-  a.sort.projects = { key: "name", direction: ASCENDING };
+  a.sort.projects = { key: "name", direction: DESCENDING };
   a.gridSpacing.day = 2;
-  assert.equal(b.sort.projects, null);
-  assert.equal(normalizeView({}).sort.people, null);
+  assert.deepEqual(b.sort.projects, { key: "name", direction: ASCENDING });
+  assert.deepEqual(normalizeView({}).sort.people, { key: "name", direction: ASCENDING });
   assert.equal(b.gridSpacing.day, 44);
 });

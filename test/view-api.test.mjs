@@ -110,7 +110,7 @@ test("a changed view is stored and read back", async () => {
 
 test("a malformed value falls back for that key alone", async () => {
   const { base } = await server();
-  await api(base, "POST", "/api/view", { zoom: "week", palette: "set3", blockLabel: "assignment", minimap: true, marker: false, availabilityLines: false, assignments: false });
+  await api(base, "POST", "/api/view", { zoom: "week", palette: "set3", blockLabel: "assignment", minimap: true, marker: false, availabilityLines: true, assignments: false });
 
   const written = await api(base, "POST", "/api/view", { zoom: "year", rowHeight: "tall", marker: "no", availabilityLines: "yes", assignments: "no" });
   assert.equal(written.status, 200);
@@ -120,19 +120,30 @@ test("a malformed value falls back for that key alone", async () => {
   assert.equal(written.body.palette, "set3");
   assert.equal(written.body.minimap, true);
   // Block label is a stored setting like the palette beside it, so a value the
-  // store does not take falls back to the Project's name alone.
+  // store does not take falls back to the default of Both.
   assert.equal(written.body.blockLabel, "assignment");
   assert.equal((await api(base, "POST", "/api/view", { blockLabel: "none" })).body.blockLabel, "none");
-  assert.equal((await api(base, "POST", "/api/view", { blockLabel: "title" })).body.blockLabel, "project");
+  assert.equal((await api(base, "POST", "/api/view", { blockLabel: "title" })).body.blockLabel, "both");
   // The Marker's visibility is a stored setting like the rest: only a boolean
   // is one, so a malformed value reads as the default of drawn.
   assert.equal(written.body.marker, true);
-  // The availability lines are one too, falling back to drawn the same way,
-  // and so are the assignment blocks.
-  assert.equal(written.body.availabilityLines, true);
+  // The availability lines fall back to hidden, and the assignment blocks to
+  // drawn, the same way.
+  assert.equal(written.body.availabilityLines, false);
   assert.equal(written.body.assignments, true);
   // The ADO marks are on by default too, and a malformed value falls back to on.
   assert.equal(written.body.adoMarks, true);
+  // Both sort lists default to Name ascending, and a malformed sort falls back
+  // to that default.
+  assert.deepEqual(written.body.sort, {
+    projects: { key: "name", direction: "asc" },
+    people: { key: "name", direction: "asc" }
+  });
+  const malformedSort = await api(base, "POST", "/api/view", {
+    sort: { projects: { key: "nonsense" }, people: null }
+  });
+  assert.deepEqual(malformedSort.body.sort.projects, { key: "name", direction: "asc" });
+  assert.equal(malformedSort.body.sort.people, null);
   // A whole write hides all three, and the read brings them back hidden.
   const hidden = await api(base, "POST", "/api/view", { marker: false, availabilityLines: false, assignments: false });
   assert.equal(hidden.body.marker, false);

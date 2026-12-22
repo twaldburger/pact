@@ -483,8 +483,9 @@ is a saved setting; its date is a cursor and is not stored.
 
 Each row draws a dashed line at the height that Person's
 [Availability](../GLOSSARY.md#availability) reaches, with the over-allocation
-band above it. It is drawn by default, so an untouched plan looks as it always
-did. The code calls it the ceiling; the interface calls it Availability lines.
+band above it. It is off by default, so a fresh session draws no line until it
+is switched on, and `Reset view` returns it to off. The code calls it the
+ceiling; the interface calls it Availability lines.
 
 Hiding it hides a mark, never a measurement. The row height, the
 over-allocation hatch and every figure are drawn from the plan, so they stay
@@ -586,9 +587,11 @@ Which rules are drawn is a visibility rule, not a filter. A Milestone related to
 Projects is drawn while at least one of them is in the grid; one related to no
 Project - because it names none, or because the Projects it named have been
 deleted - is plan-wide and always drawn. A date outside the Plan period is
-simply off the axis. The same switch rules the report's chart, where each
-Milestone is a vertical rule at its own date, and every other report leaves
-them out.
+simply off the axis. The same switch rules the report plots - Utilisation and
+the By project and By tag Area charts - where each Milestone is a vertical rule
+at its own date, labelled beside the rule's top by the same truncation rule and
+keeping the full name and date in the hover title; every table-only report
+leaves them out.
 
 A Milestone is an annotation: no total, share or over-allocation check counts
 it, and it never warns. The Filter can reach one by name, tag or note
@@ -625,9 +628,11 @@ FTE or ADO stack rank; the People by Name, Location, Free at the Marker, Load at
 the Marker or Earliest assignment. A key is applied on its first press in its
 own sensible direction, and a separate Ascending/Descending row flips it.
 
-Ordering is display order only. It is a saved setting, never written to the plan,
-and with no key chosen each list keeps the plan's own order. Ties break by name
-in every case, and a missing value - a Person with no Location, a Project with no
+Ordering is display order only. It is a saved setting, never written to the plan.
+Both lists open on Name ascending, and `Reset view` returns them to it; the
+command line can still choose the plan's own order explicitly with
+`view set sort.projects none` (or `sort.people none`). Ties break by name in
+every case, and a missing value - a Person with no Location, a Project with no
 Assignment - sorts last in both directions rather than displacing real work.
 
 `ADO stack rank` reads each linked Project's work item order from Azure DevOps
@@ -864,13 +869,14 @@ or nothing at all. The row states the setting in force, and expands to the four
 - `Project name`, `Assignment name`, `Both` and `No labels`, the active one
 checked - as the Colour palette beside it does.
 
-`Project name` is the default and is what every block said before an Assignment
-could be named, so an untouched plan draws exactly as it did. `Assignment name`
-draws the Assignment's own name where the Project's used to be, and `Both`
-draws the name followed by the Project's. The share follows either way, so a
-block reads `PDF export · 40%` or `PDF export · Atlas Platform Rebuild ·
-40%`. A nameless Assignment falls back to its Project's name under both of the
-settings that ask for a name, so no block is ever left saying only a percentage.
+`Both` is the default and draws the Assignment's own name followed by the
+Project's. `Project name` draws only the Project's name - what every block said
+before an Assignment could be named - and `Assignment name` draws only the
+Assignment's own name where the Project's used to be. The share follows either
+way, so a block reads `PDF export · 40%` or `PDF export · Atlas Platform
+Rebuild · 40%`. A nameless Assignment falls back to its Project's name under
+both of the settings that ask for a name, so no block is ever left saying only
+a percentage.
 `No labels` draws no label at all: no inside label and no paper label above any
 block, whether tall, short, absence, archived, linked or unmarked. The block
 fills, hatching, geometry, stacking, joins, selection and archived badge stay as
@@ -886,7 +892,7 @@ the grid, in which case it is withheld and the hover tooltip still names it.
 Under `No labels` neither label is drawn.
 
 It is a saved setting kept in the config, so the plan never learns which one is
-active, `Reset view` returns it to `Project name`, and a report disables the row
+active, `Reset view` returns it to `Both`, and a report disables the row
 the same way it disables the other grid-only entries: a report page draws no
 blocks.
 
@@ -2253,10 +2259,12 @@ palette, what a block's label names, the folded
 rail, the two sort orders, and the report settings - the report's own zoom,
 report, Measures, Display settings, Tag catalog Rows and Tag matrix Level.
 
-It leaves the plan alone, and it deliberately leaves the plan path, the Filter,
-the Marker's date and Show archived alone too - which is why it is called Reset
-view rather than Reset config. A malformed stored value already falls back to
-that setting's default on its own, so a broken config never needs this.
+That means the availability lines return off, the Block label returns to
+`Both`, and both sort orders return to Name ascending. It leaves the plan alone,
+and it deliberately leaves the plan path, the Filter, the Marker's date and Show
+archived alone too - which is why it is called Reset view rather than Reset
+config. A malformed stored value already falls back to that setting's default on
+its own, so a broken config never needs this.
 
 **Where the controls are.** `Options` then `Reset view`.
 

@@ -800,7 +800,8 @@ The view, and how it looks
   table or area for the By tag or By project Display, tag or record for the
   Tag catalog Rows, people, projects or assignments for the Tag matrix Level,
   and a sort key by its
-  name or label with an optional direction - or none. An
+  name or label with an optional direction - or none. Both sort orders default
+  to Name ascending, and none keeps that list in the plan's own order. An
   unknown key, or a value the app would refuse or silently store as something
   else, is an error naming what it does take.
 

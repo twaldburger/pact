@@ -1,11 +1,12 @@
 /*
- * No labels, measured in a browser: choosing the Block label setting `No
- * labels` through the Options menu must leave every Assignment block without
- * a visible label - no inside text and no paper label above it, for tall,
- * short, absence, archived, linked and unmarked blocks alike - while the
- * blocks themselves, their fills, over-allocation and absence hatching, the
- * archived badge and the native hover title all stay. Switching back to
- * `Project name` brings the inside and paper labels back.
+ * No labels, measured in a browser: a fresh session opens on the default
+ * Block label `Both`, and choosing `No labels` through the Options menu must
+ * leave every Assignment block without a visible label - no inside text and no
+ * paper label above it, for tall, short, absence, archived, linked and
+ * unmarked blocks alike - while the blocks themselves, their fills,
+ * over-allocation and absence hatching, the archived badge and the native
+ * hover title all stay. Switching to `Project name` brings Project-only labels
+ * back.
  *
  * The browser comes from `test-support/browser.mjs`, which skips - saying
  * which piece is missing, never passing on nothing - where the machine has no
@@ -155,13 +156,19 @@ test("No labels draws no block labels and keeps blocks, hatching and hover", { s
     const labelled = await browser.evaluate(MEASURE);
     const before = byId(labelled);
     assert.equal(labelled.length, 7, "one block per Assignment should draw");
-    assert.equal(before["tall-inside"].tag.visible, true, "the tall block should draw its inside Project label");
-    assert.ok(before["tall-inside"].tag.text.includes("Atlas"), "the tall block's inside label should name Atlas");
+    assert.equal(before["tall-inside"].tag.visible, true,
+      "the tall block should draw its inside Both label by default");
+    assert.ok(before["tall-inside"].tag.text.includes("PDF export") &&
+      before["tall-inside"].tag.text.includes("Atlas"),
+      "the tall block's inside label should name its Assignment and Project");
     assert.equal(before["thin-paper"].outer.visible, true, "the thin block should draw its paper label");
-    assert.ok(before["thin-paper"].outer.text.includes("Other Work"),
-      "the thin block's paper label should name its Project");
-    assert.equal(before["tall-inside"].title, "Atlas \u00b7 60%\nShips with Lumen",
-      "Project name hover should stay as it was");
+    assert.ok(before["thin-paper"].outer.text.includes("Thin paper") &&
+      before["thin-paper"].outer.text.includes("Other Work"),
+      "the thin block's paper label should name its Assignment and Project");
+    assert.equal(before["tall-inside"].title, "PDF export \u00b7 Atlas \u00b7 60%\nShips with Lumen",
+      "the default Both hover should name Assignment and Project");
+    assert.ok(before["tall-inside"].tag.text.startsWith("PDF export \u00b7 Atlas"),
+      "the tall block's inside label should lead with the Assignment and then its Project");
 
     // Switch to No labels through the Options menu.
     await chooseBlockLabel(browser, "none");
@@ -215,15 +222,15 @@ test("No labels draws no block labels and keeps blocks, hatching and hover", { s
       "the hover title should not start with a separator");
     assert.ok(after["tall-inside"].title.includes("60%"), "the hover title should keep the share");
 
-    // Back to Project name restores the inside and paper labels.
+    // Switching to Project name restores the Project-only labels.
     await chooseBlockLabel(browser, "project");
     await until(browser, "document.querySelector('#option-blockLabel .options__item-detail').textContent === 'Project name'",
-      "the Block label row never returned to Project name");
+      "the Block label row never changed to Project name");
     await settle(browser);
 
     const restored = byId(await browser.evaluate(MEASURE));
     assert.equal(restored["tall-inside"].tag.visible, true,
-      "Project name should restore the tall block's inside label");
+      "Project name should draw the tall block's inside label");
     assert.ok(restored["tall-inside"].tag.text.includes("Atlas"),
       "the restored inside label should name Atlas");
     assert.equal(restored["thin-paper"].outer.visible, true,

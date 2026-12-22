@@ -309,8 +309,10 @@ it. Both read the running app, because the display settings live there.
   display, so the preview prints the command that puts the setting back. The
   Block label is written as
   `view set blockLabel <project|assignment|both|none>` - an explicit value, never
-  a cycle, because a command line has room to say which one it means. `none` (or
-  the menu label `No labels`) draws no block labels at all. The `By tag report`'s
+  a cycle, because a command line has room to say which one it means. It
+  defaults to `both`, and `none` (or the menu label `No labels`) draws no block
+  labels at all. Both sort orders default to Name ascending; a sort key accepts
+  an optional direction, or `none` to keep that list in the plan's own order. The `By tag report`'s
   Measure is `view set reportTagMeasure <fte|allocation>` and its Display is
   `view set reportTagMode <table|area>`; the `By project report`'s are
   `view set reportProjectMeasure <fte|allocation>` and
