@@ -21,6 +21,8 @@ import {
 import { DEFAULT_STEP, STEP_MIN, STEP_MAX, normalizeStep } from "./panels.mjs";
 import { cadenceFrom, sprintsFor } from "./sprints.mjs";
 import { tagKeys, tagColourSlots } from "./tags.mjs";
+import { CURRENCIES, normalizeCurrency } from "./cost.mjs";
+import { STACK_VALUE_LABELS, normalizeStackValue } from "./stack.mjs";
 
 /*
  * The tooltip copy for every row and sub-row of the Settings menu, in the
@@ -48,6 +50,13 @@ export const OPTION_TIPS = Object.freeze({
   assignment: "Draws only the Assignment name (or the Project name when unnamed) and share.",
   both: "Draws the Assignment name followed by the Project name and share.",
   none: "Draws no labels inside or above blocks; hovering still names the work in full.",
+  currency: "Chooses the currency used to show Daily rates and Cost reports - USD, CHF or EUR; it relabels amounts and converts nothing.",
+  USD: "Shows Daily rates and Cost amounts in US dollars.",
+  CHF: "Shows Daily rates and Cost amounts in Swiss francs.",
+  EUR: "Shows Daily rates and Cost amounts in euros.",
+  stackValue: "Chooses whether each Projects stack row shows its FTE-days or its Cost; remembered independently of the report measures.",
+  fte: "Shows each Project's whole-plan FTE-days in the Projects stack.",
+  cost: "Shows each Project's whole-plan Cost in the Projects stack, from each Person's Daily rate.",
   "reset-view": "Returns every saved view and report setting to its default: zoom, spacing, row height, overlays, palette, labels, sort and report settings. Leaves the plan, plan file, Filter, Marker date and Show archived alone.",
   archived: "Includes archived People, Projects and Assignments in the grid and reports; session-only and left alone by Reset view.",
   range: "Sets the Timeline's start and end dates, both inclusive; Assignments outside the period are refused.",
@@ -118,12 +127,12 @@ export function optionGroups(items) {
   const view = items
     .map(function (item) { return item.key; })
     .filter(function (key) { return key !== "archived"; })
-    .concat(["palette", "blockLabel", "reset-view"]);
+    .concat(["palette", "blockLabel", "stackValue", "reset-view"]);
   return [
     ["help"],
     view,
     ["archived"],
-    ["range", "step", "sprints", "holidays", "tags", "milestones"],
+    ["range", "step", "currency", "sprints", "holidays", "tags", "milestones"],
     ["plan-file", "ado"]
   ];
 }
@@ -153,7 +162,7 @@ export function optionDividerKeys(items) {
  * the report cannot disagree about which rows act.
  */
 export function reportDisabledOptionKeys() {
-  return ["weekends", "holidays", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "blockLabel", "reset-view"];
+  return ["weekends", "holidays", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "blockLabel", "stackValue", "reset-view"];
 }
 
 /*
@@ -338,6 +347,53 @@ export function blockLabelControl(active) {
     label: "Block label",
     detail: BLOCK_LABEL_LABELS[name],
     tip: OPTION_TIPS.blockLabel
+  };
+}
+
+/*
+ * The plan's Currency group: USD, CHF and EUR as checkable items, exactly one
+ * checked. Plan data rather than a saved setting, so Reset view leaves it
+ * alone.
+ */
+export function currencyItems(active) {
+  const name = normalizeCurrency(active);
+  return CURRENCIES.map(function (key) {
+    return { key: key, label: key, checked: key === name, tip: OPTION_TIPS[key] };
+  });
+}
+
+// The Currency row: a disclosure in the plan group whose detail names the code
+// in force, expanding to the three ticked choices.
+export function currencyControl(active) {
+  const name = normalizeCurrency(active);
+  return {
+    key: "currency",
+    label: "Currency",
+    detail: name,
+    tip: OPTION_TIPS.currency
+  };
+}
+
+/*
+ * The Projects stack value group: FTE-days or Cost as checkable items, exactly
+ * one checked. A saved setting in the saved-settings group, remembered apart
+ * from the report measures.
+ */
+export function stackValueItems(active) {
+  const name = normalizeStackValue(active);
+  return ["fte", "cost"].map(function (key) {
+    return { key: key, label: STACK_VALUE_LABELS[key], checked: key === name, tip: OPTION_TIPS[key] };
+  });
+}
+
+// The Stack value row: a disclosure whose detail names the value in force.
+export function stackValueControl(active) {
+  const name = normalizeStackValue(active);
+  return {
+    key: "stackValue",
+    label: "Stack value",
+    detail: STACK_VALUE_LABELS[name],
+    tip: OPTION_TIPS.stackValue
   };
 }
 

@@ -14,6 +14,7 @@
 import { SLOT_COUNT } from "./palette.mjs";
 import { chartCeiling, chartX, chartY } from "./chart.mjs";
 import { reportFigure, reportShareFigure } from "./report.mjs";
+import { COST_PARTIAL_MARK, NO_RATE_TEXT, formatCost, normalizeCurrency } from "./cost.mjs";
 
 // The chart frame in CSS pixels: the width is the fallback the browser replaces
 // with the card's measured width so a viewBox unit is one CSS pixel and the
@@ -39,9 +40,10 @@ export const AREA_NEUTRAL_FILL = "var(--rule-strong)";
 // neutral. A tag with a configured colour slot keeps it; a tag without one
 // takes the first palette slot this block has not used yet, deterministically
 // in band order, so an uncoloured plan still draws distinct bands.
-export function areaBands(block) {
+export function areaBands(block, measure) {
   const rows = (block && Array.isArray(block.rows) ? block.rows : []).slice();
   if (block && block.other) rows.push(block.other);
+  const cost = measure === "cost";
   const resolved = rows.map(function (row) {
     const neutral = !row || row.tag === "" || row.unattributed === true;
     const configured = !neutral && Number.isInteger(row.slot) && row.slot >= 0 && row.slot < SLOT_COUNT
@@ -70,11 +72,16 @@ export function areaBands(block) {
       tag: row.tag == null ? "" : row.tag,
       label: row.label == null ? "" : row.label,
       title: row.title || "",
-      cells: (Array.isArray(row.cells) ? row.cells : []).slice(),
-      total: Number(row.total) || 0,
+      cells: (Array.isArray(cost ? row.costCells : row.cells)
+        ? (cost ? row.costCells : row.cells) : []).slice(),
+      total: Number(cost ? row.costTotal : row.total) || 0,
       slot: entry.neutral ? null : slot,
       neutral: entry.neutral,
-      unattributed: entry.row.unattributed === true
+      unattributed: entry.row.unattributed === true,
+      rated: row.costRated === true,
+      unrated: row.costUnrated === true,
+      partial: row.costPartial === true,
+      ratedCells: Array.isArray(row.costRatedCells) ? row.costRatedCells.slice() : []
     };
   });
 }
@@ -87,8 +94,11 @@ export function areaFill(band) {
 
 // The block's vertical scale: the report chart's friendly ceiling above the
 // largest bucket subtotal, so both charts round a scale the same way.
-export function areaCeiling(block) {
-  const cells = block && block.total && Array.isArray(block.total.cells) ? block.total.cells : [];
+export function areaCeiling(block, measure) {
+  const cost = measure === "cost";
+  const total = block && block.total ? block.total : {};
+  const cells = Array.isArray(cost ? total.costCells : total.cells)
+    ? (cost ? total.costCells : total.cells) : [];
   let max = 0;
   cells.forEach(function (value) {
     if (Number.isFinite(value) && value > max) max = value;
@@ -175,12 +185,29 @@ export function areaAllocationReadoutText(bucketLabel, total, band) {
   return head + " \u00b7 " + band.label + " " + (bandShown ? reportShareFigure(band.value) : "-");
 }
 
+// The readout for the Cost measure's ruler: the bucket's total in the plan's
+// Currency, `No rate` when no work there is rated, and the hovered band's own
+// cost; a partial band or total carries the quiet marker.
+export function areaCostReadoutText(bucketLabel, total, band, options) {
+  const opts = options || {};
+  const currency = normalizeCurrency(opts.currency);
+  const rated = opts.totalRated !== false;
+  const head = String(bucketLabel) + ": " + (rated
+    ? formatCost(total, currency) + (opts.partial === true ? " " + COST_PARTIAL_MARK : "")
+    : NO_RATE_TEXT);
+  if (!band) return head;
+  const bandRated = band.rated !== false;
+  if (!bandRated) return head + " \u00b7 " + band.label + " -";
+  return head + " \u00b7 " + band.label + " " + formatCost(band.value, currency) +
+    (band.partial === true ? " " + COST_PARTIAL_MARK : "");
+}
+
 // The readout for either measure, so the app's chart draws one line through
 // the rules and cannot print a share in the FTE-days wording or the reverse.
-export function areaMeasureReadout(measure, bucketLabel, total, band) {
-  return measure === "allocation"
-    ? areaAllocationReadoutText(bucketLabel, total, band)
-    : areaReadoutText(bucketLabel, total, band);
+export function areaMeasureReadout(measure, bucketLabel, total, band, options) {
+  if (measure === "allocation") return areaAllocationReadoutText(bucketLabel, total, band);
+  if (measure === "cost") return areaCostReadoutText(bucketLabel, total, band, options);
+  return areaReadoutText(bucketLabel, total, band);
 }
 
 // The vertical tick values and their whole-number labels: bottom, middle and
@@ -216,10 +243,29 @@ export function areaPercentYTicks(max) {
   return out;
 }
 
+// The same three ticks with currency labels, for the Cost measure's charts: the
+// friendly ceiling is applied to the cost maximum, so a plan past a round
+// amount keeps its top tick above the stack rather than clipping it.
+export function areaCostYTicks(max, currency) {
+  const top = Number.isFinite(max) && max > 0 ? max : 1;
+  const code = normalizeCurrency(currency);
+  const label = function (value) { return formatCost(value, code); };
+  const topLabel = label(top);
+  const out = [{ value: 0, label: label(0) }];
+  const midLabel = label(top / 2);
+  if (midLabel !== label(0) && midLabel !== topLabel) {
+    out.push({ value: top / 2, label: midLabel });
+  }
+  out.push({ value: top, label: topLabel });
+  return out;
+}
+
 // The y ticks for the active measure, so the chart never has to repeat the
-// percentage rule or choose a scale format of its own.
-export function areaMeasureTicks(measure, max) {
-  return measure === "allocation" ? areaPercentYTicks(max) : areaYTicks(max);
+// percentage or currency rule or choose a scale format of its own.
+export function areaMeasureTicks(measure, max, currency) {
+  if (measure === "allocation") return areaPercentYTicks(max);
+  if (measure === "cost") return areaCostYTicks(max, currency);
+  return areaYTicks(max);
 }
 
 // The bucket labels' own minimum x gap in CSS pixels: room for the longest

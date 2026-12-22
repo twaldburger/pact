@@ -125,8 +125,12 @@ colour mark when their tags are coloured by key.
 
 The anchored Person panel beside a row header holds everything a Person is: a
 name, an optional Email,
-an optional [Location](../GLOSSARY.md#location), an Availability, any number of
-[Person tags](../GLOSSARY.md#person-tag), and a note. The Email is what an
+an optional [Location](../GLOSSARY.md#location), an optional
+[Daily rate](../GLOSSARY.md#daily-rate), an Availability, any number of
+[Person tags](../GLOSSARY.md#person-tag), and a note. The Daily rate sits between
+Location and Availability: a compact field of positive whole digits from 1 to
+9999 per day, with the plan's [Currency](../GLOSSARY.md#currency) code beside it
+and blank for no rate. The Email is what an
 [import](../GLOSSARY.md#link) from Azure DevOps matches a Person by, compared
 without case. Availability moves in the plan's [Step](../GLOSSARY.md#step), from
 one step up to 100%; one step is also the floor, so a 10% step floors at 10%.
@@ -147,7 +151,7 @@ and `Delete` beside it; an archived Person cannot take a new Assignment, and a
 drop on their row is refused by name.
 
 Copying a Person makes a copy at once, with no form in between: the new Person
-carries the source's Location, Availability,
+carries the source's Location, Daily rate, Availability,
 [Person tags](../GLOSSARY.md#person-tag) and note, under the name `X (copy)` -
 `X (copy 2)`, `X (copy 3)` and on while a live Person already holds the one
 before. It starts with no Assignments, because their work is their own, so a
@@ -892,11 +896,12 @@ they do, with a divider above the first row of each group after the first:
 - the saved settings: `Weekends`, `Holidays`, `Milestones`,
   `Availability lines`, `Assignments`, `Grid dividers`, `Minimap`, `Marker`,
   `ADO marks`, then the `Colour palette` disclosure, the `Block label`
-  disclosure and `Reset view`;
+  disclosure, the `Stack value` disclosure and `Reset view`;
 - `Show archived`, alone, because it decides which records are included rather
   than how they are drawn;
-- the plan's own settings: `Plan period` and `Percentage step` disclosures,
-  then the `Sprints...`, `Holidays...`, `Tags...` and `Milestones...` panel
+- the plan's own settings: `Plan period` and `Percentage step` disclosures, the
+  `Currency` disclosure, then the `Sprints...`, `Holidays...`, `Tags...` and
+  `Milestones...` panel
   entries, each stating in its detail what opening it will find;
 - `Plan file...`, and `Azure DevOps...` beside it, whose detail says
   `Not configured` or names the mapped ADO project.
@@ -905,18 +910,20 @@ A disclosure opens its control in place, one at a time, and keeps its own value
 line visible while open. A checkable row ticks when its state is on. The menu
 closes on `Esc`, on a press outside it, or when it opens a panel.
 
-Every row in the Settings menu, and every choice inside its `Colour palette` and
-`Block label` disclosures, carries a native hover tooltip stating what the
+Every row in the Settings menu, and every choice inside its `Colour palette`,
+`Block label`, `Currency` and `Stack value`
+disclosures, carries a native hover tooltip stating what the
 option controls and what it changes or leaves alone. On a report, a disabled row
 keeps its explanation and adds that it is only available on the Plan page.
 
 The bar is shared with the report, and the menu is the same menu there; a report
-disables the rows it cannot act on - the grid's display settings and `Reset
+disables the rows it cannot act on - the grid's display settings, `Block label`,
+`Stack value` and `Reset
 view` - rather than moving or hiding them. Which rows those are is stated once,
 beside the menu's own items, so the two pages cannot disagree. Note what stays
 live on a report: `Show archived`, `Help...`, the `Milestones` switch that
-rules its chart, and the plan-facing rows, including Plan period and Percentage
-step, which are plan changes and not saved settings.
+rules its chart, and the plan-facing rows, including Plan period, Percentage
+step and Currency, which are plan changes and not saved settings.
 
 **Where the controls are.** The Settings glyph (`...`) at the right end of the
 top bar.
@@ -968,6 +975,33 @@ blocks.
 
 **Where the controls are.** `Settings` then `Block label`, directly below
 `Colour palette`, which expands to the four settings.
+
+## Currency
+
+The plan's Currency is one of `USD`, `CHF` and `EUR`, defaulting to `USD` when
+the plan carries none. The disclosure's row states the code in force and expands
+to the three ticked choices. It is plan data, stored in the plan beside its
+period and Percentage step; changing it only relabels Daily rates and Cost
+amounts and converts nothing, and `Reset view` leaves it alone. Amounts print as
+whole Currency units with locale-style grouping and the ISO code in front, as in
+`USD 12’345`, `CHF 2’500` or `EUR 840`, using the typographic apostrophe.
+
+**Where the controls are.** `Settings` then `Currency`, in the plan settings
+group.
+
+## Stack value
+
+What each row of the Projects stack shows: its whole-plan FTE-days (the default)
+or its Cost in the plan's Currency. The disclosure's row states the value in
+force and expands to `FTE-days` and `Cost`, one ticked. It is a saved setting in
+the config, remembered independently of the reports' Measures, and `Reset view`
+returns it to `FTE-days`. A Cost stack row follows the same missing and mixed
+rate rules as the reports: an unrated Project reads `No rate`, and a Project
+whose work is partly unrated shows its rated cost in the signal colour with a
+quiet `*` and the hover explanation.
+
+**Where the controls are.** `Settings` then `Stack value`, in the saved-settings
+group.
 
 ## ADO marks
 
@@ -2335,8 +2369,8 @@ rail, the two sort orders, and the report settings - the report's own zoom,
 report, Measures, Display settings, Tag catalog Rows and Level and Tag matrix Level.
 
 That means the availability lines return off, the Block label returns to
-`Both`, and both sort orders return to Name ascending. It leaves the plan alone,
-and it deliberately leaves the plan path, the Filter, the Marker's date and Show
+`Both`, the Stack value returns to `FTE-days`, and both sort orders return to Name ascending. It leaves the plan alone,
+and it deliberately leaves the plan path, the Currency, the Filter, the Marker's date and Show
 archived alone too - which is why it is called Reset view rather than Reset
 config. A malformed stored value already falls back to that setting's default on
 its own, so a broken config never needs this.
@@ -2370,11 +2404,12 @@ its buckets.
 ## The reports
 
 There are six reports, drawn one at a time, listed in the rail under the heading
-`Reports`, by subject. All figures
+`Reports`, by subject. Most figures
 are [FTE-days](../GLOSSARY.md#fte-day) computed with the grid's own working-day
 rule, so a project's total in the report is the same arithmetic behind the
 number the rail shows for it - clipped to the buckets, where the rail counts the
-whole assignment.
+whole assignment. The three merged reports also offer Cost, the same FTE-days
+valued at each Person's [Daily rate](../GLOSSARY.md#daily-rate).
 
 Every report's heading carries a subtitle of one or two rows defining what its
 rows and columns mean - what `Total`, `Of plan` and, on `By person report`,
@@ -2414,7 +2449,7 @@ top-right header group, and in `By record` it puts its Level control (`People` /
 `Projects` / `Assignments`) beside Rows in that group; in `By tag` the Level
 control is hidden rather than leaving an empty gap. The `Tag matrix report` puts
 its Level control (`People` / `Projects` / `Assignments`) there too. The report
-control groups are named Measure (`FTE-days` / `Allocation`), Display (`Table` /
+control groups are named Measure (`FTE-days` / `Allocation` / `Cost`), Display (`Table` /
 `Area`), Level (`Projects` / `People` on `By tag report`, `People` / `Projects` /
 `Assignments` on `Tag catalog report` and `Tag matrix report`) and Rows (`By
 tag` / `By record`); the visible button labels stay exactly those words. The Keys and Tags chooser takes its own
@@ -2433,8 +2468,8 @@ FTE-days they offer over the period.
 
 - `By project` - one merged report for the plan's project matrix, with
   the rail entry named `By project` and the report heading naming the
-  active Measure: `FTE-days by project` or `Allocation by project`. Its compact
-  Measure control (`FTE-days` / `Allocation`) sits beside its Display control
+  active Measure: `FTE-days by project`, `Allocation by project` or `Cost by project`. Its compact
+  Measure control (`FTE-days` / `Allocation` / `Cost`) sits beside its Display control
   (`Table` / `Area`) in one group of report controls at the top-right of the
   report header, top-aligned with the title
   and right-aligned with the table or chart below, using the chip-row type scale
@@ -2494,9 +2529,8 @@ FTE-days they offer over the period.
   `Allocation` Measure.
 - `By person` - one merged, Table-only report for the plan's People, with
   the rail entry named `By person` and the report heading naming the
-  active Measure: `FTE-days by person` or `Allocation by person`. Its own compact
-  Measure control (`FTE-days` /
-  `Allocation`) sits at the top-right of the report header,
+  active Measure: `FTE-days by person`, `Allocation by person` or `Cost by person`. Its own compact
+  Measure control (`FTE-days` / `Allocation` / `Cost`) sits at the top-right of the report header,
   top-aligned with the title and right-aligned with the table content below,
   using the chip-row type scale and Plan/Report segmented shape; the shared Keys
   and Tags chooser takes its own full-width row below the header. Its Measure is
@@ -2504,7 +2538,7 @@ FTE-days they offer over the period.
   report`'s and `By tag report`'s and defaulting to `FTE-days`; a stored old
   `allocation-by-person` selection opens the By person report in `Allocation`
   Measure. `By person report` is Table-only:
-  it draws no Display control and no Area chart. Both measures draw the
+  it draws no Display control and no Area chart. All three measures draw the
   same compact
   columns - `Person`, one column per [time bucket](#the-reports-time-buckets),
   `Total`, `Of plan` and `Of offer` - with the Person's colour-slot swatch in
@@ -2515,8 +2549,11 @@ FTE-days they offer over the period.
   bucket and `Total` cells are their own-offer share, with over-100%
   over-allocation marked and a bucket they offer nothing in read as a dash,
   never 0% or Infinity; `Of plan` stays their whole-plan FTE-day share, and
-  `Of offer` repeats the own-offer share. The `Total` head's hover wording names
-  that measure's denominator. The report draws the shared Keys and Tags chooser
+  `Of offer` repeats the own-offer share. Under `Cost` each cell is the Person's
+  planned FTE-days valued at their Daily rate, `Of plan` is their share of the
+  plan's total rated Cost, and `Of offer` is their assigned Cost over offered
+  capacity valued at their rate, an unrated Person reading `No rate` or a dash.
+  The `Total` head's hover wording names that measure's denominator. The report draws the shared Keys and Tags chooser
   told to offer People tags - the same team, function and skill tags the
   `Tag matrix report`'s People Level offers - and shares its stored choice with
   that same Level.
@@ -2535,9 +2572,9 @@ FTE-days they offer over the period.
   row's own-offer share.
 - `By tag` - one merged report for the plan's tag split, with the rail
   entry named `By tag` and the report heading naming the active Measure:
-  `FTE-days by tag` or `Allocation by tag`. Its compact Level control
+  `FTE-days by tag`, `Allocation by tag` or `Cost by tag`. Its compact Level control
   (`Projects` / `People`) sits before its Measure control
-  (`FTE-days` / `Allocation`) and Display control (`Table` / `Area`)
+  (`FTE-days` / `Allocation` / `Cost`) and Display control (`Table` / `Area`)
   in one group of report controls at the
   top-right of the report header, top-aligned with the title and right-aligned
   with the table or plot content below, with Level, Measure and Display using
@@ -2561,20 +2598,23 @@ FTE-days they offer over the period.
   People follow the existing `Untagged` / `No key` rules, the key blocks are
   `function`, `skill` and `team`, and `No people tags in this report.`,
   the nothing-selected note and `No people match the selected tags.` are the
-  clear states. Both levels and both measures draw the same selected tag rows,
+  clear states. Both levels and all three measures draw the same selected tag rows,
   in the same key order, as one block per key with a subtotal closing each, in
   bordered table cards or stacked area chart cards bearing the same key-only
-  card head. Both measures have the same columns - `Tag`, the buckets, `Total`
-  and `Of plan` - so switching measure moves no column edge. Under `FTE-days`
-  the rows show each tag's FTE-days and the `Of plan` share; under `Allocation`
-  each bucket and `Total` cell is that tag's share of the capacity the plan
-  offers in the same bucket and over the period, with over-allocation marked
-  above 100% and a bucket offering no capacity reading as a dash, never 0% or
-  an infinity. In both measures `Of plan` is the row's share of the plan's
-  total FTE-days - the same figure under either measure - and each key's
-  subtotal takes its `Of plan` share from its selected rows alone. The closing
-  plan Total row shows 100% `Of plan` and, under Allocation, plan utilisation
-  in `Total`. At the People level the same rules hold: FTE-days cells and totals
+  card head. All three measures have the same columns - `Tag`, the buckets,
+  `Total` and `Of plan` - so switching measure moves no column edge. Under
+  `FTE-days` the rows show each tag's FTE-days and the `Of plan` share; under
+  `Allocation` each bucket and `Total` cell is that tag's share of the capacity
+  the plan offers in the same bucket and over the period, with over-allocation
+  marked above 100% and a bucket offering no capacity reading as a dash, never
+  0% or an infinity; under `Cost` each cell is the tag's rated Cost in the
+  plan's Currency, split by the existing tag weights, with the `Unattributed`
+  row carrying its share at the People level. Under `FTE-days` and `Allocation`
+  `Of plan` is the row's share of the plan's total FTE-days, and under `Cost` it
+  is the row's share of the plan's total rated Cost; each key's subtotal takes
+  its `Of plan` share from its selected rows alone. The closing plan Total row
+  shows 100% `Of plan` and, under Allocation, plan utilisation in `Total`, or
+  the plan's rated Cost under Cost. At the People level the same rules hold: FTE-days cells and totals
   are the split FTE-days, `Of plan` is the share of the whole plan's total
   FTE-days, and Allocation divides every row, subtotal and the Total row by the
   whole-plan offered capacity in the same bucket and over the period, so key
@@ -2819,7 +2859,7 @@ the `No key` block, beside the keyless tags. At the People level a weighted key'
 and joins that block's subtotal; it is not a tag, so the chooser draws no chip
 for it.
 
-Both measures list the selected tags only. A block appears only when at least
+All three measures list the selected tags only. A block appears only when at least
 one of its own tags is selected, and it carries only those selected rows, no
 residual row for hidden tags and no hidden-tag days: its subtotal is the sum of
 the shown rows on that measure's own denominator. A People key's `Unattributed`
@@ -2830,7 +2870,7 @@ draws no block at all, and the `No key` block appears only when a keyless tag is
 selected - when it does, `Untagged` is shown beside the selected keyless tags,
 and with no keyless tag selected the block disappears even though an untagged
 project has days. The plan's own Total row stays below the key cards (the plan's
-days under FTE-days, plan utilisation under Allocation).
+days under FTE-days, plan utilisation under Allocation, rated Cost under Cost).
 
 A tag row's own name explains the weights behind its figure the same way: the
 weights its records gave it, largest first, each with the number of records
@@ -2871,7 +2911,7 @@ never written back in that shape.
 top-right of the report header beside its Measure control, both top-aligned with
 the title and right-aligned with the tag content below. The control follows the
 shape of the `Plan` / `Report` switch at the chip row's own compact type, and
-serves both Measures; `Allocation` uses the same cards as `FTE-days`. The
+serves all three Measures; `Allocation` and `Cost` use the same cards as `FTE-days`. The
 Display setting is a report setting stored in the
 config beside the report's zoom, report and Measure, so returning to the Report
 page resumes it; an unknown stored value falls back to `Table`, and Table stays
@@ -2884,11 +2924,12 @@ key alone, with no subtotal, and the card repeats the bucket column headings so
 it stands alone, holding its selected tag rows (the keyless rows and `Untagged`
 when the `No key` block has a selected keyless tag), plus at the People level a
 weighted key's `Unattributed` row placed last when it has one, with no `Other`
-residual row, and its subtotal row. Under both measures the subtotal's `Of plan` cell is
-its share of the plan's total FTE-days, computed from the shown rows alone, so
-switching tags off shrinks the subtotal and its percentage together; under
-`Allocation` the subtotal closes on its share of the capacity the plan offers in
-`Total`. Every card shares one column plan: the name, bucket, `Total` and
+residual row, and its subtotal row. Under `FTE-days` and `Allocation` the
+subtotal's `Of plan` cell is its share of the plan's total FTE-days, computed
+from the shown rows alone, so switching tags off shrinks the subtotal and its
+percentage together; under `Allocation` the subtotal closes on its share of the
+capacity the plan offers in `Total`; under `Cost` `Of plan` is its share of the
+plan's total rated Cost. Every card shares one column plan: the name, bucket, `Total` and
 `Of plan` columns are the same widths in every card and under either measure,
 so their edges line up across the stack and switching measure moves no column
 edge. Those columns and their cell padding also shrink with the report as it
@@ -2912,7 +2953,9 @@ chart shows share of offered capacity over time; the vertical scale is the
 report chart's friendly ceiling applied to the share maximum and its y ticks
 are percentages, with values above 100% unclipped, and a no-capacity bucket's
 missing shares draw as zero-height geometry while the readout says `no
-capacity`. Bands take their configured tag colour slots where there is one; tags
+capacity`. Under `Cost` the same bands stack rated Cost in the table's own row
+order, the y ticks carry the plan's Currency, and the readout states `No rate`
+where nothing is rated and marks a partial band or total with `*`. Bands take their configured tag colour slots where there is one; tags
 without one take distinct palette slots deterministically per key in band
 order, while `Untagged` and the People level's `Unattributed` draw as neutral
 bands. A compact legend under each chart
@@ -2922,9 +2965,9 @@ from a fixed frame, so its tick and readout type keep the app's own size however
 wide the screen is, and the ticks keep enough gap not to overlap. Hovering a
 chart, or focusing it and using the arrow keys or `Home` and `End`, snaps a
 ruler to the nearest bucket and states the bucket label and the key's total in
-that bucket - FTE-days under FTE-days, or the key's share with its percentage
-under Allocation - adding the band under the pointer and that band's own figure
-or share while hovering a band; the readout goes away when the pointer leaves
+that bucket - FTE-days under FTE-days, the key's share with its percentage under
+Allocation, or its Currency amount under Cost - adding the band under the
+pointer and that band's own figure or share while hovering a band; the readout goes away when the pointer leaves
 or focus is lost. Its subtitle describes those chart cards rather than the
 table at both levels - at Projects, stacked area charts per key with one band
 per selected project tag, each band the project FTE-days carrying it (or under
@@ -2942,7 +2985,7 @@ six reports; the chips
 in the tag reports and in `By project report`'s, `By person report`'s,
 `Utilisation`'s and the `Tag matrix report`'s full-width chooser
 rows are the choice; the Measure
-controls (`FTE-days` / `Allocation`) at the top-right of the `By project
+controls (`FTE-days` / `Allocation` / `Cost`) at the top-right of the `By project
 report`, `By person report` and `By tag report` headers choose that report's
 Measure; the Display controls (`Table` / `Area`) beside Measure on `By project
 report` and `By tag report` choose its table or area chart (`By person report`
@@ -2960,6 +3003,40 @@ and Tags chooser sits below the header on its own full-width row, with its Tags
 chips in the bounded three-row vertical scrollport. `Utilisation` offers People
 tags and reads and writes the same stored People-tag
 choice as `By person report` and the `Tag matrix report`'s People level.
+
+## Cost
+
+Cost is the third Measure on the three merged reports - `By project`, `By person`
+and `By tag`, in Table and Area modes - never on `Utilisation`, `Tag catalog` or
+`Tag matrix`, and never on the Plan grid. Their headings read `Cost by project`,
+`Cost by person` and `Cost by tag`. Cost is the report's FTE-days valued at each
+Person's Daily rate: by project, each Assignment's FTE-days times its Person's
+rate; by person, each Person's planned FTE-days times their rate; by tag at the
+Projects level, each Project's rated Cost split across its Project tags by the
+existing Project tag weights; and by tag at the People level, each Person's
+rated Cost split by the absolute weighted split with its `Unattributed` row
+carrying its share of the Cost.
+
+Amounts print as whole Currency units with locale-style grouping and the ISO
+code in front, as in `USD 12’345`, `CHF 2’500` or `EUR 840`. Of plan, Of offer
+and totals are computed from exact unrounded costs and only displayed rounded.
+Of plan is the row's share of the plan's total rated Cost, and filtered totals
+cover the matching rows while Of plan keeps the whole-plan denominator. By
+person keeps Of offer as assigned Cost over the offered capacity valued at that
+Person's rate, which equals FTE-days over offer when the Person is rated; an
+unrated Person reads a dash or `No rate`.
+
+An unrated Person contributes no Cost. Totals sum rated work only; a row with no
+rated work reads `No rate`; and a row with some rated and some unrated work shows
+its rated Cost in the signal colour with a quiet `*` and a native tooltip
+explaining that some work has no Daily rate and only rated Cost is shown. Area
+bands stack Cost in table order with Currency ticks and the same no-rate and
+partial rules, and copied Cost plots name the active report and Cost axis
+(`Project cost by API tags`, `Cost by project`).
+
+**Where the controls are.** Each merged report's Measure control, then its
+Display control where it has one; Daily rates and the plan's Currency live on
+the Person panel and under `Settings`.
 
 ## The report's time buckets
 
@@ -3072,11 +3149,12 @@ legend in the active palette's colours, and the Milestone rules and labels while
 the Milestones switch is on, while the ruler, readout, hover tooltip, focus
 ring, buttons and app chrome stay out. A `By tag` card's title names its level,
 measure and key - `Project allocation by API tags`, `Project FTE-days by API
-tags`, `People ...` at the People level, `api` written `API`, other keys as
+tags`, `Project cost by API tags`, `People ...` at the People level, `api` written `API`, other keys as
 stored and a no-key block falling back to `by tag`; `By project` uses its report
-heading (`Allocation by project` or `FTE-days by project`); `Utilisation` uses
-`Utilisation` with `FTE-days` as its vertical label. The y-axis label is
-`Allocation` or `FTE-days`, the x-axis label is the report zoom bucket (`Month`,
+heading (`Allocation by project`, `FTE-days by project` or `Cost by project`);
+`Utilisation` uses `Utilisation` with `FTE-days` as its vertical label. The
+y-axis label is `Allocation`, `FTE-days` or `Cost`, the x-axis label is the
+report zoom bucket (`Month`,
 `Week`, `Day` or `Sprint`), and the PNG file is named from the title, such as
 `pact-project-allocation-by-api-tags.png`. A successful copy confirms with the
 toast `Copied plot to clipboard`; when the browser offers no image clipboard or

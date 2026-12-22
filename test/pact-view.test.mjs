@@ -88,6 +88,7 @@ const STORED_VIEW = {
   palette: "set3",
   blockLabel: "both",
   stackCollapsed: true,
+  stackValue: "fte",
   sort: {
     projects: { key: "fte", direction: "asc" },
     people: { key: "name", direction: "desc" }
@@ -711,8 +712,8 @@ test("view set has no --force and nothing here deletes", async () => {
   // The help keeps the boundary true: the plan writes are still counted and a
   // view write is said to be a different thing.
   const help = await cli(["--help"]);
-  assert.match(help.stdout, /Twenty-one commands change a plan/);
-  assert.match(help.stdout, /Nothing here is one of the twenty-one commands above that change a plan/);
+  assert.match(help.stdout, /Twenty-two commands change a plan/);
+  assert.match(help.stdout, /Nothing here is one of the twenty-two commands above that change a plan/);
   assert.match(help.stdout, /view set <key> <value>/);
   // `view` is not a plan write, so it has no --force and no delete to suggest.
   assert.match(help.stdout, /The tool never deletes anything\./);

@@ -94,6 +94,7 @@ test("a changed view is stored and read back", async () => {
     palette: "set3",
     blockLabel: "both",
     stackCollapsed: true,
+    stackValue: "fte",
     sort: {
       projects: { key: "fte", direction: "asc" },
       people: { key: "free", direction: "asc" }
@@ -192,6 +193,7 @@ test("Reset view restores every default and leaves the plan path alone", async (
     marker: false,
     palette: "set3",
     stackCollapsed: true,
+    stackValue: "fte",
     sort: { projects: { key: "name", direction: "desc" }, people: { key: "name", direction: "desc" } }
   });
 

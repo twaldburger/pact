@@ -78,6 +78,7 @@
 import { absencesFor, absenceProjectIds, workingDays } from "./workdays.mjs";
 import { reportFigure } from "./report.mjs";
 import { isTypedTag, tagKind, tagReading, tagValue } from "./tags.mjs";
+import { normalizeCurrency, normalizeDailyRate } from "./cost.mjs";
 
 const DAY_MS = 86400000;
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -660,15 +661,36 @@ export function tagSplitRows(rows, selected) {
     const rowsHere = shown.concat(extra.map(labelled));
     const bucketCount = rowsHere[0].cells.length;
     const cells = zeros(bucketCount);
+    const costCells = zeros(bucketCount);
+    const costRatedCells = new Array(bucketCount).fill(false);
+    let costRated = false;
+    let costUnrated = false;
     rowsHere.forEach(function (row) {
       row.cells.forEach(function (value, i) { cells[i] += value; });
+      if (Array.isArray(row.costCells)) {
+        row.costCells.forEach(function (value, i) { costCells[i] += value; });
+      }
+      if (Array.isArray(row.costRatedCells)) {
+        row.costRatedCells.forEach(function (flag, i) { if (flag) costRatedCells[i] = true; });
+      }
+      if (row.costRated === true) costRated = true;
+      if (row.costUnrated === true) costUnrated = true;
     });
     blocks.push({
       key: key,
       label: key === "" ? "No key" : key,
       rows: rowsHere,
       other: null,
-      total: { cells: cells, total: sum(cells) }
+      total: {
+        cells: cells,
+        total: sum(cells),
+        costCells: costCells,
+        costTotal: sum(costCells),
+        costRatedCells: costRatedCells,
+        costRated: costRated,
+        costUnrated: costUnrated,
+        costPartial: costRated && costUnrated
+      }
     });
   });
   return { blocks: blocks };
@@ -1153,6 +1175,7 @@ export function reportContent(view, plan, options) {
   const bucketCount = buckets.length;
   const tagSlots = opts.tagSlots || {};
   const absenceIds = absenceProjectIds(plan);
+  const currency = normalizeCurrency(plan && plan.currency);
 
   const people = (view && view.people) || [];
   // An absence Project is never a row: it carries time off, not delivery, and
@@ -1183,9 +1206,21 @@ export function reportContent(view, plan, options) {
 
   const projectCells = {};
   const personCells = {};
+  const projectCost = {};
   function cellsFor(store, id) {
     if (!store[id]) store[id] = zeros(bucketCount);
     return store[id];
+  }
+  function projectCostFor(id) {
+    if (!projectCost[id]) {
+      projectCost[id] = {
+        cells: zeros(bucketCount),
+        ratedCells: new Array(bucketCount).fill(false),
+        rated: false,
+        unrated: false
+      };
+    }
+    return projectCost[id];
   }
   people.forEach(function (p) { cellsFor(personCells, p.id); });
   projects.forEach(function (p) { cellsFor(projectCells, p.id); });
@@ -1199,12 +1234,23 @@ export function reportContent(view, plan, options) {
     const hc = cellsFor(personCells, a.personId);
     const off = absencesOf(a.personId);
     const share = (Number(a.share) || 0) / 100;
+    const rate = normalizeDailyRate(person.dailyRate);
+    const cost = projectCostFor(a.projectId);
     buckets.forEach(function (b, i) {
       const c = clip(a.start, a.end, b);
       if (!c) return;
       const value = share * workingDays(c[0], c[1], person.location, plan.holidays, off);
       addCell(pc, i, value);
       addCell(hc, i, value);
+      if (value > 0) {
+        if (rate !== null) {
+          cost.cells[i] += value * rate;
+          cost.ratedCells[i] = true;
+          cost.rated = true;
+        } else {
+          cost.unrated = true;
+        }
+      }
     });
   });
 
@@ -1228,6 +1274,8 @@ export function reportContent(view, plan, options) {
     const readings = recordTagReadings(p);
     projectReadings.set(p.id, readings);
     const ordered = sortedReadings(readings);
+    const cost = projectCost[p.id] || projectCostFor(p.id);
+    const costTotal = sum(cost.cells);
     return {
       id: p.id,
       name: p.name,
@@ -1238,7 +1286,13 @@ export function reportContent(view, plan, options) {
       tags: ordered.map(function (reading) { return reading.identity; }),
       tagLabels: ordered.map(function (reading) { return reading.tag; }),
       cells: cells,
-      total: sum(cells)
+      total: sum(cells),
+      costCells: cost.cells,
+      costTotal: costTotal,
+      costRatedCells: cost.ratedCells,
+      costRated: cost.rated,
+      costUnrated: cost.unrated,
+      costPartial: cost.rated && cost.unrated
     };
   });
 
@@ -1249,6 +1303,8 @@ export function reportContent(view, plan, options) {
     const offered = sum(offeredCells);
     const readings = recordTagReadings(p);
     personReadings.set(p.id, readings);
+    const rate = normalizeDailyRate(p.dailyRate);
+    const costCells = rate === null ? zeros(bucketCount) : cells.map(function (value) { return value * rate; });
     return {
       id: p.id,
       name: p.name,
@@ -1259,7 +1315,17 @@ export function reportContent(view, plan, options) {
       cells: cells,
       total: sum(cells),
       offeredCells: offeredCells,
-      offered: offered
+      offered: offered,
+      dailyRate: rate,
+      costCells: costCells,
+      costTotal: sum(costCells),
+      costRatedCells: rate === null
+        ? new Array(bucketCount).fill(false)
+        : cells.map(function (value) { return value > 0; }),
+      costRated: rate !== null,
+      costUnrated: rate === null && sum(cells) > 0,
+      costPartial: false,
+      costOffered: rate === null ? 0 : offered * rate
     };
   });
 
@@ -1280,6 +1346,10 @@ export function reportContent(view, plan, options) {
         label: label,
         slot: Object.prototype.hasOwnProperty.call(tagSlots, key) ? tagSlots[key] : null,
         cells: zeros(bucketCount),
+        costCells: zeros(bucketCount),
+        costRatedCells: new Array(bucketCount).fill(false),
+        costRated: false,
+        costUnrated: false,
         projects: 0,
         // What fed the row: each weight and how many projects gave it, and how
         // many projects split it evenly because their key carries no weights.
@@ -1295,7 +1365,13 @@ export function reportContent(view, plan, options) {
     if (readings.length === 0) {
       const target = tagRow("", "Untagged");
       target.projects += 1;
-      for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b];
+      for (let b = 0; b < bucketCount; b++) {
+        target.cells[b] += row.cells[b];
+        target.costCells[b] += row.costCells[b];
+        if (row.costRatedCells[b]) target.costRatedCells[b] = true;
+      }
+      if (row.costRated) target.costRated = true;
+      if (row.costUnrated) target.costUnrated = true;
       return;
     }
     const byKey = new Map();
@@ -1311,12 +1387,20 @@ export function reportContent(view, plan, options) {
         target.projects += 1;
         if (reading.weight === null) target.feederEven += 1;
         else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
-        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * shares[i];
+        for (let b = 0; b < bucketCount; b++) {
+          target.cells[b] += row.cells[b] * shares[i];
+          target.costCells[b] += row.costCells[b] * shares[i];
+          if (row.costRatedCells[b] && shares[i] > 0) target.costRatedCells[b] = true;
+        }
+        if (row.costRated && shares[i] > 0) target.costRated = true;
+        if (row.costUnrated && shares[i] > 0) target.costUnrated = true;
       });
     });
   });
   const tagList = Array.from(tagRows.values()).map(function (r) {
     r.total = sum(r.cells);
+    r.costTotal = sum(r.costCells);
+    r.costPartial = r.costRated && r.costUnrated;
     r.title = weightTitle(r);
     delete r.feederWeights;
     delete r.feederEven;
@@ -1346,6 +1430,10 @@ export function reportContent(view, plan, options) {
         label: label,
         slot: Object.prototype.hasOwnProperty.call(tagSlots, tag) ? tagSlots[tag] : null,
         cells: zeros(bucketCount),
+        costCells: zeros(bucketCount),
+        costRatedCells: new Array(bucketCount).fill(false),
+        costRated: false,
+        costUnrated: false,
         people: 0,
         feederWeights: new Map(),
         feederEven: 0
@@ -1363,6 +1451,10 @@ export function reportContent(view, plan, options) {
         unattributed: true,
         slot: null,
         cells: zeros(bucketCount),
+        costCells: zeros(bucketCount),
+        costRatedCells: new Array(bucketCount).fill(false),
+        costRated: false,
+        costUnrated: false,
         people: 0,
         feederWeights: new Map(),
         feederEven: 0
@@ -1375,7 +1467,13 @@ export function reportContent(view, plan, options) {
     if (readings.length === 0) {
       const target = peopleTagRow("", "Untagged");
       target.people += 1;
-      for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b];
+      for (let b = 0; b < bucketCount; b++) {
+        target.cells[b] += row.cells[b];
+        target.costCells[b] += row.costCells[b];
+        if (row.costRatedCells[b]) target.costRatedCells[b] = true;
+      }
+      if (row.costRated) target.costRated = true;
+      if (row.costUnrated) target.costUnrated = true;
       return;
     }
     const person = peopleById[row.id];
@@ -1393,14 +1491,26 @@ export function reportContent(view, plan, options) {
         target.people += 1;
         if (reading.weight === null) target.feederEven += 1;
         else target.feederWeights.set(reading.weight, (target.feederWeights.get(reading.weight) || 0) + 1);
-        for (let b = 0; b < bucketCount; b++) target.cells[b] += row.cells[b] * split.shares[i];
+        for (let b = 0; b < bucketCount; b++) {
+          target.cells[b] += row.cells[b] * split.shares[i];
+          target.costCells[b] += row.costCells[b] * split.shares[i];
+          if (row.costRatedCells[b] && split.shares[i] > 0) target.costRatedCells[b] = true;
+        }
+        if (row.costRated && split.shares[i] > 0) target.costRated = true;
+        if (row.costUnrated && split.shares[i] > 0) target.costUnrated = true;
       });
       if (split.residual > 0) {
         const residual = peopleUnattributedRow(key);
         residual.people += 1;
         residual.feederWeights.set(split.residualPoints,
           (residual.feederWeights.get(split.residualPoints) || 0) + 1);
-        for (let b = 0; b < bucketCount; b++) residual.cells[b] += row.cells[b] * split.residual;
+        for (let b = 0; b < bucketCount; b++) {
+          residual.cells[b] += row.cells[b] * split.residual;
+          residual.costCells[b] += row.costCells[b] * split.residual;
+          if (row.costRatedCells[b]) residual.costRatedCells[b] = true;
+        }
+        if (row.costRated) residual.costRated = true;
+        if (row.costUnrated) residual.costUnrated = true;
       }
     });
   });
@@ -1408,6 +1518,8 @@ export function reportContent(view, plan, options) {
     .concat(Array.from(peopleUnattributedRows.values()))
     .map(function (r) {
       r.total = sum(r.cells);
+      r.costTotal = sum(r.costCells);
+      r.costPartial = r.costRated && r.costUnrated;
       r.title = r.unattributed === true ? unattributedTitle(r) : weightTitle(r, peopleCount);
       delete r.feederWeights;
       delete r.feederEven;
@@ -1429,6 +1541,17 @@ export function reportContent(view, plan, options) {
   });
   const planTotal = sum(projectBuckets);
   const offeredTotal = sum(capacityBuckets);
+  const planCostBuckets = buckets.map(function (_, i) {
+    return projectRows.reduce(function (s, r) { return s + r.costCells[i]; }, 0);
+  });
+  const planCostRatedCells = buckets.map(function (_, i) {
+    return projectRows.some(function (r) { return r.costRatedCells[i] === true; });
+  });
+  const planCostTotal = sum(planCostBuckets);
+  const planCostRated = projectRows.some(function (r) { return r.costRated; });
+  const planCostUnrated = projectRows.some(function (r) { return r.costUnrated; });
+  const planCostPartial = planCostRated && planCostUnrated;
+  const planCostOffered = personRows.reduce(function (s, r) { return s + r.costOffered; }, 0);
 
   function withShare(rows, total) {
     return rows.map(function (r) {
@@ -1436,10 +1559,52 @@ export function reportContent(view, plan, options) {
       return r;
     });
   }
+  function withCostShare(rows, total) {
+    return rows.map(function (r) {
+      r.costShare = r.costRated === true && total > 0 ? r.costTotal / total : null;
+      return r;
+    });
+  }
+  function costSummary(rows) {
+    const cells = buckets.map(function (_, i) {
+      return rows.reduce(function (s, r) {
+        return s + (Array.isArray(r.costCells) ? r.costCells[i] : 0);
+      }, 0);
+    });
+    const ratedCells = buckets.map(function (_, i) {
+      return rows.some(function (r) {
+        return Array.isArray(r.costRatedCells) && r.costRatedCells[i] === true;
+      });
+    });
+    const rated = rows.some(function (r) { return r.costRated === true; });
+    const unrated = rows.some(function (r) { return r.costUnrated === true; });
+    return {
+      cells: cells,
+      total: sum(cells),
+      ratedCells: ratedCells,
+      rated: rated,
+      unrated: unrated,
+      partial: rated && unrated,
+      offered: rows.reduce(function (s, r) { return s + (r.costOffered || 0); }, 0)
+    };
+  }
+  const planCostSummary = {
+    cells: planCostBuckets,
+    total: planCostTotal,
+    ratedCells: planCostRatedCells,
+    rated: planCostRated,
+    unrated: planCostUnrated,
+    partial: planCostPartial,
+    offered: planCostOffered
+  };
   withShare(projectRows, planTotal);
   withShare(personRows, planTotal);
   withShare(tagList, planTotal);
   withShare(peopleTagList, planTotal);
+  withCostShare(projectRows, planCostTotal);
+  withCostShare(personRows, planCostTotal);
+  withCostShare(tagList, planCostTotal);
+  withCostShare(peopleTagList, planCostTotal);
 
   // --- the by-tag views' own selection ---------------------------------------
   //
@@ -1454,23 +1619,51 @@ export function reportContent(view, plan, options) {
   const selection = tagSelection(plan);
   const tagSplit = tagSplitRows(tagList, selection);
   if (tagSplit) {
-    tagSplit.total = { cells: projectBuckets, total: planTotal };
+    tagSplit.total = {
+      cells: projectBuckets,
+      total: planTotal,
+      costCells: planCostBuckets,
+      costTotal: planCostTotal,
+      costRatedCells: planCostRatedCells,
+      costRated: planCostRated,
+      costUnrated: planCostUnrated,
+      costPartial: planCostPartial,
+      costShare: planCostRated && planCostTotal > 0 ? 1 : null
+    };
     // Each block's subtotal also carries its share of the plan's own days, the
     // value both measures print in the Of plan column.
     tagSplit.blocks.forEach(function (block) {
       block.total.share = planTotal > 0 ? block.total.total / planTotal : 0;
+      block.total.costShare = block.total.costRated === true && planCostTotal > 0
+        ? block.total.costTotal / planCostTotal
+        : null;
     });
   }
   const peopleSelection = tagSelection(plan, ["people"], TAG_SELECTION_BY_TAG_PEOPLE);
   const peopleTagSplit = tagSplitRows(peopleTagList, peopleSelection);
   if (peopleTagSplit) {
-    peopleTagSplit.total = { cells: personBuckets, total: planTotal };
+    peopleTagSplit.total = {
+      cells: personBuckets,
+      total: planTotal,
+      costCells: planCostBuckets,
+      costTotal: planCostTotal,
+      costRatedCells: planCostRatedCells,
+      costRated: planCostRated,
+      costUnrated: planCostUnrated,
+      costPartial: planCostPartial,
+      costShare: planCostRated && planCostTotal > 0 ? 1 : null
+    };
     peopleTagSplit.blocks.forEach(function (block) {
       block.total.share = planTotal > 0 ? block.total.total / planTotal : 0;
+      block.total.costShare = block.total.costRated === true && planCostTotal > 0
+        ? block.total.costTotal / planCostTotal
+        : null;
     });
   }
   personRows.forEach(function (r) {
     r.pct = r.offered > 0 ? r.total / r.offered : 0;
+    r.costOffer = r.costRated === true && r.costOffered > 0 ? r.costTotal / r.costOffered : null;
+    r.costOfferPartial = false;
   });
 
   // A figure as a share of the capacity the whole plan offers in the same
@@ -1496,6 +1689,7 @@ export function reportContent(view, plan, options) {
     return shownRows.reduce(function (s, r) { return s + r.cells[i]; }, 0);
   });
   const shownTotal = sum(shownBuckets);
+  const shownCost = costSummary(shownRows);
 
   // --- allocation by project: each project over the plan's whole capacity ----
   //
@@ -1559,6 +1753,11 @@ export function reportContent(view, plan, options) {
   const shownPersonAllocTotal = shownPersonOffered > 0
     ? shownPersonTotal / shownPersonOffered
     : null;
+  const shownPersonCost = costSummary(shownPersonRows);
+  const shownPersonCostOffer = shownPersonCost.offered > 0
+    ? shownPersonCost.total / shownPersonCost.offered
+    : null;
+  const planCostOffer = planCostOffered > 0 ? planCostTotal / planCostOffered : null;
   function withAllocation(r) {
     return Object.assign({}, r, {
       allocCells: r.cells.map(function (value, i) {
@@ -1576,7 +1775,18 @@ export function reportContent(view, plan, options) {
     offered: shownPersonOffered,
     pct: shownPersonOffered > 0 ? shownPersonTotal / shownPersonOffered : 0,
     allocCells: shownPersonAllocCells,
-    allocTotal: shownPersonAllocTotal
+    allocTotal: shownPersonAllocTotal,
+    costCells: shownPersonCost.cells,
+    costTotal: shownPersonCost.total,
+    costRatedCells: shownPersonCost.ratedCells,
+    costRated: shownPersonCost.rated,
+    costUnrated: shownPersonCost.unrated,
+    costPartial: shownPersonCost.partial,
+    costOffer: shownPersonCostOffer,
+    costOfferPartial: shownPersonCost.rated && shownPersonCost.unrated,
+    costShare: shownPersonCost.rated && planCostTotal > 0
+      ? shownPersonCost.total / planCostTotal
+      : null
   };
 
   // --- allocation by tag: the same blocks, over the plan's whole capacity ----
@@ -1700,12 +1910,32 @@ export function reportContent(view, plan, options) {
     buckets: buckets,
     planTotal: planTotal,
     offeredTotal: offeredTotal,
+    currency: currency,
+    cost: {
+      cells: planCostBuckets,
+      total: planCostTotal,
+      ratedCells: planCostRatedCells,
+      rated: planCostRated,
+      unrated: planCostUnrated,
+      partial: planCostPartial,
+      offered: planCostOffered,
+      share: planCostRated && planCostTotal > 0 ? 1 : null
+    },
     byProject: {
       rows: shownRows,
       total: {
         cells: shownBuckets,
         total: shownTotal,
-        share: planTotal > 0 ? shownTotal / planTotal : 0
+        share: planTotal > 0 ? shownTotal / planTotal : 0,
+        costCells: shownCost.cells,
+        costTotal: shownCost.total,
+        costRatedCells: shownCost.ratedCells,
+        costRated: shownCost.rated,
+        costUnrated: shownCost.unrated,
+        costPartial: shownCost.partial,
+        costShare: shownCost.rated && planCostTotal > 0
+          ? shownCost.total / planCostTotal
+          : null
       }
     },
     // The By project tag choice's state: whether the shared choice narrows the
@@ -1732,7 +1962,16 @@ export function reportContent(view, plan, options) {
         allocCells: buckets.map(function (_, i) {
           return capacityBuckets[i] > 0 ? personBuckets[i] / capacityBuckets[i] : null;
         }),
-        allocTotal: offeredTotal > 0 ? planTotal / offeredTotal : null
+        allocTotal: offeredTotal > 0 ? planTotal / offeredTotal : null,
+        costCells: planCostSummary.cells,
+        costTotal: planCostSummary.total,
+        costRatedCells: planCostSummary.ratedCells,
+        costRated: planCostSummary.rated,
+        costUnrated: planCostSummary.unrated,
+        costPartial: planCostSummary.partial,
+        costOffer: planCostOffer,
+        costOfferPartial: planCostSummary.partial,
+        costShare: planCostSummary.rated && planCostTotal > 0 ? 1 : null
       },
       total: byPersonTotal
     },
@@ -1750,12 +1989,32 @@ export function reportContent(view, plan, options) {
     allocationByProject: allocationByProject,
     byTag: {
       rows: tagList,
-      total: { cells: projectBuckets, total: planTotal }
+      total: {
+        cells: projectBuckets,
+        total: planTotal,
+        costCells: planCostSummary.cells,
+        costTotal: planCostSummary.total,
+        costRatedCells: planCostSummary.ratedCells,
+        costRated: planCostSummary.rated,
+        costUnrated: planCostSummary.unrated,
+        costPartial: planCostSummary.partial,
+        costShare: planCostSummary.rated && planCostTotal > 0 ? 1 : null
+      }
     },
     // The By tag report's People-level pivot, shaped like the project pivot.
     byTagPeople: {
       rows: peopleTagList,
-      total: { cells: personBuckets, total: planTotal }
+      total: {
+        cells: personBuckets,
+        total: planTotal,
+        costCells: planCostSummary.cells,
+        costTotal: planCostSummary.total,
+        costRatedCells: planCostSummary.ratedCells,
+        costRated: planCostSummary.rated,
+        costUnrated: planCostSummary.unrated,
+        costPartial: planCostSummary.partial,
+        costShare: planCostSummary.rated && planCostTotal > 0 ? 1 : null
+      }
     },
     // The by-tag view's rows as the plan's choice leaves them, or null while
     // nothing is listed. The complete pivot above is what they are shaped from.

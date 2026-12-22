@@ -31,10 +31,22 @@ import {
 } from "./lib/panels.mjs";
 import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
 import { planQuery } from "./lib/visibility.mjs";
-import { OPTION_TIPS, optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "./lib/options.mjs";
+import { OPTION_TIPS, optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "./lib/options.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, reportFigure, reportSharePercent, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS, TAG_SELECTION_BY_TAG_PEOPLE } from "./lib/report-content.mjs";
+import {
+  COST_NO_RATE_STACK_TITLE,
+  COST_PARTIAL_MARK,
+  COST_PARTIAL_TITLE,
+  COST_PROJECT_PARTIAL_TITLE,
+  NO_RATE_TEXT,
+  dailyRateRefusal,
+  formatCost,
+  isCurrency,
+  normalizeCurrency,
+  normalizeDailyRate
+} from "./lib/cost.mjs";
 import {
   REPORT_VIEWS,
   REPORT_VIEW_DEFAULT,
@@ -191,6 +203,8 @@ import {
 } from "./lib/clipboard.mjs";
 import {
   STACK_COLLAPSED_DEFAULT,
+  STACK_VALUE_DEFAULT,
+  isStackValue,
   stackToggleLabel,
   stackToggleExpanded,
   stackMatchCount,
@@ -314,6 +328,9 @@ var blockLabelSetting = VIEW_DEFAULTS.blockLabel;
 // the stored value, or the default of 10 when the plan carries none. The
 // steppers, the panels and the vertical drag all move by it.
 var planStep = DEFAULT_STEP;
+// The plan's Currency, resolved from the loaded plan: USD when it carries none.
+// Amounts are shown in it; changing it relabels and converts nothing.
+var planCurrency = "USD";
 
 var data = null;
 var rangeStart = null;
@@ -428,6 +445,10 @@ var gridDividers = true;
 // The Stack rail's folded state: one of the saved settings kept in the config
 // and restored on load, like Zoom and Row height; never written to the plan.
 var stackCollapsed = STACK_COLLAPSED_DEFAULT;
+// What each Projects stack row shows: its whole-plan FTE-days (the default) or
+// its Cost in the plan's Currency. A saved setting remembered apart from the
+// report Measures, and Reset view returns it to FTE-days.
+var stackValue = STACK_VALUE_DEFAULT;
 // The sort: kept in the config and restored on load, like Zoom and Row height.
 // null is the explicit plan-order choice; { key, direction } is a chosen key.
 // Both lists start on Name ascending, matching VIEW_DEFAULTS.
@@ -519,6 +540,7 @@ function activeColour(slot) {
 
 function indexData() {
   planStep = normalizeStep(data.step);
+  planCurrency = normalizeCurrency(data.currency);
   rangeStart = udate(data.range.start);
   rangeEnd = udate(data.range.end);
   DAYS = dayDiff(rangeStart, rangeEnd) + 1;
@@ -1579,13 +1601,41 @@ function drawStack() {
       item.setAttribute("title", workItemName(project.link));
     }
     item.appendChild(name);
-    // The figure is the Project's whole-plan FTE-days, never the filtered
-    // view: the rail describes the plan, not the current filter.
-    var fte = measures[project.id] ? measures[project.id].fteDays : 0;
+    // The figure is the Project's whole-plan value, never the filtered view:
+    // the rail describes the plan, not the current filter. It is FTE-days or
+    // Cost according to the remembered Stack value setting.
+    var measure = measures[project.id] || {};
     var days = el("span", "stack__fte");
-    days.textContent = fteDaysFigure(fte);
-    days.setAttribute("title", fteDaysLabel(fte));
-    days.setAttribute("aria-label", fteDaysLabel(fte));
+    if (stackValue === "cost") {
+      days.classList.add("stack__cost");
+      if (!measure.costRated) {
+        days.classList.add("cost-no-rate");
+        days.textContent = NO_RATE_TEXT;
+        days.title = COST_NO_RATE_STACK_TITLE;
+        days.setAttribute("aria-label", NO_RATE_TEXT + " - " + COST_NO_RATE_STACK_TITLE);
+      } else {
+        var costText = formatCost(measure.cost, planCurrency);
+        days.appendChild(document.createTextNode(costText));
+        if (measure.costUnrated) {
+          days.classList.add("cost-partial");
+          var mark = el("span", "partial-mark");
+          mark.textContent = COST_PARTIAL_MARK;
+          mark.setAttribute("aria-hidden", "true");
+          days.appendChild(mark);
+          days.title = COST_PROJECT_PARTIAL_TITLE;
+          days.setAttribute("aria-label", costText + " " + COST_PARTIAL_MARK + ". " +
+            COST_PROJECT_PARTIAL_TITLE);
+        } else {
+          days.title = "Cost of rated work";
+          days.setAttribute("aria-label", costText);
+        }
+      }
+    } else {
+      var fte = measure.fteDays || 0;
+      days.textContent = fteDaysFigure(fte);
+      days.setAttribute("title", fteDaysLabel(fte));
+      days.setAttribute("aria-label", fteDaysLabel(fte));
+    }
     item.appendChild(days);
     item.addEventListener("click", function () {
       if (Date.now() - lastDragAt < 300) return;
@@ -4021,6 +4071,32 @@ function openPersonPanel(person, trigger) {
   });
   form.appendChild(formRow("Location", location.node));
 
+  // A Person's optional Daily rate: a positive whole number of the plan's
+  // Currency per working day, or blank for no rate at all. It sits between
+  // Location and Availability, with the currency code beside the compact field.
+  var rateWrap = el("span", "rate-field");
+  var rateInput = document.createElement("input");
+  rateInput.type = "number";
+  rateInput.id = "person-daily-rate";
+  rateInput.min = "1";
+  rateInput.max = "9999";
+  rateInput.step = "1";
+  rateInput.inputMode = "numeric";
+  rateInput.setAttribute("maxlength", "4");
+  rateInput.setAttribute("aria-label", "Daily rate in " + planCurrency);
+  rateInput.setAttribute("placeholder", "-");
+  var currentRate = editing ? normalizeDailyRate(person.dailyRate) : null;
+  rateInput.value = currentRate === null ? "" : String(currentRate);
+  rateInput.title = "Positive whole number up to 4 digits per day in " + planCurrency +
+    ". Leave empty for no rate; an unrated Person carries no cost.";
+  var rateSuffix = el("span", "rate-field__suffix");
+  rateSuffix.textContent = planCurrency;
+  rateSuffix.setAttribute("aria-hidden", "true");
+  rateWrap.appendChild(rateInput);
+  rateWrap.appendChild(rateSuffix);
+  form.appendChild(formRow("Daily rate", rateWrap,
+    "Positive whole number up to 4 digits per day. Leave empty for No rate; an unrated Person carries no cost."));
+
   var availability = availabilityControl(editing ? person.availability : STEP_MAX);
   form.appendChild(formRow("Availability", availability.node));
 
@@ -4071,10 +4147,23 @@ function openPersonPanel(person, trigger) {
   var save = saveButton(editing ? "Save" : "Add person", function () {
     var name = nameInput.value.trim();
     if (!name) { error.set("A person needs a name."); nameInput.focus(); return; }
+    var rawRate = rateInput.value.trim();
+    var dailyRate = null;
+    if (rawRate !== "") {
+      if (!/^\d+$/.test(rawRate)) {
+        error.set(dailyRateRefusal(NaN));
+        rateInput.focus();
+        return;
+      }
+      dailyRate = Number(rawRate);
+      var refusal = dailyRateRefusal(dailyRate);
+      if (refusal) { error.set(refusal); rateInput.focus(); return; }
+    }
     var body = {
       name: name,
       email: emailInput.value.trim(),
       location: location.input.value,
+      dailyRate: dailyRate,
       availability: availability.value(),
       tags: tags.tags(),
       note: noteInput.value
@@ -4110,14 +4199,18 @@ function copyPerson(person) {
   var name = copyName(person.name, live);
   // The email is not copied: it is what an ADO work item matches a Person by,
   // and two People carrying one email would make every import of that person's
-  // work ambiguous. A copy is somebody else, and gets their own.
-  return api("POST", "/api/people", {
+  // work ambiguous. A copy is somebody else, and gets their own. The Daily rate
+  // is part of the Person's own terms, so a copy carries it.
+  var body = {
     name: name,
     location: person.location,
     availability: person.availability,
     tags: person.tags,
     note: person.note
-  }).then(refresh).then(function () {
+  };
+  var rate = normalizeDailyRate(person.dailyRate);
+  if (rate !== null) body.dailyRate = rate;
+  return api("POST", "/api/people", body).then(refresh).then(function () {
     showToast("Copied \"" + person.name + "\" as \"" + name + "\"");
   }).catch(showError);
 }
@@ -5965,12 +6058,69 @@ var REPORT_TOTAL_COL = "report-table__num report-table__total";
 // share the Of plan wording; the Total column changes meaning with the measure.
 var REPORT_TOTAL_FTE_TITLE = "Total FTE-days over the period.";
 var REPORT_TOTAL_ALLOC_TITLE = "Share of the capacity the plan offers over the period; 100% is full capacity and above 100% is over-allocation.";
+var REPORT_TOTAL_COST_TITLE = "Total Cost of rated work over the period.";
 var REPORT_TOTAL_OFFER_TITLE = "Share of what is offered over the period; a row is the person's own offer, Total is the matching people's offer, and above 100% is over-allocation.";
 var REPORT_OF_PLAN_TITLE = "Share of the plan's total FTE-days.";
+var REPORT_OF_PLAN_COST_TITLE = "Share of the plan's total rated Cost.";
 var REPORT_OF_OFFER_TITLE = "The person's FTE-days against the FTE-days they offer over the period";
+var REPORT_OF_OFFER_COST_TITLE = "Assigned Cost against offered capacity valued at each Person's Daily rate.";
 
 function reportTotalCell(value) {
   return { text: reportFigure(value), cls: REPORT_TOTAL_COL };
+}
+
+// One cost figure as a table cell: whole Currency units with the ISO code in
+// front, `No rate` where the row has no rated work, and the quiet partial mark
+// in the signal colour when only part of the row is rated.
+function reportCostCell(value, options) {
+  var opts = options || {};
+  var cls = opts.total ? REPORT_TOTAL_COL : "report-table__num";
+  if (opts.noRate) {
+    return { text: NO_RATE_TEXT, cls: cls + " cost-no-rate", title: opts.title || "" };
+  }
+  if (opts.rated === false) return { text: "-", cls: cls };
+  var text = formatCost(value, planCurrency);
+  if (opts.partial) {
+    var box = el("span", "cost-figure");
+    box.appendChild(document.createTextNode(text));
+    var mark = el("span", "partial-mark");
+    mark.textContent = COST_PARTIAL_MARK;
+    mark.setAttribute("aria-hidden", "true");
+    box.appendChild(mark);
+    return {
+      node: box,
+      cls: cls + " cost-partial",
+      title: opts.title || COST_PARTIAL_TITLE
+    };
+  }
+  return { text: text, cls: cls, title: opts.title || "" };
+}
+
+function reportCostTotalCell(row, title) {
+  if (!row || row.costRated !== true) {
+    return reportCostCell(0, { total: true, noRate: true, title: "No work in this row is rated." });
+  }
+  return reportCostCell(row.costTotal, {
+    total: true,
+    partial: row.costPartial === true,
+    title: row.costPartial === true ? (title || COST_PARTIAL_TITLE) : (title || REPORT_TOTAL_COST_TITLE)
+  });
+}
+
+// A share cell that can carry the quiet partial mark beside a percentage, as
+// the By person Cost total's Of offer does when some matching work is unrated.
+function reportPercentCostCell(fraction, partial, title) {
+  var cls = "report-table__num";
+  if (fraction === null || fraction === undefined) return { text: "-", cls: cls };
+  var text = reportPercent(fraction);
+  if (!partial) return { text: text, cls: cls };
+  var box = el("span", "cost-figure");
+  box.appendChild(document.createTextNode(text));
+  var mark = el("span", "partial-mark");
+  mark.textContent = COST_PARTIAL_MARK;
+  mark.setAttribute("aria-hidden", "true");
+  box.appendChild(mark);
+  return { node: box, cls: cls + " cost-partial", title: title || COST_PARTIAL_TITLE };
 }
 
 // One share of an offer, as a cell: the whole percentage the app prints for a
@@ -6503,7 +6653,7 @@ function reportModeSwitch(label, attr, entries, active, onSelect) {
 
 function reportTagMeasureSwitch() {
   return reportModeSwitch("Measure", "data-measure",
-    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    [["fte", "FTE-days"], ["allocation", "Allocation"], ["cost", "Cost"]],
     reportTagMeasure, selectReportTagMeasure);
 }
 
@@ -6538,7 +6688,7 @@ function reportTagControls() {
 
 function reportProjectMeasureSwitch() {
   return reportModeSwitch("Measure", "data-measure",
-    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    [["fte", "FTE-days"], ["allocation", "Allocation"], ["cost", "Cost"]],
     reportProjectMeasure, selectReportProjectMeasure);
 }
 
@@ -6554,7 +6704,7 @@ function reportProjectControls() {
 
 function reportPersonMeasureSwitch() {
   return reportModeSwitch("Measure", "data-measure",
-    [["fte", "FTE-days"], ["allocation", "Allocation"]],
+    [["fte", "FTE-days"], ["allocation", "Allocation"], ["cost", "Cost"]],
     reportPersonMeasure, selectReportPersonMeasure);
 }
 
@@ -6745,6 +6895,7 @@ function reportBucketHeaders(model) {
 function reportProjectSection(model) {
   var measure = reportProjectMeasure;
   var allocation = measure === "allocation";
+  var cost = measure === "cost";
   var source = allocation ? model.allocationByProject : model.byProject;
   var filter = model.projectFilter || { active: false, state: "all" };
   var subject = filter.active ? "matching projects" : "delivery projects";
@@ -6758,19 +6909,27 @@ function reportProjectSection(model) {
         (filter.active ? "the matching projects' share of offered capacity" : "plan utilisation") +
         ", above 100% is over-allocation, a bucket with no capacity reads as no " +
         "capacity, and the ruler or hover gives exact shares."
-      : "One stacked area chart of the " + subject + " in table order, each band a " +
-        "project's FTE-days in each " + reportBucketWord() + "; the stack reaches " +
-        (filter.active ? "the matching projects' total" : "the plan total") +
-        ", and the ruler or hover gives exact bucket and project figures.";
+      : cost
+        ? "One stacked area chart of the " + subject + " in table order, each band a " +
+          "project's Cost in each " + reportBucketWord() + "; unrated work is left out " +
+          "and reads as No rate, and the ruler or hover gives exact figures."
+        : "One stacked area chart of the " + subject + " in table order, each band a " +
+          "project's FTE-days in each " + reportBucketWord() + "; the stack reaches " +
+          (filter.active ? "the matching projects' total" : "the plan total") +
+          ", and the ruler or hover gives exact bucket and project figures.";
   } else {
     sub = allocation
       ? "One row per " + rowSubject + ", showing each project's share of the capacity the " +
         "plan offers in each " + reportBucketWord() + "; Total is its share of the capacity " +
         "offered over the period, Of plan is its share of the plan's total FTE-days, and " +
         "above 100% is over-allocation."
-      : "One row per " + rowSubject + ", its FTE-days in each " + reportBucketWord() +
-        "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
-        "total FTE-days.";
+      : cost
+        ? "One row per " + rowSubject + ", its Cost in each " + reportBucketWord() +
+          "; Total is its rated Cost over the period and Of plan is its share of the plan's " +
+          "total Cost; unrated work reads No rate."
+        : "One row per " + rowSubject + ", its FTE-days in each " + reportBucketWord() +
+          "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
+          "total FTE-days.";
   }
   var section = reportSection(reportViewHeading("by-project", measure), sub, reportProjectControls());
   var bar = el("div", "report-tagbar");
@@ -6783,9 +6942,30 @@ function reportProjectSection(model) {
     var block = {
       label: "Projects",
       rows: source.rows.map(function (r) {
-        return { tag: r.id, label: r.name, slot: r.colour, cells: r.cells, total: r.total };
+        return {
+          tag: r.id,
+          label: r.name,
+          slot: r.colour,
+          cells: cost ? r.costCells : r.cells,
+          total: cost ? r.costTotal : r.total,
+          costCells: r.costCells,
+          costTotal: r.costTotal,
+          costRatedCells: r.costRatedCells,
+          costRated: r.costRated,
+          costUnrated: r.costUnrated,
+          costPartial: r.costPartial
+        };
       }),
-      total: { cells: source.total.cells, total: source.total.total }
+      total: {
+        cells: cost ? source.total.costCells : source.total.cells,
+        total: cost ? source.total.costTotal : source.total.total,
+        costCells: source.total.costCells,
+        costTotal: source.total.costTotal,
+        costRatedCells: source.total.costRatedCells,
+        costRated: source.total.costRated,
+        costUnrated: source.total.costUnrated,
+        costPartial: source.total.costPartial
+      }
     };
     section.appendChild(reportAreaCard(block, model, measure, AREA_CHART.projectHeight, { report: "by-project" }));
   } else {
@@ -6795,23 +6975,57 @@ function reportProjectSection(model) {
         {
           text: "Total",
           cls: REPORT_TOTAL_COL,
-          title: allocation ? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE
+          title: allocation ? REPORT_TOTAL_ALLOC_TITLE : cost ? REPORT_TOTAL_COST_TITLE : REPORT_TOTAL_FTE_TITLE
         },
-        { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
+        { text: "Of plan", cls: "report-table__num", title: cost ? REPORT_OF_PLAN_COST_TITLE : REPORT_OF_PLAN_TITLE }
       ]);
     var rows = source.rows.map(function (r) {
       var cells = [{ node: reportNameCell(r.name, r.colour), cls: "report-table__name" }];
-      r.cells.forEach(function (v) { cells.push(allocation ? reportShareCell(v) : reportNumCell(v)); });
-      cells.push(allocation ? reportShareCell(r.total, true) : reportTotalCell(r.total));
-      cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+      if (allocation) {
+        r.cells.forEach(function (v) { cells.push(reportShareCell(v)); });
+        cells.push(reportShareCell(r.total, true));
+        cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+      } else if (cost) {
+        r.costCells.forEach(function (v, i) {
+          cells.push(reportCostCell(v, {
+            rated: r.costRated === true && Array.isArray(r.costRatedCells) && r.costRatedCells[i] === true
+          }));
+        });
+        cells.push(reportCostTotalCell(r, COST_PROJECT_PARTIAL_TITLE));
+        cells.push({
+          text: r.costRated === true && r.costShare !== null && r.costShare !== undefined
+            ? reportPercent(r.costShare) : "-",
+          cls: "report-table__num"
+        });
+      } else {
+        r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
+        cells.push(reportTotalCell(r.total));
+        cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+      }
       return { cells: cells };
     });
     var totalCells = [{ text: "Total", cls: "report-table__name" }];
-    source.total.cells.forEach(function (v) {
-      totalCells.push(allocation ? reportShareCell(v) : reportNumCell(v));
-    });
-    totalCells.push(allocation ? reportShareCell(source.total.total, true) : reportTotalCell(source.total.total));
-    totalCells.push({ text: reportPercent(source.total.share), cls: "report-table__num" });
+    if (allocation) {
+      source.total.cells.forEach(function (v) { totalCells.push(reportShareCell(v)); });
+      totalCells.push(reportShareCell(source.total.total, true));
+      totalCells.push({ text: reportPercent(source.total.share), cls: "report-table__num" });
+    } else if (cost) {
+      source.total.costCells.forEach(function (v, i) {
+        totalCells.push(reportCostCell(v, {
+          rated: source.total.costRated === true && Array.isArray(source.total.costRatedCells) && source.total.costRatedCells[i] === true
+        }));
+      });
+      totalCells.push(reportCostTotalCell(source.total, COST_PROJECT_PARTIAL_TITLE));
+      totalCells.push({
+        text: source.total.costRated === true && source.total.costShare !== null && source.total.costShare !== undefined
+          ? reportPercent(source.total.costShare) : "-",
+        cls: "report-table__num"
+      });
+    } else {
+      source.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
+      totalCells.push(reportTotalCell(source.total.total));
+      totalCells.push({ text: reportPercent(source.total.share), cls: "report-table__num" });
+    }
     rows.push({ cells: totalCells, cls: "report-row--total" });
     var cols = headers.map(function (h) {
       return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
@@ -6843,6 +7057,7 @@ function reportProjectSection(model) {
 function reportPersonSection(model) {
   var measure = reportPersonMeasure;
   var allocation = measure === "allocation";
+  var cost = measure === "cost";
   var filter = model.personFilter || { active: false, state: "all" };
   var sub;
   if (allocation) {
@@ -6854,6 +7069,14 @@ function reportPersonSection(model) {
       : "One row per person, their share of what they offer in each " + reportBucketWord() +
         "; Total is their own-offer share over the period, Of plan is their share of the plan's " +
         "total FTE-days, and Of offer repeats their own-offer share; above 100% is over-allocation.";
+  } else if (cost) {
+    sub = filter.active
+      ? "One row per matching person, their rated Cost in each " + reportBucketWord() +
+        "; Total is the matching rows' Cost, Of plan is those costs over the plan's total Cost, " +
+        "and Of offer is their Cost against capacity valued at their rate; unrated work reads No rate."
+      : "One row per person, their rated Cost in each " + reportBucketWord() +
+        "; Total is their Cost over the period, Of plan is their share of the plan's total Cost, " +
+        "and Of offer is their Cost against capacity valued at their rate; an unrated Person reads No rate.";
   } else {
     sub = filter.active
       ? "One row per matching person, their FTE-days in each " + reportBucketWord() +
@@ -6874,9 +7097,13 @@ function reportPersonSection(model) {
     var headers = [{ text: "Person", cls: "report-table__name" }]
       .concat(reportBucketHeaders(model))
       .concat([
-        { text: "Total", cls: REPORT_TOTAL_COL, title: allocation ? REPORT_TOTAL_OFFER_TITLE : REPORT_TOTAL_FTE_TITLE },
-        { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE },
-        { text: "Of offer", cls: "report-table__num", title: REPORT_OF_OFFER_TITLE }
+        {
+          text: "Total",
+          cls: REPORT_TOTAL_COL,
+          title: allocation ? REPORT_TOTAL_OFFER_TITLE : cost ? REPORT_TOTAL_COST_TITLE : REPORT_TOTAL_FTE_TITLE
+        },
+        { text: "Of plan", cls: "report-table__num", title: cost ? REPORT_OF_PLAN_COST_TITLE : REPORT_OF_PLAN_TITLE },
+        { text: "Of offer", cls: "report-table__num", title: cost ? REPORT_OF_OFFER_COST_TITLE : REPORT_OF_OFFER_TITLE }
       ]);
     var rows = model.byPerson.rows.map(function (r) {
       // The mark is the grid's own: the Person's slot under the people key, and
@@ -6888,6 +7115,23 @@ function reportPersonSection(model) {
         cells.push(reportShareCell(r.allocTotal, true));
         cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
         cells.push(reportShareCell(r.allocTotal));
+      } else if (cost) {
+        r.costCells.forEach(function (v, i) {
+          cells.push(reportCostCell(v, {
+            rated: r.costRated === true && Array.isArray(r.costRatedCells) && r.costRatedCells[i] === true
+          }));
+        });
+        cells.push(reportCostTotalCell(r));
+        cells.push({
+          text: r.costRated === true && r.costShare !== null && r.costShare !== undefined
+            ? reportPercent(r.costShare) : "-",
+          cls: "report-table__num"
+        });
+        cells.push({
+          text: r.costRated === true && r.costOffer !== null && r.costOffer !== undefined
+            ? reportPercent(r.costOffer) : "-",
+          cls: "report-table__num"
+        });
       } else {
         r.cells.forEach(function (v) { cells.push(reportNumCell(v)); });
         cells.push(reportTotalCell(r.total));
@@ -6902,6 +7146,22 @@ function reportPersonSection(model) {
       totalCells.push(reportShareCell(model.byPerson.total.allocTotal, true));
       totalCells.push({ text: reportPercent(model.byPerson.total.share), cls: "report-table__num" });
       totalCells.push(reportShareCell(model.byPerson.total.allocTotal));
+    } else if (cost) {
+      model.byPerson.total.costCells.forEach(function (v, i) {
+        totalCells.push(reportCostCell(v, {
+          rated: model.byPerson.total.costRated === true &&
+            Array.isArray(model.byPerson.total.costRatedCells) && model.byPerson.total.costRatedCells[i] === true
+        }));
+      });
+      totalCells.push(reportCostTotalCell(model.byPerson.total));
+      totalCells.push({
+        text: model.byPerson.total.costRated === true && model.byPerson.total.costShare !== null &&
+          model.byPerson.total.costShare !== undefined
+          ? reportPercent(model.byPerson.total.costShare) : "-",
+        cls: "report-table__num"
+      });
+      totalCells.push(reportPercentCostCell(model.byPerson.total.costOffer,
+        model.byPerson.total.costOfferPartial === true, COST_PARTIAL_TITLE));
     } else {
       model.byPerson.total.cells.forEach(function (v) { totalCells.push(reportNumCell(v)); });
       totalCells.push(reportTotalCell(model.byPerson.total.total));
@@ -7241,21 +7501,41 @@ function copyReportPlot(spec) {
 // are percentage shares instead of FTE-days.
 function reportTagTableCards(model, split, headers, measure) {
   var allocation = measure === "allocation";
+  var cost = measure === "cost";
   var stack = el("div", "report-tagcards");
   var cols = headers.map(function (h) {
     return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
   });
-  function valueCell(v) {
-    return allocation ? reportShareCell(v) : reportNumCell(v);
+  function valueCell(row, i) {
+    if (allocation) return reportShareCell(row.cells[i]);
+    if (cost) {
+      return reportCostCell(row.costCells[i], {
+        rated: row.costRated === true && Array.isArray(row.costRatedCells) && row.costRatedCells[i] === true
+      });
+    }
+    return reportNumCell(row.cells[i]);
   }
-  function totalCell(v) {
-    return allocation ? reportShareCell(v, true) : reportTotalCell(v);
+  function totalCell(row) {
+    if (allocation) return reportShareCell(row.total, true);
+    if (cost) return reportCostTotalCell(row);
+    return reportTotalCell(row.total);
+  }
+  function shareCell(row) {
+    if (allocation) return { text: reportPercent(row.share), cls: "report-table__num" };
+    if (cost) {
+      return {
+        text: row.costRated === true && row.costShare !== null && row.costShare !== undefined
+          ? reportPercent(row.costShare) : "-",
+        cls: "report-table__num"
+      };
+    }
+    return { text: reportPercent(row.share), cls: "report-table__num" };
   }
   function cellsFor(r) {
     var cells = [reportTagNameCell(r)];
-    r.cells.forEach(function (v) { cells.push(valueCell(v)); });
-    cells.push(totalCell(r.total));
-    cells.push({ text: reportPercent(r.share), cls: "report-table__num" });
+    r.cells.forEach(function (v, i) { cells.push(valueCell(r, i)); });
+    cells.push(totalCell(r));
+    cells.push(shareCell(r));
     return cells;
   }
   split.blocks.forEach(function (block) {
@@ -7264,10 +7544,10 @@ function reportTagTableCards(model, split, headers, measure) {
     var rows = [];
     block.rows.forEach(function (r) { rows.push({ cells: cellsFor(r) }); });
     var subtotal = [{ text: block.label + " total", cls: "report-table__name" }];
-    block.total.cells.forEach(function (v) { subtotal.push(valueCell(v)); });
-    subtotal.push(totalCell(block.total.total));
+    block.total.cells.forEach(function (v, i) { subtotal.push(valueCell(block.total, i)); });
+    subtotal.push(totalCell(block.total));
     // The subtotal's share of the plan's own total, from the shown rows alone.
-    subtotal.push({ text: reportPercent(block.total.share), cls: "report-table__num" });
+    subtotal.push(shareCell(block.total));
     rows.push({ cells: subtotal, cls: "report-row--subtotal" });
     card.appendChild(reportTable(headers, rows, null, cols));
     stack.appendChild(card);
@@ -7279,9 +7559,20 @@ function reportTagTableCards(model, split, headers, measure) {
   var peopleSplit = split === model.allocationByTagPeople || split === model.byTagPeopleSplit;
   var planTotalModel = allocation
     ? (peopleSplit ? model.allocationByTagPeople.total : model.allocationByTag.total)
-    : (peopleSplit ? model.byTagPeople.total : model.byTag.total);
-  planTotalModel.cells.forEach(function (v) { totalCells.push(valueCell(v)); });
-  totalCells.push(totalCell(planTotalModel.total));
+    : cost
+      ? (peopleSplit ? model.byTagPeople.total : model.byTag.total)
+      : (peopleSplit ? model.byTagPeople.total : model.byTag.total);
+  planTotalModel.cells.forEach(function (v, i) {
+    if (cost) {
+      totalCells.push(reportCostCell(planTotalModel.costCells[i], {
+        rated: planTotalModel.costRated === true && Array.isArray(planTotalModel.costRatedCells) &&
+          planTotalModel.costRatedCells[i] === true
+      }));
+    } else {
+      totalCells.push(valueCell(planTotalModel, i));
+    }
+  });
+  totalCells.push(totalCell(planTotalModel));
   totalCells.push({ text: "100%", cls: "report-table__num" });
   var totalCard = el("div", "report-card report-tagcards__total");
   totalCard.appendChild(reportTable(headers, [{ cells: totalCells, cls: "report-row--total" }], "tagtotal", cols));
@@ -7351,16 +7642,18 @@ function fitReportCharts(force) {
 // while By tag's key cards keep the default one.
 function buildAreaChart(block, bands, model, live, measure, height) {
   var allocation = measure === "allocation";
+  var cost = measure === "cost";
   var host = el("div", "report-area__plot");
   var buckets = model.buckets;
   var labels = buckets.map(function (b) { return b.label; });
-  var max = areaCeiling(block);
-  var ticks = areaMeasureTicks(measure, max);
+  var max = areaCeiling(block, measure);
+  var ticks = areaMeasureTicks(measure, max, planCurrency);
   var chartHeight = height || AREA_CHART.height;
+  var pad = cost ? Object.assign({}, AREA_CHART.pad, { l: 78 }) : AREA_CHART.pad;
   var drawn = 0;
 
   function draw(width) {
-    var geom = chartGeometry(width, chartHeight, AREA_CHART.pad, buckets.length, max);
+    var geom = chartGeometry(width, chartHeight, pad, buckets.length, max);
     var svg = svgNode("svg", {
       viewBox: "0 0 " + width + " " + chartHeight,
       width: width,
@@ -7368,7 +7661,7 @@ function buildAreaChart(block, bands, model, live, measure, height) {
       class: "report-chart report-area__chart",
       role: "group",
       tabindex: "0",
-      "aria-label": block.label + (allocation ? " allocation by " : " FTE-days by ") +
+      "aria-label": block.label + (allocation ? " allocation by " : cost ? " cost by " : " FTE-days by ") +
         reportBucketWord() + ", stacked area"
     });
     var stacked = areaStack(bands, geom);
@@ -7398,10 +7691,25 @@ function buildAreaChart(block, bands, model, live, measure, height) {
       var x = chartX(i, geom);
       rule.setAttribute("x1", x);
       rule.setAttribute("x2", x);
-      var band = bandAt != null && bands[bandAt]
-        ? { label: bands[bandAt].label, value: bands[bandAt].cells[i] }
-        : null;
-      words.textContent = areaMeasureReadout(measure, buckets[i].label, block.total.cells[i], band);
+      var readoutBand = null;
+      if (bandAt != null && bands[bandAt]) {
+        readoutBand = {
+          label: bands[bandAt].label,
+          value: bands[bandAt].cells[i],
+          rated: Array.isArray(bands[bandAt].ratedCells) && bands[bandAt].ratedCells.length > 0
+            ? bands[bandAt].ratedCells[i] === true
+            : bands[bandAt].rated !== false,
+          partial: bands[bandAt].partial === true
+        };
+      }
+      var totalValue = cost ? block.total.costCells[i] : block.total.cells[i];
+      words.textContent = areaMeasureReadout(measure, buckets[i].label, totalValue, readoutBand,
+        cost ? {
+          currency: planCurrency,
+          totalRated: block.total.costRated === true &&
+            Array.isArray(block.total.costRatedCells) && block.total.costRatedCells[i] === true,
+          partial: block.total.costPartial === true
+        } : undefined);
       svg.classList.add("is-reading");
       var paper = chartReadoutBox(words.getBBox());
       var at = chartReadoutAt(geom, paper);
@@ -7471,6 +7779,7 @@ function reportAreaCard(block, model, measure, height, plotContext) {
         range: data ? data.range : null
       }),
       measure: measure,
+      currency: planCurrency,
       buckets: model.buckets,
       block: block,
       palette: activePalette,
@@ -7479,7 +7788,7 @@ function reportAreaCard(block, model, measure, height, plotContext) {
   } : null;
   card.appendChild(reportTagCardHead(block, copySpec));
   var body = el("div", "report-area__body");
-  var bands = areaBands(block);
+  var bands = areaBands(block, measure);
   var live = el("p", "report-chart__live");
   live.setAttribute("role", "status");
   live.setAttribute("aria-live", "polite");
@@ -7518,6 +7827,7 @@ function reportAreaGrid(model, split, measure, level) {
 function reportTagSection(model) {
   var measure = reportTagMeasure;
   var allocation = measure === "allocation";
+  var cost = measure === "cost";
   var people = reportTagLevel === "people";
   var levels = people ? ["people"] : ["projects"];
   var scope = people ? TAG_SELECTION_BY_TAG_PEOPLE : undefined;
@@ -7527,9 +7837,9 @@ function reportTagSection(model) {
       {
         text: "Total",
         cls: REPORT_TOTAL_COL,
-        title: allocation ? REPORT_TOTAL_ALLOC_TITLE : REPORT_TOTAL_FTE_TITLE
+        title: allocation ? REPORT_TOTAL_ALLOC_TITLE : cost ? REPORT_TOTAL_COST_TITLE : REPORT_TOTAL_FTE_TITLE
       },
-      { text: "Of plan", cls: "report-table__num", title: REPORT_OF_PLAN_TITLE }
+      { text: "Of plan", cls: "report-table__num", title: cost ? REPORT_OF_PLAN_COST_TITLE : REPORT_OF_PLAN_TITLE }
     ]);
   var split;
   if (allocation) split = people ? model.allocationByTagPeople : model.allocationByTag;
@@ -7550,6 +7860,14 @@ function reportTagSection(model) {
           "share of the capacity the plan offers in each " + reportBucketWord() + "; the " +
           "stack reaches plan utilisation, above 100% is over-allocation, a no-capacity " +
           "bucket reads as no capacity, and the ruler or hover gives exact shares.";
+    } else if (cost) {
+      sub = people
+        ? "Stacked area charts per people key, one band per selected people tag plus any " +
+          "Unattributed band, each band its Cost in each " + reportBucketWord() +
+          ", stacked bottom-up in the table's own order; unrated work reads No rate."
+        : "Stacked area charts per key, one band per selected project tag, each band its " +
+          "Cost in each " + reportBucketWord() + ", stacked bottom-up in the table's own " +
+          "order; unrated work reads No rate.";
     } else {
       sub = people
         ? "Stacked area charts per people key, one band per selected people tag plus any " +
@@ -7571,6 +7889,14 @@ function reportTagSection(model) {
       : "One row per project tag, showing each tag's share of the capacity the plan offers " +
         "in each " + reportBucketWord() + "; Total is its share over the period, Of plan is " +
         "its share of the plan's total FTE-days, and above 100% is over-allocation.";
+  } else if (cost) {
+    sub = people
+      ? "One row per people tag, splitting each Person's rated Cost across that key's tags by " +
+        "weight, with any points below Availability in an Unattributed row; Total is its Cost " +
+        "and Of plan its share of the plan's total Cost; unrated work reads No rate."
+      : "One row per project tag, splitting each Project's rated Cost across that key's tags; " +
+        "Total is the tag's Cost over the period and Of plan is its share of the plan's total " +
+        "Cost; unrated work reads No rate.";
   } else {
     sub = people
       ? "One row per people tag, splitting each Person's planned FTE-days across that key's " +
@@ -8660,6 +8986,7 @@ function currentView() {
     palette: activePalette,
     blockLabel: blockLabelSetting,
     stackCollapsed: stackCollapsed,
+    stackValue: stackValue,
     sort: { projects: sortState.projects, people: sortState.people },
     adoStackRanks: Object.assign({}, adoStackRanks)
   };
@@ -8702,6 +9029,7 @@ function adoptView(view) {
   adoMarks = v.adoMarks;
   blockLabelSetting = v.blockLabel;
   stackCollapsed = v.stackCollapsed;
+  stackValue = v.stackValue;
   sortState = { projects: v.sort.projects, people: v.sort.people };
   adoStackRanks = Object.assign({}, v.adoStackRanks);
   // Apply the stored width now, before the caller's first draw, so a spacing
@@ -8736,6 +9064,7 @@ function resetView() {
   updateOptionsMenu();
   updatePaletteMenu();
   updateBlockLabelMenu();
+  updateStackValueMenu();
   updateSortControl("projects");
   updateSortControl("people");
   render();
@@ -8752,6 +9081,8 @@ var optionsMenu = null;
 var optionButtons = {};
 var paletteButtons = {};
 var blockLabelButtons = {};
+var currencyButtons = {};
+var stackValueButtons = {};
 var disclosureRows = {};
 var openDisclosureKey = null;
 var rangeStartInput = null;
@@ -8947,6 +9278,47 @@ function updateBlockLabelMenu() {
   });
 }
 
+// The plan's Currency is a single choice between three codes. All three items
+// are checkable; exactly one is checked, and the tick and aria-checked state it.
+function updateCurrencyMenu() {
+  setDisclosureDetail("currency", currencyControl(planCurrency).detail);
+  currencyItems(planCurrency).forEach(function (item) {
+    var btn = currencyButtons[item.key];
+    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+  });
+}
+
+// The Stack value is a single choice between FTE-days and Cost. Both items are
+// checkable; exactly one is checked, and the detail states it in force.
+function updateStackValueMenu() {
+  setDisclosureDetail("stackValue", stackValueControl(stackValue).detail);
+  stackValueItems(stackValue).forEach(function (item) {
+    var btn = stackValueButtons[item.key];
+    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+  });
+}
+
+// Switching Currency is a plan change, not a view change: it relabels every
+// rate and cost in the plan's own currency and converts nothing.
+function setCurrency(code) {
+  if (!isCurrency(code) || code === planCurrency) return;
+  api("PATCH", "/api/plan", { currency: code }).then(function () {
+    return refresh();
+  }).then(function () {
+    updateCurrencyMenu();
+  }).catch(showError);
+}
+
+// Switching Stack value is a view change, not a plan change: it redraws each
+// Projects stack row and stores the new view. The plan file is untouched.
+function setStackValue(value) {
+  if (!isStackValue(value) || value === stackValue) return;
+  stackValue = value;
+  updateStackValueMenu();
+  render();
+  persistView();
+}
+
 // Switching what a block's label names is a view change, not a plan change: the
 // blocks are rebuilt with the new label and the view is stored. The plan file is
 // untouched. The menu's items and the agent tool both take an explicit setting.
@@ -8991,11 +9363,13 @@ function buildOptionsMenu() {
   });
   buildDisclosureRow(paletteControl(activePalette), buildPaletteControl());
   buildDisclosureRow(blockLabelControl(blockLabelSetting), buildBlockLabelControl());
+  buildDisclosureRow(stackValueControl(stackValue), buildStackValueControl());
   optionsMenu.appendChild(buildResetViewItem());
   var archivedItem = items.filter(function (item) { return item.key === "archived"; })[0];
   optionsMenu.appendChild(buildOptionToggle(archivedItem));
   buildDisclosureRow(rangeControl(data && data.range), buildRangeControl());
   buildDisclosureRow(stepControl(data && data.step), buildStepControl());
+  buildDisclosureRow(currencyControl(planCurrency), buildCurrencyControl());
   optionsMenu.appendChild(buildSprintsItem());
   optionsMenu.appendChild(buildHolidaysItem());
   optionsMenu.appendChild(buildTagsItem());
@@ -11491,6 +11865,56 @@ function buildBlockLabelControl() {
   return wrap;
 }
 
+/* The Stack value disclosure: FTE-days or Cost, each a checkable item with the
+ * menu's own tick, directly after Block label in the saved-settings group.
+ * Choosing one redraws the Projects stack and stores the setting. */
+function buildStackValueControl() {
+  var wrap = el("div", "options__disclosure");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Stack value");
+  stackValueItems(stackValue).forEach(function (item) {
+    var btn = el("button", "options__item");
+    btn.type = "button";
+    btn.id = "stack-value-" + item.key;
+    btn.setAttribute("role", "menuitemradio");
+    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.title = reportTip(item.tip, isReport);
+    var tick = el("span", "options__tick");
+    tick.setAttribute("aria-hidden", "true");
+    btn.appendChild(tick);
+    btn.appendChild(document.createTextNode(item.label));
+    btn.addEventListener("click", function () { setStackValue(item.key); });
+    stackValueButtons[item.key] = btn;
+    wrap.appendChild(btn);
+  });
+  return wrap;
+}
+
+/* The Currency disclosure: USD, CHF and EUR, each a checkable item with the
+ * menu's own tick, in the plan settings group. Choosing one relabels amounts in
+ * the plan's Currency; it converts nothing. */
+function buildCurrencyControl() {
+  var wrap = el("div", "options__disclosure");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Currency");
+  currencyItems(planCurrency).forEach(function (item) {
+    var btn = el("button", "options__item");
+    btn.type = "button";
+    btn.id = "currency-" + item.key;
+    btn.setAttribute("role", "menuitemradio");
+    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.title = item.tip;
+    var tick = el("span", "options__tick");
+    tick.setAttribute("aria-hidden", "true");
+    btn.appendChild(tick);
+    btn.appendChild(document.createTextNode(item.label));
+    btn.addEventListener("click", function () { setCurrency(item.key); });
+    currencyButtons[item.key] = btn;
+    wrap.appendChild(btn);
+  });
+  return wrap;
+}
+
 /* The plan period disclosure: one explicit start date and one explicit end
  * date, set together. The fields follow the menu's own item language, and a
  * refused pair is named in the control rather than closing it. */
@@ -11668,6 +12092,8 @@ function openOptions(open) {
     if (filterScopesEl && !filterScopesEl.hidden) openScopes(false);
     updateOptionsMenu();
     updateBlockLabelMenu();
+    updateCurrencyMenu();
+    updateStackValueMenu();
     updateRangeControl();
     updateStepControl();
     updateSprintsItem();

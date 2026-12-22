@@ -32,9 +32,11 @@ const MENU_IDS = [
   "option-palette", "palette-paired", "palette-set3",
   "option-blockLabel", "block-label-project", "block-label-assignment",
   "block-label-both", "block-label-none",
+  "option-stackValue", "stack-value-fte", "stack-value-cost",
   "option-reset-view",
   "option-archived",
   "option-range", "option-step",
+  "option-currency", "currency-USD", "currency-CHF", "currency-EUR",
   "option-sprints", "option-holidays-panel", "option-tags",
   "option-milestones-panel", "option-plan-file", "option-ado"
 ];
@@ -126,6 +128,13 @@ test("Settings names the glyph and menu, and every row wears its tooltip on both
     assert.equal(plan.rows["block-label-assignment"].title, OPTION_TIPS.assignment);
     assert.equal(plan.rows["block-label-both"].title, OPTION_TIPS.both);
     assert.equal(plan.rows["block-label-none"].title, OPTION_TIPS.none);
+    assert.equal(plan.rows["option-stackValue"].title, OPTION_TIPS.stackValue);
+    assert.equal(plan.rows["stack-value-fte"].title, OPTION_TIPS.fte);
+    assert.equal(plan.rows["stack-value-cost"].title, OPTION_TIPS.cost);
+    assert.equal(plan.rows["option-currency"].title, OPTION_TIPS.currency);
+    assert.equal(plan.rows["currency-USD"].title, OPTION_TIPS.USD);
+    assert.equal(plan.rows["currency-CHF"].title, OPTION_TIPS.CHF);
+    assert.equal(plan.rows["currency-EUR"].title, OPTION_TIPS.EUR);
     assert.equal(plan.rows["option-reset-view"].title, OPTION_TIPS["reset-view"]);
     assert.equal(plan.rows["option-archived"].title, OPTION_TIPS.archived);
     assert.equal(plan.rows["option-sprints"].title, OPTION_TIPS.sprints);
@@ -176,6 +185,7 @@ test("Settings names the glyph and menu, and every row wears its tooltip on both
       marker: OPTION_TIPS.marker,
       adoMarks: OPTION_TIPS.adoMarks,
       blockLabel: OPTION_TIPS.blockLabel,
+      stackValue: OPTION_TIPS.stackValue,
       "reset-view": OPTION_TIPS["reset-view"]
     };
     const disabledIds = reportDisabledOptionKeys().map(function (key) { return "option-" + key; });
@@ -188,16 +198,24 @@ test("Settings names the glyph and menu, and every row wears its tooltip on both
       assert.equal(row.title, expected, id + " does not keep its explanation and Plan-page note");
       assert.equal(row.wrapperTitle, expected, id + " wrapper does not surface its disabled tooltip");
     }
-    // The Block label disclosure's own choices are covered by its report note.
+    // The Block label and Stack value disclosures' own choices are covered by
+    // their report notes.
     for (const id of ["block-label-project", "block-label-assignment", "block-label-both", "block-label-none"]) {
       const row = report.rows[id];
       assert.equal(row.title, reportTip(OPTION_TIPS[id.replace("block-label-", "")], true),
         id + " lacks the Plan-page note on a report");
       assert.equal(row.disabled, false, id + " changed its report-disabled state");
     }
+    for (const id of ["stack-value-fte", "stack-value-cost"]) {
+      const row = report.rows[id];
+      assert.equal(row.title, reportTip(OPTION_TIPS[id.replace("stack-value-", "")], true),
+        id + " lacks the Plan-page note on a report");
+      assert.equal(row.disabled, false, id + " changed its report-disabled state");
+    }
     // Every other row is live on a report and keeps its plain tip.
     const liveIds = report.ids.filter(function (id) {
-      return disabledIds.indexOf(id) === -1 && id.indexOf("block-label-") !== 0;
+      return disabledIds.indexOf(id) === -1 && id.indexOf("block-label-") !== 0 &&
+        id.indexOf("stack-value-") !== 0;
     });
     for (const id of liveIds) {
       const row = report.rows[id];

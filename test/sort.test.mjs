@@ -137,7 +137,7 @@ test("the project measures are the earliest start, latest end and FTE-days", () 
   // 3 * 0.2 + 22 * 0.4 + 22 * 0.8 = 27.
   assert.ok(Math.abs(m.pr2.fteDays - 27) < 1e-9, m.pr2.fteDays);
   // A project with no assignment has no dates and no FTE-days.
-  assert.deepEqual(m.pr3, { firstStart: null, lastEnd: null, fteDays: 0 });
+  assert.deepEqual(m.pr3, { firstStart: null, lastEnd: null, fteDays: 0, cost: 0, costRated: false, costUnrated: false });
 });
 
 test("the rail's FTE-days figure reads the same working-day count", () => {

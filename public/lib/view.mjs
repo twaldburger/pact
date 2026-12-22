@@ -30,7 +30,7 @@ import {
 } from "./timeline.mjs";
 import { PALETTE_DEFAULT, isPalette } from "./palette.mjs";
 import { BLOCK_LABEL_DEFAULT, isBlockLabel } from "./label.mjs";
-import { STACK_COLLAPSED_DEFAULT } from "./stack.mjs";
+import { STACK_COLLAPSED_DEFAULT, STACK_VALUE_DEFAULT, normalizeStackValue } from "./stack.mjs";
 import {
   REPORT_VIEW_DEFAULT,
   REPORT_TAG_MEASURE_DEFAULT,
@@ -125,6 +125,10 @@ export const VIEW_DEFAULTS = Object.freeze({
   // or no labels at all. Both is the default.
   blockLabel: BLOCK_LABEL_DEFAULT,
   stackCollapsed: STACK_COLLAPSED_DEFAULT,
+  // What each Projects stack row shows: its whole-plan FTE-days (the default)
+  // or its Cost in the plan's Currency. Remembered independently of the
+  // reports' Measures, and Reset view returns it to FTE-days.
+  stackValue: STACK_VALUE_DEFAULT,
   // Each list sorts by Name ascending unless someone chooses another order or
   // explicitly keeps the plan's own order.
   sort: Object.freeze({
@@ -165,6 +169,7 @@ export const VIEW_KEYS = Object.freeze([
   "palette",
   "blockLabel",
   "stackCollapsed",
+  "stackValue",
   "sort",
   "adoStackRanks"
 ]);
@@ -291,6 +296,7 @@ export function normalizeView(raw) {
     palette: isPalette(source.palette) ? source.palette : VIEW_DEFAULTS.palette,
     blockLabel: isBlockLabel(source.blockLabel) ? source.blockLabel : VIEW_DEFAULTS.blockLabel,
     stackCollapsed: booleanOr(source.stackCollapsed, VIEW_DEFAULTS.stackCollapsed),
+    stackValue: normalizeStackValue(source.stackValue),
     sort: {
       projects: storedSort(source, "projects"),
       people: storedSort(source, "people")

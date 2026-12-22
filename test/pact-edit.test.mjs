@@ -167,7 +167,7 @@ test("the Person diff is the default, and the plan file is not touched", async (
   assert.match(result.stdout, /Edit Person Anna Meier/);
   assert.match(result.stdout, /Availability {2}100% {2}-> {2}80%/);
   assert.match(result.stdout, /Nov 2026: 20\.0 FTE-days offered {2}-> {2}16\.0 FTE-days {2}\(of 20 working days\)/);
-  assert.match(result.stdout, /Everything else stays: Name Anna Meier, Location Berlin, Note -, Tags lead, skill:backend\./);
+  assert.match(result.stdout, /Everything else stays: Name Anna Meier, Location Berlin, Daily rate none, Note -, Tags lead, skill:backend\./);
   assert.match(result.stdout, /Nothing written\. Re-run with --apply\./);
 
   assert.deepEqual(started.bytes(), before, "the default must not write");
@@ -541,7 +541,7 @@ test("person edit and project edit state what they need, and refuse what is not 
   const noFields = await editPerson(started.planPath, []);
   assert.equal(noFields.status, 2);
   assert.match(noFields.stderr,
-    /person edit needs at least one of --name, --location, --availability, --note, --tag, --untag/);
+    /person edit needs at least one of --name, --location, --availability, --rate, --note, --tag, --untag/);
 
   const noProjectFields = await editProject(started.planPath, []);
   assert.equal(noProjectFields.status, 2);
@@ -698,7 +698,7 @@ test("an edit changes fields, and nothing here deletes", async () => {
 test("the help says what an edit does, and keeps the boundary true", async () => {
   const help = await cli(["--help"]);
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /Twenty-one commands change a plan/);
+  assert.match(help.stdout, /Twenty-two commands change a plan/);
   assert.match(help.stdout, /person edit <name>/);
   assert.match(help.stdout, /project edit <name>/);
   assert.match(help.stdout, /Editing a Person or a Project/);

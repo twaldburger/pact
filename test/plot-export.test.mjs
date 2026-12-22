@@ -77,6 +77,14 @@ test("a By tag plot title names its level, measure and key in the settled wordin
     report: "by-tag", level: "people", measure: "fte", key: "function",
     zoom: "month", range: RANGE_2027
   }).title, "People FTE-days by function tags");
+  assert.equal(plotExportWording({
+    report: "by-tag", level: "projects", measure: "cost", key: "api",
+    zoom: "month", range: RANGE_2027
+  }).title, "Project cost by API tags");
+  assert.equal(plotExportWording({
+    report: "by-tag", level: "people", measure: "cost", key: "team",
+    zoom: "month", range: RANGE_2027
+  }).title, "People cost by team tags");
 });
 
 test("a no-key By tag plot falls back to by tag and other keys stay as stored", () => {
@@ -116,6 +124,13 @@ test("axis labels and period follow the measure, the report zoom and the plan pe
   }).xLabel, "Sprint");
   assert.equal(plotMeasureAxisLabel("allocation"), "Allocation");
   assert.equal(plotMeasureAxisLabel("fte"), "FTE-days");
+  assert.equal(plotMeasureAxisLabel("cost"), "Cost");
+  const cost = plotExportWording({
+    report: "by-tag", level: "projects", measure: "cost", key: "api",
+    zoom: "month", range: RANGE_2027
+  });
+  assert.equal(cost.yLabel, "Cost");
+  assert.equal(cost.fileName, "pact-project-cost-by-api-tags.png");
   assert.equal(plotExportWording({
     report: "by-tag", level: "projects", measure: "fte", key: "api",
     zoom: "month", range: { start: "2027-02-01", end: "2027-02-28" }
@@ -141,6 +156,11 @@ test("By project uses its report heading and measure, and Utilisation uses its o
   });
   assert.equal(projectFte.title, "FTE-days by project");
   assert.equal(projectFte.yLabel, "FTE-days");
+  const projectCost = plotExportWording({
+    report: "by-project", measure: "cost", zoom: "month", range: RANGE_2027
+  });
+  assert.equal(projectCost.title, "Cost by project");
+  assert.equal(projectCost.yLabel, "Cost");
 
   const utilisation = plotExportWording({
     report: "allocation", zoom: "month", range: RANGE_2027

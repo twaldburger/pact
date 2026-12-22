@@ -47,6 +47,7 @@ test("the defaults are exactly what the app shipped with", () => {
     palette: "paired",
     blockLabel: "both",
     stackCollapsed: false,
+    stackValue: "fte",
     sort: {
       projects: { key: "name", direction: "asc" },
       people: { key: "name", direction: "asc" }
@@ -63,7 +64,7 @@ test("the defaults are exactly what the app shipped with", () => {
   // The by-tag view opens on its table and FTE-days measure.
   assert.equal(VIEW_DEFAULTS.reportTagMeasure, REPORT_TAG_MEASURE_DEFAULT);
   assert.equal(REPORT_TAG_MEASURE_DEFAULT, "fte");
-  assert.deepEqual([...REPORT_TAG_MEASURES], ["fte", "allocation"]);
+  assert.deepEqual([...REPORT_TAG_MEASURES], ["fte", "allocation", "cost"]);
   assert.equal(VIEW_DEFAULTS.reportTagMode, REPORT_TAG_MODE_DEFAULT);
   assert.equal(REPORT_TAG_MODE_DEFAULT, "table");
   assert.deepEqual([...REPORT_TAG_MODES], ["table", "area"]);
@@ -74,14 +75,14 @@ test("the defaults are exactly what the app shipped with", () => {
   // The By project view has its own measure and mode, defaulting the same way.
   assert.equal(VIEW_DEFAULTS.reportProjectMeasure, REPORT_PROJECT_MEASURE_DEFAULT);
   assert.equal(REPORT_PROJECT_MEASURE_DEFAULT, "fte");
-  assert.deepEqual([...REPORT_PROJECT_MEASURES], ["fte", "allocation"]);
+  assert.deepEqual([...REPORT_PROJECT_MEASURES], ["fte", "allocation", "cost"]);
   assert.equal(VIEW_DEFAULTS.reportProjectMode, REPORT_PROJECT_MODE_DEFAULT);
   assert.equal(REPORT_PROJECT_MODE_DEFAULT, "table");
   assert.deepEqual([...REPORT_PROJECT_MODES], ["table", "area"]);
   // By person has its own measure, with no display mode of its own.
   assert.equal(VIEW_DEFAULTS.reportPersonMeasure, REPORT_PERSON_MEASURE_DEFAULT);
   assert.equal(REPORT_PERSON_MEASURE_DEFAULT, "fte");
-  assert.deepEqual([...REPORT_PERSON_MEASURES], ["fte", "allocation"]);
+  assert.deepEqual([...REPORT_PERSON_MEASURES], ["fte", "allocation", "cost"]);
   assert.equal("reportPersonMode" in VIEW_DEFAULTS, false);
   // The Tag catalog opens on By tag.
   assert.equal(VIEW_DEFAULTS.reportCatalogMode, REPORT_CATALOG_MODE_DEFAULT);
@@ -128,6 +129,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       palette: "paired",
       blockLabel: "both",
       stackCollapsed: false,
+      stackValue: "fte",
       sort: {
         projects: { key: "name", direction: "asc" },
         people: { key: "name", direction: "asc" }
@@ -179,6 +181,7 @@ test("every key survives a normalise at a non-default value", () => {
     palette: "set3",
     blockLabel: "assignment",
     stackCollapsed: true,
+    stackValue: "cost",
     sort: {
       projects: { key: "fte", direction: ASCENDING },
       people: { key: "free", direction: ASCENDING }
@@ -189,7 +192,7 @@ test("every key survives a normalise at a non-default value", () => {
 });
 
 test("the by-tag measure round-trips, and an unknown value falls back to FTE-days", () => {
-  ["fte", "allocation"].forEach((measure) => {
+  ["fte", "allocation", "cost"].forEach((measure) => {
     assert.equal(normalizeView({ reportTagMeasure: measure }).reportTagMeasure, measure);
   });
   ["percent", "", null, 0, "ALLOCATION"].forEach((bad) => {
@@ -208,7 +211,7 @@ test("a stored old allocation-by-tag view opens the By tag page in Allocation me
 });
 
 test("the By project measure round-trips, and an unknown value falls back to FTE-days", () => {
-  ["fte", "allocation"].forEach((measure) => {
+  ["fte", "allocation", "cost"].forEach((measure) => {
     assert.equal(normalizeView({ reportProjectMeasure: measure }).reportProjectMeasure, measure);
   });
   ["percent", "", null, 0, "ALLOCATION"].forEach((bad) => {
@@ -237,7 +240,7 @@ test("a stored old allocation-by-project view opens By project in Allocation mea
 });
 
 test("the By person measure round-trips, and an unknown value falls back to FTE-days", () => {
-  ["fte", "allocation"].forEach((measure) => {
+  ["fte", "allocation", "cost"].forEach((measure) => {
     assert.equal(normalizeView({ reportPersonMeasure: measure }).reportPersonMeasure, measure);
   });
   ["percent", "", null, 0, "ALLOCATION"].forEach((bad) => {
@@ -466,6 +469,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     palette: "paired",
     blockLabel: "both",
     stackCollapsed: false,
+    stackValue: "fte",
     sort: {
       projects: { key: "name", direction: "asc" },
       people: null

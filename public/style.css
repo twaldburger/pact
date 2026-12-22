@@ -1079,6 +1079,14 @@ h1, h2, h3, p { margin: 0; }
    selector is what lets the figures outrank it and hold their right edge. */
 .report-table .report-table__num { text-align: right; }
 
+/* A Cost figure: the row's whole Currency amount, with the quiet partial mark
+   and the signal ink when only part of the row's work is rated. A row with no
+   rated work reads No rate in the soft ink instead. */
+.report-table .cost-partial { color: var(--signal); }
+.report-table .cost-no-rate { color: var(--ink-soft); }
+.cost-figure { font-variant-numeric: tabular-nums; }
+.partial-mark { margin-left: 2px; font-weight: var(--fw-title); }
+
 .report-table__name {
   position: sticky;
   left: 0;
@@ -2112,6 +2120,9 @@ h1, h2, h3, p { margin: 0; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.stack__fte.cost-no-rate { color: var(--ink-soft); }
+.stack__fte.cost-partial { color: var(--signal); }
 
 /* Archived entries ---------------------------------------------------------- */
 
@@ -3396,6 +3407,28 @@ down to the last row and no further. */
 .form__row > span {
   font-size: var(--fs-data);
   color: var(--ink-soft);
+}
+
+/* A Person's Daily rate: a compact four-digit field with the plan's Currency
+   code beside it, so the number and its unit read as one value. */
+.rate-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.form .rate-field input {
+  width: 5rem;
+  max-width: 5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rate-field__suffix {
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  color: var(--ink-soft);
+  letter-spacing: 0.02em;
 }
 
 .form input,
