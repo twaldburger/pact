@@ -2338,8 +2338,8 @@ both measures, and `By person report`'s `Of offer` is the person's FTE-days
 against the
 FTE-days they offer over the period.
 
-- `By project report` - one merged report for the plan's project matrix, with
-  the rail entry named `By project report` and the report heading naming the
+- `By project` - one merged report for the plan's project matrix, with
+  the rail entry named `By project` and the report heading naming the
   active Measure: `FTE-days by project` or `Allocation by project`. Its compact
   Measure control (`FTE-days` / `Allocation`) sits beside its Display control
   (`Table` / `Area`) in one group of report controls at the top-right of the
@@ -2397,10 +2397,10 @@ FTE-days they offer over the period.
   and readout name only matching Projects and state the matching total. Stacked
   is the only Area layout - there are no per-project small multiples and no
   layout switch. A
-  stored old `allocation-by-project` selection opens `By project report` in
+  stored old `allocation-by-project` selection opens the By project report in
   `Allocation` Measure.
-- `By person report` - one merged, Table-only report for the plan's People, with
-  the rail entry named `By person report` and the report heading naming the
+- `By person` - one merged, Table-only report for the plan's People, with
+  the rail entry named `By person` and the report heading naming the
   active Measure: `FTE-days by person` or `Allocation by person`. Its own compact
   Measure control (`FTE-days` /
   `Allocation`) sits at the top-right of the report header,
@@ -2409,7 +2409,7 @@ FTE-days they offer over the period.
   and Tags chooser takes its own full-width row below the header. Its Measure is
   its own report setting stored in the config, independent of `By project
   report`'s and `By tag report`'s and defaulting to `FTE-days`; a stored old
-  `allocation-by-person` selection opens `By person report` in `Allocation`
+  `allocation-by-person` selection opens the By person report in `Allocation`
   Measure. `By person report` is Table-only:
   it draws no Display control and no Area chart. Both measures draw the
   same compact
@@ -2440,8 +2440,8 @@ FTE-days they offer over the period.
   matching offered FTE-days per bucket (a no-offer bucket a dash). Individual
   Allocation rows keep their own-offer denominator and `Of offer` repeats each
   row's own-offer share.
-- `By tag report` - one merged report for the plan's tag split, with the rail
-  entry named `By tag report` and the report heading naming the active Measure:
+- `By tag` - one merged report for the plan's tag split, with the rail
+  entry named `By tag` and the report heading naming the active Measure:
   `FTE-days by tag` or `Allocation by tag`. Its compact Measure control
   (`FTE-days` / `Allocation`) sits beside its Display control (`Table` / `Area`)
   in one group of report controls at the
@@ -2472,9 +2472,9 @@ FTE-days they offer over the period.
   chart's friendly ceiling applied to the share maximum, values past 100% stay
   unclipped, and a no-capacity bucket draws zero-height shares whose readout
   says `no capacity` rather than 0%.
-- `Allocation against capacity report` - the chart, one capacity band with the
+- `Allocation against capacity` - the chart, one capacity band with the
   allocation line riding under it, described below.
-- `Tag catalog report` - the first report that is not a time series, with a
+- `Tag catalog` - the first report that is not a time series, with a
   compact Rows control (`By tag` / `By record`) at the top-right of the report
   header, top-aligned with the title and right-aligned with the content edge,
   using the same report control group as the merged reports. `By tag` stays the
@@ -2526,9 +2526,9 @@ FTE-days they offer over the period.
   listed tag's counts. Both Rows have a defined subtitle, and both carry the
   absences note (`Absences are left out.`). The report has no period and draws no
   bucket columns.
-- `Tag matrix report` - the second report with no period, a matrix of who or what
+- `Tag matrix` - the second report with no period, a matrix of who or what
   carries what at whichever Level is active. The rail entry is named
-  `Tag matrix report`; the heading names the active Level - `Tags by person`,
+  `Tag matrix`; the heading names the active Level - `Tags by person`,
   `Tags by project` or `Tags by assignment` - and a compact Level control
   (`People` /
   `Projects` / `Assignments`) sits at the top-right of the report
@@ -2807,7 +2807,7 @@ the top bar. On the report they set the report's level, not the grid's.
 
 ## The chart and its ruler
 
-`Allocation against capacity report` is one chart: the capacity the plan offers, as a
+`Allocation against capacity` is one chart: the capacity the plan offers, as a
 quiet band whose solid top edge is the roof, and what is allocated, as a line
 riding under it. Its vertical scale stops at the smallest friendly step above
 the largest value - whole multiples such as 1, 1.25, 1.5, 2 and 2.5 times a power
@@ -2944,5 +2944,5 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Focused `Allocation against capacity report` chart, or a focused `By project report` or `By tag report` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
+| Focused `Allocation against capacity` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |

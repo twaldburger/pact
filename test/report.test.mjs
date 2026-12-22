@@ -17,6 +17,7 @@ import {
   viewFromAttribute
 } from "../public/lib/topbar.mjs";
 import { reportDisabledOptionKeys } from "../public/lib/options.mjs";
+import { REPORT_VIEWS } from "../public/lib/report-views.mjs";
 import {
   reportBucketLabel,
   serializeFilterHandoff,
@@ -145,6 +146,14 @@ test("the report mounts the same rail as the plan, headed Reports and holding re
   assert.match(report, /<h1 class="stack__title">Reports<\/h1>/);
   assert.match(report, /aria-label="Collapse Reports" title="Collapse Reports"/);
   assert.match(index, /<aside class="stack" id="stack" aria-label="Projects">/);
+});
+
+test("the Reports heading stays while no rail entry repeats the word report", () => {
+  const report = fs.readFileSync(path.join(PUBLIC, "report.html"), "utf8");
+  assert.match(report, /<h1 class="stack__title">Reports<\/h1>/);
+  REPORT_VIEWS.forEach((entry) => {
+    assert.doesNotMatch(entry.label, /\breport\b/i, entry.label);
+  });
 });
 
 test("the report's board is the plan's: two tracks, and one collapsed rule for both", () => {

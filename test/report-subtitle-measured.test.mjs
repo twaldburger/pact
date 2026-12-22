@@ -170,17 +170,17 @@ async function noteLayout(browser) {
 }
 
 const SINGLE_VIEWS = [
-  ["Allocation against capacity report", "Allocation against capacity report", ".report-chartcard"],
-  ["Tag catalog report", "Tag catalog report", ".report-tablewrap"],
-  ["Tag matrix report", "Tags by person", ".report__note"]
+  ["Allocation against capacity", "Allocation against capacity", ".report-chartcard"],
+  ["Tag catalog", "Tag catalog", ".report-tablewrap"],
+  ["Tag matrix", "Tags by person", ".report__note"]
 ];
 
 const MERGED_VIEWS = [
-  { label: "By project report", slug: "by project", modes: ["table", "area"],
+  { label: "By project", slug: "by project", modes: ["table", "area"],
     content: { table: ".report-projecttable", area: ".report-area" } },
-  { label: "By person report", slug: "by person", modes: ["table"],
+  { label: "By person", slug: "by person", modes: ["table"],
     content: { table: ".report-persontable" } },
-  { label: "By tag report", slug: "by tag", modes: ["table", "area"],
+  { label: "By tag", slug: "by tag", modes: ["table", "area"],
     content: { table: ".report-tagcards", area: ".report-areagrid .report-area" } }
 ];
 
@@ -261,7 +261,7 @@ test("report subtitles reserve two rows and keep content still across toggles", 
         });
       }
 
-      await clickNav(browser, "By tag report");
+      await clickNav(browser, "By tag");
       await until(browser, "!!document.querySelector('.report__note')", "the absences note never drew");
       const note = await noteLayout(browser);
       assert.ok(note, "the absences note is missing");

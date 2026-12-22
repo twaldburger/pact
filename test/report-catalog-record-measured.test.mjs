@@ -211,7 +211,7 @@ test("the Tag catalog toggle defaults to By tag, persists, and keeps counts unch
   try {
     await openApp(browser, app.base, 1400, 900, ".report-table--catalog", "/report.html");
     const tagMode = await readCatalog(browser);
-    assert.equal(tagMode.heading, "Tag catalog report");
+    assert.equal(tagMode.heading, "Tag catalog");
     assert.deepEqual(tagMode.toggles.map((t) => [t.text, t.pressed]), [
       ["By tag", "true"], ["By record", "false"]
     ]);

@@ -143,16 +143,16 @@ async function settleChipsOn(browser) {
 }
 
 const CASES = [
-  { label: "By project report", nav: "By project report", wait: ".report-projectcard", content: ".report-projecttable" },
-  { label: "By person report", nav: "By person report", wait: ".report-persontable", content: ".report-persontable" },
-  { label: "By tag report", nav: "By tag report", wait: ".report-tagcards", content: ".report-tagcards" },
-  { label: "Tag catalog report By tag", nav: "Tag catalog report", wait: ".report-table--catalog", content: ".report-table--catalog" },
-  { label: "Tag catalog report By record", nav: "Tag catalog report", wait: ".report-recordcards", content: ".report-recordcards",
+  { label: "By project", nav: "By project", wait: ".report-projectcard", content: ".report-projecttable" },
+  { label: "By person", nav: "By person", wait: ".report-persontable", content: ".report-persontable" },
+  { label: "By tag", nav: "By tag", wait: ".report-tagcards", content: ".report-tagcards" },
+  { label: "Tag catalog By tag", nav: "Tag catalog", wait: ".report-table--catalog", content: ".report-table--catalog" },
+  { label: "Tag catalog By record", nav: "Tag catalog", wait: ".report-recordcards", content: ".report-recordcards",
     before: '.report-mode__btn[data-catalog-mode="record"]' },
-  { label: "Tag matrix report People", nav: "Tag matrix report", wait: ".report-table--coverage", content: ".report-table--coverage" },
-  { label: "Tag matrix report Projects", nav: "Tag matrix report", wait: ".report-table--coverage", content: ".report-table--coverage",
+  { label: "Tag matrix People", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage" },
+  { label: "Tag matrix Projects", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage",
     before: '.report-mode__btn[data-matrix-level="projects"]' },
-  { label: "Tag matrix report Assignments", nav: "Tag matrix report", wait: ".report-table--coverage", content: ".report-table--coverage",
+  { label: "Tag matrix Assignments", nav: "Tag matrix", wait: ".report-table--coverage", content: ".report-table--coverage",
     before: '.report-mode__btn[data-matrix-level="assignments"]' }
 ];
 
