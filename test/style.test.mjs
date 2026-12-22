@@ -730,39 +730,50 @@ const CHART_ALLOC = STYLE.match(/(^|\n)\.report-chart__alloc\s*\{([^}]*)\}/);
 const CHART_RULE = STYLE.match(/\.report-chart__rule\s*\{([^}]*)\}/);
 const CHART_BOX = STYLE.match(/\.report-chart__readout-box\s*\{([^}]*)\}/);
 const CHART_WORDS = STYLE.match(/\.report-chart__readout-text\s*\{([^}]*)\}/);
+const CHART_ALLOC_BAND = STYLE.match(/(^|\n)\.report-chart__alloc-band\s*\{([^}]*)\}/);
+const CHART_OVER = STYLE.match(/(^|\n)\.report-chart__over\s*\{([^}]*)\}/);
+const CHART_HATCH_FILL = STYLE.match(/(^|\n)\.report-chart__hatch-fill\s*\{([^}]*)\}/);
+const CHART_HATCH_LINE = STYLE.match(/(^|\n)\.report-chart__hatch-line\s*\{([^}]*)\}/);
 const CHART_HIDDEN = STYLE.match(/\.report-chart__rule,\s*\.report-chart__readout\s*\{([^}]*)\}/);
 const CHART_SHOWN = STYLE.match(
   /\.report-chart\.is-reading \.report-chart__rule,\s*\.report-chart\.is-reading \.report-chart__readout\s*\{([^}]*)\}/
 );
 const CHART_FOCUS = STYLE.match(/\.report-chart:focus-visible\s*\{([^}]*)\}/);
 const CHART_LIVE = STYLE.match(/\.report-chart__live\s*\{([^}]*)\}/);
-const LEGEND_BAND = STYLE.match(/\.report-legend__swatch--band\s*\{([^}]*)\}/);
+const LEGEND_INK = STYLE.match(/\.report-area__swatch--ink\s*\{([^}]*)\}/);
+const LEGEND_BAND = STYLE.match(/\.report-area__swatch--band\s*\{([^}]*)\}/);
 
-test("the capacity is a band under a solid edge, and no dash remains", () => {
+test("capacity is a quiet roof band, allocation a line over a soft area, and over-allocation a signal hatch", () => {
   assert.ok(CHART_BAND, "the capacity band has no rule");
   assert.ok(CHART_CAP, "the capacity edge has no rule");
   assert.ok(CHART_ALLOC, "the allocation line has no rule");
-  // The dashed mark the owner called an accident is gone from the chart: no
-  // stroke anywhere is dashed, and the capacity carries no dot markers of its
-  // own any more. (Other marks in the app keep their own dashes - a part day's
-  // edge, a hollow drop target - so only the chart's rules are read here.)
+  assert.ok(CHART_ALLOC_BAND, "the allocation's soft area has no rule");
+  assert.ok(CHART_OVER, "the over-allocation mark has no rule");
+  assert.ok(CHART_HATCH_FILL && CHART_HATCH_LINE, "the over-allocation hatch has no rule");
+  // No dashed stroke remains and neither series carries dot markers: the chart
+  // speaks in the area-chart language rather than the old line chart's.
   assert.equal(/stroke-dasharray/.test(STYLE), false, "a dashed stroke remains");
-  [CHART_BAND[1], CHART_CAP[2], CHART_ALLOC[2]].forEach((rule) => {
+  [CHART_BAND[1], CHART_CAP[2], CHART_ALLOC[2], CHART_ALLOC_BAND[2]].forEach((rule) => {
     assert.doesNotMatch(rule, /dash/, "a chart mark is still dashed");
   });
-  assert.equal(/report-chart__dot-cap/.test(STYLE), false, "the capacity still has dot markers");
-  // The band is a fill and its edge a solid stroke of the capacity's own colour.
+  assert.equal(/report-chart__dot-(cap|alloc)/.test(STYLE), false, "a chart series still has dot markers");
+  // The capacity is the quiet roof: a neutral band under a soft solid edge.
   assert.equal(declaration(CHART_BAND[1], "fill"), "var(--off)");
   assert.equal(declaration(CHART_CAP[2], "fill"), "none");
-  assert.equal(declaration(CHART_CAP[2], "stroke"), "var(--signal)");
+  assert.equal(declaration(CHART_CAP[2], "stroke"), "var(--ink-soft)");
   assert.equal(declaration(CHART_CAP[2], "stroke-linejoin"), "round");
-  // The allocation is a solid line over it, at the heavier weight: the roof is
-  // there to be seen, the line is there to be read.
+  // The allocation is a clear line at the heavier weight over a soft ink area.
   assert.equal(declaration(CHART_ALLOC[2], "stroke"), "var(--ink)");
+  assert.match(CHART_ALLOC_BAND[2], /^\s*fill:\s*color-mix\(in srgb, var\(--ink\) 10%, transparent\);\s*$/);
   const capWidth = Number(declaration(CHART_CAP[2], "stroke-width"));
   const allocWidth = Number(declaration(CHART_ALLOC[2], "stroke-width"));
   assert.ok(capWidth > 0 && capWidth < allocWidth,
     "the capacity edge is " + capWidth + " and the allocation line " + allocWidth);
+  // Anything past the roof wears the signal treatment: a hatch of signal lines
+  // over a soft signal wash.
+  assert.equal(declaration(CHART_OVER[2], "stroke"), "var(--signal)");
+  assert.equal(declaration(CHART_HATCH_FILL[2], "fill"), "var(--signal)");
+  assert.equal(declaration(CHART_HATCH_LINE[2], "stroke"), "var(--signal)");
 });
 
 test("the band's one fixed neutral is the same under both palette schemes", () => {
@@ -785,8 +796,8 @@ test("the band is quiet on the paper and costs the ink nothing", () => {
   const off = tokenHex("--off");
   const signal = tokenHex("--signal");
   assert.equal(declaration(CHART_BAND[1], "fill"), "var(--off)");
-  // The allocation's ink - the line and its dots - reads at the same strength
-  // on the band as on the paper: nothing is lost to the fill.
+  // The allocation's ink - the line and its soft area - reads at the same
+  // strength on the band as on the paper: nothing is lost to the fill.
   assert.ok(contrast(ink, off) >= 4.5,
     "the allocation's ink reads at " + contrast(ink, off).toFixed(2) + " on the band");
   assert.ok(contrast(ink, off) >= contrast(ink, canvas) * 0.9,
@@ -795,9 +806,12 @@ test("the band is quiet on the paper and costs the ink nothing", () => {
   // as background, so the eye lands on the line.
   const step = contrast(off, canvas);
   assert.ok(step >= 1.05 && step <= 1.25, "the band's step is " + step.toFixed(3));
-  // Its own edge is legible over that fill.
+  // Its own quiet edge is legible over that fill, and the signal the
+  // over-allocation hatch uses reads over it too.
+  assert.ok(contrast(tokenHex("--ink-soft"), off) >= 3,
+    "the capacity's edge reads at " + contrast(tokenHex("--ink-soft"), off).toFixed(2) + " on its band");
   assert.ok(contrast(signal, off) >= 3,
-    "the capacity's edge reads at " + contrast(signal, off).toFixed(2) + " on its band");
+    "the over-allocation hatch reads at " + contrast(signal, off).toFixed(2) + " on its band");
 });
 
 test("the ruler and its readout are put away until the chart is read", () => {
@@ -829,10 +843,12 @@ test("the chart's focus is drawn, and its readout is announced off screen", () =
   assert.equal(declaration(CHART_LIVE[1], "clip-path"), "inset(50%)");
 });
 
-test("the legend's capacity swatch draws the band, not a dash", () => {
+test("the legend's allocation and capacity swatches draw the line and the quiet band, not a dash", () => {
+  assert.ok(LEGEND_INK, "the allocation swatch has no rule");
   assert.ok(LEGEND_BAND, "the capacity swatch has no rule");
+  assert.equal(declaration(LEGEND_INK[1], "background"), "var(--ink)");
   assert.equal(declaration(LEGEND_BAND[1], "background"), "var(--off)");
-  assert.equal(declaration(LEGEND_BAND[1], "border-top"), "1.5px solid var(--signal)");
+  assert.equal(declaration(LEGEND_BAND[1], "border-top"), "1.5px solid var(--ink-soft)");
   assert.doesNotMatch(LEGEND_BAND[1], /dash/);
 });
 

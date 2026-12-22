@@ -2574,3 +2574,184 @@ test("a plan with no People tags keeps every Person including untagged ones", ()
   assert.deepEqual(f.personFilter, { active: false, state: "all", offered: 0, selected: 0, matching: 4 });
   assert.deepEqual(f.byPerson.rows.map((r) => r.id), ["anna", "ben", "cleo", "dana"]);
 });
+
+/* --- Allocation against capacity: matching People, headline stats and over -- */
+
+/*
+ * January 2026 at Month zoom: 22 weekdays. Anna offers 22 days and is on Solar
+ * at 100% (22 days); Ben offers 11 (half time) and is on Solar at 100% (22
+ * days, so he is over his own offer); Cleo offers 22 less five days of absence
+ * (17) and has no work. The whole plan offers 50 FTE-days, allocates 44 and has
+ * 6 free, for 88% utilisation.
+ *
+ * People tags: Anna team:Core:60 and skill:Python:40, Ben team:Ops and
+ * skill:Python, Cleo untagged. The weights are ignored by the People-tag
+ * allow-list.
+ */
+function capacityFilterFixture() {
+  return {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [
+      { id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: ["team:Core:60", "skill:Python:40"] },
+      { id: "ben", name: "Ben", availability: 50, location: "Berlin", tags: ["team:Ops", "skill:Python"] },
+      { id: "cleo", name: "Cleo", availability: 100, location: "Berlin", tags: [] }
+    ],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: [] },
+      { id: "leave", name: "Annual Leave", colour: 4, absence: true, tags: [] }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a2", projectId: "solar", personId: "ben", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a3", projectId: "leave", personId: "cleo", start: "2026-01-08", end: "2026-01-14", share: 100, tags: [] }
+    ]
+  };
+}
+
+test("Allocation against capacity follows the People tags for allocation, capacity and stats", () => {
+  const plan = capacityFilterFixture();
+  const f = report(plan);
+  // Every offered People tag selected shows every Person, untagged Cleo
+  // included, and no filter is active.
+  assert.deepEqual(tagChoices(plan, ["people"]), ["skill:Python", "team:Core", "team:Ops"]);
+  assert.equal(f.allocationChart.filter.offered, 3);
+  assert.equal(f.allocationChart.filter.active, false);
+  assert.equal(f.allocationChart.filter.state, "all");
+  assert.equal(f.allocationChart.filter.matching, 3);
+  assert.equal(f.allocationChart.buckets.length, 1);
+  const all = f.allocationChart.buckets[0];
+  near(all.alloc, 44);
+  near(all.capacity, 50);
+  near(all.share, 44 / 50);
+  near(all.headroom, 6);
+  assert.equal(all.over, false);
+  const stats = f.allocationChart.stats;
+  near(stats.allocated, 44);
+  near(stats.offered, 50);
+  near(stats.utilisation, 44 / 50);
+  near(stats.headroom, 6);
+  assert.equal(stats.over, false);
+  // Absences are out of both sides: Cleo's five working days off make her
+  // offer 17, not 22, and her absence assignment contributes nothing.
+  const cleo = f.byPerson.rows.find((r) => r.id === "cleo");
+  near(cleo.offered, 17);
+  near(cleo.total, 0);
+  // The plan-wide chart the command line reads is unchanged by the report's
+  // People-tag choice.
+  near(f.chart[0].capacity, 50);
+  near(f.chart[0].alloc, 44);
+
+  // Only skill:Python selected matches Anna and Ben: their 33 offered days and
+  // their 44 allocated days are over capacity, and the stats say so.
+  plan.tagSplit = { off: ["team:Core", "team:Ops"] };
+  const python = report(plan);
+  assert.deepEqual(python.allocationChart.filter, {
+    active: true, state: "filtered", offered: 3, selected: 1, matching: 2
+  });
+  const bucket = python.allocationChart.buckets[0];
+  near(bucket.alloc, 44);
+  near(bucket.capacity, 33);
+  near(bucket.share, 44 / 33);
+  near(bucket.headroom, -11);
+  assert.equal(bucket.over, true);
+  near(python.allocationChart.stats.allocated, 44);
+  near(python.allocationChart.stats.offered, 33);
+  near(python.allocationChart.stats.utilisation, 44 / 33);
+  near(python.allocationChart.stats.headroom, -11);
+  assert.equal(python.allocationChart.stats.over, true);
+  // The same stored choice narrows By person to the same People.
+  assert.deepEqual(python.byPerson.rows.map((r) => r.name), ["Anna", "Ben"]);
+  near(python.byPerson.total.offered, 33);
+  near(python.byPerson.total.total, 44);
+
+  // A weighted tag identity still matches the whole Person with the weights
+  // ignored: team:Core alone matches Anna on her 22 offered and 22 allocated.
+  plan.tagSplit = { off: ["skill:Python", "team:Ops"] };
+  const core = report(plan);
+  assert.equal(core.allocationChart.filter.state, "filtered");
+  assert.equal(core.allocationChart.filter.matching, 1);
+  near(core.allocationChart.buckets[0].alloc, 22);
+  near(core.allocationChart.buckets[0].capacity, 22);
+  near(core.allocationChart.buckets[0].share, 1);
+  near(core.allocationChart.buckets[0].headroom, 0);
+  assert.equal(core.allocationChart.buckets[0].over, false);
+});
+
+test("Allocation against capacity clears when nothing is ticked, nothing matches, or no People tags exist", () => {
+  const plan = capacityFilterFixture();
+  // Nothing ticked: offered tags stay offered, selected is empty, no Person is
+  // matched and nothing is divided.
+  plan.tagSplit = { off: ["skill:Python", "team:Core", "team:Ops"] };
+  const none = report(plan);
+  assert.equal(none.allocationChart.filter.offered, 3);
+  assert.equal(none.allocationChart.filter.state, "none-selected");
+  assert.equal(none.allocationChart.filter.active, true);
+  assert.equal(none.allocationChart.filter.selected, 0);
+  assert.equal(none.allocationChart.filter.matching, 0);
+  near(none.allocationChart.buckets[0].alloc, 0);
+  near(none.allocationChart.buckets[0].capacity, 0);
+  assert.equal(none.allocationChart.buckets[0].share, null);
+  assert.equal(none.allocationChart.stats.utilisation, null);
+  near(none.allocationChart.stats.headroom, 0);
+  assert.equal(none.allocationChart.buckets[0].over, false);
+
+  // skill:Python selected, but the Filter leaves only untagged Cleo: no match.
+  plan.tagSplit = { off: ["team:Core", "team:Ops"] };
+  const view = wholeView(plan);
+  view.people = plan.people.filter((p) => p.id === "cleo");
+  const gone = report(plan, view);
+  assert.equal(gone.allocationChart.filter.state, "no-matches");
+  assert.equal(gone.allocationChart.filter.matching, 0);
+  assert.equal(gone.allocationChart.stats.utilisation, null);
+  assert.deepEqual(gone.allocationChart.buckets.map((b) => [b.alloc, b.capacity, b.share, b.over]), [[0, 0, null, false]]);
+
+  // A plan whose People carry no tags still has all People in the model; the
+  // view reads the offered count of zero and draws its no-tags empty state.
+  const untagged = capacityFilterFixture();
+  untagged.people = untagged.people.map((p) => Object.assign({}, p, { tags: [] }));
+  const bare = report(untagged);
+  assert.equal(bare.allocationChart.filter.offered, 0);
+  assert.equal(bare.allocationChart.filter.active, false);
+  assert.equal(bare.allocationChart.filter.state, "all");
+  assert.equal(bare.allocationChart.filter.matching, 3);
+  near(bare.allocationChart.stats.offered, 50);
+  near(bare.allocationChart.stats.allocated, 44);
+});
+
+test("Allocation against capacity respects the report Filter and absence exclusions", () => {
+  const plan = capacityFilterFixture();
+  // A filtered view without Ben: Anna's offer is 22 and her allocation 22, so
+  // the matching reading is full capacity with no over-allocation.
+  const view = wholeView(plan);
+  view.people = plan.people.filter((p) => p.id !== "ben");
+  const filtered = report(plan, view);
+  near(filtered.allocationChart.stats.allocated, 22);
+  near(filtered.allocationChart.stats.offered, 39);
+  near(filtered.allocationChart.stats.utilisation, 22 / 39);
+  near(filtered.allocationChart.stats.headroom, 17);
+  assert.equal(filtered.allocationChart.buckets[0].over, false);
+
+  // A filtered view with no assignments/projects left reads zero allocated over
+  // the same offer, never NaN or an infinity.
+  const noWork = wholeView(plan);
+  noWork.assignments = [];
+  const idle = report(plan, noWork);
+  near(idle.allocationChart.stats.allocated, 0);
+  near(idle.allocationChart.stats.offered, 50);
+  near(idle.allocationChart.stats.utilisation, 0);
+  near(idle.allocationChart.stats.headroom, 50);
+  assert.equal(idle.allocationChart.buckets[0].over, false);
+
+  // A plan with nobody offering anything has no utilisation to divide and no
+  // Infinity or NaN in the bucket or the stats.
+  const nobody = capacityFilterFixture();
+  nobody.people = nobody.people.map((p) => Object.assign({}, p, { availability: 0 }));
+  nobody.assignments = [];
+  const empty = report(nobody);
+  assert.equal(empty.allocationChart.stats.offered, 0);
+  assert.equal(empty.allocationChart.stats.utilisation, null);
+  assert.equal(empty.allocationChart.buckets[0].capacity, 0);
+  assert.equal(empty.allocationChart.buckets[0].share, null);
+  assert.equal(empty.allocationChart.buckets[0].over, false);
+  near(empty.allocationChart.stats.headroom, 0);
+});

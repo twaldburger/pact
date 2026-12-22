@@ -1363,26 +1363,75 @@ h1, h2, h3, p { margin: 0; }
   padding-right: var(--sp-2);
 }
 
-/* The chart: hand-drawn SVG in the app's own tokens, in its own card under the
-   section the panel names. The capacity is a quiet band under a solid top
-   edge; the allocation is a line riding over it, which is where the eye lands.
-   The band's fill is the one neutral --off, so it is the same colour whichever
-   palette scheme is active and can never be read as a project's fill. It is
-   painted under the grid, so the guides still read through the roof. */
-.report-chartcard {
+/* Allocation against capacity's own content: the compact four-stat strip and
+   the chart card beneath it, inside the view under its chooser. The strip
+   keeps one row of four on a laptop and folds to two pairs on a narrow report
+   rather than widening the page or pushing the chart off the viewport. */
+.report-allocation {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
   min-width: 0;
-  padding: var(--sp-4);
+}
+
+.report-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.report-stat {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
   border: var(--base) solid var(--rule);
   border-radius: var(--radius);
   background: var(--canvas);
 }
 
+.report-stat__label {
+  display: block;
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  line-height: 1.2;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.report-stat__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-stat__unit {
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-ui);
+  color: var(--ink-soft);
+}
+
+/* A negative headroom and an over-full utilisation wear the report's signal
+   colour, the same mark its over-allocation table cells carry. */
+.report-stat.is-over .report-stat__value { color: var(--signal); }
+
+/* The chart: hand-drawn SVG in the app's own tokens, in the report's bordered
+   area card. The capacity is a quiet band under a solid roof edge; the
+   allocation is a clear line over a soft area beneath it, which is where the
+   eye lands. The band's fill is the one neutral --off, so it is the same colour
+   whichever palette scheme is active and can never be read as a project's fill.
+   It is painted under the grid, so the guides still read through the roof. */
 .report-chart {
   width: 100%;
   height: auto;
+  display: block;
 }
 
 /* The chart answers the keyboard, so its focus is drawn as clearly as any other
@@ -1403,14 +1452,15 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* The roof: one fixed neutral, quiet against the paper and 11.8:1 under the
-   allocation's ink, so neither the line nor its dots loses any contrast to it. */
+   allocation's ink, so neither the line nor its soft area loses any contrast
+   to it. */
 .report-chart__band { fill: var(--off); }
 
-/* The capacity's edge is a hair lighter than the allocation line: the roof is
+/* The capacity's roof is quiet and the allocation's line is clear: the roof is
    there to be seen, the line is there to be read. */
 .report-chart__cap {
   fill: none;
-  stroke: var(--signal);
+  stroke: var(--ink-soft);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
@@ -1422,7 +1472,28 @@ h1, h2, h3, p { margin: 0; }
   stroke-linejoin: round;
 }
 
-.report-chart__dot-alloc { fill: var(--ink); }
+/* The allocation's soft area under its line, and the signal hatch the portion
+   above the capacity roof takes so over-allocation is visible without clipping
+   the values on the chart's scale. */
+.report-chart__alloc-band {
+  fill: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.report-chart__over {
+  stroke: var(--signal);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.report-chart__hatch-fill {
+  fill: var(--signal);
+  fill-opacity: 0.12;
+}
+
+.report-chart__hatch-line {
+  stroke: var(--signal);
+  stroke-width: 1.5;
+}
 
 /* The milestones on the chart: one quiet rule through the plot at each date the
    view leaves a milestone on, in that milestone's own palette colour - the same
@@ -1472,38 +1543,6 @@ h1, h2, h3, p { margin: 0; }
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-.report-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-  font-size: var(--fs-axis);
-  color: var(--ink-soft);
-}
-
-.report-legend__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.report-legend__swatch {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: var(--radius-chip);
-  flex: none;
-}
-
-.report-legend__swatch--ink { background: var(--ink); }
-
-/* The capacity's swatch is what the chart draws: the quiet band's fill under
-   its solid edge, not a dashed line that no longer exists. */
-.report-legend__swatch--band {
-  width: 0.875rem;
-  border-radius: 0;
-  background: var(--off);
-  border-top: 1.5px solid var(--signal);
 }
 
 /* The merged views' header controls and chooser: the two lean switches -
@@ -1759,8 +1798,21 @@ h1, h2, h3, p { margin: 0; }
   border-radius: var(--radius-chip);
 }
 
+/* The allocation chart's two legend swatches: the ink line and the capacity's
+   quiet roof band under its solid edge, not a dashed line. */
+.report-area__swatch--ink { background: var(--ink); }
+
+.report-area__swatch--band {
+  width: 0.875rem;
+  border-radius: 0;
+  background: var(--off);
+  border: var(--base) solid var(--rule-strong);
+  border-top: 1.5px solid var(--ink-soft);
+}
+
 @media (max-width: 56rem) {
   .report-areagrid { grid-template-columns: 1fr; }
+  .report-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* Narrow widths wrap the switch group onto its own row below the title so
      the two never overlap and the subtitle follows them. */

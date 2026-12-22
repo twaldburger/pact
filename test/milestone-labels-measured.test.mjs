@@ -42,7 +42,7 @@ function fixturePlan() {
     range: { start: "2027-01-01", end: "2027-03-31" },
     step: 10,
     people: [
-      { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", tags: [], note: "" }
+      { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", tags: ["team:Core"], note: "" }
     ],
     projects: [
       { id: "atlas", name: "Atlas", colour: 1, tags: [], notes: "" }
