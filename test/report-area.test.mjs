@@ -17,6 +17,7 @@ import {
   areaBandPath,
   areaBandIndexAt,
   areaCeiling,
+  areaCostReadoutText,
   areaFill,
   areaMeasureReadout,
   areaMeasureTicks,
@@ -377,6 +378,22 @@ test("allocation readout states the bucket share and hovered band percentage, an
     "Jan: 16.5 FTE-days \u00b7 Solar 11.0");
   assert.equal(areaMeasureReadout("allocation", "Jan", 0.75, { label: "Solar", value: 0.5 }),
     "Jan: 75% \u00b7 Solar 50%");
+});
+
+test("Cost ticks and readout print grouped whole numbers without a currency code", () => {
+  assert.deepEqual(areaMeasureTicks("cost", 10000).map((t) => t.label),
+    ["0", "5\u2019000", "10\u2019000"]);
+  assert.deepEqual(areaMeasureTicks("cost", 12500).map((t) => t.label),
+    ["0", "6\u2019250", "12\u2019500"]);
+  assert.equal(areaCostReadoutText("Jan", 8400, null, { currency: "CHF", totalRated: true }),
+    "Jan: 8\u2019400");
+  assert.equal(areaCostReadoutText("Jan", 8400, { label: "Solar", value: 5040 },
+    { currency: "USD", totalRated: true }), "Jan: 8\u2019400 \u00b7 Solar 5\u2019040");
+  assert.equal(areaCostReadoutText("Jan", 0, null, { totalRated: false }), "Jan: No rate");
+  assert.equal(areaCostReadoutText("Jan", 8400, { label: "Solar", value: 0, rated: false },
+    { totalRated: true }), "Jan: 8\u2019400 \u00b7 Solar -");
+  assert.equal(areaCostReadoutText("Jan", 8400, { label: "Solar", value: 5040, partial: true },
+    { totalRated: true, partial: true }), "Jan: 8\u2019400 * \u00b7 Solar 5\u2019040 *");
 });
 
 test("percentage y ticks label a friendly share ceiling and keep values over 100% unclipped", () => {

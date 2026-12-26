@@ -81,8 +81,10 @@ since, so a reader is not told in the past tense about work they can use.
   [the reports](features.md#the-reports).
 - Daily rates and Cost - a Person's optional Daily rate, the plan's Currency
   (USD, CHF or EUR, default USD), the third `Cost` Measure on By project, By
-  person and By tag, and the Projects stack's own Stack value setting choosing
-  FTE-days or Cost - see [Cost](features.md#cost), [Currency](features.md#currency)
+  person and By tag with the Currency stated once in each Cost report heading and
+  grouped whole numbers in cells and ticks, and the Projects stack's own Stack
+  value setting choosing FTE-days or compact symbol-and-thousands Cost with the
+  exact ISO amount on hover - see [Cost](features.md#cost), [Currency](features.md#currency)
   and [Stack value](features.md#stack-value).
 - The Azure DevOps connection and its operations - the settings that hold the
   connection, importing a work item, writing an Assignment back, syncing the

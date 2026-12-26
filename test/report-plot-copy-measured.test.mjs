@@ -39,8 +39,10 @@ function fixturePlan() {
   return {
     range: { start: "2027-01-01", end: "2027-12-31" },
     step: 10,
+    currency: "CHF",
     people: [
-      { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", tags: ["team:Core"], note: "" }
+      { id: "anna", name: "Anna Meier", availability: 100, location: "Berlin", dailyRate: 800,
+        tags: ["team:Core"], note: "" }
     ],
     projects: [
       { id: "atlas", name: "Atlas", colour: 0, tags: ["api:Solar", "api:Lunar", "skill:Backend", "Review"], notes: "" },
@@ -588,6 +590,67 @@ test("clicking Copy plot writes a 3x light-paper PNG to the clipboard and falls 
       });
     })()`);
     assert.equal(utilisationWidth, PLOT_EXPORT.width * PLOT_EXPORT.scale);
+  } finally {
+    await browser.kill();
+  }
+});
+
+test("copied Cost plots carry the currency in the title and grouped numeric ticks", { skip: SKIP }, async () => {
+  const app = await startApp();
+  const browser = await launch(path.join(tempDir(), "profile"));
+  try {
+    await openApp(browser, app.base, 1400, 900, ".report-areagrid .report-area .report-plot-copy",
+      "/report.html");
+    await until(browser, chartsFitted(), "the By tag area charts never fitted their cards");
+    await clickPage(browser, '.report-mode__btn[data-measure="cost"]');
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by tag (CHF)'",
+      "By tag Cost never drew");
+    await until(browser, chartsFitted(), "the By tag Cost charts never fitted their cards");
+    await installClipboardCapture(browser);
+    await browser.evaluate(`(function () {
+      window.__svgText = null;
+      if (!window.__NativeBlob) window.__NativeBlob = window.Blob;
+      window.Blob = function (parts, opts) {
+        if (opts && typeof opts.type === "string" && opts.type.indexOf("image/svg+xml") === 0) {
+          window.__svgText = String(parts[0]);
+        }
+        return new window.__NativeBlob(parts, opts);
+      };
+      window.Blob.prototype = window.__NativeBlob.prototype;
+      return true;
+    })()`);
+    const copied = await browser.evaluate(`(function () {
+      var card = [].slice.call(document.querySelectorAll('.report-areagrid .report-area'))
+        .find(function (c) { return c.querySelector('.report-card__key').textContent === 'api'; });
+      if (!card) return false;
+      card.querySelector('.report-plot-copy').click();
+      return true;
+    })()`);
+    assert.equal(copied, true, "the api Cost plot card is missing");
+    await until(browser, "!!window.__svgText", "the Cost plot copy never built its SVG");
+    const tagSvg = await browser.evaluate("window.__svgText");
+    assert.ok(tagSvg.includes(">Project cost by API tags (CHF)<"),
+      "the By tag Cost plot title is missing the currency");
+    assert.ok(tagSvg.includes(">Cost<"), "the By tag Cost plot y-axis label is missing");
+    assert.ok(tagSvg.includes("’"), "the By tag Cost plot ticks are not grouped whole numbers");
+    assert.equal(/>CHF /.test(tagSvg), false, "the By tag Cost plot ticks repeat the currency code");
+
+    await browser.evaluate("window.__svgText = null;");
+    await clickNav(browser, "By project");
+    await clickPage(browser, '.report-mode__btn[data-measure="cost"]');
+    await clickPage(browser, '.report-mode[aria-label="Display"] .report-mode__btn[data-mode="area"]');
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by project (CHF)' && !!document.querySelector('.report-area .report-plot-copy')",
+      "By project Cost Area never drew");
+    await until(browser, chartsFitted(), "the By project Cost chart never fitted its card");
+    await clickPage(browser, '.report-area .report-plot-copy');
+    await until(browser, "!!window.__svgText", "the By project Cost plot copy never built its SVG");
+    const projectSvg = await browser.evaluate("window.__svgText");
+    assert.ok(projectSvg.includes(">Cost by project (CHF)<"),
+      "the By project Cost plot title is missing the currency");
+    assert.ok(projectSvg.includes(">Cost<"), "the By project Cost plot y-axis label is missing");
+    assert.ok(projectSvg.includes("’"), "the By project Cost plot ticks are not grouped whole numbers");
+    assert.equal(/>CHF /.test(projectSvg), false,
+      "the By project Cost plot ticks repeat the currency code");
   } finally {
     await browser.kill();
   }

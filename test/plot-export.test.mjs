@@ -80,11 +80,19 @@ test("a By tag plot title names its level, measure and key in the settled wordin
   assert.equal(plotExportWording({
     report: "by-tag", level: "projects", measure: "cost", key: "api",
     zoom: "month", range: RANGE_2027
-  }).title, "Project cost by API tags");
+  }).title, "Project cost by API tags (USD)");
+  assert.equal(plotExportWording({
+    report: "by-tag", level: "projects", measure: "cost", key: "api",
+    zoom: "month", range: RANGE_2027, currency: "CHF"
+  }).title, "Project cost by API tags (CHF)");
   assert.equal(plotExportWording({
     report: "by-tag", level: "people", measure: "cost", key: "team",
     zoom: "month", range: RANGE_2027
-  }).title, "People cost by team tags");
+  }).title, "People cost by team tags (USD)");
+  assert.equal(plotExportWording({
+    report: "by-tag", level: "projects", measure: "cost", key: "",
+    zoom: "month", range: RANGE_2027, currency: "EUR"
+  }).title, "Project cost by tag (EUR)");
 });
 
 test("a no-key By tag plot falls back to by tag and other keys stay as stored", () => {
@@ -130,7 +138,7 @@ test("axis labels and period follow the measure, the report zoom and the plan pe
     zoom: "month", range: RANGE_2027
   });
   assert.equal(cost.yLabel, "Cost");
-  assert.equal(cost.fileName, "pact-project-cost-by-api-tags.png");
+  assert.equal(cost.fileName, "pact-project-cost-by-api-tags-usd.png");
   assert.equal(plotExportWording({
     report: "by-tag", level: "projects", measure: "fte", key: "api",
     zoom: "month", range: { start: "2027-02-01", end: "2027-02-28" }
@@ -159,8 +167,11 @@ test("By project uses its report heading and measure, and Utilisation uses its o
   const projectCost = plotExportWording({
     report: "by-project", measure: "cost", zoom: "month", range: RANGE_2027
   });
-  assert.equal(projectCost.title, "Cost by project");
+  assert.equal(projectCost.title, "Cost by project (USD)");
   assert.equal(projectCost.yLabel, "Cost");
+  assert.equal(plotExportWording({
+    report: "by-project", measure: "cost", zoom: "month", range: RANGE_2027, currency: "EUR"
+  }).title, "Cost by project (EUR)");
 
   const utilisation = plotExportWording({
     report: "allocation", zoom: "month", range: RANGE_2027

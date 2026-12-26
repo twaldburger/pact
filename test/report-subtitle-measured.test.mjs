@@ -208,7 +208,8 @@ test("report subtitles reserve two rows and keep content still across toggles", 
           for (const mode of view.modes) {
             await clickControl(browser, "data-measure", measureName);
             if (view.modes.length > 1) await clickControl(browser, "data-mode", mode);
-            const heading = (measureName === "fte" ? "FTE-days " : measureName === "allocation" ? "Allocation " : "Cost ") + view.slug;
+            const heading = (measureName === "fte" ? "FTE-days " : measureName === "allocation" ? "Allocation " : "Cost ") +
+              view.slug + (measureName === "cost" ? " (USD)" : "");
             const content = view.content[mode];
             await waitCombo(browser, heading, measureName, view.modes.length > 1 ? mode : null, content);
             measured.push(Object.assign({

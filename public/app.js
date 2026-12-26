@@ -42,10 +42,13 @@ import {
   COST_PROJECT_PARTIAL_TITLE,
   NO_RATE_TEXT,
   dailyRateRefusal,
+  formatCompactCost,
   formatCost,
+  formatCostAmount,
   isCurrency,
   normalizeCurrency,
-  normalizeDailyRate
+  normalizeDailyRate,
+  stackCostTitle
 } from "./lib/cost.mjs";
 import {
   REPORT_VIEWS,
@@ -1614,20 +1617,21 @@ function drawStack() {
         days.title = COST_NO_RATE_STACK_TITLE;
         days.setAttribute("aria-label", NO_RATE_TEXT + " - " + COST_NO_RATE_STACK_TITLE);
       } else {
-        var costText = formatCost(measure.cost, planCurrency);
-        days.appendChild(document.createTextNode(costText));
+        var compactCost = formatCompactCost(measure.cost, planCurrency);
+        var exactCost = formatCost(measure.cost, planCurrency);
+        days.appendChild(document.createTextNode(compactCost));
         if (measure.costUnrated) {
           days.classList.add("cost-partial");
           var mark = el("span", "partial-mark");
           mark.textContent = COST_PARTIAL_MARK;
           mark.setAttribute("aria-hidden", "true");
           days.appendChild(mark);
-          days.title = COST_PROJECT_PARTIAL_TITLE;
-          days.setAttribute("aria-label", costText + " " + COST_PARTIAL_MARK + ". " +
+          days.title = stackCostTitle(measure.cost, planCurrency, true);
+          days.setAttribute("aria-label", exactCost + " " + COST_PARTIAL_MARK + ". " +
             COST_PROJECT_PARTIAL_TITLE);
         } else {
-          days.title = "Cost of rated work";
-          days.setAttribute("aria-label", costText);
+          days.title = stackCostTitle(measure.cost, planCurrency, false);
+          days.setAttribute("aria-label", exactCost);
         }
       }
     } else {
@@ -6069,9 +6073,10 @@ function reportTotalCell(value) {
   return { text: reportFigure(value), cls: REPORT_TOTAL_COL };
 }
 
-// One cost figure as a table cell: whole Currency units with the ISO code in
-// front, `No rate` where the row has no rated work, and the quiet partial mark
-// in the signal colour when only part of the row is rated.
+// One cost figure as a table cell: a whole grouped number without the ISO
+// code (the Cost report heading states the Currency once), `No rate` where the
+// row has no rated work, and the quiet partial mark in the signal colour when
+// only part of the row is rated.
 function reportCostCell(value, options) {
   var opts = options || {};
   var cls = opts.total ? REPORT_TOTAL_COL : "report-table__num";
@@ -6079,7 +6084,7 @@ function reportCostCell(value, options) {
     return { text: NO_RATE_TEXT, cls: cls + " cost-no-rate", title: opts.title || "" };
   }
   if (opts.rated === false) return { text: "-", cls: cls };
-  var text = formatCost(value, planCurrency);
+  var text = formatCostAmount(value);
   if (opts.partial) {
     var box = el("span", "cost-figure");
     box.appendChild(document.createTextNode(text));
@@ -6931,7 +6936,7 @@ function reportProjectSection(model) {
           "; Total is its FTE-days over the period and Of plan is its share of the plan's " +
           "total FTE-days.";
   }
-  var section = reportSection(reportViewHeading("by-project", measure), sub, reportProjectControls());
+  var section = reportSection(reportViewHeading("by-project", measure, null, planCurrency), sub, reportProjectControls());
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["projects"]));
   section.appendChild(bar);
@@ -7086,7 +7091,7 @@ function reportPersonSection(model) {
         "; Total is their FTE-days over the period, Of plan is their share of the plan's total " +
         "FTE-days, and Of offer is their FTE-days against the FTE-days they offer over the period.";
   }
-  var section = reportSection(reportViewHeading("by-person", measure), sub, reportPersonControls());
+  var section = reportSection(reportViewHeading("by-person", measure, null, planCurrency), sub, reportPersonControls());
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(["people"]));
   section.appendChild(bar);
@@ -7647,7 +7652,7 @@ function buildAreaChart(block, bands, model, live, measure, height) {
   var buckets = model.buckets;
   var labels = buckets.map(function (b) { return b.label; });
   var max = areaCeiling(block, measure);
-  var ticks = areaMeasureTicks(measure, max, planCurrency);
+  var ticks = areaMeasureTicks(measure, max);
   var chartHeight = height || AREA_CHART.height;
   var pad = cost ? Object.assign({}, AREA_CHART.pad, { l: 78 }) : AREA_CHART.pad;
   var drawn = 0;
@@ -7776,7 +7781,8 @@ function reportAreaCard(block, model, measure, height, plotContext) {
         level: plotContext.level,
         key: block.key,
         zoom: reportZoom,
-        range: data ? data.range : null
+        range: data ? data.range : null,
+        currency: planCurrency
       }),
       measure: measure,
       currency: planCurrency,
@@ -7907,7 +7913,7 @@ function reportTagSection(model) {
         "Total is the tag's FTE-days over the period and Of plan is its share of the plan's " +
         "total FTE-days.";
   }
-  var section = reportSection(reportViewHeading("by-tag", measure), sub, reportTagControls());
+  var section = reportSection(reportViewHeading("by-tag", measure, null, planCurrency), sub, reportTagControls());
   var bar = el("div", "report-tagbar");
   bar.appendChild(reportTagSplit(levels, scope));
   section.appendChild(bar);
