@@ -61,7 +61,6 @@ The core concepts and design choices are:
 - [`docs/features.md`](docs/features.md) - what each capability does, how it behaves and where its controls live.
 - [`docs/agent-tooling.md`](docs/agent-tooling.md) - command line: the reads, writes and limits, the `view` read for what the app is drawing, and the command table it generates for itself.
 - [`docs/index.md`](docs/index.md) - every page under `docs/`, with what it is for.
-- [`docs/scope.md`](docs/scope.md) - what the first version covers, and what has landed since.
 - [`docs/checking-appearance.md`](docs/checking-appearance.md) - how to check what the app draws, measured or looked at.
 - [`docs/adr/`](docs/adr) - key decisions behind PACT.
 - [`AGENTS.md`](AGENTS.md) - map for an agent working in this repository.

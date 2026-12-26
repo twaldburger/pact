@@ -17,7 +17,6 @@ behave while finding it, and answers nothing itself.
 | What does this word mean? | [GLOSSARY.md](GLOSSARY.md) |
 | Can it do X, and where is the control? | [docs/features.md](docs/features.md) |
 | What documentation is there at all? | [docs/index.md](docs/index.md) |
-| What did the first version promise, and what was left out? | [docs/scope.md](docs/scope.md) |
 | What are the plan's numbers, and how do I work the plan from a terminal? | [docs/agent-tooling.md](docs/agent-tooling.md), the command line over a plan file |
 | How do I check how the app draws a plan? | [docs/checking-appearance.md](docs/checking-appearance.md) |
 | Why is it built this way? | [docs/adr/](docs/adr/) |

@@ -178,13 +178,13 @@ test("the page is listed in the index, routed from the map, and pointed at from 
   assert.match(README, /\]\(docs\/agent-tooling\.md\)/, "README.md does not point at the page");
 });
 
-test("the README's agent section points at the page instead of describing commands", () => {
-  const part = README.split(/^## /m).find((section) => section.startsWith("Working with an agent\n"));
-  assert.ok(part, "README.md has no Working with an agent section");
-  const section = part.slice("Working with an agent\n".length).replace(/\n+$/, "");
+test("the README's Docs section points at the page instead of describing commands", () => {
+  const part = README.split(/^## /m).find((section) => section.startsWith("Docs\n"));
+  assert.ok(part, "README.md has no Docs section");
+  const section = part.slice("Docs\n".length).replace(/\n+$/, "");
   assert.match(section, /\]\(docs\/agent-tooling\.md\)/, "the section does not link to the page");
   // The commands themselves are described once, on the page: a flag or a
   // subcommand in this section would be a second description, free to drift.
   const commands = section.match(/--[a-z-]+|\b\w+ (?:add|move|archive|restore|edit|set)\b/g) || [];
-  assert.deepEqual(commands, [], "the README's agent section describes commands itself");
+  assert.deepEqual(commands, [], "the README's Docs section describes commands itself");
 });

@@ -32,8 +32,8 @@ import { plainText, renderMarkdown, slugFor, splitFrontMatter, termOf } from "./
 
 /*
  * The documents the help may draw, by name. There are three, and nothing else
- * is reachable: the README, the ADRs, the scope doc and the appearance guide
- * are not in this list, so neither the route nor the panel can reach them.
+ * is reachable: the README, the ADRs and the appearance guide are not in this
+ * list, so neither the route nor the panel can reach them.
  * `path` is repository-relative and is the only path the server ever reads for
  * a help request.
  */

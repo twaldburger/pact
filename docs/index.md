@@ -19,8 +19,6 @@ sits outside it is listed first.
 - [agent-tooling.md](agent-tooling.md) - the command line: the reads, the writes,
   the Azure DevOps imports and syncs, the limits, `view` for what the app is
   drawing, and the command table the tool generates for itself.
-- [scope.md](scope.md) - what the first version covers, what is deliberately
-  left out of it, and what has landed since.
 - [checking-appearance.md](checking-appearance.md) - how to check what the app
   draws: measure it or look at it, and what to say when neither happened.
 - [adr/0001](adr/0001-no-dependency-node-server-with-a-json-file.md) - run PACT
@@ -37,6 +35,18 @@ sits outside it is listed first.
   Allocations are absolute, so every row is a full FTE.
 - [adr/0007](adr/0007-deletion-beside-archiving.md) - deletion exists beside
   archiving.
+- [adr/0008](adr/0008-plan-data-and-local-settings.md) - keep plan data and
+  local settings in separate files.
+- [adr/0009](adr/0009-derived-reports-and-shared-calculation.md) - derive
+  report figures from the plan with shared rules.
+- [adr/0010](adr/0010-typed-and-weighted-tags.md) - tags are separate
+  vocabularies with typed keys and optional weights.
+- [adr/0011](adr/0011-cost-and-currency.md) - model Cost from optional Daily
+  rates and one plan Currency.
+- [adr/0012](adr/0012-optional-azure-devops-boundary.md) - keep Azure DevOps
+  optional and driven only by explicit operations.
+- [adr/0013](adr/0013-agent-tooling-over-app-rules.md) - expose the plan to
+  agents through a CLI over the app's own rules.
 - [index.md](index.md) - this page: the list of documentation pages.
 
 The ADRs are numbered in the order the decisions were made, and a later one may
