@@ -302,7 +302,17 @@ test("the By tag report has two levels, Projects by default, and anything else f
   // The level never renames the heading: the measure still names it.
   assert.equal(reportViewHeading("by-tag", "fte"), "FTE-days by tag");
   assert.equal(reportViewHeading("by-tag", "allocation"), "Allocation by tag");
-  assert.equal(reportViewHeading("by-tag", "cost"), "Cost by tag");
+  assert.equal(reportViewHeading("by-tag", "cost"), "Cost by tag (USD)");
+  // Under Cost the heading states the plan's Currency once; explicit currencies
+  // replace the default and the other measures never take a suffix.
+  assert.equal(reportViewHeading("by-tag", "cost", null, "CHF"), "Cost by tag (CHF)");
+  assert.equal(reportViewHeading("by-project", "cost", null, "EUR"), "Cost by project (EUR)");
+  assert.equal(reportViewHeading("by-person", "cost", null, "CHF"), "Cost by person (CHF)");
+  assert.equal(reportViewHeading("by-project", "cost"), "Cost by project (USD)");
+  assert.equal(reportViewHeading("by-person", "cost"), "Cost by person (USD)");
+  assert.equal(reportViewHeading("by-tag", "fte", null, "CHF"), "FTE-days by tag");
+  assert.equal(reportViewHeading("by-tag", "allocation", null, "EUR"), "Allocation by tag");
+  assert.equal(reportViewHeading("by-project", "allocation", null, "CHF"), "Allocation by project");
 });
 
 /* --- the merged reports' Display settings -------------------------------- */

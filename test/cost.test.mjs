@@ -9,7 +9,7 @@ import { createServer } from "../server.mjs";
 import { reportContent } from "../public/lib/report-content.mjs";
 import * as query from "../lib/query.mjs";
 import { VIEW_DEFAULTS, normalizeView } from "../public/lib/view.mjs";
-import { formatCost, currencyRefusal, dailyRateRefusal, normalizeCurrency, normalizeDailyRate } from "../public/lib/cost.mjs";
+import { COST_PROJECT_PARTIAL_TITLE, formatCompactCost, formatCost, formatCostAmount, stackCostTitle, currencyRefusal, dailyRateRefusal, normalizeCurrency, normalizeDailyRate } from "../public/lib/cost.mjs";
 import { plotExportWording, plotMeasureAxisLabel, buildPlotExportSvg } from "../public/lib/plot-export.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 
@@ -67,6 +67,24 @@ test("currency and daily-rate rules normalise and refuse as settled", () => {
   assert.equal(formatCost(12345.4, "USD"), "USD 12\u2019345");
   assert.equal(formatCost(2500, "CHF"), "CHF 2\u2019500");
   assert.equal(formatCost(840, "EUR"), "EUR 840");
+  // Report cells and ticks print grouped whole numbers without a Currency code.
+  assert.equal(formatCostAmount(57932), "57\u2019932");
+  assert.equal(formatCostAmount(886351.4), "886\u2019351");
+  assert.equal(formatCostAmount(399814), "399\u2019814");
+  assert.equal(formatCostAmount(Number.NaN), "-");
+  // The stack's compact form uses symbol/code and whole thousands from 1000.
+  assert.equal(formatCompactCost(399814, "USD"), "$400k");
+  assert.equal(formatCompactCost(396447, "USD"), "$396k");
+  assert.equal(formatCompactCost(270774, "CHF"), "CHF 271k");
+  assert.equal(formatCompactCost(340000, "EUR"), "\u20ac340k");
+  assert.equal(formatCompactCost(850, "USD"), "$850");
+  assert.equal(formatCompactCost(850, "EUR"), "\u20ac850");
+  assert.equal(formatCompactCost(850, "CHF"), "CHF 850");
+  assert.equal(formatCompactCost(999, "USD"), "$999");
+  // Hover text keeps the exact ISO amount and the partial-work explanation.
+  assert.equal(stackCostTitle(399814, "CHF", false), "CHF 399\u2019814");
+  assert.equal(stackCostTitle(399814, "CHF", true),
+    "CHF 399\u2019814. " + COST_PROJECT_PARTIAL_TITLE);
 });
 
 test("the plan validates, stores, updates and clears a rate and its Currency", () => {
@@ -358,20 +376,21 @@ test("a plot exported under Cost carries Cost wording, axes and Currency ticks",
     plan, { zoom: "month" });
   const wording = plotExportWording({
     report: "by-tag", level: "projects", measure: "cost", key: "api",
-    zoom: "month", range: plan.range
+    zoom: "month", range: plan.range, currency: "CHF"
   });
-  assert.equal(wording.title, "Project cost by API tags");
+  assert.equal(wording.title, "Project cost by API tags (CHF)");
   assert.equal(wording.yLabel, "Cost");
   assert.equal(plotMeasureAxisLabel("cost"), "Cost");
-  assert.equal(plotExportWording({ report: "by-project", measure: "cost", zoom: "month", range: plan.range }).title,
-    "Cost by project");
+  assert.equal(plotExportWording({
+    report: "by-project", measure: "cost", zoom: "month", range: plan.range, currency: "CHF"
+  }).title, "Cost by project (CHF)");
   const block = m.byTagSplit.blocks.find((b) => b.key === "api");
   const out = buildPlotExportSvg({
     kind: "stacked", wording, measure: "cost", currency: "CHF",
     buckets: m.buckets, block, palette: "paired", milestones: { on: false, marks: [] }
   });
   assert.ok(out.svg.includes(">Cost<"));
-  assert.ok(out.svg.includes("CHF "), "Currency ticks are missing");
-  assert.ok(out.svg.includes("\u2019"));
-  assert.ok(out.svg.includes(">CHF 8\u2019400<") || out.svg.includes("CHF "));
+  assert.ok(out.svg.includes(">Project cost by API tags (CHF)<"), "the Cost title does not carry the currency");
+  assert.ok(out.svg.includes(">10\u2019000<"), "Cost ticks are not grouped whole numbers");
+  assert.equal(out.svg.includes(">CHF "), false, "the y ticks still repeat the currency code");
 });

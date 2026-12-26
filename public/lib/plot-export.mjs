@@ -36,6 +36,7 @@ import {
   chartY
 } from "./chart.mjs";
 import { milestoneAxisSlots } from "./milestones.mjs";
+import { normalizeCurrency } from "./cost.mjs";
 
 // The exported slide's fixed light paper, independent of the app's own theme.
 // The inks and rules are the app's light tokens so the chart notation matches
@@ -103,7 +104,10 @@ export function plotMeasureAxisLabel(measure) {
 // The title, axis labels, period subtitle and file name for one plot:
 //   - By tag card: `Project allocation by API tags` or `Project FTE-days by
 //     API tags`, People at the People level, no key falling back to `by tag`;
-//   - By project: the report's own heading, e.g. `Allocation by project`;
+//     under Cost the title carries the plan's Currency, `Project cost by API
+//     tags (USD)`;
+//   - By project: the report's own heading, e.g. `Allocation by project` or
+//     `Cost by project (USD)`;
 //   - Utilisation: its own name, with FTE-days as its vertical measure.
 export function plotExportWording(input) {
   var state = input || {};
@@ -121,9 +125,10 @@ export function plotExportWording(input) {
     title = keyTitle
       ? level + " " + measureWord + " by " + keyTitle + " tags"
       : level + " " + measureWord + " by tag";
+    if (state.measure === "cost") title += " (" + normalizeCurrency(state.currency) + ")";
     yLabel = plotMeasureAxisLabel(state.measure);
   } else if (state.report === "by-project") {
-    title = reportViewHeading("by-project", state.measure);
+    title = reportViewHeading("by-project", state.measure, null, state.currency);
     yLabel = plotMeasureAxisLabel(state.measure);
   } else {
     title = "Utilisation";

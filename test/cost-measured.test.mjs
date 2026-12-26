@@ -190,15 +190,19 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     const stackCost = stackProbe.rows;
     const byName = {};
     stackCost.forEach((row) => { byName[row.name] = row; });
-    // Portal is partly rated: 10.5 days * 800 = CHF 8'400 with the quiet marker.
-    assert.equal(byName.Portal.text, "CHF 8’400*");
+    // Portal is partly rated: 10.5 days * 800 = CHF 8'400, shown compact with
+    // the quiet marker and the exact ISO amount plus explanation on hover.
+    assert.equal(byName.Portal.text, "CHF 8k*");
     assert.match(byName.Portal.cls, /cost-partial/);
     assert.equal(byName.Portal.colour, stackProbe.signal, "a partial Cost is not in the signal colour");
+    assert.match(byName.Portal.title, /CHF 8’400/);
     assert.match(byName.Portal.title, /Some work on this Project has no daily rate/);
     // Unrated work has no rated person at all.
     assert.equal(byName["Unrated work"].text, "No rate");
     assert.match(byName["Unrated work"].cls, /cost-no-rate/);
-    assert.equal(byName.Reports.text, "CHF 10’500");
+    assert.equal(byName["Unrated work"].title, "No Person on this Project has a daily rate yet.");
+    assert.equal(byName.Reports.text, "CHF 11k");
+    assert.equal(byName.Reports.title, "CHF 10’500");
     // Persisted in the config and returned by Reset view to FTE-days.
     await until(browser, "(function () { try { return true; } catch (_) { return false; } })()", "noop");
     for (let i = 0; i < 50; i++) {
@@ -215,8 +219,11 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     const currencyChoices = await browser.evaluate("[].slice.call([].slice.call(document.querySelectorAll('#option-currency + .options__disclosure .options__item'))).map(function (b) { return b.textContent.trim() + ':' + b.getAttribute('aria-checked'); })");
     assert.deepEqual(currencyChoices, ["USD:false", "CHF:true", "EUR:false"]);
     await click(browser, "#currency-EUR");
-    await until(browser, "document.querySelector('.stack__item[data-project] .stack__fte').textContent.indexOf('EUR ') === 0",
+    await until(browser, "document.querySelector('.stack__item[data-project] .stack__fte').textContent === '€8k*'",
       "Currency change did not relabel the stack");
+    const euroTitle = await browser.evaluate("document.querySelector('.stack__item[data-project] .stack__fte').title");
+    assert.match(euroTitle, /EUR 8’400/);
+    assert.match(euroTitle, /no daily rate/);
     assert.equal((await (await fetch(app.base + "/api/plan")).json()).currency, "EUR");
     const rates = (await (await fetch(app.base + "/api/plan")).json()).people.map((p) => p.dailyRate);
     assert.ok(rates.includes(800), "changing Currency converted a rate");
@@ -227,18 +234,27 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     assert.equal((await (await fetch(app.base + "/api/plan")).json()).currency, "EUR");
     assert.equal(app.readConfig().view.stackValue, "fte");
 
-    // Cost reports: By project, By person, By tag - formatted, partial, No rate.
+    // Cost reports: By project, By person, By tag - currency once in the
+    // heading, grouped whole numbers in cells and ticks, partial and No rate.
     await openApp(browser, app.base, 1280, 800, ".report__heading", "/report.html");
     await click(browser, '.report-mode__btn[data-measure="cost"]');
-    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by project' && !!document.querySelector('.report-projectcard')",
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by project (EUR)' && !!document.querySelector('.report-projectcard')",
       "the Cost by project table never drew");
     const project = await browser.evaluate(`(function () {
-      var h = document.querySelector('.report__heading').textContent.trim();
+      var heading = document.querySelector('.report__heading');
+      var h = heading.textContent.trim();
+      var range = document.createRange();
+      range.selectNodeContents(heading);
+      var tops = [];
+      [].slice.call(range.getClientRects()).forEach(function (r) {
+        if (r.width > 0 && r.height > 0 && !tops.some(function (t) { return Math.abs(t - r.top) < 2; })) tops.push(r.top);
+      });
       var rows = [].slice.call(document.querySelectorAll('.report-projectcard tbody tr')).map(function (tr) {
         var cells = [].slice.call(tr.querySelectorAll('td'));
         var total = cells[cells.length - 2];
         return {
           name: cells[0].textContent.trim(),
+          cells: cells.map(function (td) { return td.textContent.trim(); }),
           total: total.textContent.trim(),
           cls: total.className,
           title: total.title,
@@ -251,25 +267,54 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       var signal = getComputedStyle(probe).color;
       probe.remove();
       var over = document.documentElement.scrollWidth <= window.innerWidth;
-      return { heading: h, rows: rows, over: over, signal: signal };
+      return {
+        heading: h,
+        headingLines: tops.length,
+        tableText: document.querySelector('.report-projectcard').textContent,
+        rows: rows,
+        over: over,
+        signal: signal
+      };
     })()`);
-    assert.equal(project.heading, "Cost by project");
+    assert.equal(project.heading, "Cost by project (EUR)");
+    assert.equal(project.headingLines, 1, "the Cost heading wrapped onto more than one line");
     assert.equal(project.over, true, "the report overflows a 1280px laptop viewport");
+    assert.equal(/EUR|USD|CHF/.test(project.tableText), false, "a Cost table cell repeats the currency code");
     const prows = {};
     project.rows.forEach((row) => { prows[row.name] = row; });
-    assert.equal(prows.Portal.total, "EUR 8’400*");
+    assert.equal(prows.Portal.total, "8’400*");
     assert.match(prows.Portal.cls, /cost-partial/);
     assert.equal(prows.Portal.colour, project.signal, "a partial Cost table cell is not in the signal colour");
     assert.match(prows.Portal.title, /no daily rate/);
     assert.equal(prows["Unrated work"].total, "No rate");
     assert.match(prows["Unrated work"].cls, /cost-no-rate/);
-    assert.equal(prows.Reports.total, "EUR 10’500");
+    assert.equal(prows.Reports.total, "10’500");
 
-    // Area mode under Cost carries Currency ticks.
+    // Changing Currency while the Cost report is open updates its heading too.
+    await click(browser, "#options-btn");
+    await until(browser, "!document.getElementById('options-menu').hidden", "Settings never opened on the report");
+    await click(browser, "#option-currency");
+    await until(browser, "document.getElementById('option-currency').getAttribute('aria-expanded') === 'true'",
+      "Currency disclosure never opened on the report");
+    await click(browser, "#currency-USD");
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by project (USD)' && !!document.querySelector('.report-projectcard')",
+      "changing Currency did not update the Cost heading");
+    const switched = await browser.evaluate(`(function () {
+      return {
+        heading: document.querySelector('.report__heading').textContent.trim(),
+        tableText: document.querySelector('.report-projectcard').textContent
+      };
+    })()`);
+    assert.equal(switched.heading, "Cost by project (USD)");
+    assert.equal(/EUR|USD|CHF/.test(switched.tableText), false,
+      "switching Currency repeated the code inside the Cost cells");
+
+    // Area mode under Cost carries grouped numeric ticks without a currency code.
     await click(browser, '.report-mode__btn[data-mode="area"]');
     await until(browser, "!!document.querySelector('.report-chart__tick')", "the Cost area chart never drew");
     const ticks = await browser.evaluate("[].slice.call(document.querySelectorAll('.report-chart__tick')).map(function (n) { return n.textContent; })");
-    assert.ok(ticks.some((t) => /^EUR /.test(t)), "no Currency tick: " + ticks.join(", "));
+    assert.equal(ticks.some((t) => /EUR|USD|CHF/.test(t)), false, "a Cost tick repeats the currency code: " + ticks.join(", "));
+    assert.ok(ticks.some((t) => t.indexOf("’") !== -1), "no grouped numeric Cost tick: " + ticks.join(", "));
 
     // By person: Cost with Of offer and an unrated Person reading No rate.
     await browser.evaluate(`(function () {
@@ -279,18 +324,24 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       return true;
     })()`);
     await click(browser, '.report-mode__btn[data-measure="cost"]');
-    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by person'",
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by person (USD)'",
       "By person Cost never drew");
     const person = await browser.evaluate(`(function () {
-      return [].slice.call(document.querySelectorAll('.report-personcard tbody tr')).map(function (tr) {
-        var cells = [].slice.call(tr.querySelectorAll('td'));
-        return cells.map(function (td) { return td.textContent.trim(); });
-      });
+      return {
+        heading: document.querySelector('.report__heading').textContent.trim(),
+        text: document.querySelector('.report-personcard').textContent,
+        rows: [].slice.call(document.querySelectorAll('.report-personcard tbody tr')).map(function (tr) {
+          var cells = [].slice.call(tr.querySelectorAll('td'));
+          return cells.map(function (td) { return td.textContent.trim(); });
+        })
+      };
     })()`);
-    assert.equal(person[0][2], "EUR 8’400");
-    assert.equal(person[0][4], "50%");
-    assert.equal(person[1][2], "No rate");
-    assert.equal(person[1][4], "-");
+    assert.equal(person.heading, "Cost by person (USD)");
+    assert.equal(/EUR|USD|CHF/.test(person.text), false, "a By person Cost cell repeats the currency code");
+    assert.equal(person.rows[0][2], "8’400");
+    assert.equal(person.rows[0][4], "50%");
+    assert.equal(person.rows[1][2], "No rate");
+    assert.equal(person.rows[1][4], "-");
     assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true,
       "Cost by person overflows a 1280px laptop viewport");
 
@@ -302,13 +353,14 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       return true;
     })()`);
     await click(browser, '.report-mode__btn[data-measure="cost"]');
-    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by tag'",
+    await until(browser, "document.querySelector('.report__heading').textContent.trim() === 'Cost by tag (USD)'",
       "By tag Cost never drew");
     await until(browser, "document.querySelectorAll('.report-tagcards .report-tagcard').length > 0",
       "By tag Cost cards never drew");
     const tagText = await browser.evaluate("document.querySelector('.report-tagcards').textContent");
-    assert.match(tagText, /EUR 5’040/);
-    assert.match(tagText, /EUR 3’360/);
+    assert.equal(/EUR|USD|CHF/.test(tagText), false, "a By tag Cost cell repeats the currency code");
+    assert.match(tagText, /5’040/);
+    assert.match(tagText, /3’360/);
     const tagPartial = await browser.evaluate(`(function () {
       var cell = document.querySelector('.report-tagcards .cost-partial');
       return cell ? { text: cell.textContent.trim(), title: cell.title } : null;
@@ -321,8 +373,9 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     await until(browser, "document.querySelector('.report-tagcards').textContent.indexOf('Unattributed') !== -1",
       "the Unattributed row never drew under Cost");
     const peopleTagText = await browser.evaluate("document.querySelector('.report-tagcards').textContent");
-    assert.match(peopleTagText, /EUR 3’360/);
-    assert.match(peopleTagText, /EUR 5’040/);
+    assert.equal(/EUR|USD|CHF/.test(peopleTagText), false, "a People-level Cost cell repeats the currency code");
+    assert.match(peopleTagText, /3’360/);
+    assert.match(peopleTagText, /5’040/);
     assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true,
       "Cost by tag overflows a 1280px laptop viewport");
   } finally {

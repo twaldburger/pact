@@ -14,7 +14,7 @@
 import { SLOT_COUNT } from "./palette.mjs";
 import { chartCeiling, chartX, chartY } from "./chart.mjs";
 import { reportFigure, reportShareFigure } from "./report.mjs";
-import { COST_PARTIAL_MARK, NO_RATE_TEXT, formatCost, normalizeCurrency } from "./cost.mjs";
+import { COST_PARTIAL_MARK, NO_RATE_TEXT, formatCostAmount } from "./cost.mjs";
 
 // The chart frame in CSS pixels: the width is the fallback the browser replaces
 // with the card's measured width so a viewBox unit is one CSS pixel and the
@@ -185,20 +185,20 @@ export function areaAllocationReadoutText(bucketLabel, total, band) {
   return head + " \u00b7 " + band.label + " " + (bandShown ? reportShareFigure(band.value) : "-");
 }
 
-// The readout for the Cost measure's ruler: the bucket's total in the plan's
-// Currency, `No rate` when no work there is rated, and the hovered band's own
-// cost; a partial band or total carries the quiet marker.
+// The readout for the Cost measure's ruler: the bucket's total as a grouped
+// whole number (the Cost report heading states the Currency), `No rate` when no
+// work there is rated, and the hovered band's own cost; a partial band or total
+// carries the quiet marker.
 export function areaCostReadoutText(bucketLabel, total, band, options) {
   const opts = options || {};
-  const currency = normalizeCurrency(opts.currency);
   const rated = opts.totalRated !== false;
   const head = String(bucketLabel) + ": " + (rated
-    ? formatCost(total, currency) + (opts.partial === true ? " " + COST_PARTIAL_MARK : "")
+    ? formatCostAmount(total) + (opts.partial === true ? " " + COST_PARTIAL_MARK : "")
     : NO_RATE_TEXT);
   if (!band) return head;
   const bandRated = band.rated !== false;
   if (!bandRated) return head + " \u00b7 " + band.label + " -";
-  return head + " \u00b7 " + band.label + " " + formatCost(band.value, currency) +
+  return head + " \u00b7 " + band.label + " " + formatCostAmount(band.value) +
     (band.partial === true ? " " + COST_PARTIAL_MARK : "");
 }
 
@@ -243,13 +243,14 @@ export function areaPercentYTicks(max) {
   return out;
 }
 
-// The same three ticks with currency labels, for the Cost measure's charts: the
-// friendly ceiling is applied to the cost maximum, so a plan past a round
-// amount keeps its top tick above the stack rather than clipping it.
-export function areaCostYTicks(max, currency) {
+// The same three ticks with grouped whole-number labels, for the Cost
+// measure's charts: the friendly ceiling is applied to the cost maximum, so a
+// plan past a round amount keeps its top tick above the stack rather than
+// clipping it. The Currency lives in the report heading and the copied plot's
+// title, never repeated on every tick.
+export function areaCostYTicks(max) {
   const top = Number.isFinite(max) && max > 0 ? max : 1;
-  const code = normalizeCurrency(currency);
-  const label = function (value) { return formatCost(value, code); };
+  const label = function (value) { return formatCostAmount(value); };
   const topLabel = label(top);
   const out = [{ value: 0, label: label(0) }];
   const midLabel = label(top / 2);
@@ -262,9 +263,9 @@ export function areaCostYTicks(max, currency) {
 
 // The y ticks for the active measure, so the chart never has to repeat the
 // percentage or currency rule or choose a scale format of its own.
-export function areaMeasureTicks(measure, max, currency) {
+export function areaMeasureTicks(measure, max) {
   if (measure === "allocation") return areaPercentYTicks(max);
-  if (measure === "cost") return areaCostYTicks(max, currency);
+  if (measure === "cost") return areaCostYTicks(max);
   return areaYTicks(max);
 }
 

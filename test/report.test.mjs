@@ -296,7 +296,7 @@ function flatSource(text) {
 test("each view's heading carries its own sentence, in the owner's words", () => {
   const APP = flatSource(fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8"));
   const calls = {
-    byPerson: 'reportSection(reportViewHeading("by-person", measure), sub, reportPersonControls())',
+    byPerson: 'reportSection(reportViewHeading("by-person", measure, null, planCurrency), sub, reportPersonControls())',
 
     // The chart's subtitle names the roof band, the allocation line, the
     // stats and the ruler, and follows whether the People-tag choice narrows it.
@@ -594,9 +594,9 @@ test("every report view passes a defined subtitle to reportSection", () => {
   assert.match(section, /note\.textContent = sub;/);
   // Every view builder, and both By tag measure branches, passes a sentence.
   const builders = {
-    reportProjectSection: /reportSection\(reportViewHeading\("by-project", measure\), sub, reportProjectControls\(\)\);/,
-    reportPersonSection: /reportSection\(reportViewHeading\("by-person", measure\), sub, reportPersonControls\(\)\);/,
-    reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\);/,
+    reportProjectSection: /reportSection\(reportViewHeading\("by-project", measure, null, planCurrency\), sub, reportProjectControls\(\)\);/,
+    reportPersonSection: /reportSection\(reportViewHeading\("by-person", measure, null, planCurrency\), sub, reportPersonControls\(\)\);/,
+    reportTagSection: /reportSection\(reportViewHeading\("by-tag", measure, null, planCurrency\), sub, reportTagControls\(\)\);/,
     reportAllocationSection: /reportSection\(reportViewLabel\("allocation"\), sub\);/,
     reportCatalogSection: /reportSection\(reportViewLabel\("tags-catalog"\), sub, reportCatalogControls\(\)\);/,
     reportTagMatrixSection: /reportSection\(reportViewHeading\("tag-matrix", null, level\), sub,\s*reportMatrixControls\(\)\);/
@@ -1370,7 +1370,7 @@ test("the By tag page draws one block per key, a subtotal closing each, under bo
   assert.match(section, /var people = reportTagLevel === "people";/);
   assert.match(section, /if \(allocation\) split = people \? model\.allocationByTagPeople : model\.allocationByTag;/);
   assert.match(section, /else split = people \? model\.byTagPeopleSplit : model\.byTagSplit;/);
-  assert.match(section, /reportSection\(reportViewHeading\("by-tag", measure\),/);
+  assert.match(section, /reportSection\(reportViewHeading\("by-tag", measure, null, planCurrency\),/);
   assert.match(section, /section\.appendChild\(reportTagTableCards\(model, split, headers, measure\)\);/);
   assert.match(section, /section\.appendChild\(reportAreaGrid\(model, split, measure, reportTagLevel\)\);/);
   assert.doesNotMatch(APP, /function reportAllocationTagSection/, "the separate allocation tag section is still there");
@@ -1899,13 +1899,13 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.match(functionSource(APP, "reportPersonControls"),
     /return reportSwitchGroup\(reportPersonMeasureSwitch\(\)\);/);
   const tagSection = functionSource(APP, "reportTagSection");
-  assert.match(tagSection, /reportSection\(reportViewHeading\("by-tag", measure\), sub, reportTagControls\(\)\)/);
+  assert.match(tagSection, /reportSection\(reportViewHeading\("by-tag", measure, null, planCurrency\), sub, reportTagControls\(\)\)/);
   assert.match(tagSection, /var bar = el\("div", "report-tagbar"\);/);
   assert.match(tagSection, /bar\.appendChild\(reportTagSplit\(levels, scope\)\);/);
   assert.doesNotMatch(tagSection, /bar\.appendChild\(reportTagControls/);
   assert.match(tagSection, /section\.appendChild\(bar\);/);
   const projectSection = functionSource(APP, "reportProjectSection");
-  assert.match(projectSection, /reportSection\(reportViewHeading\("by-project", measure\), sub, reportProjectControls\(\)\)/);
+  assert.match(projectSection, /reportSection\(reportViewHeading\("by-project", measure, null, planCurrency\), sub, reportProjectControls\(\)\)/);
   assert.match(projectSection, /var bar = el\("div", "report-tagbar"\);/);
   assert.match(projectSection, /bar\.appendChild\(reportTagSplit\(\["projects"\]\)\);/);
   assert.doesNotMatch(projectSection, /bar\.appendChild\(reportProjectControls/);
@@ -1988,7 +1988,7 @@ test("Area mode draws one stacked chart card per key with a legend and a ruler",
   // each in its palette slot, and carries the report chart's focusable ruler.
   const chart = functionSource(APP, "buildAreaChart");
   assert.match(chart, /var max = areaCeiling\(block, measure\);/);
-  assert.match(chart, /var ticks = areaMeasureTicks\(measure, max, planCurrency\);/);
+  assert.match(chart, /var ticks = areaMeasureTicks\(measure, max\);/);
   assert.match(chart, /var stacked = areaStack\(bands, geom\);/);
   // The chart is drawn at its card's measured CSS width with a matching
   // viewBox, so plot type keeps the app's pixel size on a wide screen.

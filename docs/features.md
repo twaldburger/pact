@@ -982,9 +982,14 @@ The plan's Currency is one of `USD`, `CHF` and `EUR`, defaulting to `USD` when
 the plan carries none. The disclosure's row states the code in force and expands
 to the three ticked choices. It is plan data, stored in the plan beside its
 period and Percentage step; changing it only relabels Daily rates and Cost
-amounts and converts nothing, and `Reset view` leaves it alone. Amounts print as
-whole Currency units with locale-style grouping and the ISO code in front, as in
-`USD 12’345`, `CHF 2’500` or `EUR 840`, using the typographic apostrophe.
+amounts and converts nothing, and `Reset view` leaves it alone. Exact amounts in
+tooltips, the API and the command line print as whole Currency units with
+locale-style grouping and the ISO code in front, as in `USD 12’345`,
+`CHF 2’500` or `EUR 840`, using the typographic apostrophe. Cost report headings
+state the Currency once (`Cost by project (USD)`, `Cost by person (USD)`,
+`Cost by tag (USD)`), so report cells and chart ticks show grouped whole numbers
+alone; the Projects stack uses a compact symbol-and-thousands form (`$850`,
+`$400k`, `€340k`, `CHF 340k`) with the exact ISO amount on hover.
 
 **Where the controls are.** `Settings` then `Currency`, in the plan settings
 group.
@@ -995,10 +1000,14 @@ What each row of the Projects stack shows: its whole-plan FTE-days (the default)
 or its Cost in the plan's Currency. The disclosure's row states the value in
 force and expands to `FTE-days` and `Cost`, one ticked. It is a saved setting in
 the config, remembered independently of the reports' Measures, and `Reset view`
-returns it to `FTE-days`. A Cost stack row follows the same missing and mixed
-rate rules as the reports: an unrated Project reads `No rate`, and a Project
-whose work is partly unrated shows its rated cost in the signal colour with a
-quiet `*` and the hover explanation.
+returns it to `FTE-days`. A Cost stack row shows a compact figure in the
+plan's Currency: a whole symbol amount under 1000 and the nearest whole thousand
+with `k` from there, as in `$850`, `$400k`, `€340k` or `CHF 340k`. Its hover
+tooltip carries the exact ISO amount, such as `USD 399’814` or `CHF 399’814`. It
+follows the same missing and mixed rate rules as the reports: an unrated Project
+reads `No rate` with its own tooltip, and a Project whose work is partly unrated
+shows its rated cost in the signal colour with a quiet `*`, its exact amount
+and the partial explanation on hover.
 
 **Where the controls are.** `Settings` then `Stack value`, in the saved-settings
 group.
@@ -2468,7 +2477,7 @@ FTE-days they offer over the period.
 
 - `By project` - one merged report for the plan's project matrix, with
   the rail entry named `By project` and the report heading naming the
-  active Measure: `FTE-days by project`, `Allocation by project` or `Cost by project`. Its compact
+  active Measure: `FTE-days by project`, `Allocation by project` or `Cost by project (USD)` (the active plan Currency in parentheses under Cost). Its compact
   Measure control (`FTE-days` / `Allocation` / `Cost`) sits beside its Display control
   (`Table` / `Area`) in one group of report controls at the top-right of the
   report header, top-aligned with the title
@@ -2529,7 +2538,7 @@ FTE-days they offer over the period.
   `Allocation` Measure.
 - `By person` - one merged, Table-only report for the plan's People, with
   the rail entry named `By person` and the report heading naming the
-  active Measure: `FTE-days by person`, `Allocation by person` or `Cost by person`. Its own compact
+  active Measure: `FTE-days by person`, `Allocation by person` or `Cost by person (USD)` (the active plan Currency in parentheses under Cost). Its own compact
   Measure control (`FTE-days` / `Allocation` / `Cost`) sits at the top-right of the report header,
   top-aligned with the title and right-aligned with the table content below,
   using the chip-row type scale and Plan/Report segmented shape; the shared Keys
@@ -2550,9 +2559,11 @@ FTE-days they offer over the period.
   over-allocation marked and a bucket they offer nothing in read as a dash,
   never 0% or Infinity; `Of plan` stays their whole-plan FTE-day share, and
   `Of offer` repeats the own-offer share. Under `Cost` each cell is the Person's
-  planned FTE-days valued at their Daily rate, `Of plan` is their share of the
-  plan's total rated Cost, and `Of offer` is their assigned Cost over offered
-  capacity valued at their rate, an unrated Person reading `No rate` or a dash.
+  planned FTE-days valued at their Daily rate, printed as a grouped whole number
+  without a Currency code (the heading states it), `Of plan` is their share of
+  the plan's total rated Cost, and `Of offer` is their assigned Cost over
+  offered capacity valued at their rate, an unrated Person reading `No rate` or
+  a dash; partial work keeps the signal colour, `*` and tooltip.
   The `Total` head's hover wording names that measure's denominator. The report draws the shared Keys and Tags chooser
   told to offer People tags - the same team, function and skill tags the
   `Tag matrix report`'s People Level offers - and shares its stored choice with
@@ -2572,7 +2583,7 @@ FTE-days they offer over the period.
   row's own-offer share.
 - `By tag` - one merged report for the plan's tag split, with the rail
   entry named `By tag` and the report heading naming the active Measure:
-  `FTE-days by tag`, `Allocation by tag` or `Cost by tag`. Its compact Level control
+  `FTE-days by tag`, `Allocation by tag` or `Cost by tag (USD)` (the active plan Currency in parentheses under Cost). Its compact Level control
   (`Projects` / `People`) sits before its Measure control
   (`FTE-days` / `Allocation` / `Cost`) and Display control (`Table` / `Area`)
   in one group of report controls at the
@@ -2607,9 +2618,10 @@ FTE-days they offer over the period.
   `Allocation` each bucket and `Total` cell is that tag's share of the capacity
   the plan offers in the same bucket and over the period, with over-allocation
   marked above 100% and a bucket offering no capacity reading as a dash, never
-  0% or an infinity; under `Cost` each cell is the tag's rated Cost in the
-  plan's Currency, split by the existing tag weights, with the `Unattributed`
-  row carrying its share at the People level. Under `FTE-days` and `Allocation`
+  0% or an infinity; under `Cost` each cell is the tag's rated Cost, split by
+  the existing tag weights and printed as a grouped whole number without a
+  Currency code (the heading states the plan's Currency), with the
+  `Unattributed` row carrying its share at the People level. Under `FTE-days` and `Allocation`
   `Of plan` is the row's share of the plan's total FTE-days, and under `Cost` it
   is the row's share of the plan's total rated Cost; each key's subtotal takes
   its `Of plan` share from its selected rows alone. The closing plan Total row
@@ -2954,8 +2966,10 @@ report chart's friendly ceiling applied to the share maximum and its y ticks
 are percentages, with values above 100% unclipped, and a no-capacity bucket's
 missing shares draw as zero-height geometry while the readout says `no
 capacity`. Under `Cost` the same bands stack rated Cost in the table's own row
-order, the y ticks carry the plan's Currency, and the readout states `No rate`
-where nothing is rated and marks a partial band or total with `*`. Bands take their configured tag colour slots where there is one; tags
+order, the y ticks show grouped whole numbers without the Currency code (the
+heading states it), and the readout states `No rate` where nothing is rated,
+marks a partial band or total with `*`, and prints grouped whole-number Cost
+figures. Bands take their configured tag colour slots where there is one; tags
 without one take distinct palette slots deterministically per key in band
 order, while `Untagged` and the People level's `Unattributed` draw as neutral
 bands. A compact legend under each chart
@@ -2966,7 +2980,7 @@ wide the screen is, and the ticks keep enough gap not to overlap. Hovering a
 chart, or focusing it and using the arrow keys or `Home` and `End`, snaps a
 ruler to the nearest bucket and states the bucket label and the key's total in
 that bucket - FTE-days under FTE-days, the key's share with its percentage under
-Allocation, or its Currency amount under Cost - adding the band under the
+Allocation, or its grouped whole-number Cost under Cost - adding the band under the
 pointer and that band's own figure or share while hovering a band; the readout goes away when the pointer leaves
 or focus is lost. Its subtitle describes those chart cards rather than the
 table at both levels - at Projects, stacked area charts per key with one band
@@ -3008,31 +3022,37 @@ choice as `By person report` and the `Tag matrix report`'s People level.
 
 Cost is the third Measure on the three merged reports - `By project`, `By person`
 and `By tag`, in Table and Area modes - never on `Utilisation`, `Tag catalog` or
-`Tag matrix`, and never on the Plan grid. Their headings read `Cost by project`,
-`Cost by person` and `Cost by tag`. Cost is the report's FTE-days valued at each
-Person's Daily rate: by project, each Assignment's FTE-days times its Person's
-rate; by person, each Person's planned FTE-days times their rate; by tag at the
-Projects level, each Project's rated Cost split across its Project tags by the
-existing Project tag weights; and by tag at the People level, each Person's
-rated Cost split by the absolute weighted split with its `Unattributed` row
-carrying its share of the Cost.
+`Tag matrix`, and never on the Plan grid. Their headings state the plan's
+Currency once in parentheses: `Cost by project (USD)`, `Cost by person (USD)` and
+`Cost by tag (USD)`, filled from the active Currency and updated when Currency
+changes; FTE-days and Allocation headings stay unchanged. Cost is the report's
+FTE-days valued at each Person's Daily rate: by project, each Assignment's
+FTE-days times its Person's rate; by person, each Person's planned FTE-days
+times their rate; by tag at the Projects level, each Project's rated Cost split
+across its Project tags by the existing Project tag weights; and by tag at the
+People level, each Person's rated Cost split by the absolute weighted split with
+its `Unattributed` row carrying its share of the Cost.
 
-Amounts print as whole Currency units with locale-style grouping and the ISO
-code in front, as in `USD 12’345`, `CHF 2’500` or `EUR 840`. Of plan, Of offer
-and totals are computed from exact unrounded costs and only displayed rounded.
-Of plan is the row's share of the plan's total rated Cost, and filtered totals
-cover the matching rows while Of plan keeps the whole-plan denominator. By
-person keeps Of offer as assigned Cost over the offered capacity valued at that
-Person's rate, which equals FTE-days over offer when the Person is rated; an
-unrated Person reads a dash or `No rate`.
+Cost table cells, key-card cells, totals, subtotals, Of plan and Of offer cost
+figures and area chart y ticks print grouped whole numbers without the ISO code
+- `57’932`, `886’351` - because the heading states the Currency once. Of plan,
+Of offer and totals are computed from exact unrounded costs and only displayed
+rounded. The exact ISO form (`USD 12’345`, `CHF 2’500` or `EUR 840`) remains in
+tooltips and in the API and command line. Of plan is the row's share of the
+plan's total rated Cost, and filtered totals cover the matching rows while Of
+plan keeps the whole-plan denominator. By person keeps Of offer as assigned Cost
+over the offered capacity valued at that Person's rate, which equals FTE-days
+over offer when the Person is rated; an unrated Person reads a dash or `No rate`.
 
 An unrated Person contributes no Cost. Totals sum rated work only; a row with no
 rated work reads `No rate`; and a row with some rated and some unrated work shows
 its rated Cost in the signal colour with a quiet `*` and a native tooltip
 explaining that some work has no Daily rate and only rated Cost is shown. Area
-bands stack Cost in table order with Currency ticks and the same no-rate and
-partial rules, and copied Cost plots name the active report and Cost axis
-(`Project cost by API tags`, `Cost by project`).
+bands stack Cost in table order with grouped numeric ticks under a `Cost` axis
+and the same no-rate and partial rules. Copied Cost plots carry the Currency in
+their title (`Project cost by API tags (USD)`, `Cost by project (USD)`) with a
+`Cost` y-axis and grouped numeric ticks; FTE-days and Allocation export wording
+and formatting stay unchanged.
 
 **Where the controls are.** Each merged report's Measure control, then its
 Display control where it has one; Daily rates and the plan's Currency live on
@@ -3149,10 +3169,11 @@ legend in the active palette's colours, and the Milestone rules and labels while
 the Milestones switch is on, while the ruler, readout, hover tooltip, focus
 ring, buttons and app chrome stay out. A `By tag` card's title names its level,
 measure and key - `Project allocation by API tags`, `Project FTE-days by API
-tags`, `Project cost by API tags`, `People ...` at the People level, `api` written `API`, other keys as
+tags`, `Project cost by API tags (USD)` under Cost, `People ...` at the People level, `api` written `API`, other keys as
 stored and a no-key block falling back to `by tag`; `By project` uses its report
-heading (`Allocation by project`, `FTE-days by project` or `Cost by project`);
-`Utilisation` uses `Utilisation` with `FTE-days` as its vertical label. The
+heading (`Allocation by project`, `FTE-days by project` or `Cost by project (USD)`);
+`Utilisation` uses `Utilisation` with `FTE-days` as its vertical label. Under Cost the
+y ticks are grouped whole numbers without the Currency code, which the title states. The
 y-axis label is `Allocation`, `FTE-days` or `Cost`, the x-axis label is the
 report zoom bucket (`Month`,
 `Week`, `Day` or `Sprint`), and the PNG file is named from the title, such as

@@ -11,9 +11,11 @@
  * selection is a report setting kept in the config, so returning to the Report
  * page resumes where the owner left off.
  *
- * A plain ES module with no imports, so the browser (public/app.js), the view
- * state (public/lib/view.mjs) and `node --test` read the same source.
+ * A plain ES module importing only the Currency rule, so the browser
+ * (public/app.js), the view state (public/lib/view.mjs) and `node --test` read
+ * the same source.
  */
+import { normalizeCurrency } from "./cost.mjs";
 
 export const REPORT_VIEWS = Object.freeze([
   Object.freeze({ key: "by-project", label: "By project" }),
@@ -200,9 +202,15 @@ export function reportMatrixHeading(value) {
 }
 
 // The heading a report draws. A merged report names the active Measure in its
-// heading while its rail entry stays the subject both measures share; the Tag
-// matrix names its active Level; every other report's heading is its label.
-export function reportViewHeading(value, measure, matrixLevel) {
+// heading while its rail entry stays the subject both measures share; under
+// Cost the heading also states the plan's Currency once, since the cost figures
+// in cells and ticks carry no code of their own. The Tag matrix names its
+// active Level; every other report's heading is its label.
+function costHeading(base, currency) {
+  return base + " (" + normalizeCurrency(currency) + ")";
+}
+
+export function reportViewHeading(value, measure, matrixLevel, currency) {
   const key = normalizeReportView(value);
   if (key === "tag-matrix") {
     // The second argument is the measure on every other view; accept a level
@@ -211,24 +219,27 @@ export function reportViewHeading(value, measure, matrixLevel) {
     return reportMatrixHeading(level);
   }
   if (key === "by-tag") {
-    return normalizeReportTagMeasure(measure) === "allocation"
+    const tagMeasure = normalizeReportTagMeasure(measure);
+    return tagMeasure === "allocation"
       ? "Allocation by tag"
-      : normalizeReportTagMeasure(measure) === "cost"
-        ? "Cost by tag"
+      : tagMeasure === "cost"
+        ? costHeading("Cost by tag", currency)
         : "FTE-days by tag";
   }
   if (key === "by-project") {
-    return normalizeReportProjectMeasure(measure) === "allocation"
+    const projectMeasure = normalizeReportProjectMeasure(measure);
+    return projectMeasure === "allocation"
       ? "Allocation by project"
-      : normalizeReportProjectMeasure(measure) === "cost"
-        ? "Cost by project"
+      : projectMeasure === "cost"
+        ? costHeading("Cost by project", currency)
         : "FTE-days by project";
   }
   if (key === "by-person") {
-    return normalizeReportPersonMeasure(measure) === "allocation"
+    const personMeasure = normalizeReportPersonMeasure(measure);
+    return personMeasure === "allocation"
       ? "Allocation by person"
-      : normalizeReportPersonMeasure(measure) === "cost"
-        ? "Cost by person"
+      : personMeasure === "cost"
+        ? costHeading("Cost by person", currency)
         : "FTE-days by person";
   }
   const entry = REPORT_VIEWS.find(function (e) { return e.key === key; });
