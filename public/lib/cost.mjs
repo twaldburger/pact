@@ -10,8 +10,8 @@
  * grouping and the ISO code in front: `USD 12’345`, with the typographic
  * apostrophe U+2019. The report surfaces state the Currency once in the heading
  * and print grouped whole numbers alone (`57’932`), while the Projects stack
- * prints a compact symbol-and-thousands form (`$400k`, `CHF 340k`, `$850`) and
- * keeps the exact ISO amount for its hover tooltip.
+ * prints a compact thousands form without a currency symbol or code (`400k`,
+ * `340k`, `850`) and keeps the exact ISO amount for its hover tooltip.
  */
 
 export const CURRENCIES = Object.freeze(["USD", "CHF", "EUR"]);
@@ -82,27 +82,16 @@ export function formatCostAmount(value) {
   return groupedWhole(value);
 }
 
-// The Currency as the compact stack prefix: `$` for USD, `€` for EUR, and
-// `CHF ` for Swiss francs, whose code has no unambiguous symbol.
-export function currencySymbol(currency) {
-  const code = normalizeCurrency(currency);
-  if (code === "EUR") return "\u20ac";
-  if (code === "CHF") return "CHF";
-  return "$";
-}
-
-// The Projects stack's compact Cost: whole symbol amounts under 1000 and the
-// nearest whole thousand with `k` from 1000 up, e.g. $850, $400k, €340k,
-// CHF 340k. Non-finite input reads as the report's dash.
-export function formatCompactCost(value, currency) {
+// The Projects stack's compact Cost: whole amounts under 1000 and the nearest
+// whole thousand with `k` from 1000 up, with no currency symbol or code:
+// 850, 400k, 340k. Non-finite input reads as the report's dash.
+export function formatCompactCost(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "-";
   const whole = Math.round(value);
   const sign = whole < 0 ? "-" : "";
   const abs = Math.abs(whole);
-  const symbol = currencySymbol(currency);
-  const prefix = symbol === "CHF" ? symbol + " " : symbol;
-  if (abs < 1000) return sign + prefix + String(abs);
-  return sign + prefix + Math.round(abs / 1000) + "k";
+  if (abs < 1000) return sign + String(abs);
+  return sign + Math.round(abs / 1000) + "k";
 }
 
 // The exact hover text for a stack Cost row: the full ISO amount, with the

@@ -1617,7 +1617,7 @@ function drawStack() {
         days.title = COST_NO_RATE_STACK_TITLE;
         days.setAttribute("aria-label", NO_RATE_TEXT + " - " + COST_NO_RATE_STACK_TITLE);
       } else {
-        var compactCost = formatCompactCost(measure.cost, planCurrency);
+        var compactCost = formatCompactCost(measure.cost);
         var exactCost = formatCost(measure.cost, planCurrency);
         days.appendChild(document.createTextNode(compactCost));
         if (measure.costUnrated) {

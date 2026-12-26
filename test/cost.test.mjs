@@ -72,15 +72,15 @@ test("currency and daily-rate rules normalise and refuse as settled", () => {
   assert.equal(formatCostAmount(886351.4), "886\u2019351");
   assert.equal(formatCostAmount(399814), "399\u2019814");
   assert.equal(formatCostAmount(Number.NaN), "-");
-  // The stack's compact form uses symbol/code and whole thousands from 1000.
-  assert.equal(formatCompactCost(399814, "USD"), "$400k");
-  assert.equal(formatCompactCost(396447, "USD"), "$396k");
-  assert.equal(formatCompactCost(270774, "CHF"), "CHF 271k");
-  assert.equal(formatCompactCost(340000, "EUR"), "\u20ac340k");
-  assert.equal(formatCompactCost(850, "USD"), "$850");
-  assert.equal(formatCompactCost(850, "EUR"), "\u20ac850");
-  assert.equal(formatCompactCost(850, "CHF"), "CHF 850");
-  assert.equal(formatCompactCost(999, "USD"), "$999");
+  // The stack's compact form has no currency symbol or code and uses whole
+  // thousands from 1000.
+  assert.equal(formatCompactCost(399814), "400k");
+  assert.equal(formatCompactCost(396447), "396k");
+  assert.equal(formatCompactCost(270774), "271k");
+  assert.equal(formatCompactCost(340000), "340k");
+  assert.equal(formatCompactCost(850), "850");
+  assert.equal(formatCompactCost(999), "999");
+  assert.equal(formatCompactCost(Number.NaN), "-");
   // Hover text keeps the exact ISO amount and the partial-work explanation.
   assert.equal(stackCostTitle(399814, "CHF", false), "CHF 399\u2019814");
   assert.equal(stackCostTitle(399814, "CHF", true),
