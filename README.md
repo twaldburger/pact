@@ -2,6 +2,12 @@
 
 **People Allocation & Capacity Tracker** - or also **Project Allocation & Cost Tracker**. Both describe the same tool: a local plan of your team and projects, showing who works on what, for how long, at what share, and what it costs.
 
+<p align="center">
+  <a href="docs/images/plan.png"><img src="docs/images/plan-thumb.png" width="32%" alt="PACT Plan page: Timeline of people, projects and assignments"></a>
+  <a href="docs/images/report-allocation-by-project.png"><img src="docs/images/report-allocation-by-project-thumb.png" width="32%" alt="PACT Report page: Allocation by project table"></a>
+  <a href="docs/images/report-fte-days-by-tag.png"><img src="docs/images/report-fte-days-by-tag-thumb.png" width="32%" alt="PACT Report page: FTE-days by tag area charts"></a>
+</p>
+
 
 ## Running PACT
 
