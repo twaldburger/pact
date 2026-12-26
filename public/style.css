@@ -1079,13 +1079,13 @@ h1, h2, h3, p { margin: 0; }
    selector is what lets the figures outrank it and hold their right edge. */
 .report-table .report-table__num { text-align: right; }
 
-/* A Cost figure: the row's whole Currency amount, with the quiet partial mark
-   and the signal ink when only part of the row's work is rated. A row with no
-   rated work reads No rate in the soft ink instead. */
+/* A Cost figure: the row's whole Currency amount, with the quiet leading
+   partial mark and the signal ink when only part of the row's work is rated. A
+   row with no rated work reads No rate in the soft ink instead. */
 .report-table .cost-partial { color: var(--signal); }
 .report-table .cost-no-rate { color: var(--ink-soft); }
 .cost-figure { font-variant-numeric: tabular-nums; }
-.partial-mark { margin-left: 2px; font-weight: var(--fw-title); }
+.partial-mark { margin-right: 2px; font-weight: var(--fw-title); }
 
 .report-table__name {
   position: sticky;

@@ -1007,8 +1007,8 @@ Its hover tooltip carries the exact ISO amount, such as `USD 399’814` or
 `CHF 399’814`. It follows the same missing and mixed rate rules as the reports:
 an unrated Project reads `No rate` with its own tooltip, and a Project whose
 work is partly unrated
-shows its rated cost in the signal colour with a quiet `*`, its exact amount
-and the partial explanation on hover.
+shows its rated cost in the signal colour with a quiet leading `*` before its
+compact figure, its exact amount and the partial explanation on hover.
 
 **Where the controls are.** `Settings` then `Stack value`, in the saved-settings
 group.
@@ -2564,7 +2564,8 @@ FTE-days they offer over the period.
   without a Currency code (the heading states it), `Of plan` is their share of
   the plan's total rated Cost, and `Of offer` is their assigned Cost over
   offered capacity valued at their rate, an unrated Person reading `No rate` or
-  a dash; partial work keeps the signal colour, `*` and tooltip.
+  a dash; partial work keeps the signal colour, a leading `*` before the figure
+  and the tooltip.
   The `Total` head's hover wording names that measure's denominator. The report draws the shared Keys and Tags chooser
   told to offer People tags - the same team, function and skill tags the
   `Tag matrix report`'s People Level offers - and shares its stored choice with
@@ -2969,11 +2970,11 @@ missing shares draw as zero-height geometry while the readout says `no
 capacity`. Under `Cost` the same bands stack rated Cost in the table's own row
 order, the y ticks show grouped whole numbers without the Currency code (the
 heading states it), and the readout states `No rate` where nothing is rated,
-marks a partial band or total with `*`, and prints grouped whole-number Cost
-figures. Bands take their configured tag colour slots where there is one; tags
-without one take distinct palette slots deterministically per key in band
-order, while `Untagged` and the People level's `Unattributed` draw as neutral
-bands. A compact legend under each chart
+marks a partial band or total with a leading `*` before its figure, and prints
+grouped whole-number Cost figures. Bands take their configured tag colour slots
+where there is one; tags without one take distinct palette slots
+deterministically per key in band order, while `Untagged` and the People
+level's `Unattributed` draw as neutral bands. A compact legend under each chart
 names each band with its own swatch and label alone, printing no figure. Each
 chart is drawn at its card's measured width in CSS pixels rather than scaled
 from a fixed frame, so its tick and readout type keep the app's own size however
@@ -3047,10 +3048,10 @@ over offer when the Person is rated; an unrated Person reads a dash or `No rate`
 
 An unrated Person contributes no Cost. Totals sum rated work only; a row with no
 rated work reads `No rate`; and a row with some rated and some unrated work shows
-its rated Cost in the signal colour with a quiet `*` and a native tooltip
-explaining that some work has no Daily rate and only rated Cost is shown. Area
-bands stack Cost in table order with grouped numeric ticks under a `Cost` axis
-and the same no-rate and partial rules. Copied Cost plots carry the Currency in
+its rated Cost in the signal colour with a quiet leading `*` before the figure
+and a native tooltip explaining that some work has no Daily rate and only rated
+Cost is shown. Area bands stack Cost in table order with grouped numeric ticks
+under a `Cost` axis and the same no-rate and partial rules. Copied Cost plots carry the Currency in
 their title (`Project cost by API tags (USD)`, `Cost by project (USD)`) with a
 `Cost` y-axis and grouped numeric ticks; FTE-days and Allocation export wording
 and formatting stay unchanged.

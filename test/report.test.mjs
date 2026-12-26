@@ -513,6 +513,30 @@ test("every table marks the column its row totals land in", () => {
   assert.match(cards, /reportTotalCell\(row\.total\)/);
 });
 
+test("partial Cost marks lead their figure in tables and the stack", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const costCell = functionSource(APP, "reportCostCell");
+  const percentCell = functionSource(APP, "reportPercentCostCell");
+  const stack = functionSource(APP, "drawStack");
+  [costCell, percentCell].forEach((source, i) => {
+    const name = i === 0 ? "reportCostCell" : "reportPercentCostCell";
+    assert.ok(source.length > 0, name + " is missing");
+    const markAt = source.indexOf("box.appendChild(mark);");
+    const textAt = source.indexOf("box.appendChild(document.createTextNode(text));");
+    assert.ok(markAt > -1 && textAt > markAt, name + " does not put the partial mark before the figure");
+  });
+  const stackMarkAt = stack.indexOf("days.appendChild(mark);");
+  const stackTextAt = stack.indexOf("days.appendChild(document.createTextNode(compactCost));");
+  assert.ok(stackMarkAt > -1 && stackTextAt > stackMarkAt,
+    "drawStack does not put the partial mark before the figure");
+  assert.match(stack, /COST_PARTIAL_MARK \+ " " \+ exactCost/);
+  const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  const mark = STYLE.match(/(?:^|\n)\.partial-mark\s*\{([^}]*)\}/);
+  assert.ok(mark, "the partial mark rule is missing");
+  assert.match(mark[1], /margin-right:\s*2px;/);
+  assert.doesNotMatch(mark[1], /margin-left:/);
+});
+
 test("all three tables head their share column Of plan", () => {
   const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
   // The owner renamed the head so both denominators are named rather than one,
