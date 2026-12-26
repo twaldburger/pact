@@ -13,7 +13,7 @@ A Person's optional rate per working day, a positive whole number from 1 to 9999
 _Avoid_: rate, cost per day, salary, fee, price, day rate
 
 **Currency**:
-The plan's currency, one of USD, CHF or EUR, stored in the plan as `currency` and defaulting to USD when absent. It is set by the `Currency` disclosure in the Settings menu's plan group. It only labels amounts and converts nothing; `Reset view` leaves it alone. Exact amounts print as whole units with locale-style grouping and the ISO code in front, as in `USD 12’345`. Cost report headings state the Currency once (`Cost by project (USD)`), so cells and ticks show grouped whole numbers alone; the Projects stack uses a compact symbol-and-thousands form (`$400k`, `€340k`, `CHF 340k`, `$850`) with the exact ISO amount on hover. The API and command line keep the ISO form.
+The plan's currency, one of USD, CHF or EUR, stored in the plan as `currency` and defaulting to USD when absent. It is set by the `Currency` disclosure in the Settings menu's plan group. It only labels amounts and converts nothing; `Reset view` leaves it alone. Exact amounts print as whole units with locale-style grouping and the ISO code in front, as in `USD 12’345`. Cost report headings state the Currency once (`Cost by project (USD)`), so cells and ticks show grouped whole numbers alone; the Projects stack uses a compact thousands form without a currency symbol or code (`400k`, `340k`, `850`) with the exact ISO amount on hover. The API and command line keep the ISO form.
 _Avoid_: money, denomination, exchange rate, conversion
 
 **Availability**:
@@ -113,7 +113,7 @@ The list of Projects available to drag onto the Timeline; it holds no dates of i
 _Avoid_: backlog, pool
 
 **Stack value**:
-A saved setting choosing what each Projects stack row shows: `FTE-days` (the default) or `Cost`. It is the `Stack value` disclosure in the Settings menu's saved-settings group, remembered in the config independently of the reports' Measures, and `Reset view` returns it to `FTE-days`. A Cost row shows a compact figure in the plan's Currency - `$850` under 1000 and the nearest whole thousand with `k` from there, as in `$400k`, `€340k` or `CHF 340k` - with the exact ISO amount (`USD 399’814`) on hover. It follows the same missing and mixed rate rules as the reports: an unrated Project reads `No rate` with its own tooltip, and a partly rated Project shows its rated Cost in the signal colour with a quiet `*`, its exact amount and the partial explanation on hover.
+A saved setting choosing what each Projects stack row shows: `FTE-days` (the default) or `Cost`. It is the `Stack value` disclosure in the Settings menu's saved-settings group, remembered in the config independently of the reports' Measures, and `Reset view` returns it to `FTE-days`. A Cost row shows a compact figure without a currency symbol or code, in the plan's Currency - `850` under 1000 and the nearest whole thousand with `k` from there, as in `400k` or `340k` - with the exact ISO amount (`USD 399’814`) on hover. It follows the same missing and mixed rate rules as the reports: an unrated Project reads `No rate` with its own tooltip, and a partly rated Project shows its rated Cost in the signal colour with a quiet `*`, its exact amount and the partial explanation on hover.
 _Avoid_: stack measure, property, metric
 
 **Timeline**:

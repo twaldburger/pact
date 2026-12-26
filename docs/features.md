@@ -988,8 +988,8 @@ locale-style grouping and the ISO code in front, as in `USD 12’345`,
 `CHF 2’500` or `EUR 840`, using the typographic apostrophe. Cost report headings
 state the Currency once (`Cost by project (USD)`, `Cost by person (USD)`,
 `Cost by tag (USD)`), so report cells and chart ticks show grouped whole numbers
-alone; the Projects stack uses a compact symbol-and-thousands form (`$850`,
-`$400k`, `€340k`, `CHF 340k`) with the exact ISO amount on hover.
+alone; the Projects stack uses a compact thousands form without a currency
+symbol or code (`850`, `400k`, `340k`) with the exact ISO amount on hover.
 
 **Where the controls are.** `Settings` then `Currency`, in the plan settings
 group.
@@ -1000,12 +1000,13 @@ What each row of the Projects stack shows: its whole-plan FTE-days (the default)
 or its Cost in the plan's Currency. The disclosure's row states the value in
 force and expands to `FTE-days` and `Cost`, one ticked. It is a saved setting in
 the config, remembered independently of the reports' Measures, and `Reset view`
-returns it to `FTE-days`. A Cost stack row shows a compact figure in the
-plan's Currency: a whole symbol amount under 1000 and the nearest whole thousand
-with `k` from there, as in `$850`, `$400k`, `€340k` or `CHF 340k`. Its hover
-tooltip carries the exact ISO amount, such as `USD 399’814` or `CHF 399’814`. It
-follows the same missing and mixed rate rules as the reports: an unrated Project
-reads `No rate` with its own tooltip, and a Project whose work is partly unrated
+returns it to `FTE-days`. A Cost stack row shows a compact figure without a
+currency symbol or code, in the plan's Currency: a whole amount under 1000 and
+the nearest whole thousand with `k` from there, as in `850`, `400k` or `340k`.
+Its hover tooltip carries the exact ISO amount, such as `USD 399’814` or
+`CHF 399’814`. It follows the same missing and mixed rate rules as the reports:
+an unrated Project reads `No rate` with its own tooltip, and a Project whose
+work is partly unrated
 shows its rated cost in the signal colour with a quiet `*`, its exact amount
 and the partial explanation on hover.
 

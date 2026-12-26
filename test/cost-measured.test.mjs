@@ -171,7 +171,7 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     const stackChoices = await browser.evaluate("[].slice.call([].slice.call(document.querySelectorAll('#option-stackValue + .options__disclosure .options__item'))).map(function (b) { return b.textContent.trim() + ':' + b.getAttribute('aria-checked'); })");
     assert.deepEqual(stackChoices, ["FTE-days:true", "Cost:false"]);
     await click(browser, "#stack-value-cost");
-    await until(browser, "document.querySelector('.stack__item[data-project] .stack__fte').textContent.indexOf('CHF ') === 0",
+    await until(browser, "[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).some(function (n) { return n.title.indexOf('CHF 8\u2019400') === 0; })",
       "the Stack did not switch to Cost");
     const stackProbe = await browser.evaluate(`(function () {
       var probe = document.createElement('span');
@@ -183,16 +183,21 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       return { signal: colour, rows: rows.map(function (row) {
         var val = row.querySelector('.stack__fte');
         var style = getComputedStyle(val);
+        var itemRect = row.getBoundingClientRect();
+        var valRect = val.getBoundingClientRect();
         return { name: row.querySelector('.stack__name').textContent.trim(),
-          text: val.textContent.trim(), cls: val.className, title: val.title, colour: style.color };
+          text: val.textContent.trim(), cls: val.className, title: val.title, colour: style.color,
+          itemLeft: itemRect.left, itemRight: itemRect.right,
+          valLeft: valRect.left, valRight: valRect.right };
       }) };
     })()`);
     const stackCost = stackProbe.rows;
     const byName = {};
     stackCost.forEach((row) => { byName[row.name] = row; });
-    // Portal is partly rated: 10.5 days * 800 = CHF 8'400, shown compact with
-    // the quiet marker and the exact ISO amount plus explanation on hover.
-    assert.equal(byName.Portal.text, "CHF 8k*");
+    // Portal is partly rated: 10.5 days * 800 = CHF 8'400, shown compact and
+    // symbol-free with the quiet marker and the exact ISO amount plus
+    // explanation on hover.
+    assert.equal(byName.Portal.text, "8k*");
     assert.match(byName.Portal.cls, /cost-partial/);
     assert.equal(byName.Portal.colour, stackProbe.signal, "a partial Cost is not in the signal colour");
     assert.match(byName.Portal.title, /CHF 8’400/);
@@ -201,8 +206,16 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     assert.equal(byName["Unrated work"].text, "No rate");
     assert.match(byName["Unrated work"].cls, /cost-no-rate/);
     assert.equal(byName["Unrated work"].title, "No Person on this Project has a daily rate yet.");
-    assert.equal(byName.Reports.text, "CHF 11k");
+    assert.equal(byName.Reports.text, "11k");
     assert.equal(byName.Reports.title, "CHF 10’500");
+    stackCost.filter((row) => row.text !== "No rate").forEach((row) => {
+      assert.equal(/[\u20ac$]|CHF|USD|EUR/.test(row.text), false,
+        "a visible stack Cost carries a currency symbol or code: " + row.text);
+    });
+    stackCost.forEach((row) => {
+      assert.ok(row.valLeft >= row.itemLeft, row.name + " stack value overflows the row's left edge");
+      assert.ok(row.valRight <= row.itemRight + 0.5, row.name + " stack value overflows the row's right edge");
+    });
     // Persisted in the config and returned by Reset view to FTE-days.
     await until(browser, "(function () { try { return true; } catch (_) { return false; } })()", "noop");
     for (let i = 0; i < 50; i++) {
@@ -219,9 +232,10 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     const currencyChoices = await browser.evaluate("[].slice.call([].slice.call(document.querySelectorAll('#option-currency + .options__disclosure .options__item'))).map(function (b) { return b.textContent.trim() + ':' + b.getAttribute('aria-checked'); })");
     assert.deepEqual(currencyChoices, ["USD:false", "CHF:true", "EUR:false"]);
     await click(browser, "#currency-EUR");
-    await until(browser, "document.querySelector('.stack__item[data-project] .stack__fte').textContent === '€8k*'",
+    await until(browser, "[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).some(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; })",
       "Currency change did not relabel the stack");
-    const euroTitle = await browser.evaluate("document.querySelector('.stack__item[data-project] .stack__fte').title");
+    assert.equal(await browser.evaluate("[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).find(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; }).textContent.trim()"), "8k*");
+    const euroTitle = await browser.evaluate("[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).find(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; }).title");
     assert.match(euroTitle, /EUR 8’400/);
     assert.match(euroTitle, /no daily rate/);
     assert.equal((await (await fetch(app.base + "/api/plan")).json()).currency, "EUR");
