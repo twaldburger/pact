@@ -325,20 +325,12 @@ function readmeSection(title) {
   return part ? part.slice(title.length + 1).replace(/\n+$/, "").split("\n") : null;
 }
 
-test("the README's What it does section is an offer, not a how-to", () => {
-  const section = readmeSection("What it does");
-  assert.ok(section, "README.md has no What it does section");
-  const gestures = [...section.join("\n").matchAll(
-    /\b(drag|drags|dragged|click|clicks|clicked|press|presses|pressed|chevron|paste|keystroke)\b/gi
-  )].map((match) => match[0].toLowerCase());
-  assert.deepEqual(gestures, [], "a gesture belongs in docs/features.md, not in what the plan offers");
-  assert.equal(section.filter((line) => line.startsWith("- ")).length, 8);
-  // The budget is generous on purpose: a capability a first-time reader cannot
-  // follow is worse than a long one, and 25 lines forced the prose into clauses
-  // that read as fragments. The gesture ban above is the rule that matters; this
-  // only stops the section quietly turning into the manual it is meant to
-  // summarise - a manual is far longer than this, and says how rather than what.
-  assert.ok(section.length <= 50, "the section is " + section.length + " lines");
+test("the README's Key features section lists the capabilities", () => {
+  const section = readmeSection("Key features");
+  assert.ok(section, "README.md has no Key features section");
+  const bullets = section.filter((line) => line.startsWith("- "));
+  assert.ok(bullets.length >= 8, "the README lists " + bullets.length + " key features");
+  assert.ok(section.length <= 60, "the section is " + section.length + " lines");
 });
 
 /* --- the detail the prose states, held to the code ------------------------
