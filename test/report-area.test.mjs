@@ -392,8 +392,10 @@ test("Cost ticks and readout print grouped whole numbers without a currency code
   assert.equal(areaCostReadoutText("Jan", 0, null, { totalRated: false }), "Jan: No rate");
   assert.equal(areaCostReadoutText("Jan", 8400, { label: "Solar", value: 0, rated: false },
     { totalRated: true }), "Jan: 8\u2019400 \u00b7 Solar -");
-  assert.equal(areaCostReadoutText("Jan", 8400, { label: "Solar", value: 5040, partial: true },
-    { totalRated: true, partial: true }), "Jan: 8\u2019400 * \u00b7 Solar 5\u2019040 *");
+  const partialReadout = areaCostReadoutText("Jan", 8400, { label: "Solar", value: 5040, partial: true },
+    { totalRated: true, partial: true });
+  assert.equal(partialReadout, "Jan: *8\u2019400 \u00b7 Solar *5\u2019040");
+  assert.doesNotMatch(partialReadout, /\d\s*\*/);
 });
 
 test("percentage y ticks label a friendly share ceiling and keep values over 100% unclipped", () => {

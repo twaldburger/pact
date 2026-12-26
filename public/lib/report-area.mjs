@@ -188,18 +188,18 @@ export function areaAllocationReadoutText(bucketLabel, total, band) {
 // The readout for the Cost measure's ruler: the bucket's total as a grouped
 // whole number (the Cost report heading states the Currency), `No rate` when no
 // work there is rated, and the hovered band's own cost; a partial band or total
-// carries the quiet marker.
+// carries the quiet leading marker before its figure.
 export function areaCostReadoutText(bucketLabel, total, band, options) {
   const opts = options || {};
   const rated = opts.totalRated !== false;
   const head = String(bucketLabel) + ": " + (rated
-    ? formatCostAmount(total) + (opts.partial === true ? " " + COST_PARTIAL_MARK : "")
+    ? (opts.partial === true ? COST_PARTIAL_MARK : "") + formatCostAmount(total)
     : NO_RATE_TEXT);
   if (!band) return head;
   const bandRated = band.rated !== false;
   if (!bandRated) return head + " \u00b7 " + band.label + " -";
-  return head + " \u00b7 " + band.label + " " + formatCostAmount(band.value) +
-    (band.partial === true ? " " + COST_PARTIAL_MARK : "");
+  return head + " \u00b7 " + band.label + " " +
+    (band.partial === true ? COST_PARTIAL_MARK : "") + formatCostAmount(band.value);
 }
 
 // The readout for either measure, so the app's chart draws one line through

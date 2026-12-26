@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
+import { COST_PARTIAL_TITLE, COST_PROJECT_PARTIAL_TITLE } from "../public/lib/cost.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
 
@@ -187,6 +188,10 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
         var valRect = val.getBoundingClientRect();
         return { name: row.querySelector('.stack__name').textContent.trim(),
           text: val.textContent.trim(), cls: val.className, title: val.title, colour: style.color,
+          aria: val.getAttribute('aria-label'),
+          markFirst: !!(val.firstElementChild &&
+            val.firstElementChild.classList.contains('partial-mark') &&
+            val.firstElementChild === val.firstChild),
           itemLeft: itemRect.left, itemRight: itemRect.right,
           valLeft: valRect.left, valRight: valRect.right };
       }) };
@@ -197,11 +202,12 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     // Portal is partly rated: 10.5 days * 800 = CHF 8'400, shown compact and
     // symbol-free with the quiet marker and the exact ISO amount plus
     // explanation on hover.
-    assert.equal(byName.Portal.text, "8k*");
+    assert.equal(byName.Portal.text, "*8k");
+    assert.equal(byName.Portal.markFirst, true, "the partial stack Cost mark does not lead its figure");
     assert.match(byName.Portal.cls, /cost-partial/);
     assert.equal(byName.Portal.colour, stackProbe.signal, "a partial Cost is not in the signal colour");
-    assert.match(byName.Portal.title, /CHF 8’400/);
-    assert.match(byName.Portal.title, /Some work on this Project has no daily rate/);
+    assert.equal(byName.Portal.title, "CHF 8’400. " + COST_PROJECT_PARTIAL_TITLE);
+    assert.equal(byName.Portal.aria, "* CHF 8’400. " + COST_PROJECT_PARTIAL_TITLE);
     // Unrated work has no rated person at all.
     assert.equal(byName["Unrated work"].text, "No rate");
     assert.match(byName["Unrated work"].cls, /cost-no-rate/);
@@ -216,6 +222,9 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       assert.ok(row.valLeft >= row.itemLeft, row.name + " stack value overflows the row's left edge");
       assert.ok(row.valRight <= row.itemRight + 0.5, row.name + " stack value overflows the row's right edge");
     });
+    assert.ok(Math.abs(byName.Portal.valRight - byName.Reports.valRight) <= 0.5,
+      "a partial stack Cost's digits do not align with a non-partial row: " +
+      byName.Portal.valRight + " vs " + byName.Reports.valRight);
     // Persisted in the config and returned by Reset view to FTE-days.
     await until(browser, "(function () { try { return true; } catch (_) { return false; } })()", "noop");
     for (let i = 0; i < 50; i++) {
@@ -234,7 +243,7 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     await click(browser, "#currency-EUR");
     await until(browser, "[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).some(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; })",
       "Currency change did not relabel the stack");
-    assert.equal(await browser.evaluate("[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).find(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; }).textContent.trim()"), "8k*");
+    assert.equal(await browser.evaluate("[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).find(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; }).textContent.trim()"), "*8k");
     const euroTitle = await browser.evaluate("[].slice.call(document.querySelectorAll('.stack__item[data-project] .stack__fte')).find(function (n) { return n.title.indexOf('EUR 8\u2019400') === 0; }).title");
     assert.match(euroTitle, /EUR 8’400/);
     assert.match(euroTitle, /no daily rate/);
@@ -266,13 +275,26 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
       var rows = [].slice.call(document.querySelectorAll('.report-projectcard tbody tr')).map(function (tr) {
         var cells = [].slice.call(tr.querySelectorAll('td'));
         var total = cells[cells.length - 2];
+        var walker = document.createTreeWalker(total, NodeFilter.SHOW_TEXT);
+        var node = null;
+        var last = null;
+        while ((node = walker.nextNode())) {
+          if (node.nodeValue.trim() !== '') last = node;
+        }
+        var numberRange = document.createRange();
+        numberRange.selectNodeContents(last || total);
+        var numberRect = numberRange.getBoundingClientRect();
+        var box = total.querySelector('.cost-figure');
+        var mark = box ? box.querySelector('.partial-mark') : null;
         return {
           name: cells[0].textContent.trim(),
           cells: cells.map(function (td) { return td.textContent.trim(); }),
           total: total.textContent.trim(),
           cls: total.className,
           title: total.title,
-          colour: getComputedStyle(total).color
+          colour: getComputedStyle(total).color,
+          textRight: numberRect.right,
+          markFirst: !!(box && mark && box.firstChild === mark)
         };
       });
       var probe = document.createElement('span');
@@ -296,13 +318,18 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     assert.equal(/EUR|USD|CHF/.test(project.tableText), false, "a Cost table cell repeats the currency code");
     const prows = {};
     project.rows.forEach((row) => { prows[row.name] = row; });
-    assert.equal(prows.Portal.total, "8’400*");
+    assert.equal(prows.Portal.total, "*8’400");
+    assert.equal(prows.Portal.markFirst, true, "the partial table Cost mark does not lead its figure");
     assert.match(prows.Portal.cls, /cost-partial/);
     assert.equal(prows.Portal.colour, project.signal, "a partial Cost table cell is not in the signal colour");
-    assert.match(prows.Portal.title, /no daily rate/);
+    assert.equal(prows.Portal.title, COST_PROJECT_PARTIAL_TITLE);
     assert.equal(prows["Unrated work"].total, "No rate");
     assert.match(prows["Unrated work"].cls, /cost-no-rate/);
     assert.equal(prows.Reports.total, "10’500");
+    assert.equal(prows.Reports.markFirst, false, "a non-partial Cost cell carries a partial mark");
+    assert.ok(Math.abs(prows.Portal.textRight - prows.Reports.textRight) <= 0.5,
+      "a partial Cost cell's digits do not align with a non-partial row: " +
+      prows.Portal.textRight + " vs " + prows.Reports.textRight);
 
     // Changing Currency while the Cost report is open updates its heading too.
     await click(browser, "#options-btn");
@@ -329,6 +356,16 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     const ticks = await browser.evaluate("[].slice.call(document.querySelectorAll('.report-chart__tick')).map(function (n) { return n.textContent; })");
     assert.equal(ticks.some((t) => /EUR|USD|CHF/.test(t)), false, "a Cost tick repeats the currency code: " + ticks.join(", "));
     assert.ok(ticks.some((t) => t.indexOf("’") !== -1), "no grouped numeric Cost tick: " + ticks.join(", "));
+    await until(browser, "(function () { var h = document.querySelector('.report-area__plot'); var s = h && h.querySelector('.report-area__chart'); return !!s && h.clientWidth > 0 && Number(s.getAttribute('width')) === Math.round(h.clientWidth); })()",
+      "the Cost area chart never fitted its card width");
+    const costReadout = await browser.evaluate(`(function () {
+      var svg = document.querySelector('.report-area__chart');
+      svg.dispatchEvent(new Event('focus'));
+      var words = svg.querySelector('.report-chart__readout-text').textContent;
+      svg.blur();
+      return words;
+    })()`);
+    assert.equal(costReadout, "Jan: *18’900");
 
     // By person: Cost with Of offer and an unrated Person reading No rate.
     await browser.evaluate(`(function () {
@@ -356,6 +393,24 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     assert.equal(person.rows[0][4], "50%");
     assert.equal(person.rows[1][2], "No rate");
     assert.equal(person.rows[1][4], "-");
+    const personOffer = await browser.evaluate(`(function () {
+      var tr = document.querySelector('.report-personcard .report-row--total');
+      if (!tr) return null;
+      var td = tr.querySelector('td:last-child');
+      var box = td.querySelector('.cost-figure');
+      var mark = box ? box.querySelector('.partial-mark') : null;
+      return {
+        text: td.textContent.trim(),
+        cls: td.className,
+        title: td.title,
+        markFirst: !!(box && mark && box.firstChild === mark)
+      };
+    })()`);
+    assert.ok(personOffer, "the By person Cost total row never drew");
+    assert.match(personOffer.text, /^\*\d+%$/);
+    assert.match(personOffer.cls, /cost-partial/);
+    assert.equal(personOffer.markFirst, true, "the partial Of offer mark does not lead its percentage");
+    assert.equal(personOffer.title, COST_PARTIAL_TITLE);
     assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true,
       "Cost by person overflows a 1280px laptop viewport");
 
@@ -377,11 +432,19 @@ test("Currency and Stack value disclosures, Cost reports and laptop fit measured
     assert.match(tagText, /3’360/);
     const tagPartial = await browser.evaluate(`(function () {
       var cell = document.querySelector('.report-tagcards .cost-partial');
-      return cell ? { text: cell.textContent.trim(), title: cell.title } : null;
+      if (!cell) return null;
+      var box = cell.querySelector('.cost-figure');
+      var mark = box ? box.querySelector('.partial-mark') : null;
+      return {
+        text: cell.textContent.trim(),
+        title: cell.title,
+        markFirst: !!(box && mark && box.firstChild === mark)
+      };
     })()`);
     assert.ok(tagPartial, "the By tag Cost table drew no partial marker");
-    assert.match(tagPartial.text, /\*/);
-    assert.match(tagPartial.title, /no daily rate/);
+    assert.match(tagPartial.text, /^\*[\d’]+$/);
+    assert.equal(tagPartial.markFirst, true, "the By tag partial Cost mark does not lead its figure");
+    assert.equal(tagPartial.title, COST_PARTIAL_TITLE);
     // Switch the Tag level to People: skill:X takes 40% and Unattributed carries the rest.
     await click(browser, '.report-mode__btn[data-tag-level="people"]');
     await until(browser, "document.querySelector('.report-tagcards').textContent.indexOf('Unattributed') !== -1",

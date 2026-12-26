@@ -1619,17 +1619,18 @@ function drawStack() {
       } else {
         var compactCost = formatCompactCost(measure.cost);
         var exactCost = formatCost(measure.cost, planCurrency);
-        days.appendChild(document.createTextNode(compactCost));
         if (measure.costUnrated) {
           days.classList.add("cost-partial");
           var mark = el("span", "partial-mark");
           mark.textContent = COST_PARTIAL_MARK;
           mark.setAttribute("aria-hidden", "true");
           days.appendChild(mark);
+          days.appendChild(document.createTextNode(compactCost));
           days.title = stackCostTitle(measure.cost, planCurrency, true);
-          days.setAttribute("aria-label", exactCost + " " + COST_PARTIAL_MARK + ". " +
+          days.setAttribute("aria-label", COST_PARTIAL_MARK + " " + exactCost + ". " +
             COST_PROJECT_PARTIAL_TITLE);
         } else {
+          days.textContent = compactCost;
           days.title = stackCostTitle(measure.cost, planCurrency, false);
           days.setAttribute("aria-label", exactCost);
         }
@@ -6087,11 +6088,11 @@ function reportCostCell(value, options) {
   var text = formatCostAmount(value);
   if (opts.partial) {
     var box = el("span", "cost-figure");
-    box.appendChild(document.createTextNode(text));
     var mark = el("span", "partial-mark");
     mark.textContent = COST_PARTIAL_MARK;
     mark.setAttribute("aria-hidden", "true");
     box.appendChild(mark);
+    box.appendChild(document.createTextNode(text));
     return {
       node: box,
       cls: cls + " cost-partial",
@@ -6120,11 +6121,11 @@ function reportPercentCostCell(fraction, partial, title) {
   var text = reportPercent(fraction);
   if (!partial) return { text: text, cls: cls };
   var box = el("span", "cost-figure");
-  box.appendChild(document.createTextNode(text));
   var mark = el("span", "partial-mark");
   mark.textContent = COST_PARTIAL_MARK;
   mark.setAttribute("aria-hidden", "true");
   box.appendChild(mark);
+  box.appendChild(document.createTextNode(text));
   return { node: box, cls: cls + " cost-partial", title: title || COST_PARTIAL_TITLE };
 }
 
