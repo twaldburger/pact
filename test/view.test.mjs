@@ -44,7 +44,7 @@ test("the defaults are exactly what the app shipped with", () => {
     minimap: false,
     marker: true,
     adoMarks: true,
-    palette: "paired",
+    palette: "set3",
     blockLabel: "both",
     stackCollapsed: false,
     stackValue: "fte",
@@ -126,7 +126,7 @@ test("an absent view, or any non-object, reads as every default", () => {
       minimap: false,
       marker: true,
       adoMarks: true,
-      palette: "paired",
+      palette: "set3",
       blockLabel: "both",
       stackCollapsed: false,
       stackValue: "fte",
@@ -466,7 +466,7 @@ test("a malformed value falls back for that key and leaves the rest", () => {
     minimap: false,
     marker: true,
     adoMarks: true,
-    palette: "paired",
+    palette: "set3",
     blockLabel: "both",
     stackCollapsed: false,
     stackValue: "fte",
@@ -482,7 +482,7 @@ test("a valid key beside a malformed one is kept", () => {
   const view = normalizeView({ zoom: "week", palette: "nope", weekends: true, dividers: "no" });
   assert.equal(view.zoom, "week");
   assert.equal(view.weekends, true);
-  assert.equal(view.palette, "paired");
+  assert.equal(view.palette, "set3");
   assert.equal(view.dividers, true);
 });
 

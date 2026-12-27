@@ -29,8 +29,8 @@ test("both palettes are the ColorBrewer schemes, ten exact fills each", () => {
   PALETTE_NAMES.forEach((name) => assert.equal(PALETTES[name].length, SLOT_COUNT));
 });
 
-test("Paired is the default and only the two names are palettes", () => {
-  assert.equal(PALETTE_DEFAULT, "paired");
+test("Set3 is the default and only the two names are palettes", () => {
+  assert.equal(PALETTE_DEFAULT, "set3");
   assert.deepEqual(PALETTE_NAMES, ["paired", "set3"]);
   assert.equal(isPalette("paired"), true);
   assert.equal(isPalette("set3"), true);

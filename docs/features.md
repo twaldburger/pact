@@ -958,8 +958,8 @@ top bar.
 
 ## Colour palette
 
-The palette is one of two ColorBrewer schemes, Paired and Set3, ten fills each.
-A Project's colour is a slot into whichever palette is active, so switching
+The palette is one of two ColorBrewer schemes, Paired and Set3, ten fills each;
+Set3 is the default. A Project's colour is a slot into whichever palette is active, so switching
 palette recolours every Project, every Milestone and every coloured tag chip at
 once without changing which record is which. Exactly one scheme is ticked. It is
 a saved setting kept in the config, so the plan never learns which one is active.

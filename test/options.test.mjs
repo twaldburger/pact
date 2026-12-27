@@ -265,9 +265,9 @@ test("the Colour palette group is Paired and Set3, exactly one checked", () => {
   assert.deepEqual(items.map((item) => item.label), ["Paired", "Set3"]);
   assert.deepEqual(items.map((item) => item.checked), [true, false]);
   assert.deepEqual(paletteItems("set3").map((item) => item.checked), [false, true]);
-  // A missing or unknown palette opens at Paired rather than checking nothing.
-  assert.deepEqual(paletteItems(undefined).map((item) => item.checked), [true, false]);
-  assert.deepEqual(paletteItems("vibrant").map((item) => item.checked), [true, false]);
+  // A missing or unknown palette opens at Set3 rather than checking nothing.
+  assert.deepEqual(paletteItems(undefined).map((item) => item.checked), [false, true]);
+  assert.deepEqual(paletteItems("vibrant").map((item) => item.checked), [false, true]);
 });
 
 test("the palette row states the active scheme as its detail", () => {
@@ -275,9 +275,9 @@ test("the palette row states the active scheme as its detail", () => {
     key: "palette", label: "Colour palette", detail: "Paired", tip: OPTION_TIPS.palette
   });
   assert.equal(paletteControl("set3").detail, "Set3");
-  // A missing or unknown palette reads as Paired, the scheme it opens at.
-  assert.equal(paletteControl(undefined).detail, "Paired");
-  assert.equal(paletteControl("vibrant").detail, "Paired");
+  // A missing or unknown palette reads as Set3, the scheme it opens at.
+  assert.equal(paletteControl(undefined).detail, "Set3");
+  assert.equal(paletteControl("vibrant").detail, "Set3");
 });
 
 test("the palette, the Block label, the period and the step are each one collapsed row, not a group", () => {

@@ -381,26 +381,26 @@ test("every palette slot's block label clears 4.5:1 at its rendered size", { ski
   try {
     await openApp(browser, app.base, 1280, 1000, ".blk");
     await settle();
-    const paired = await browser.evaluate(read);
-    assert.equal(paired.length, 10, "the fixture did not draw ten palette slots");
-    paired.forEach((row, i) => {
-      assert.equal(row.visible, true, "slot " + i + " has no drawn label");
+    const set3 = await browser.evaluate(read);
+    assert.equal(set3.length, 10, "the fixture did not draw ten palette slots");
+    set3.forEach((row, i) => {
+      assert.equal(row.visible, true, "Set3 slot " + i + " has no drawn label");
       assert.equal(row.size, "11px");
       assert.equal(row.weight, "500");
       const ratio = contrast(rgbParts(row.fill), rgbParts(row.ink));
-      assert.ok(ratio >= 4.5, "paired slot " + i + " label contrast is " + ratio.toFixed(2));
+      assert.ok(ratio >= 4.5, "Set3 slot " + i + " label contrast is " + ratio.toFixed(2));
     });
 
     await browser.evaluate("document.getElementById('options-btn').click()");
     await browser.evaluate("document.getElementById('option-palette').click()");
-    await browser.evaluate("document.getElementById('palette-set3').click()");
-    await until(browser, "document.documentElement.getAttribute('data-palette') === 'set3'",
-      "the Set3 palette never applied");
-    const set3 = await browser.evaluate(read);
-    set3.forEach((row, i) => {
-      assert.equal(row.visible, true, "Set3 slot " + i + " has no drawn label");
+    await browser.evaluate("document.getElementById('palette-paired').click()");
+    await until(browser, "document.documentElement.getAttribute('data-palette') === 'paired'",
+      "the Paired palette never applied");
+    const paired = await browser.evaluate(read);
+    paired.forEach((row, i) => {
+      assert.equal(row.visible, true, "Paired slot " + i + " has no drawn label");
       const ratio = contrast(rgbParts(row.fill), rgbParts(row.ink));
-      assert.ok(ratio >= 4.5, "Set3 slot " + i + " label contrast is " + ratio.toFixed(2));
+      assert.ok(ratio >= 4.5, "Paired slot " + i + " label contrast is " + ratio.toFixed(2));
     });
 
     // The pure rule agrees with what the browser drew for every slot.

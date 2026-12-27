@@ -319,7 +319,7 @@ var MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
   "Sep", "Oct", "Nov", "Dec"];
 var DAY_MS = 86400000;
 // The active Colour palette: one of the saved settings kept in the config and
-// restored on load, Paired until one is chosen. It is never written to the
+// restored on load, Set3 until one is chosen. It is never written to the
 // plan. A Project's colour is a slot into whichever palette is active.
 var activePalette = PALETTE_DEFAULT;
 // What a block's label names: the Project, the Assignment's own name, or both.
