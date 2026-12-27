@@ -413,18 +413,33 @@ h1, h2, h3, p { margin: 0; }
    The base is the bar's ink, not --ink-soft: a disabled text control reads the
    way a disabled glyph does, the same colour through the same --op-disabled.
    45% of an already-soft grey reads as almost nothing beside 45% of ink, which
-   is why ADO looked fainter than Undo. The border is not touched, so it rides
-   the element's opacity with the rest of the control and a disabled ghost's
-   frame fades with its words rather than being dropped: frames in this bar say
-   which controls belong together and never whether one can act, so a disabled
-   control keeps its frame instead of losing it and reading as another kind of
-   control. */
+   is why ADO looked fainter than Undo. A disabled control's frame fades with
+   its ink, the same as a disabled ghost button; a shared group whose every
+   button is unavailable fades its wrapper frame once and keeps the buttons
+   inside at full opacity so the fade is not doubled. */
 .topbar button:disabled,
 .topbar button[aria-disabled="true"],
 .topbar button.is-disabled {
   color: var(--ink);
   opacity: var(--op-disabled);
   cursor: default;
+}
+
+/* A shared frame belongs to the control group, so when every button in the
+   group is unavailable the frame fades with them, the same as a disabled solo
+   control. Its buttons stop fading themselves so the opacity is not doubled. */
+.topbar .zoom:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
+.topbar .rowheight:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
+.topbar .spacing:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
+.topbar .history:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) {
+  opacity: var(--op-disabled);
+}
+
+.topbar .zoom:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
+.topbar .rowheight:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
+.topbar .spacing:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
+.topbar .history:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button {
+  opacity: 1;
 }
 
 /* One control language for the quiet actions that sit in a column's own

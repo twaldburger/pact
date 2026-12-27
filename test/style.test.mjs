@@ -1175,7 +1175,7 @@ const BAR_CONTROLS = [".ghost", ".history__btn", ".zoom__btn", ".rowheight__btn"
 // The one rule that draws a control in the bar that cannot act.
 function barDisabledRule() {
   const found = cssRules(STYLE).filter(
-    (rule) => rule.selector.includes(".topbar") && declared(rule.body, "opacity") === "var(--op-disabled)"
+    (rule) => rule.selector.includes(".topbar button") && declared(rule.body, "opacity") === "var(--op-disabled)"
   );
   assert.equal(found.length, 1,
     "the bar's disabled rendering is not written once: " + found.length + " rules set --op-disabled in the bar");
@@ -1265,12 +1265,27 @@ test("a disabled control in the bar takes no hover tint, whichever mark carries 
   }
 });
 
-// The border, decided: a disabled ghost keeps its frame and the frame rides the
-// control's own opacity. The bar's frames say which controls belong together,
-// never whether one of them can act - the history buttons have no frame of
-// their own either, they sit inside the pair's - so dropping the frame would
-// make a disabled Today read as a different kind of control rather than the
-// same one, unavailable.
+// The border, decided: a disabled control fades its whole frame with its ink,
+// and a shared group fades its wrapper frame once rather than leaving a dark
+// frame around greyed-out buttons.
+test("a fully disabled control group fades its shared frame without double-fading its buttons", () => {
+  const groups = [".zoom", ".rowheight", ".spacing", ".history"];
+  const rules = cssRules(STYLE);
+  const fade = rules.find((rule) =>
+    groups.every((group) => selectorsOf(rule).some((selector) =>
+      selector.startsWith(".topbar " + group + ":not(:has(> button:not("))) &&
+    declared(rule.body, "opacity") === "var(--op-disabled)"
+  );
+  assert.ok(fade, "fully disabled control groups do not fade their shared frame");
+  const reset = rules.find((rule) =>
+    groups.every((group) => selectorsOf(rule).some((selector) =>
+      selector.startsWith(".topbar " + group + ":not(:has(> button:not(") &&
+      selector.endsWith("> button"))) &&
+    declared(rule.body, "opacity") === "1"
+  );
+  assert.ok(reset, "buttons inside a fully disabled group would fade twice");
+});
+
 test("a disabled ghost keeps its frame, drawn through the same opacity", () => {
   const rule = barDisabledRule();
   assert.doesNotMatch(rule.body, /border/, "the disabled rule handles the border itself");
