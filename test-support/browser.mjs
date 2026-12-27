@@ -129,13 +129,17 @@ export function requestBook(write, timeoutMs = REQUEST_TIMEOUT_MS) {
 // prints is how the port is learned. The caller owns the profile directory and
 // kills the browser it gets back.
 export async function launch(profileDir) {
-  const child = spawn(BROWSER, [
+  const args = [
     "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", "--disable-background-networking", "--mute-audio",
     "--remote-debugging-port=0",
-    "--user-data-dir=" + profileDir,
-    "about:blank"
-  ], { stdio: ["ignore", "pipe", "pipe"] });
+    "--user-data-dir=" + profileDir
+  ];
+  // CI containers disable unprivileged user namespaces, so Chrome refuses to
+  // start with its sandbox there unless the workflow opts out explicitly.
+  if (process.env.PACT_BROWSER_NO_SANDBOX === "1") args.push("--no-sandbox");
+  args.push("about:blank");
+  const child = spawn(BROWSER, args, { stdio: ["ignore", "pipe", "pipe"] });
   const reap = () => { try { child.kill("SIGKILL"); } catch (_) { /* already gone */ } };
   // Resolves once the browser process is gone. SIGKILL cannot be caught and an
   // already-exited child is immediate; the bound is only a backstop. Waiting
