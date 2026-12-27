@@ -6,9 +6,10 @@
  * The repository carries no dependency: the browser is spoken to over the
  * DevTools protocol through Node's own `WebSocket`. A machine with no Chrome or
  * Chromium, or a Node without that client, skips - saying which piece is
- * missing, never passing on nothing. It sits beside test/ rather than in it
- * because `node --test` runs every file under a directory named test as a test
- * file of its own.
+ * missing, never passing on nothing. Setting PACT_REQUIRE_BROWSER=1, as CI
+ * does, turns a missing piece into a failure instead of a skip. It sits beside
+ * test/ rather than in it because `node --test` runs every file under a
+ * directory named test as a test file of its own.
  *
  * Every wait here is bounded: a browser that stalls or dies fails the test that
  * was waiting on it with an error naming what never answered, rather than
@@ -41,11 +42,19 @@ function onPath(name) {
 const BROWSER = BROWSERS.map(onPath).find(Boolean) || null;
 
 // Why a test that needs the browser cannot run here, or false when it can.
-export const SKIP = !BROWSER
+const MISSING = !BROWSER
   ? "no Chrome or Chromium on PATH, so nothing can be laid out to measure"
   : typeof WebSocket === "undefined"
     ? "this Node has no WebSocket client, so the browser cannot be spoken to"
     : false;
+
+// In CI a missing browser must fail the job, not quietly skip every measured
+// test. Throwing at import turns each measured test file into a clear failure.
+if (MISSING && process.env.PACT_REQUIRE_BROWSER === "1") {
+  throw new Error("PACT_REQUIRE_BROWSER is set, but " + MISSING);
+}
+
+export const SKIP = MISSING;
 
 // A failure of the harness itself - a request that never answered or a
 // connection that dropped - as opposed to one the page reported. `until`
