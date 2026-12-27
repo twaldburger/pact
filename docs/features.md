@@ -71,10 +71,12 @@ holding the current path, a field to type another, `Open` and `New plan`.
 ## Save status
 
 Three words sit beside the wordmark: `Saved`, `Saving...` and `Not saved`. They
-track writes only - a half-filled panel, a typed filter or a changed saved
-setting is not a write and says nothing. While any write is in flight the word
-is `Saving...`; with none in flight the most recent write's fate decides, and
-`Not saved` stays on screen in the signal colour until a later write lands.
+track plan writes only - a half-filled panel, a typed filter, a changed saved
+setting or a read-only Azure DevOps press (`Test connection`, or a preview that
+writes nothing) is not a write and says nothing. While any write is in flight
+the word is `Saving...`; with none in flight the most recent write's fate
+decides, and `Not saved` stays on screen in the signal colour until a later
+write lands.
 
 **Where the controls are.** The top bar, after the plan period, beside the
 wordmark. It is read-only.
@@ -512,8 +514,9 @@ Assignment fills, so a full-height block never quite touches the row below.
 
 The whole grid follows it - the row-header column and the Timeline together -
 and nothing is stored in the plan. Below 48px at the default text size the row
-header tightens: its figure steps down a size and an archived row's controls
-shrink to fit. Because that threshold is in real pixels, a reader who raises
+header tightens: its figure steps down a size, and an archived row's controls
+shrink to fit while its compact `Archived` badge and its accessible name keep
+saying `archived`. Because that threshold is in real pixels, a reader who raises
 their text size gets the roomier treatment back on the same row height.
 
 **Where the controls are.** The vertical-arrow pair in the top bar, after the
@@ -1090,7 +1093,10 @@ the ceiling stays 100.
 The step is plan data, stored beside the period, and the server never enforces
 it: any whole number from 1 to 100 is accepted. Changing the step therefore
 leaves every stored value exactly as it was - it changes what the controls can
-offer next, not what is already in the plan.
+offer next, not what is already in the plan. Opening a Person's or Assignment's
+panel and saving without touching Availability or Share likewise leaves a stored
+value that is not a multiple of the current step exactly as it was; only a
+press or arrow key on the stepper snaps it.
 
 **Where the controls are.** `Settings` then `Percentage step`, which expands to a
 number field and `Apply`.

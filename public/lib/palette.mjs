@@ -84,9 +84,16 @@ export function leastUsedSlot(projects) {
 
 /* --- contrast ------------------------------------------------------------ */
 
-// The app's deep ink (--ink), the alternative to white on a project fill.
+// The app's deep ink (--ink), the alternative to white on a project fill, and
+// the darker ink two mid-tone fills need to clear 4.5:1 at the block label's
+// own 11px/500 size.
 export const LABEL_WHITE = "#FFFFFF";
 export const DEEP_INK = "#16323A";
+export const DEEPEST_INK = "#061115";
+
+// The smallest text contrast a block label must clear at its actual size and
+// weight: 11px at 500 is not large text, so WCAG AA asks for 4.5:1.
+export const LABEL_TEXT_MIN = 4.5;
 
 function channels(hex) {
   const h = String(hex).replace("#", "");
@@ -116,15 +123,28 @@ function contrast(a, b) {
 
 /*
  * The ink that reads best on a fill: white when white has the higher contrast,
- * otherwise the app's deep ink. Both ColorBrewer schemes are light map fills,
- * so the pastels take the deep ink and only the darker members take white.
+ * otherwise the app's deep ink, falling back to the deepest ink only where the
+ * deep one misses the 4.5:1 small-text floor. Most of both ColorBrewer schemes
+ * keep the deep ink; only the two mid-tone slots take the darker fallback.
  */
 export function labelInkFor(hex) {
-  return contrast(hex, LABEL_WHITE) > contrast(hex, DEEP_INK) ? LABEL_WHITE : DEEP_INK;
+  const white = contrast(hex, LABEL_WHITE);
+  const deep = contrast(hex, DEEP_INK);
+  if (white > deep && white >= LABEL_TEXT_MIN) return LABEL_WHITE;
+  if (deep >= LABEL_TEXT_MIN) return DEEP_INK;
+  // Both of the preferred inks miss 4.5:1 on a mid-tone fill, so the deepest
+  // ink is the one that keeps the label readable at its own size.
+  const deepest = contrast(hex, DEEPEST_INK);
+  if (white >= deep && white >= deepest) return LABEL_WHITE;
+  if (deep >= deepest) return DEEP_INK;
+  return DEEPEST_INK;
 }
 
-// The better of the two inks' contrast against a fill, the most a label on it
-// can ever meet.
+// The best contrast any of the label inks reaches against a fill.
 export function bestLabelContrast(hex) {
-  return Math.max(contrast(hex, LABEL_WHITE), contrast(hex, DEEP_INK));
+  return Math.max(
+    contrast(hex, LABEL_WHITE),
+    contrast(hex, DEEP_INK),
+    contrast(hex, DEEPEST_INK)
+  );
 }
