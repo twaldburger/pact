@@ -2279,6 +2279,22 @@ function pastePerson() {
   copyPerson(source);
 }
 
+// The keyboard's way to create an Assignment: N on the Plan page opens the
+// New assignment panel, standing down while typing, in a panel or menu, during
+// a drag, and on the Report page.
+function onNewAssignmentKey(e) {
+  if (isReport || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (!e.key || e.key.toLowerCase() !== "n") return;
+  if (e.defaultPrevented || isTextEditing()) return;
+  if (panel || (optionsMenu && !optionsMenu.hidden)) return;
+  if (root.classList.contains("is-dragging")) return;
+  e.preventDefault();
+  var active = document.activeElement;
+  var trigger = active && active !== document.body && active.matches &&
+    active.matches("button, a[href], input, select, textarea, [tabindex]") ? active : null;
+  openNewAssignmentPanel(null, null, null, trigger);
+}
+
 function onClipboardPointerMove(ev) {
   clipboardPointer = { x: ev.clientX, y: ev.clientY };
   if (clipboard) updatePastePreview();
@@ -5069,7 +5085,7 @@ function openNewAssignmentPanel(person, range, rect, trigger) {
   form.appendChild(formRow("Name", nameInput));
 
   // The person the work belongs to: a drawn range starts on that row's Person,
-  // while the explicit New assignment action asks for one.
+  // while the keyboard N route asks for one.
   var personSelect = document.createElement("select");
   var choosePerson = document.createElement("option");
   choosePerson.value = "";
@@ -9031,12 +9047,6 @@ function bindChrome() {
       openProjectPanel(null, e.currentTarget);
     });
   }
-  var newAssignmentBtn = document.getElementById("new-assignment");
-  if (newAssignmentBtn) {
-    newAssignmentBtn.addEventListener("click", function (e) {
-      openNewAssignmentPanel(null, null, null, e.currentTarget);
-    });
-  }
   // The Today control returns the owner to now: it brings today back into the
   // middle of the view and puts the Marker back on today. When the set period
   // excludes today it is inert, and updateTodayControl announces that.
@@ -9090,6 +9100,9 @@ function bindChrome() {
   document.addEventListener("keydown", onDeleteKey);
   // Ctrl+Z and Ctrl+Y step the plan's history, beside the Undo and Redo buttons.
   document.addEventListener("keydown", onHistoryKey);
+  // N opens the New assignment panel from the keyboard without adding a
+  // control to the top bar; drags remain the pointer shortcuts.
+  document.addEventListener("keydown", onNewAssignmentKey);
   // Shift-drag on the grid draws the selection box; Shift-click toggles one
   // block. The capture phase keeps every plain drag, resize and range draw
   // untouched.

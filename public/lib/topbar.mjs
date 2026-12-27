@@ -51,8 +51,7 @@ export function reportDisabledControlIds() {
     "spacing-decrease",
     "spacing-increase",
     "undo-btn",
-    "redo-btn",
-    "new-assignment"
+    "redo-btn"
   ];
 }
 
@@ -69,12 +68,13 @@ export function topbarMarkup(view) {
       <span class="topbar__context" id="context"></span>
       <span class="topbar__save" id="save-status" role="status" aria-live="polite" aria-atomic="true">Saved</span>
     </div>
-    <div class="topbar__primary">
+    <div class="topbar__instruments">
       <nav class="viewswitch" aria-label="Plan or report">
         <a class="viewswitch__btn" href="${PLAN_PATH}" data-view-link="${VIEW_PLAN}"${planCurrent}>Plan</a>
         <a class="viewswitch__btn" href="${REPORT_PATH}" data-view-link="${VIEW_REPORT}"${reportCurrent}>Report</a>
       </nav>
-      <button type="button" class="ghost" id="new-assignment">New assignment</button>
+      <button type="button" class="ghost is-disabled" id="ado-operations"
+        aria-disabled="true" aria-label="Azure DevOps operations"><span class="ghost__caps">ADO</span></button>
       <div class="filter" id="filter">
         <input type="text" class="filter__input" id="filter-input" placeholder="Filter"
           aria-label="Filter the plan" autocomplete="off" role="combobox"
@@ -91,18 +91,6 @@ export function topbarMarkup(view) {
         <div class="filter__suggest" id="filter-suggest" role="listbox"
           aria-label="Filter suggestions" hidden></div>
       </div>
-      <div class="options" id="options">
-        <button type="button" class="ghost options__btn" id="options-btn"
-          aria-haspopup="dialog" aria-expanded="false" aria-controls="options-menu"
-          aria-label="Settings" title="Settings">
-          <span class="options__glyph" aria-hidden="true">&hellip;</span>
-        </button>
-        <div class="options__menu" id="options-menu" role="dialog" aria-label="Settings" tabindex="-1" hidden></div>
-      </div>
-    </div>
-    <div class="topbar__tools">
-      <button type="button" class="ghost is-disabled" id="ado-operations"
-        aria-disabled="true" aria-label="Azure DevOps operations"><span class="ghost__caps">ADO</span></button>
       <button type="button" class="ghost" id="today">Today</button>
       <div class="zoom" role="group" aria-label="Zoom - the width of one day">
         <button type="button" class="zoom__btn" data-zoom="day" aria-pressed="false">Day</button>
@@ -159,6 +147,14 @@ export function topbarMarkup(view) {
             <path d="M13 6H6.5a3.5 3.5 0 0 0 0 7H9"/>
           </svg>
         </button>
+      </div>
+      <div class="options" id="options">
+        <button type="button" class="ghost options__btn" id="options-btn"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="options-menu"
+          aria-label="Settings" title="Settings">
+          <span class="options__glyph" aria-hidden="true">&hellip;</span>
+        </button>
+        <div class="options__menu" id="options-menu" role="dialog" aria-label="Settings" tabindex="-1" hidden></div>
       </div>
     </div>`;
 }

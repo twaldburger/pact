@@ -81,15 +81,13 @@ holding the current path, a field to type another, `Open` and `New plan`.
 
 ## The top bar
 
-The top bar is shared by the Plan and Report pages and is laid out in three
-tiers: the identity (wordmark, plan period and save status), the primary
-controls (`Plan`/`Report`, `New assignment`, the Filter and Settings), and the
-tools (`ADO`, `Today`, the zoom group, the row-height pair, the Grid-spacing
-pair and Undo/Redo). When the window has room for everything the tiers share
-one row, with the controls grouped at the right; when it does not, the tools
-wrap below the primary controls as one right-aligned row. At narrow widths and
-larger text each tier wraps its own controls into as many rows as it needs, so
-no control is hidden, clipped or scrolled sideways. The Filter keeps its 16rem
+The top bar is shared by the Plan and Report pages and keeps its original
+control order: the identity (wordmark, plan period and save status), then
+`Plan`/`Report`, `ADO`, the Filter, `Today`, the zoom group, the row-height
+pair, the Grid-spacing pair, Undo/Redo and Settings. When the window has room
+for everything the controls sit right-aligned on one row; when it does not,
+they wrap in that order into as many right-aligned rows as needed, so no
+control is hidden, clipped or scrolled sideways. The Filter keeps its 16rem
 input whenever its container is wide enough and shrinks only when the container
 is narrower.
 
@@ -98,12 +96,11 @@ and the settings drawer and centred operations panel always start under the bar
 it actually drew: they neither overlap it, leave a gap below it, nor cap a panel
 against a stale bar height.
 
-**Where the controls are.** The identity at the left of the first row; the
-primary controls - the `Plan`/`Report` switch, `New assignment`, the Filter and
-the Settings glyph - at the right of that row; and the tools - `ADO`, `Today`,
-the zoom group, the row-height pair, the Grid-spacing pair and Undo/Redo -
-packed from the right on the same row when they fit, or on the right-aligned
-row below.
+**Where the controls are.** The identity at the left of the first row, then
+the controls in their original order: the `Plan`/`Report` switch, `ADO`, the
+Filter, `Today`, the zoom group, the row-height pair, the Grid-spacing pair,
+Undo/Redo and the Settings glyph, packed from the right and wrapping into
+right-aligned rows when they do not fit.
 
 ## Save status
 
@@ -329,11 +326,11 @@ archived or an absence, they are drawn as separate rounded blocks at their own
 levels. A run of three or more joins each touching pair that shares its base
 boundary.
 
-There are three ways to make one. The explicit `New assignment` button in the top
-bar opens a New assignment panel where the Person, Project, Start, End, Share, a
-name, tags and a note are chosen; the Person and Project lists offer live
-records, the dates must fall inside the Plan period with the start not after the
-end, and Create makes the Assignment and focuses its new block. Dragging a
+There are three ways to make one. Pressing `N` on the Plan page opens a New
+assignment panel where the Person, Project, Start, End, Share, a name, tags and
+a note are chosen; the Person and Project lists offer live records, the dates
+must fall inside the Plan period with the start not after the end, and Create
+makes the Assignment and focuses its new block. Dragging a
 Project from the rail onto a row is a pointer shortcut that creates five days at
 100% from the day under the pointer, kept inside the period. Dragging a linked
 Project creates the Assignment already linked to that Project's linked work
@@ -439,9 +436,9 @@ date from the whole plan, so a Filter that hides an Assignment never changes
 what the row says; a day that is not a working day for that Person carries no
 load at all.
 
-**Where the controls are.** The `New assignment` button in the top bar opens the
-panel for a new Assignment; dragging a Project from the rail onto a row, or
-dragging across empty row space, creates one as a pointer shortcut. Drag a
+**Where the controls are.** Pressing `N` on the Plan page opens the panel for a
+new Assignment; dragging a Project from the rail onto a row, or dragging across
+empty row space, creates one as a pointer shortcut. Drag a
 block's body or ends to change it, or click it, or focus it and press Enter, to
 open its panel and edit Person, Project, Start, End, Name, Share, tags and note
 with the keyboard. Copy, Archive and Delete sit
@@ -894,8 +891,8 @@ carries it across. An empty result names what was typed, says what was searched
 and offers to clear it. The Filter respects Show archived, and a Filter with a
 query changes the count the folded rail shows.
 
-**Where the controls are.** The field in the top bar's primary controls; the `in N
-areas` button beside it opens the three Look in switches, announced with
+**Where the controls are.** The field in the top bar between `ADO` and
+`Today`; the `in N areas` button beside it opens the three Look in switches, announced with
 `aria-expanded`, `aria-controls` and the `Look in` group's own name. The `x`
 clears the field; `Esc` closes the open list first, then the Look in popover
 returning focus to its button, then the Filter. The popover also closes when
@@ -1928,9 +1925,10 @@ figures then carry both records. ADO's own dates outside the plan period are
 refused by the plan's rule rather than moved, and widening the period or
 archiving is the answer.
 
-**Where the controls are.** The `ADO` button in the top bar opens its tools
-group, before `Today` and the zoom group; the tools share the primary controls'
-row when there is room and wrap right-aligned below them when there is not. It
+**Where the controls are.** The `ADO` button in the top bar sits between the
+`Plan`/`Report` switch and the Filter, before `Today` and the zoom group; the
+controls share one row when there is room and wrap in their original order into
+right-aligned rows when there is not. It
 is always visible, and it is withdrawn until an operation could work: a mapping in the plan, with both of its lists. Azure CLI sign-in is acquired on demand, so a
 press on a mapped plan surfaces any missing CLI or sign-in failure rather than
 withholding the door. It is withdrawn
@@ -3448,7 +3446,7 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
 | Any open panel, including its nested menus and popovers | `Tab` or `Shift+Tab` | Moves through the panel's own focusable controls and wraps at its first and last stop. | Focus never escapes to the inert page behind the panel; the dialog carries `aria-modal="true"` and the background is `aria-hidden` and inert. |
-| Top bar `New assignment` button | `Enter` or `Space` | Opens the New assignment panel for a new Assignment. | Native button activation. The panel's Person and Project are selects, Start and End are date fields, and Create validates the dates against the Plan period. |
+| Plan page with no text field, panel, Settings popover or drag active | `N` | Opens the New assignment panel for a new Assignment. | The panel's Person and Project are selects, Start and End are date fields, and Create validates the dates against the Plan period. |
 | New assignment panel or Assignment panel | `Tab`, arrow keys and typing | Moves through and edits the Person and Project selects, Start and End dates, and Name, Share, tags and note. | The Share value is a `spinbutton` stepped by the arrow keys, `Home` and `End`; the date fields accept a typed `YYYY-MM-DD` date or the native picker. In an Assignment panel Save writes every edited field. |
 | Any panel form (Person, Project, Assignment, New assignment, Milestone, Sprints, Plan file, Azure DevOps settings or Import) | `Enter` in a single-line field | Submits the form's primary action, such as Save, Create, Open, Save mapping or Import. | Fields that handle Enter themselves keep it: the tag field, the ADO link field and the pickers. In a textarea, Enter inserts a newline. |
 | Settings menu: Plan period Start or End date field | `Enter` | Applies the start and end dates, same as Apply. | |

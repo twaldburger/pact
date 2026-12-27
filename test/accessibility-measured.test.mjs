@@ -2,7 +2,7 @@
  * PACT's accessibility contract measured in a browser: the modal panel layer
  * (aria-modal, inert and aria-hidden background, Tab trapping), focus returning
  * by stable record identity after Save and to the Settings button for a
- * Settings-opened panel, the explicit New assignment action and its editable
+ * Settings-opened panel, the keyboard New assignment route and its editable
  * fields, the Filter's visible focus ring and Look in popover, focused-record
  * Copy/Paste/Delete without a pointer, report tag chip focus after a re-render,
  * and unique accessible names on the Copy plot controls.
@@ -238,16 +238,16 @@ test("an open panel is modal, traps Tab and restores focus by record identity af
   }
 });
 
-test("the explicit New assignment action creates an assignment through editable keyboard fields", { skip: SKIP }, async () => {
+test("pressing N opens the New assignment panel and creates an assignment through editable keyboard fields", { skip: SKIP }, async () => {
   const app = await startApp();
   const browser = await newBrowser();
   const startDate = dayShift(app.plan.range.start, 12);
   const endDate = dayShift(app.plan.range.start, 14);
   try {
     await openApp(browser, app.base, 1280, 800, ".blk");
-    await browser.evaluate("document.getElementById('new-assignment').click()");
+    await browser.evaluate(`${KEY}(document, "n")`);
     await until(browser, "!!document.querySelector('.panel .panel__title') && document.querySelector('.panel .panel__title').textContent === 'New assignment'",
-      "the New assignment panel never opened from the top bar");
+      "the New assignment panel never opened from the N key");
 
     const labels = await browser.evaluate(`(function () {
       return [].slice.call(document.querySelectorAll('.panel .form__row')).map(function (row) {

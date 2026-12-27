@@ -15,8 +15,7 @@ const PUBLIC = path.join(HERE, "..", "public");
 const HTML = topbarMarkup("plan");
 const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
 
-const PRIMARY = HTML.match(/<div class="topbar__primary">([\s\S]*?)<\/div>\s*<div class="topbar__tools">/);
-const TOOLS = HTML.match(/<div class="topbar__tools">([\s\S]*)/);
+const INSTRUMENTS = HTML.match(/<div class="topbar__instruments">([\s\S]*)/);
 const SPACING_GROUP = HTML.match(/<div class="spacing"[^>]*>([\s\S]*?)<\/div>/);
 const ROWHEIGHT_GROUP = HTML.match(/<div class="rowheight"[^>]*>([\s\S]*?)<\/div>/);
 
@@ -31,31 +30,28 @@ function assertOrder(group, patterns, what) {
   assert.deepEqual(order, sorted, what + " controls are out of order");
 }
 
-test("the bar reads the primary controls and then the tools", () => {
-  assertOrder(PRIMARY[1], [
+test("the bar keeps its original control order, without New assignment", () => {
+  assertOrder(INSTRUMENTS[1], [
     /class="viewswitch"/,
-    /id="new-assignment"/,
-    /class="filter"/,
-    /id="options"/
-  ], "primary");
-  assertOrder(TOOLS[1], [
     /id="ado-operations"/,
+    /class="filter"/,
     /id="today"/,
     /class="zoom"/,
     /class="rowheight"/,
     /class="spacing"/,
-    /class="history"/
-  ], "tools");
-  assert.ok(HTML.indexOf('class="topbar__primary"') < HTML.indexOf('class="topbar__tools"'),
-    "the tools group is not after the primary group");
+    /class="history"/,
+    /id="options"/
+  ], "instruments");
+  assert.doesNotMatch(HTML, /id="new-assignment"/,
+    "the New assignment top-bar button is back");
 });
 
 test("Today sits between the ADO button and the zoom group", () => {
-  assert.ok(TOOLS, "the tools group is missing");
-  const tools = TOOLS[1];
-  const adoAt = tools.search(/id="ado-operations"/);
-  const todayAt = tools.search(/id="today"/);
-  const zoomAt = tools.search(/class="zoom"/);
+  assert.ok(INSTRUMENTS, "the instruments group is missing");
+  const instruments = INSTRUMENTS[1];
+  const adoAt = instruments.search(/id="ado-operations"/);
+  const todayAt = instruments.search(/id="today"/);
+  const zoomAt = instruments.search(/class="zoom"/);
   assert.ok(adoAt < todayAt && todayAt < zoomAt,
     "Today is not between the ADO button and the zoom group");
 });

@@ -44,24 +44,35 @@ test("the plan and the report mount the same bar from one source", () => {
   assert.match(report, /class="viewswitch__btn" href="\/report.html" data-view-link="report" aria-current="page"/);
 });
 
-test("the switch opens the primary controls, before New assignment and the Filter, in both views", () => {
-  // One bar from one source: read the identity and primary zones of each
-  // view's markup and check the switch sits in the primary controls, first,
-  // ahead of New assignment, the Filter and Settings, with the view's own link
-  // still marked current.
+test("the switch opens the original top-bar controls in both views", () => {
+  // One bar from one source: read the identity and instruments zones of each
+  // view's markup and check the original control order is intact, with the
+  // view's own link still marked current.
   [VIEW_PLAN, VIEW_REPORT].forEach((view) => {
     const markup = topbarMarkup(view);
     const identity = markup.match(/<div class="topbar__identity">([\s\S]*?)<\/div>/)[1];
-    const primary = markup.match(/<div class="topbar__primary">([\s\S]*?)<\/div>\s*<div class="topbar__tools">/)[1];
+    const instruments = markup.slice(markup.indexOf('<div class="topbar__instruments">'));
     assert.doesNotMatch(identity, /viewswitch/, "the switch is still in the identity zone");
-    const switchAt = primary.search(/class="viewswitch"/);
-    const newAt = primary.search(/id="new-assignment"/);
-    const filterAt = primary.search(/class="filter"/);
-    const optionsAt = primary.search(/id="options"/);
-    assert.notEqual(switchAt, -1, "the switch is not in the primary zone");
-    assert.ok(switchAt < newAt && newAt < filterAt && filterAt < optionsAt,
-      "the primary controls are not switch, New assignment, Filter, Settings");
-    assert.match(primary, new RegExp(`data-view-link="${view}" aria-current="page"`));
+    const order = [
+      /class="viewswitch"/,
+      /id="ado-operations"/,
+      /class="filter"/,
+      /id="today"/,
+      /class="zoom"/,
+      /class="rowheight"/,
+      /class="spacing"/,
+      /class="history"/,
+      /id="options"/
+    ].map((pattern) => {
+      const at = instruments.search(pattern);
+      assert.notEqual(at, -1, "the instruments are missing " + pattern);
+      return at;
+    });
+    assert.deepEqual(order, order.slice().sort((a, b) => a - b),
+      "the top-bar controls are out of their original order");
+    assert.doesNotMatch(instruments, /id="new-assignment"/,
+      "the New assignment top-bar button is back");
+    assert.match(instruments, new RegExp(`data-view-link="${view}" aria-current="page"`));
   });
 });
 
@@ -1606,8 +1617,7 @@ test("a report withdraws exactly the grid's own controls", () => {
     "spacing-decrease",
     "spacing-increase",
     "undo-btn",
-    "redo-btn",
-    "new-assignment"
+    "redo-btn"
   ]);
 });
 

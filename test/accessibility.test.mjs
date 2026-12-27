@@ -31,11 +31,15 @@ test("the save status is a polite status live region", () => {
   assert.match(bar, /<span class="topbar__save" id="save-status"[^>]*role="status"/);
 });
 
-test("the top bar carries an explicit New assignment action, disabled on a report", () => {
+test("the New assignment panel opens from the keyboard with N, not a top-bar button", () => {
   const bar = topbarMarkup("plan");
-  assert.match(bar, /<button type="button" class="ghost" id="new-assignment">New assignment<\/button>/);
-  assert.equal(reportDisabledControlIds().includes("new-assignment"), true);
-  assert.match(APP, /newAssignmentBtn\.addEventListener\("click", function \(e\) \{\s*openNewAssignmentPanel\(null, null, null, e\.currentTarget\);/);
+  assert.doesNotMatch(bar, /id="new-assignment"/);
+  assert.equal(reportDisabledControlIds().includes("new-assignment"), false);
+  const handler = sourceFrom("function onNewAssignmentKey(e) {", "\nfunction onClipboardPointerMove(ev) {");
+  assert.match(handler, /if \(isReport \|\| e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey \|\| e\.shiftKey\) return;/);
+  assert.match(handler, /e\.key\.toLowerCase\(\) !== "n"/);
+  assert.match(handler, /openNewAssignmentPanel\(null, null, null, trigger\);/);
+  assert.match(APP, /document\.addEventListener\("keydown", onNewAssignmentKey\);/);
 });
 
 test("the Filter Look in popover has accurate disclosure attributes and a Focus ring", () => {
@@ -236,7 +240,7 @@ test("the feature reference documents the modal panels and the keyboard route", 
   const prose = FEATURES.replace(/\s+/g, " ");
   assert.match(prose, /dialog carries `aria-modal="true"` while the page behind it is inert and hidden from assistive technology/);
   assert.match(prose, /`Tab` and `Shift\+Tab` stay inside the open panel, nested menus and popovers included/);
-  assert.match(prose, /The explicit `New assignment` button in the top bar opens a New assignment panel/);
+  assert.match(prose, /Pressing `N` on the Plan page opens a New assignment panel/);
   assert.match(prose, /panel's editable Person, Project, Start and End fields make the same moves, reschedules and reassignments without a drag/);
   assert.match(prose, /Each date's `x` remove control is named for that holiday date and Location/);
   assert.match(prose, /The Filter draws a visible focus ring/);

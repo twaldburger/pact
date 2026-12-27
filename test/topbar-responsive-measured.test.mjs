@@ -1,11 +1,10 @@
 /*
  * The responsive top bar measured in a browser: at 1440, 1280, 1024, 800 and
- * 375 wide, and at 1280 with 200% root text, the three tiers keep every named
- * control visible with no horizontal overflow, the tools wrap right-aligned
- * below the primary controls whenever they do not share one row, the Filter
- * keeps its 16rem width until its container is narrower, and the board and
- * settings drawer offset by the bar's rendered height rather than a fixed
- * token.
+ * 375 wide, and at 1280 with 200% root text, the original control order stays
+ * visible with no horizontal overflow, controls wrap right-aligned whenever
+ * they do not share one row, the Filter keeps its 16rem width until its
+ * container is narrower, and the board and settings drawer offset by the bar's
+ * rendered height rather than a fixed token.
  *
  * The browser comes from `test-support/browser.mjs`, which skips - saying
  * which piece is missing, never passing on nothing - where the machine has no
@@ -56,7 +55,6 @@ const MEASURE = `(function () {
     ['Settings', '#options-btn'],
     ['Plan', '.viewswitch__btn[data-view-link="plan"]'],
     ['Report', '.viewswitch__btn[data-view-link="report"]'],
-    ['New assignment', '#new-assignment'],
     ['Filter', '#filter'],
     ['Filter input', '#filter-input'],
     ['ADO', '#ado-operations'],
@@ -83,8 +81,7 @@ const MEASURE = `(function () {
     return el ? (el.getAttribute('aria-label') || el.textContent.trim()) : null;
   }
   var identity = document.querySelector('.topbar__identity').getBoundingClientRect();
-  var primary = document.querySelector('.topbar__primary').getBoundingClientRect();
-  var tools = document.querySelector('.topbar__tools').getBoundingClientRect();
+  var instruments = document.querySelector('.topbar__instruments').getBoundingClientRect();
   var filter = document.getElementById('filter').getBoundingClientRect();
   var input = document.getElementById('filter-input').getBoundingClientRect();
   return {
@@ -105,15 +102,13 @@ const MEASURE = `(function () {
     },
     board: { top: board.top, bottom: board.bottom, height: board.height },
     identity: { left: identity.left, right: identity.right, top: identity.top, bottom: identity.bottom },
-    primary: { left: primary.left, right: primary.right, top: primary.top, bottom: primary.bottom },
-    tools: { left: tools.left, right: tools.right, top: tools.top, bottom: tools.bottom },
+    instruments: { left: instruments.left, right: instruments.right, top: instruments.top, bottom: instruments.bottom },
     filter: { left: filter.left, right: filter.right, width: filter.width, inputWidth: input.width },
     boxes: boxes,
     names: {
       settings: nameOf('#options-btn'),
       switchGroup: nameOf('.viewswitch'),
       filterInput: document.getElementById('filter-input').getAttribute('aria-label'),
-      newAssignment: nameOf('#new-assignment'),
       ado: nameOf('#ado-operations'),
       today: nameOf('#today'),
       zoom: nameOf('.zoom'),
@@ -171,7 +166,6 @@ test("the top bar wraps all controls into view and offsets the board at every ta
       assert.equal(seen.names.settings, "Settings", at + ": Settings lost its name");
       assert.equal(seen.names.switchGroup, "Plan or report", at + ": the view switch lost its name");
       assert.equal(seen.names.filterInput, "Filter the plan", at + ": the Filter lost its name");
-      assert.equal(seen.names.newAssignment, "New assignment", at + ": New assignment lost its name");
       assert.equal(seen.names.ado, "Azure DevOps operations", at + ": ADO lost its name");
       assert.equal(seen.names.today, "Today", at + ": Today lost its name");
       assert.equal(seen.names.zoom, "Zoom - the width of one day", at + ": Zoom lost its name");
@@ -192,25 +186,18 @@ test("the top bar wraps all controls into view and offsets the board at every ta
       assert.ok(seen.rootScrollHeight <= seen.innerHeight + 1,
         at + ": the page is " + seen.rootScrollHeight + "px tall in an " + seen.innerHeight + "px window");
 
-      // The tiered wrap: one row at 1440 where everything fits, the tools
-      // wrapped right-aligned below the primary controls everywhere else.
+      // The original control order is preserved and the controls pack from the
+      // right; Settings is always the last control in the bar.
       const contentRight = seen.bar.right - seen.bar.paddingRight;
-      assert.ok(Math.abs(seen.tools.right - contentRight) <= 0.5,
-        at + ": the tools are not right-aligned against the bar's content edge");
-      assert.ok(Math.abs(seen.boxes["Undo and Redo"].right - contentRight) <= 0.5,
-        at + ": the last tool does not pack from the right");
+      assert.ok(Math.abs(seen.instruments.right - contentRight) <= 0.5,
+        at + ": the instruments are not right-aligned against the bar's content edge");
+      assert.ok(Math.abs(seen.boxes["Settings"].right - contentRight) <= 0.5,
+        at + ": Settings is not the last control against the right edge");
       if (target.width === 1440) {
         assert.ok(seen.bar.height <= 48.5,
           at + ": the bar is " + seen.bar.height + "px tall, not one row");
-        assert.ok(Math.abs(centre(seen.primary) - centre(seen.tools)) <= 1,
-          at + ": the tools are not on the primary controls' row");
-      } else {
-        assert.ok(seen.tools.top >= seen.primary.bottom - 0.5,
-          at + ": the tools did not wrap below the primary controls");
-        if (target.width === 1280 && target.text === 100 || target.width === 1024) {
-          assert.ok(Math.abs(centre(seen.primary) - centre(seen.identity)) <= 1,
-            at + ": the identity and primary controls do not share the first row");
-        }
+        assert.ok(Math.abs(centre(seen.identity) - centre(seen.boxes["Settings"])) <= 1,
+          at + ": the identity and controls do not share one row at 1440");
       }
 
       // The Filter keeps its 16rem input whenever it fits, and only shrinks

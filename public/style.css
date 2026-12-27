@@ -212,12 +212,12 @@ h1, h2, h3, p { margin: 0; }
 
 /* Topbar -------------------------------------------------------------------- */
 
-/* The bar is three tiers: identity, the primary controls, and the tools. They
-   share one row when the window has room for all of them; otherwise the tools
-   wrap below as one right-aligned group. At narrow widths and large text each
-   tier wraps its own controls rather than hiding, clipping or scrolling any of
-   them. The bar's measured height drives --bar-h (set by the script), so the
-   board and the drawers below it always start under the real bar. */
+/* The bar keeps its original control order: identity, then the instruments in
+   their original order. They share one row when the window has room for all of
+   them; otherwise the instruments wrap as needed rather than hiding, clipping
+   or scrolling any control. The bar's measured height drives --bar-h (set by
+   the script), so the board and the drawers below it always start under the
+   real bar. */
 .topbar {
   position: sticky;
   top: 0;
@@ -248,34 +248,22 @@ h1, h2, h3, p { margin: 0; }
   margin-right: auto;
 }
 
-/* The primary controls and the tools are two packed groups. The primary group
-   wraps left to right inside itself; the tools pack from the right, whether
-   they sit on the first line or wrapped below it. Only the Filter may shrink
-   inside the primary group; every other control keeps its own width and wraps
-   instead. */
-.topbar__primary,
-.topbar__tools {
+/* The instruments wrap in their original order and pack from the right. Only
+   the Filter may shrink inside a narrow line; every other control keeps its
+   own width and wraps instead. */
+.topbar__instruments {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2) var(--sp-3);
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-}
-
-.topbar__primary {
-  justify-content: flex-start;
-  gap: var(--sp-3);
-}
-
-.topbar__tools {
-  justify-content: flex-end;
-  gap: var(--sp-2) var(--sp-3);
   margin-left: auto;
 }
 
-.topbar__primary > :not(.filter),
-.topbar__tools > * {
+.topbar__instruments > :not(.filter) {
   flex: 0 0 auto;
 }
 

@@ -7,9 +7,8 @@
  * 8px side padding - with a small margin to spare.
  *
  * The bar keeps its own width: the wider control must not push the page
- * sideways at 1280x720 and 1366x768. At those widths the bar wraps its tools
- * below the primary controls rather than scrolling, hiding or clipping any of
- * them.
+ * sideways at 1280x720 and 1366x768. At those widths the bar wraps its
+ * controls rather than scrolling, hiding or clipping any of them.
  *
  * The browser comes from `test-support/browser.mjs`, which skips - saying which
  * piece is missing, never passing on nothing - where the machine has no Chrome
@@ -67,7 +66,7 @@ const MEASURE = `(function (sample) {
   var cr = rect(clear);
   var sr = rect(scope);
   input.value = '';
-  var controls = [].slice.call(bar.querySelectorAll('.topbar__primary > *, .topbar__tools > *')).map(function (el) {
+  var controls = [].slice.call(bar.querySelectorAll('.topbar__instruments > *')).map(function (el) {
     var r = rect(el);
     return { name: el.className || el.id, top: +r.top.toFixed(2), bottom: +r.bottom.toFixed(2),
       left: +r.left.toFixed(2), right: +r.right.toFixed(2) };
