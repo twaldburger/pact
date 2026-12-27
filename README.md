@@ -7,8 +7,8 @@
   <a href="docs/images/person-edit.png"><img src="docs/images/person-edit-thumb.png" width="32%" alt="PACT Person edit dialog"></a>
   <a href="docs/images/assignment-edit.png"><img src="docs/images/assignment-edit-thumb.png" width="32%" alt="PACT Assignment edit dialog"></a>
   <br>
-  <a href="docs/images/report-allocation-by-project.png"><img src="docs/images/report-allocation-by-project-thumb.png" width="32%" alt="PACT Report page: Allocation by project table"></a>
-  <a href="docs/images/report-fte-days-by-tag.png"><img src="docs/images/report-fte-days-by-tag-thumb.png" width="32%" alt="PACT Report page: FTE-days by tag area charts"></a>
+  <a href="docs/images/report-cost-by-project.png"><img src="docs/images/report-cost-by-project-thumb.png" width="32%" alt="PACT Report page: Cost by project table"></a>
+  <a href="docs/images/report-allocation-by-tag.png"><img src="docs/images/report-allocation-by-tag-thumb.png" width="32%" alt="PACT Report page: Allocation by tag area charts"></a>
   <a href="docs/images/report-utilisation.png"><img src="docs/images/report-utilisation-thumb.png" width="32%" alt="PACT Report page: Utilisation capacity vs allocation chart"></a>
 </p>
 
