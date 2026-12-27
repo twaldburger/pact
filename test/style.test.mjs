@@ -1277,7 +1277,41 @@ test("a disabled ghost keeps its frame, drawn through the same opacity", () => {
   const ghost = cssRules(STYLE).find((candidate) =>
     selectorsOf(candidate).includes(".ghost") && declared(candidate.body, "border"));
   assert.ok(ghost, "the ghost has no border to fade");
-  assert.equal(declared(ghost.body, "border"), "1px solid var(--rule)");
+  assert.equal(declared(ghost.body, "border"), "1px solid var(--control-edge)");
+});
+
+test("interactive form and button edges clear 3:1 on canvas and panel while dividers stay quiet", () => {
+  const edge = tokenHex("--control-edge");
+  const canvas = tokenHex("--canvas");
+  const panel = tokenHex("--panel");
+  const rule = tokenHex("--rule");
+  const ruleStrong = tokenHex("--rule-strong");
+  assert.ok(contrast(edge, canvas) >= 3,
+    "--control-edge on --canvas reads at " + contrast(edge, canvas).toFixed(2));
+  assert.ok(contrast(edge, panel) >= 3,
+    "--control-edge on --panel reads at " + contrast(edge, panel).toFixed(2));
+  // The dividers are still quiet, not quietly raised with the control edges.
+  assert.ok(contrast(rule, canvas) < 1.5, "--rule is no longer a quiet divider");
+  assert.ok(contrast(ruleStrong, panel) < 2.5, "--rule-strong is no longer a quiet divider");
+
+  // The form fields, buttons and segmented controls are drawn with the edge,
+  // not the quiet rule or rule-strong they used to share with dividers.
+  const interactive = [
+    ["form fields", /\.form input,\s*\.form select,\s*\.form textarea\s*\{([^}]*)\}/],
+    ["ghost buttons", /\.zoom,\s*\.rowheight,\s*\.spacing,\s*\.history,\s*\.ghost\s*\{([^}]*)\}/],
+    ["dialog buttons", /\.btn-ghost\s*\{([^}]*)\}/],
+    ["stepper buttons", /\.stepper__btn\s*\{([^}]*)\}/],
+    ["swatches", /\.swatch::after\s*\{([^}]*)\}/],
+    ["filter field", /\.filter\s*\{([^}]*)\}/],
+    ["report mode switch", /\.report-mode\s*\{([^}]*)\}/],
+    ["admin form fields", /\.planfile__input\s*\{([^}]*)\}/]
+  ];
+  interactive.forEach(([name, pattern]) => {
+    const ruleMatch = STYLE.match(pattern);
+    assert.ok(ruleMatch, name + " rule is missing");
+    assert.match(ruleMatch[1], /border(?:-color)?:\s*[^;]*var\(--control-edge\)/,
+      name + " does not use --control-edge");
+  });
 });
 
 /* --- the bar's one box height, and the one label it lifts ----------------- */

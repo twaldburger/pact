@@ -73,7 +73,7 @@ test("the switch gives its two links equal columns, sized by the longer label", 
   assert.match(nav[1], /grid-template-columns:\s*1fr 1fr;/);
   // The bar's height and border are the switch's own, unchanged.
   assert.match(nav[1], /height:\s*var\(--control-h\);/);
-  assert.match(nav[1], /border:\s*1px solid var\(--rule\);/);
+  assert.match(nav[1], /border:\s*1px solid var\(--control-edge\);/);
   // No button pins a width of its own; the columns are the only width rule.
   const btn = style.match(/\.viewswitch__btn\s*\{([^}]*)\}/);
   assert.ok(btn, "the .viewswitch__btn rule is missing");
@@ -1069,7 +1069,7 @@ test("the Tag catalog's By record mode draws only the active level's record tabl
   assert.match(section, /if \(recordMode\) \{/);
   assert.match(section, /section\.appendChild\(reportCatalogRecords\(model\)\);/);
   // By tag keeps the unchanged counts table and its modifier.
-  assert.match(section, /section\.appendChild\(reportTable\(headers, rows, "catalog"\)\);/);
+  assert.match(section, /section\.appendChild\(reportTable\(headers, rows, "catalog", null, "Tag catalog table"\)\);/);
   const records = functionSource(APP, "reportCatalogRecords");
   assert.ok(records.length > 0, "reportCatalogRecords is missing");
   assert.match(records, /var level = reportCatalogLevel;/);
@@ -1239,7 +1239,7 @@ test("the matrix is the catalogue's table, wearing a modifier of its own", () =>
   const table = functionSource(APP, "reportTagMatrixSection");
   // One table builder, told that this view's cells wrap; no table is written
   // by hand here.
-  assert.match(table, /section\.appendChild\(reportTable\(headers, rows, "coverage"\)\);/);
+  assert.match(table, /section\.appendChild\(reportTable\(headers, rows, "coverage", null, "Tag matrix table"\)\);/);
   assert.doesNotMatch(table, /createElement\("table"\)|el\("table"/);
   // Its heading is the report's own section naming the active level, its
   // controls sit in the shared header group, and its cells are the report's own
@@ -1858,7 +1858,7 @@ test("both merged views carry the lean switches, pressed from their stored setti
   assert.ok(mode, "the mode switch has no rule");
   assert.match(mode[1], /display:\s*inline-grid;/);
   assert.match(mode[1], /grid-template-columns:\s*1fr 1fr;/);
-  assert.match(mode[1], /border:\s*var\(--base\) solid var\(--rule-strong\);/);
+  assert.match(mode[1], /border:\s*var\(--base\) solid var\(--control-edge\);/);
   const btn = STYLE.match(/\.report-mode__btn\s*\{([^}]*)\}/);
   assert.ok(btn, "the mode button has no rule");
   assert.match(btn[1], /font-size:\s*var\(--fs-axis\);/);

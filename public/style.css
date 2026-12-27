@@ -23,6 +23,9 @@
   --ink-soft: #5C6F72;
   --rule: #DEE4E1;
   --rule-strong: #B9C4C0;
+  /* The boundary of an interactive form field or button: at least 3:1 on both
+     --canvas and --panel, unlike the quiet --rule and --rule-strong dividers. */
+  --control-edge: #768486;
   --off: #EDF0EE;
   --signal: #9E2B25;
   /* The one good state: a muted green that reads on --canvas, beside --signal
@@ -52,8 +55,10 @@
   --bar-h: 3rem;          /* the top bar, and what the board sits under */
   /* 232px is 14.5rem at the type's own 16px, the width the rail keeps when
      text grows: past that it would take more of a narrow window from the grid
-     than it does at 1x, so its contents wrap inside it instead. */
-  --rail-w: min(14.5rem, 232px);
+     than it does at 1x, so its contents wrap inside it instead. On a window
+     too narrow for the rail beside the whole People column, the rail gives way
+     and shrinks so the column is never clipped. */
+  --rail-w: min(14.5rem, 232px, max(0px, calc(100vw - var(--head-w) - var(--sp-6))));
   --head-w: 10.5rem;
   --band-month-h: 1.75rem;
   --band-day-h: 1.5rem;
@@ -250,7 +255,7 @@ h1, h2, h3, p { margin: 0; }
   grid-template-columns: 1fr 1fr;
   align-items: stretch;
   height: var(--control-h);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -260,7 +265,7 @@ h1, h2, h3, p { margin: 0; }
   align-items: center;
   justify-content: center;
   padding: 0 var(--sp-4);
-  border-right: 1px solid var(--rule);
+  border-right: 1px solid var(--control-edge);
   color: var(--ink-soft);
   font-size: var(--fs-data);
   font-weight: var(--fw-ui);
@@ -307,7 +312,7 @@ h1, h2, h3, p { margin: 0; }
   display: flex;
   align-items: stretch;
   height: var(--control-h);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
@@ -348,7 +353,7 @@ h1, h2, h3, p { margin: 0; }
   height: 100%;
   padding: 0 var(--sp-4);
   border: 0;
-  border-right: 1px solid var(--rule);
+  border-right: 1px solid var(--control-edge);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -509,7 +514,7 @@ h1, h2, h3, p { margin: 0; }
   flex: 0 0 auto;
   width: 0.75rem;
   height: 0.75rem;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius-chip);
 }
 
@@ -541,13 +546,13 @@ h1, h2, h3, p { margin: 0; }
   display: flex;
   align-items: center;
   height: var(--control-h);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
 }
 
-.filter:focus-within { border-color: var(--rule-strong); }
+.filter:focus-within { border-color: var(--ink-soft); }
 
 .filter__input {
   flex: 1 1 auto;
@@ -600,7 +605,7 @@ h1, h2, h3, p { margin: 0; }
   height: 100%;
   padding: 0 var(--sp-3);
   border: 0;
-  border-left: 1px solid var(--rule);
+  border-left: 1px solid var(--control-edge);
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
@@ -675,7 +680,7 @@ h1, h2, h3, p { margin: 0; }
   flex: 0 0 auto;
   width: 0.75rem;
   height: 0.75rem;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius-chip);
 }
 
@@ -831,7 +836,7 @@ h1, h2, h3, p { margin: 0; }
   flex: 0 0 auto;
   width: 0.75rem;
   height: 0.75rem;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius-chip);
 }
 
@@ -896,7 +901,7 @@ h1, h2, h3, p { margin: 0; }
   min-width: 9.5rem;
   height: calc(var(--control-h) - 8px);
   padding: 0 var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
@@ -905,7 +910,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .options__date:focus-visible,
-.options__number:focus-visible { border-color: var(--rule-strong); }
+.options__number:focus-visible { border-color: var(--ink-soft); }
 
 .options__error {
   margin: 0;
@@ -918,7 +923,7 @@ h1, h2, h3, p { margin: 0; }
   align-self: flex-start;
   height: var(--control-h);
   padding: 0 var(--sp-4);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
@@ -928,7 +933,7 @@ h1, h2, h3, p { margin: 0; }
   cursor: pointer;
 }
 
-.options__apply:hover:not(:disabled) { border-color: var(--rule-strong); }
+.options__apply:hover:not(:disabled) { border-color: var(--ink-soft); }
 .options__apply:disabled { opacity: var(--op-disabled); cursor: default; }
 
 /* The empty result: the grid steps aside and names the filter that emptied it. */
@@ -1045,6 +1050,18 @@ h1, h2, h3, p { margin: 0; }
   border: var(--base) solid var(--rule);
   border-radius: var(--radius);
   background: var(--canvas);
+}
+
+/* A report table's sticky name column leaves the rest of the matrix reachable
+   by keyboard too: every horizontal scrollport takes focus and draws the app's
+   focus ring around its frame. */
+.report-tablewrap:focus-visible,
+.report-tagcards:focus-visible,
+.report-projecttable:focus-visible,
+.report-persontable:focus-visible,
+.report-recordcards:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .report-table {
@@ -1294,6 +1311,7 @@ h1, h2, h3, p { margin: 0; }
    own colour. */
 .report-tag--choice {
   appearance: none;
+  border-color: var(--control-edge);
   font: inherit;
   font-size: var(--fs-axis);
   line-height: inherit;
@@ -1609,7 +1627,7 @@ h1, h2, h3, p { margin: 0; }
   grid-template-columns: 1fr 1fr;
   align-items: stretch;
   height: calc(var(--fs-axis) * 2);
-  border: var(--base) solid var(--rule-strong);
+  border: var(--base) solid var(--control-edge);
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--canvas);
@@ -1618,7 +1636,7 @@ h1, h2, h3, p { margin: 0; }
 .report-mode__btn {
   appearance: none;
   border: 0;
-  border-right: var(--base) solid var(--rule);
+  border-right: var(--base) solid var(--control-edge);
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
@@ -2161,7 +2179,7 @@ h1, h2, h3, p { margin: 0; }
 .stack__restore,
 .rowhead__restore {
   padding: var(--base) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -2172,14 +2190,14 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .stack__restore:hover,
-.rowhead__restore:hover { border-color: var(--rule-strong); }
+.rowhead__restore:hover { border-color: var(--ink-soft); }
 
 /* Delete sits beside Restore on an archived entry in the signal colour the
    interface reserves for destructive actions. */
 .stack__delete,
 .rowhead__delete {
   padding: var(--base) var(--sp-2);
-  border: 1px solid color-mix(in srgb, var(--signal) 55%, var(--rule));
+  border: 1px solid color-mix(in srgb, var(--signal) 55%, var(--control-edge));
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--signal);
@@ -2756,10 +2774,25 @@ h1, h2, h3, p { margin: 0; }
   line-height: 1.2;
 }
 
-/* A 32px row cannot hold the badge and the Restore button on one line. The
-   badge yields: the row is already drawn muted, and Restore is the action
-   that marks it as archived. */
-:root.is-tight-rows .rowhead__badge { display: none; }
+/* A 32px row keeps the archived marker as a compact badge above the two
+   actions, which shrink onto one line so the badge, actions and name all fit
+   without hiding the state the row carries. */
+:root.is-tight-rows .rowhead__badge {
+  display: block;
+  top: 0;
+  right: var(--sp-2);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-axis);
+  line-height: 1.1;
+}
+
+:root.is-tight-rows .rowhead__actions {
+  right: var(--sp-2);
+  bottom: 0;
+  width: auto;
+  flex-wrap: nowrap;
+  gap: var(--sp-1);
+}
 
 /* Person rows --------------------------------------------------------------- */
 
@@ -3196,9 +3229,13 @@ down to the last row and no further. */
 }
 
 .panel__title {
+  /* The close control is absolute at the top-right, so the title's own box
+     stops before it and a long title wraps rather than running under it. */
+  margin-right: calc(var(--add-size) + var(--sp-2));
   font-size: var(--fs-title);
   font-weight: var(--fw-title);
   font-stretch: var(--wd-title);
+  overflow-wrap: anywhere;
 }
 
 .panel__sub {
@@ -3220,7 +3257,7 @@ down to the last row and no further. */
      would let it shrink to nothing when the text under it is long. It is a row
      of controls: it keeps its height and the text takes the squeeze. */
   flex: 0 0 auto;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -3231,7 +3268,7 @@ down to the last row and no further. */
   align-items: center;
   padding: var(--sp-1) var(--sp-2);
   border: 0;
-  border-right: 1px solid var(--rule);
+  border-right: 1px solid var(--control-edge);
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
@@ -3319,7 +3356,7 @@ down to the last row and no further. */
   gap: var(--sp-2);
   padding: var(--base) var(--sp-2);
   background: var(--panel);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   font-size: var(--fs-data);
 }
@@ -3344,7 +3381,7 @@ down to the last row and no further. */
   font-size: var(--fs-data);
   color: inherit;
   background: var(--canvas);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
 }
 
@@ -3352,7 +3389,13 @@ down to the last row and no further. */
   appearance: none;
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--base);
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  /* The 24px hit box overhangs the chip's own line box vertically, so the chip
+     keeps its height and the remove hit target stays square. */
+  margin: calc(-1 * var(--sp-2) - var(--base)) 0;
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -3436,7 +3479,7 @@ down to the last row and no further. */
 .form textarea {
   width: 100%;
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -3475,7 +3518,7 @@ down to the last row and no further. */
   width: var(--add-size);
   height: var(--add-size);
   padding: 0;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -3485,7 +3528,7 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.stepper__btn:hover:not(:disabled) { border-color: var(--rule-strong); }
+.stepper__btn:hover:not(:disabled) { border-color: var(--ink-soft); }
 
 .stepper__btn:disabled { opacity: var(--op-disabled); cursor: default; }
 
@@ -3500,19 +3543,33 @@ down to the last row and no further. */
   text-align: right;
 }
 
-.swatches { display: flex; gap: var(--sp-2); }
+/* Ten 24px hit targets sit edge to edge: the coloured 16px square is the
+   content box inside 4px of transparent padding, so the visual swatch keeps
+   its size and the gap between squares stays 8px. */
+.swatches { display: flex; gap: 0; }
 
 .swatch {
-  width: 1rem;
-  height: 1rem;
-  padding: 0;
-  border: 1px solid var(--rule);
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: var(--sp-2);
+  border: 0;
   border-radius: var(--radius-chip);
   background: var(--pick);
+  background-clip: content-box;
   cursor: pointer;
 }
 
-.swatch[aria-pressed="true"] {
+.swatch::after {
+  content: "";
+  position: absolute;
+  inset: var(--sp-2);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-chip);
+  pointer-events: none;
+}
+
+.swatch[aria-pressed="true"]::after {
   outline: 2px solid var(--ink);
   outline-offset: var(--base);
 }
@@ -3527,12 +3584,13 @@ down to the last row and no further. */
 /* The grey chip an absence shows where the chosen colour is read. It is not a
    choice - the absence flag decides the fill - so it is a span, ringed like a
    chosen swatch, and its fill is the same --off the weekend band uses. */
-.swatch--absence {
-  border-color: var(--rule-strong);
+.swatch--absence::after {
+  border-color: var(--control-edge);
   outline: 2px solid var(--ink);
   outline-offset: var(--base);
-  cursor: default;
 }
+
+.swatch--absence { cursor: default; }
 
 /* The footer holds a panel's actions, so it stays against the bottom of the
    panel while the body scrolls under it instead of scrolling away with the
@@ -3576,7 +3634,7 @@ down to the last row and no further. */
 
 .btn-ghost {
   padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
@@ -3586,7 +3644,7 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.btn-ghost:hover { border-color: var(--rule-strong); }
+.btn-ghost:hover { border-color: var(--ink-soft); }
 
 .btn-primary {
   padding: var(--sp-2) var(--sp-4);
@@ -3767,7 +3825,7 @@ down to the last row and no further. */
 .choose__value {
   width: 100%;
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -3777,7 +3835,7 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.choose__value:hover { border-color: var(--rule-strong); }
+.choose__value:hover { border-color: var(--ink-soft); }
 
 /* What a list with nothing to offer says: before Test connection the
    instance's types are unknown, and the list says what it is waiting for
@@ -4247,7 +4305,7 @@ down to the last row and no further. */
   width: 100%;
   min-width: 0;
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4255,7 +4313,7 @@ down to the last row and no further. */
   font-size: var(--fs-data);
 }
 
-.planfile__input:focus-visible { border-color: var(--rule-strong); }
+.planfile__input:focus-visible { border-color: var(--ink-soft); }
 .planfile__input:disabled { opacity: var(--op-disabled); }
 
 .planfile__status {
@@ -4287,7 +4345,7 @@ down to the last row and no further. */
 .sprint-row input {
   min-width: 0;
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4353,7 +4411,7 @@ down to the last row and no further. */
 .holiday-group select {
   min-width: 0;
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4392,7 +4450,7 @@ down to the last row and no further. */
 
 .holiday__remove {
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
@@ -4401,7 +4459,7 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.holiday__remove:hover { color: var(--signal); border-color: var(--rule-strong); }
+.holiday__remove:hover { color: var(--signal); border-color: var(--ink-soft); }
 
 .holiday__add { margin-top: var(--sp-2); }
 
@@ -4417,7 +4475,7 @@ down to the last row and no further. */
 .tag-keys select {
   min-width: 0;
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4492,7 +4550,7 @@ down to the last row and no further. */
   width: 100%;
   margin-top: var(--sp-2);
   padding: var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4502,7 +4560,7 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.milestone-row:hover { border-color: var(--rule-strong); }
+.milestone-row:hover { border-color: var(--ink-soft); }
 
 .milestone-row__swatch {
   width: var(--sp-2);
@@ -4539,7 +4597,7 @@ down to the last row and no further. */
   gap: var(--sp-2);
   width: 100%;
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4549,10 +4607,10 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.milestone-picker__btn:hover { border-color: var(--rule-strong); }
+.milestone-picker__btn:hover { border-color: var(--ink-soft); }
 
 .milestone-picker__btn[aria-expanded="true"] {
-  border-color: var(--rule-strong);
+  border-color: var(--ink-soft);
 }
 
 /* One line whatever the choice is: a long Project name ellipsises rather than
@@ -4588,7 +4646,7 @@ down to the last row and no further. */
   min-width: 0;
   margin: 0 0 var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4652,7 +4710,7 @@ down to the last row and no further. */
   min-width: 0;
   margin-top: var(--sp-4);
   padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: var(--canvas);
   color: var(--ink);
@@ -4660,7 +4718,7 @@ down to the last row and no further. */
   font-size: var(--fs-data);
 }
 
-.help__search:focus-visible { border-color: var(--rule-strong); }
+.help__search:focus-visible { border-color: var(--ink-soft); }
 .help__search::placeholder { color: var(--ink-soft); }
 
 .help__count {
@@ -4878,7 +4936,7 @@ down to the last row and no further. */
 
 .btn-danger {
   padding: var(--sp-2) var(--sp-4);
-  border: 1px solid color-mix(in srgb, var(--signal) 55%, var(--rule));
+  border: 1px solid color-mix(in srgb, var(--signal) 55%, var(--control-edge));
   border-radius: var(--radius);
   background: transparent;
   color: var(--signal);

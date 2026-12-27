@@ -12,7 +12,9 @@ import {
   labelInkFor,
   bestLabelContrast,
   LABEL_WHITE,
-  DEEP_INK
+  DEEP_INK,
+  DEEPEST_INK,
+  LABEL_TEXT_MIN
 } from "../public/lib/palette.mjs";
 
 test("both palettes are the ColorBrewer schemes, ten exact fills each", () => {
@@ -46,17 +48,26 @@ test("the label ink is whichever of white and deep ink contrasts more", () => {
   assert.equal(labelInkFor("#ffffff"), DEEP_INK);
 });
 
-test("every fill's chosen ink is the best one, and only two fall short of 4.5:1", () => {
+test("every palette slot's block label clears 4.5:1 at its actual size and weight", () => {
   const fills = PALETTES.paired.concat(PALETTES.set3);
-  // The chosen ink is the better of the two, by construction.
+  // 11px at 500 is small text, so every one of the twenty slots needs 4.5:1.
+  assert.equal(LABEL_TEXT_MIN, 4.5);
   fills.forEach((hex) => {
-    assert.ok(labelInkFor(hex) === LABEL_WHITE || labelInkFor(hex) === DEEP_INK);
+    const ink = labelInkFor(hex);
+    assert.ok(ink === LABEL_WHITE || ink === DEEP_INK || ink === DEEPEST_INK,
+      hex + " chose an unknown ink " + ink);
     assert.ok(bestLabelContrast(hex) >= 1);
+    assert.ok(bestLabelContrast(hex) >= LABEL_TEXT_MIN,
+      hex + "'s best label ink falls to " + bestLabelContrast(hex).toFixed(2));
   });
-  // Neither ink reaches 4.5:1 on exactly these two mid-tone fills; every other
-  // fill meets it with the adaptive ink.
+  // The two mid-tone fills that miss the floor with white and the deep ink take
+  // the darkest fallback; the other eighteen keep the ink they always had.
+  assert.equal(labelInkFor("#33a02c"), DEEPEST_INK);
+  assert.equal(labelInkFor("#bc80bd"), DEEPEST_INK);
+  assert.equal(labelInkFor("#a6cee3"), DEEP_INK);
+  assert.equal(labelInkFor("#1f78b4"), LABEL_WHITE);
   assert.deepEqual(
-    fills.filter((hex) => bestLabelContrast(hex) < 4.5),
+    fills.filter((hex) => labelInkFor(hex) === DEEPEST_INK).sort(),
     ["#33a02c", "#bc80bd"]
   );
 });

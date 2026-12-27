@@ -258,7 +258,7 @@ import {
   MARKER_RELEASE
 } from "./lib/sort.mjs";
 import { VIEW_DEFAULTS, normalizeView, normalizeAdoStackRanks } from "./lib/view.mjs";
-import { saveStatusWord, NOT_SAVED } from "./lib/save-status.mjs";
+import { saveStatusWord, isSaveStatusWrite, NOT_SAVED } from "./lib/save-status.mjs";
 import { stackRow } from "./lib/row-stack.mjs";
 import {
   cadenceFrom,
@@ -1001,6 +1001,11 @@ function drawRows() {
       fig.setAttribute("data-fig", person.id);
       head.appendChild(fig);
     }
+    if (person.archived) {
+      // An archived row carries no figure, so its own accessible name says the
+      // state that the compact badge also marks at the tight row heights.
+      head.setAttribute("aria-label", person.name + ", archived");
+    }
     head.addEventListener("click", function () {
       openPersonPanel(person, head);
     });
@@ -1642,6 +1647,11 @@ function drawStack() {
       days.setAttribute("aria-label", fteDaysLabel(fte));
     }
     item.appendChild(days);
+    if (project.archived) {
+      var dayLabel = days.getAttribute("aria-label") || days.textContent;
+      item.setAttribute("aria-label", project.name + ", archived" +
+        (dayLabel ? ", " + dayLabel : ""));
+    }
     item.addEventListener("click", function () {
       if (Date.now() - lastDragAt < 300) return;
       openProjectPanel(project, item);
@@ -2845,8 +2855,9 @@ function api(method, url, body) {
   if (body !== undefined) {
     options.body = JSON.stringify(body);
   }
-  // Every non-GET is a write, and the status reports the writes in flight.
-  var write = method !== "GET";
+  // The status reports plan writes in flight, not saved-setting stores or
+  // read-only ADO presses and previews.
+  var write = isSaveStatusWrite(method, url, body);
   if (write) beginWrite();
   return fetch(url, options).catch(function () {
     throw new Error("PACT could not reach its server - is it still running?");
@@ -3446,7 +3457,11 @@ function submitPanel(node, error, request, done) {
 // behave alike, down to the disabled button at either end of the range.
 function stepperControl(opts) {
   var wrap = el("span", "stepper");
-  var current = opts.clamp(opts.value);
+  // Opening a panel keeps the stored value exactly as it is - a value stored
+  // under an earlier Step is not snapped merely by being read. Only a press or
+  // arrow key steps and snaps it.
+  var raw = Number(opts.value);
+  var current = Number.isFinite(raw) ? raw : opts.clamp(opts.value);
 
   var down = el("button", "stepper__btn");
   down.type = "button";
@@ -6147,12 +6162,23 @@ function reportShareCell(value, totalColumn) {
   return { text: shown + "%", cls: shown > 100 ? cls + " is-over" : cls };
 }
 
+// A horizontal scrollport is reached by keyboard as well as by wheel or touch,
+// so it carries a tab stop, a labelled region role and the stylesheet's focus
+// ring. Only the element that actually scrolls is marked.
+function reportScrollport(node, label) {
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "region");
+  node.setAttribute("aria-label", label);
+  return node;
+}
+
 // One table. The first column is sticky so a wide matrix keeps its names, and
 // every numeric column is right-aligned to its own figures. A view whose table
 // is narrower than the report names a modifier: the frame wears it too, so the
 // border hugs the columns it holds rather than stretching past them.
-function reportTable(headers, rows, modifier, cols) {
+function reportTable(headers, rows, modifier, cols, scrollLabel) {
   var wrap = el("div", "report-tablewrap" + (modifier ? " report-tablewrap--" + modifier : ""));
+  if (scrollLabel) reportScrollport(wrap, scrollLabel);
   var table = el("table", "report-table" + (modifier ? " report-table--" + modifier : ""));
   // A shared column plan: the colgroup and fixed layout pin each column to one
   // width the tables beside it share, so their edges line up figure for figure.
@@ -7040,7 +7066,7 @@ function reportProjectSection(model) {
     var cols = headers.map(function (h) {
       return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
     });
-    var table = el("div", "report-projecttable");
+    var table = reportScrollport(el("div", "report-projecttable"), "By project table");
     var card = el("div", "report-card report-projectcard");
     card.appendChild(reportTable(headers, rows, null, cols));
     table.appendChild(card);
@@ -7182,7 +7208,7 @@ function reportPersonSection(model) {
     var cols = headers.map(function (h) {
       return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
     });
-    var table = el("div", "report-persontable");
+    var table = reportScrollport(el("div", "report-persontable"), "By person table");
     var card = el("div", "report-card report-personcard");
     card.appendChild(reportTable(headers, rows, null, cols));
     table.appendChild(card);
@@ -7512,7 +7538,7 @@ function copyReportPlot(spec) {
 function reportTagTableCards(model, split, headers, measure) {
   var allocation = measure === "allocation";
   var cost = measure === "cost";
-  var stack = el("div", "report-tagcards");
+  var stack = reportScrollport(el("div", "report-tagcards"), "By tag tables");
   var cols = headers.map(function (h) {
     return h.cls === "report-table__name" ? "report-col--name" : "report-col--num";
   });
@@ -8097,7 +8123,7 @@ function reportCatalogRecords(model) {
     return { cells: [{ text: text, cls: "report-table__empty", colSpan: span }] };
   }
 
-  var stack = el("div", "report-recordcards");
+  var stack = reportScrollport(el("div", "report-recordcards"), "Tag catalog records");
   if (level === "projects") {
     var projectRows = records.projects.map(function (r) {
       return { cells: [
@@ -8210,7 +8236,7 @@ function reportCatalogSection(model) {
       reportCountCell(model.catalog.total.projects),
       reportCountCell(model.catalog.total.assignments)
     ] });
-    section.appendChild(reportTable(headers, rows, "catalog"));
+    section.appendChild(reportTable(headers, rows, "catalog", null, "Tag catalog table"));
   }
   section.appendChild(reportAbsencesNote());
   return section;
@@ -8312,7 +8338,7 @@ function reportTagMatrixSection(model) {
     });
     rows.push({ cls: "report-row--total", cells: foot });
 
-    section.appendChild(reportTable(headers, rows, "coverage"));
+    section.appendChild(reportTable(headers, rows, "coverage", null, "Tag matrix table"));
   }
   return section;
 }
