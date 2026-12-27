@@ -422,17 +422,35 @@ h1, h2, h3, p { margin: 0; }
    control, so a control cannot arrive with a third rendering of its own.
 
    The base is the bar's ink, not --ink-soft: a disabled text control reads the
-   way a disabled glyph does, the same colour through the same --op-disabled.
-   45% of an already-soft grey reads as almost nothing beside 45% of ink, which
-   is why ADO looked fainter than Undo. A control's frame fades with its ink:
-   each grouped segment draws its own part of the frame, so a disabled segment
-   fades its own border even while its neighbour can still act. */
+   way a disabled glyph does, at the same --op-disabled strength. 45% of an
+   already-soft grey reads as almost nothing beside 45% of ink, which is why
+   ADO looked fainter than Undo. Colour and border fade together per segment,
+   not by element opacity, so a shared divider can stay full while either side
+   is active. */
 .topbar button:disabled,
 .topbar button[aria-disabled="true"],
 .topbar button.is-disabled {
-  color: var(--ink);
-  opacity: var(--op-disabled);
+  color: color-mix(in srgb, var(--ink) calc(var(--op-disabled) * 100%), transparent);
+  border-color: color-mix(in srgb, var(--control-edge) calc(var(--op-disabled) * 100%), transparent);
   cursor: default;
+}
+
+/* An internal divider belongs to the pair, not to one side: keep it at full
+   strength while either neighbouring segment can still act, and fade it only
+   when both can't. */
+.zoom__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .zoom__btn:disabled,
+.zoom__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .zoom__btn[aria-disabled="true"],
+.zoom__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .zoom__btn.is-disabled,
+.rowheight__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .rowheight__btn:disabled,
+.rowheight__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .rowheight__btn[aria-disabled="true"],
+.rowheight__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .rowheight__btn.is-disabled,
+.spacing__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .spacing__btn:disabled,
+.spacing__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .spacing__btn[aria-disabled="true"],
+.spacing__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .spacing__btn.is-disabled,
+.history__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .history__btn:disabled,
+.history__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .history__btn[aria-disabled="true"],
+.history__btn:not(:disabled):not([aria-disabled="true"]):not(.is-disabled) + .history__btn.is-disabled {
+  border-left-color: var(--control-edge);
 }
 
 /* One control language for the quiet actions that sit in a column's own

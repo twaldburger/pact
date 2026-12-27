@@ -1175,10 +1175,10 @@ const BAR_CONTROLS = [".ghost", ".history__btn", ".zoom__btn", ".rowheight__btn"
 // The one rule that draws a control in the bar that cannot act.
 function barDisabledRule() {
   const found = cssRules(STYLE).filter(
-    (rule) => rule.selector.includes(".topbar button") && declared(rule.body, "opacity") === "var(--op-disabled)"
+    (rule) => selectorsOf(rule).includes(".topbar button:disabled")
   );
   assert.equal(found.length, 1,
-    "the bar's disabled rendering is not written once: " + found.length + " rules set --op-disabled in the bar");
+    "the bar's disabled rendering is not written once: " + found.length + " rules cover .topbar button:disabled");
   return found[0];
 }
 
@@ -1221,16 +1221,19 @@ test("a disabled ghost and a disabled history button resolve to one colour at on
   assert.ok(bar.length, "the .topbar rule is missing");
   assert.equal(declared(bar[0].body, "color"), null, "the bar sets a colour, so `inherit` is not the page's ink");
   assert.equal(restColour("body"), "var(--ink)");
-  // One state, one base, one opacity - and it reaches both, because every one of
+  // One state, one base, one fade - and it reaches both, because every one of
   // them is a button in the bar.
-  assert.equal(declared(rule.body, "color"), "var(--ink)");
-  assert.equal(declared(rule.body, "opacity"), "var(--op-disabled)");
+  const disabledColor = "color-mix(in srgb, var(--ink) calc(var(--op-disabled) * 100%), transparent)";
+  const disabledEdge = "color-mix(in srgb, var(--control-edge) calc(var(--op-disabled) * 100%), transparent)";
+  assert.equal(declared(rule.body, "color"), disabledColor);
+  assert.equal(declared(rule.body, "border-color"), disabledEdge);
+  assert.equal(declared(rule.body, "opacity"), null);
   assert.equal(declared(rule.body, "cursor"), "default");
   for (const selector of selectorsOf(rule)) {
     assert.ok(selector.includes("button"), selector + " does not reach a button");
   }
-  // The value the owner reported: the ink seen through the shared opacity is a
-  // stronger mark on the paper than the soft grey it replaces.
+  // The value the owner reported: the ink seen through the fade is a stronger
+  // mark on the paper than the soft grey it replaces.
   const alpha = Number(STYLE.match(/--op-disabled:\s*([0-9.]+)\s*;/)[1]) * 100;
   const canvas = tokenHex("--canvas");
   const wasSoft = contrast(mix(canvas, tokenHex("--ink-soft"), alpha), canvas);
@@ -1281,11 +1284,17 @@ test("each grouped control segment owns its frame so a disabled segment fades it
       selectorsOf(rule).includes(wrapper) && declared(rule.body, "border"));
     assert.equal(framed, undefined, wrapper + " still draws its own border");
   }
+  const divider = rules.find((rule) =>
+    declared(rule.body, "border-left-color") === "var(--control-edge)" &&
+    selectorsOf(rule).some((selector) =>
+      selector.includes(".history__btn") && selector.endsWith("+ .history__btn:disabled"))
+  );
+  assert.ok(divider, "an active neighbour does not keep the shared divider at full strength");
 });
 
-test("a disabled ghost keeps its frame, drawn through the same opacity", () => {
+test("a disabled ghost keeps its frame, drawn through the same fade", () => {
   const rule = barDisabledRule();
-  assert.doesNotMatch(rule.body, /border/, "the disabled rule handles the border itself");
+  assert.match(rule.body, /border-color:\s*color-mix\(in srgb, var\(--control-edge\) calc\(var\(--op-disabled\) \* 100%\), transparent\)/);
   const ghost = cssRules(STYLE).find((candidate) =>
     selectorsOf(candidate).includes(".ghost") && declared(candidate.body, "border"));
   assert.ok(ghost, "the ghost has no border to fade");
