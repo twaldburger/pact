@@ -57,7 +57,7 @@ async function launchServer(appDir, env, port) {
   child.on("error", (error) => { exit = { error: error }; });
   child.once("exit", (code, signal) => { exit = { code: code, signal: signal }; });
 
-  const serving = "PACT serving at http://localhost:" + port + " (plan: ";
+  const serving = "PACT serving at http://127.0.0.1:" + port + " (plan: ";
   const deadline = Date.now() + 15000;
   while (!output.includes(serving)) {
     if (exit) {
