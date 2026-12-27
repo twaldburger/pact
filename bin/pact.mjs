@@ -1267,18 +1267,19 @@ function parseArgs(argv) {
 function resolvePlanPath(value) {
   const raw = String(value).trim();
   if (raw === "") throw usage("--plan needs a path");
+  if (/[\u0000-\u001f\u007f]/.test(raw)) throw usage("--plan needs a valid path");
   if (raw === "~") return os.homedir();
   if (raw.startsWith("~/")) return path.resolve(os.homedir(), raw.slice(2));
   return path.resolve(raw);
 }
 
 function resolvePlanFile(option) {
-  if (option !== undefined) return { path: resolvePlanPath(option), source: "--plan" };
+  if (option !== undefined) return { path: realPath(resolvePlanPath(option)), source: "--plan" };
   const env = process.env.PACT_DATA;
   if (typeof env === "string" && env.trim() !== "") {
-    return { path: path.resolve(env), source: "PACT_DATA" };
+    return { path: realPath(path.resolve(env.trim())), source: "PACT_DATA" };
   }
-  return { path: path.join(ROOT, "data", "default.pact.json"), source: "default" };
+  return { path: realPath(path.join(ROOT, "data", "default.pact.json")), source: "default" };
 }
 
 function loadPlan(resolved) {
@@ -1287,20 +1288,20 @@ function loadPlan(resolved) {
     raw = fs.readFileSync(resolved.path, "utf8");
   } catch (err) {
     const hint = resolved.source === "default" && err.code === "ENOENT"
-      ? "run node server.mjs once to create the default plan, or pass --plan <path>"
+      ? "run node server.mjs once to create the default plan (data/default.pact.json), or pass --plan <path>"
       : "";
-    throw new CliError("cannot read plan file " + resolved.path + ": " + err.message,
-      "plan-file", 1, hint);
+    throw new CliError("the plan file could not be read", "plan-file", 1, hint);
   }
   let plan;
   try {
     plan = JSON.parse(raw);
-  } catch (err) {
-    throw new CliError(resolved.path + " is not valid JSON: " + err.message, "plan-file", 1);
+  } catch (_) {
+    // The parser's own sentence can quote the file's bytes, so never pass it on.
+    throw new CliError("the plan file is not valid JSON", "plan-file", 1);
   }
   const errors = validatePlan(plan);
   if (errors.length > 0) {
-    throw new CliError(resolved.path + " is not a valid plan: " + errors.join("; "), "plan-file", 1);
+    throw new CliError("the plan file is not a valid plan: " + errors.join("; "), "plan-file", 1);
   }
   return plan;
 }

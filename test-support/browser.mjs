@@ -280,6 +280,14 @@ export async function openApp(browser, base, width, height, drawn, urlPath) {
   await browser.send("Page.navigate", { url: base + (urlPath || "/") });
   await until(browser, "!!document.querySelector(" + JSON.stringify(drawn) + ")", "the page never drew " + drawn);
   await browser.evaluate("document.fonts.ready.then(function () { return true; })");
+  // Boot scrolls the timeline to the Marker on its first animation frame, and
+  // a scroll event closes an open panel. Let that frame and its scroll event
+  // land before a test opens a panel, so the open never races the boot scroll.
+  await browser.evaluate(`new Promise(function (resolve) {
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { setTimeout(function () { resolve(true); }, 0); });
+    });
+  })`);
 }
 
 export async function until(browser, expression, failure, tries = 120) {

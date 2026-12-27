@@ -123,6 +123,7 @@ test("the default server binds to loopback only", async () => {
   assert.equal(BIND_ADDRESS, "127.0.0.1");
   const dir = tempDir();
   const planFile = path.join(dir, "loopback.pact.json");
+  createStore(planFile);
   const started = runServer({ PORT: "0", PACT_DATA: planFile });
   const match = await waitForLine(started.child, /PACT serving at http:\/\/127\.0\.0\.1:(\d+)/);
   const base = "http://127.0.0.1:" + match[1];
@@ -250,6 +251,7 @@ test("an invalid plan stops startup with a plain message and no stack", async ()
 test("a port already in use stops startup with a plain message and a PORT hint", async () => {
   const dir = tempDir();
   const planFile = path.join(dir, "busy.pact.json");
+  createStore(planFile);
   const blocker = net.createServer();
   await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
   const port = blocker.address().port;

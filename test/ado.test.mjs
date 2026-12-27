@@ -84,7 +84,9 @@ test("a plan written before the lists is read as one-item lists, without a migra
   const store = createStore(file);
   assert.deepEqual(store.get().ado, normalizeAdo(legacy.ado));
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).ado.tagLevel, "User Story");
-  store.setAdo({ ado: store.get().ado });
+  // A no-op save writes nothing, so make a real change and check that the
+  // next write stores the mapping in the new shape.
+  store.setStep({ step: 5 });
   assert.equal("tagLevel" in JSON.parse(fs.readFileSync(file, "utf8")).ado, false);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).ado.projectLevels, ["Epic"]);
 });

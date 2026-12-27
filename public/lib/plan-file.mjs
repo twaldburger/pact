@@ -46,10 +46,18 @@ export function normalizeAbsolute(value) {
  * directory. Returns `{ path }` on success or `{ error }` with the plain reason.
  */
 export function resolvePlanPath(value, home) {
+  if (value !== undefined && value !== null && typeof value !== "string") {
+    return { error: "Enter the path to a plan file." };
+  }
   const expanded = expandHome(value, home);
   if (expanded === "") return { error: "Enter the path to a plan file." };
   if (!expanded.startsWith("/")) {
     return { error: "Enter an absolute path; PACT does not resolve paths relative to anything." };
+  }
+  // A NUL or control character is malformed in a path; refuse it without
+  // echoing it back.
+  if (/[\u0000-\u001f\u007f]/.test(expanded)) {
+    return { error: "Enter a valid absolute path." };
   }
   return { path: normalizeAbsolute(expanded) };
 }

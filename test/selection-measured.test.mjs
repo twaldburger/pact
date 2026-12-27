@@ -1005,6 +1005,9 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       // Edge resize still resizes only one block.
       await browser.evaluate(`(function () {
         var block = window.__pactTest.block("a1");
+        // The resize preview sets --n on the live block, so remember this node:
+        // a fresh block identity is how the test knows the saved plan redrew.
+        window.__resizedFrom = block;
         var edge = block.querySelector(".blk__edge--end");
         var r = edge.getBoundingClientRect();
         var x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -1018,7 +1021,11 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
         const list = await planAssignments(app.base);
         return assignmentOf(list, "a1").end === day(4);
       }, "the edge drag did not resize the Assignment");
-      await until(browser, "window.__pactTest.block('a1').style.getPropertyValue('--n') === '5'",
+      // Wait for the redraw from the refresh, not the drag's own preview: a
+      // pending render would otherwise close the panel the next drag opens.
+      await until(browser,
+        "window.__pactTest.block('a1') && window.__pactTest.block('a1') !== window.__resizedFrom && " +
+        "window.__pactTest.block('a1').style.getPropertyValue('--n') === '5'",
         "the edge drag did not redraw a1 with its new length");
       assert.equal((await planAssignments(app.base)).find((a) => a.id === "a3").end, day(5));
 

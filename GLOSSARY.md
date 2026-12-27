@@ -134,7 +134,7 @@ It is the extent itself, not a saved setting, and the app never derives or grows
 _Avoid_: range, timeframe, window, horizon
 
 **Plan file**:
-The one JSON file that holds the active plan, by default `data/default.pact.json`, chosen from the `Plan file...` entry under the Settings glyph. A path is stored absolute and resolved, with `~` expanded; the choice is remembered in the config beside the app, and `PACT_DATA` wins when it is set. An existing file opens as asked, a missing, read-only or deleted one is refused plainly, and a new plan is created truly empty under the `.pact.json` suffix.
+The one JSON file that holds the active plan, by default `data/default.pact.json`, chosen from the `Plan file...` entry under the Settings glyph. A path is stored absolute and resolved, with `~` expanded; the choice is remembered in the config beside the app, and `PACT_DATA` wins when it is set. An existing file opens as asked, a symlink resolving to its target so writes go through it while the link stays, a missing, read-only or unreadable one is refused plainly without echoing its path or contents, and a new plan is created truly empty under the `.pact.json` suffix. Only the built-in default path is seeded on a fresh checkout; a missing path named by the config or `PACT_DATA` is refused rather than seeded.
 The app writes only this file, and refuses a write when the file changed underneath it since it was last read.
 _Avoid_: database, data store, document, save, dataset
 
