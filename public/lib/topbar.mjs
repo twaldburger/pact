@@ -51,7 +51,8 @@ export function reportDisabledControlIds() {
     "spacing-decrease",
     "spacing-increase",
     "undo-btn",
-    "redo-btn"
+    "redo-btn",
+    "new-assignment"
   ];
 }
 
@@ -66,7 +67,7 @@ export function topbarMarkup(view) {
     <div class="topbar__identity">
       <span class="wordmark">PACT</span>
       <span class="topbar__context" id="context"></span>
-      <span class="topbar__save" id="save-status">Saved</span>
+      <span class="topbar__save" id="save-status" role="status" aria-live="polite" aria-atomic="true">Saved</span>
     </div>
     <div class="topbar__instruments">
       <nav class="viewswitch" aria-label="Plan or report">
@@ -75,6 +76,7 @@ export function topbarMarkup(view) {
       </nav>
       <button type="button" class="ghost is-disabled" id="ado-operations"
         aria-disabled="true" aria-label="Azure DevOps operations"><span class="ghost__caps">ADO</span></button>
+      <button type="button" class="ghost" id="new-assignment">New assignment</button>
       <div class="filter" id="filter">
         <input type="text" class="filter__input" id="filter-input" placeholder="Filter"
           aria-label="Filter the plan" autocomplete="off" role="combobox"
@@ -82,8 +84,8 @@ export function topbarMarkup(view) {
         <button type="button" class="filter__clear" id="filter-clear"
           aria-label="Clear the filter" hidden>&times;</button>
         <button type="button" class="filter__scope" id="filter-scope"
-          aria-haspopup="true" aria-expanded="false" aria-label="Look in - all 3">in 3 areas</button>
-        <div class="filter__scopes" id="filter-scopes" hidden>
+          aria-expanded="false" aria-controls="filter-scopes" aria-label="Look in - all 3">in 3 areas</button>
+        <div class="filter__scopes" id="filter-scopes" role="group" aria-label="Look in" hidden>
           <button type="button" class="filter__switch" role="switch" data-scope="people" aria-checked="true"><span class="filter__tick" aria-hidden="true"></span>People</button>
           <button type="button" class="filter__switch" role="switch" data-scope="projects" aria-checked="true"><span class="filter__tick" aria-hidden="true"></span>Projects</button>
           <button type="button" class="filter__switch" role="switch" data-scope="assignments" aria-checked="true"><span class="filter__tick" aria-hidden="true"></span>Assignments</button>

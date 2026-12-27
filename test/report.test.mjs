@@ -1596,7 +1596,8 @@ test("a report withdraws exactly the grid's own controls", () => {
     "spacing-decrease",
     "spacing-increase",
     "undo-btn",
-    "redo-btn"
+    "redo-btn",
+    "new-assignment"
   ]);
 });
 

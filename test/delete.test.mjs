@@ -54,12 +54,16 @@ test("a name is quoted as written, whatever it holds", () => {
 
 /* --- the key, as the page binds it --------------------------------------- */
 
-test("Delete stands down while typing and with no pointer to read", () => {
+test("Delete stands down while typing and falls back to the pointer only when no record has focus", () => {
   // A note being edited keeps the key, or a stray press would remove a record
   // with the caret in a text field.
   const handler = APP.match(/function onDeleteKey\(e\) \{[\s\S]*?\n\}/);
   assert.ok(handler, "the Delete key's handler is bound");
-  assert.match(handler[0], /if \(e\.key !== "Delete" \|\| isTextEditing\(\) \|\| !clipboardPointer\) return;/);
+  assert.match(handler[0], /if \(e\.key !== "Delete" \|\| isTextEditing\(\)\) return;/);
+  // The focused record is resolved before the pointer, and the pointer is only
+  // the fallback when nothing on the board has focus.
+  assert.match(handler[0], /var focus = focusedRecord\(\);/);
+  assert.match(handler[0], /if \(!clipboardPointer\) return;/);
 });
 
 test("Delete over a block still deletes that Assignment and nothing else", () => {
@@ -130,7 +134,7 @@ test("the feature reference documents the Delete key on all three surfaces", () 
   assert.match(prose, /`Delete` over a rail row is the panel's own Delete with no dialog/);
   assert.match(prose, /`Deleted "Anna Meier" and their 3 Assignments`/);
   assert.match(prose, /`Deleted "Atlas" and its 3 Assignments`/);
-  assert.match(prose, /The `Delete` key needs only the pointer over a block, a row header or a rail row/);
+  assert.match(prose, /The `Delete` key acts on the\s+focused record first - a block, a Person row header or a Projects rail row - or\s+on the Assignment selection, and falls back to the pointer only when no record\s+has focus/);
   // The archived row is fair game too, and Undo is the safety net for all of it.
   assert.match(prose, /The `Delete` key over an archived row deletes it as it deletes a live one/);
   assert.match(prose, /\[Undo\]\(\.\.\/GLOSSARY\.md#undo\) steps the whole removal back/);
