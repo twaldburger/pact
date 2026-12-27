@@ -12,10 +12,10 @@ plan's Currency; a blank rate means no rate. The plan carries one Currency code
 amounts and converts nothing.
 
 Cost is derived, not stored: FTE-days valued at each Person's Daily rate, on
-the three merged reports (By project, By person and By tag) in Table and Area
-modes, and optionally in the Projects stack through the saved Stack value
-setting. Utilisation, Tag catalog, Tag matrix and the Plan grid do not show
-Cost. Exact costs stay unrounded for totals and denominators; display rounds to
+the three merged reports - By project and By tag in Table and Area modes, and
+By person, which is Table-only - and optionally in the Projects stack through
+the saved Stack value setting. Utilisation, Tag catalog, Tag matrix and the Plan
+grid do not show Cost. Exact costs stay unrounded for totals and denominators; display rounds to
 whole units and groups digits, each Cost report heading states the Currency
 once, and exact ISO amounts remain in tooltips, the API and the command line.
 

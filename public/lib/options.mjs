@@ -32,7 +32,7 @@ import { STACK_VALUE_LABELS, normalizeStackValue } from "./stack.mjs";
  * what the setting does and why it is unavailable there.
  */
 export const OPTION_TIPS = Object.freeze({
-  help: "Opens the Help panel with the feature reference, glossary and keyboard shortcuts.",
+  help: "Opens the Help panel with the Feature reference, Glossary and Command line.",
   weekends: "Shades Saturdays and Sundays on the Timeline. Only changes the grid, not the plan.",
   holidays: "Shades dates from the Holidays list on the Timeline. Only changes the grid; edit dates under Holidays below.",
   milestones: "Draws milestone rules on the Timeline and report charts. Switches them on or off; edit them under Milestones below.",

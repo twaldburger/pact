@@ -9,9 +9,10 @@ description: Working a plan from a terminal - the reads, the writes, the limits,
 `bin/pact.mjs` is PACT's tool: one command line over the same plan file the app
 draws and the same figures the report counts. It is how you - or a colleague's
 agent - answers a question about a plan without opening a browser, and how a
-change is made from a terminal without editing the JSON by hand. Node 20 or
-later is the only requirement: no install, no dependency, no build step, and
-every command below is run from the repository root.
+change is made from a terminal without editing the JSON by hand. Node 24 or
+later, including the current supported LTS release, is the only requirement: no
+install, no dependency, no build step, and every command below is run from the
+repository root.
 
 **The tool never deletes anything.** That is the boundary this page is ordered
 by, so it comes first: the rest is easier to trust once it is known.
@@ -49,7 +50,9 @@ boundary is deliberate, and it is not a gap waiting to be filled.
 
 The plan file is `--plan <path>`, else `PACT_DATA`, else
 `data/default.pact.json` beside the repository; a relative `--plan` is from the
-directory you ran the tool in. Reads never write that file.
+directory you ran the tool in. On a fresh checkout `data/default.pact.json` does
+not exist until `node server.mjs` has run once to create it, so run that once or
+supply an existing plan with `--plan <path>`. Reads never write that file.
 
 The period is `--period`: a month as `2026-11`, a sprint as `Sprint 24` or its
 ordinal `24`, or a range as `2026-11-01..2026-11-30`. Without it the plan's own
