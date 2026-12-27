@@ -280,6 +280,11 @@ export async function openApp(browser, base, width, height, drawn, urlPath) {
   await browser.send("Page.navigate", { url: base + (urlPath || "/") });
   await until(browser, "!!document.querySelector(" + JSON.stringify(drawn) + ")", "the page never drew " + drawn);
   await browser.evaluate("document.fonts.ready.then(function () { return true; })");
+  // Boot sets the initial scroller position on the next animation frame; the
+  // app's own grid scroll listener closes an open panel on any scroll. Let that
+  // frame and its scroll event settle before a test opens a panel, or a fast
+  // run can close the panel out from under it.
+  await browser.evaluate("new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { resolve(true); }, 50); }); }); })");
 }
 
 export async function until(browser, expression, failure, tries = 120) {

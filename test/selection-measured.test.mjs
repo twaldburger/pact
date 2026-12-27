@@ -294,13 +294,29 @@ async function installHelpers(browser) {
 // view so a click on a day coordinate lands on the drawn grid.
 async function pinMarker(browser) {
   const at = await browser.evaluate(`(function () {
+    var root = document.documentElement;
+    // The Marker's left edge animates; snap it so a fast run cannot hit the
+    // moving line instead of the block under the pointer.
+    root.classList.add("is-dragging");
     var x = window.__pactTest.gridX(${MARKER_DAY}) + window.__pactTest.dayWidth() / 2;
     var axis = document.querySelector('.tl__axis');
     var r = axis.getBoundingClientRect();
     axis.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: r.top + r.height / 2 }));
     var scroller = document.getElementById('scroller');
     if (scroller) scroller.scrollLeft = 0;
-    return document.querySelector('.marker').getAttribute('aria-valuenow');
+    var value = document.querySelector('.marker').getAttribute('aria-valuenow');
+    // Resetting the scroller schedules a scroll event; the app closes an open
+    // panel on a grid scroll, so let that event land before a panel opens.
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            root.classList.remove("is-dragging");
+            resolve(value);
+          }, 50);
+        });
+      });
+    });
   })()`);
   assert.equal(at, String(MARKER_DAY), "the Marker did not land on the fixture's weekday");
 }
