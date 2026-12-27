@@ -294,29 +294,13 @@ async function installHelpers(browser) {
 // view so a click on a day coordinate lands on the drawn grid.
 async function pinMarker(browser) {
   const at = await browser.evaluate(`(function () {
-    var root = document.documentElement;
-    // The Marker's left edge animates; snap it so a fast run cannot hit the
-    // moving line instead of the block under the pointer.
-    root.classList.add("is-dragging");
     var x = window.__pactTest.gridX(${MARKER_DAY}) + window.__pactTest.dayWidth() / 2;
     var axis = document.querySelector('.tl__axis');
     var r = axis.getBoundingClientRect();
     axis.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: r.top + r.height / 2 }));
     var scroller = document.getElementById('scroller');
     if (scroller) scroller.scrollLeft = 0;
-    var value = document.querySelector('.marker').getAttribute('aria-valuenow');
-    // Resetting the scroller schedules a scroll event; the app closes an open
-    // panel on a grid scroll, so let that event land before a panel opens.
-    return new Promise(function (resolve) {
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          setTimeout(function () {
-            root.classList.remove("is-dragging");
-            resolve(value);
-          }, 50);
-        });
-      });
-    });
+    return document.querySelector('.marker').getAttribute('aria-valuenow');
   })()`);
   assert.equal(at, String(MARKER_DAY), "the Marker did not land on the fixture's weekday");
 }
@@ -1004,19 +988,6 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       const app = await startApp();
       await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
       await installHelpers(browser);
-      await browser.evaluate(`(function () {
-        window.__pactErrors = [];
-        window.__pactPanelLog = [];
-        window.addEventListener("error", function (e) { window.__pactErrors.push(String(e.message)); });
-        new MutationObserver(function () {
-          window.__pactPanelLog.push({
-            panel: !!document.querySelector(".panel"),
-            at: Date.now(),
-            scrollLeft: document.getElementById("scroller").scrollLeft
-          });
-        }).observe(document.getElementById("panel-layer"), { childList: true });
-        return true;
-      })()`);
 
       // Selection cleared by an ordinary drag on an unselected block.
       await browser.evaluate("window.__pactTest.shiftClick('a1')");
@@ -1062,22 +1033,7 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
         window.__pactTest.send(window, "pointerup", x1, y);
         return true;
       })()`);
-      try {
-        await until(browser, "!!document.querySelector('.panel')", "the empty-row drag did not open the New assignment panel");
-      } catch (err) {
-        const diag = await browser.evaluate(`(function () {
-          return {
-            errors: window.__pactErrors,
-            log: window.__pactPanelLog,
-            scrollLeft: document.getElementById("scroller").scrollLeft,
-            active: document.activeElement && (document.activeElement.id || document.activeElement.tagName),
-            toast: (document.getElementById("pact-toast") || {}).textContent || "",
-            panelLayerHidden: document.getElementById("panel-layer").hidden,
-            rows: document.querySelectorAll(".tl__body .row").length
-          };
-        })()`);
-        throw new Error(err.message + " " + JSON.stringify(diag));
-      }
+      await until(browser, "!!document.querySelector('.panel')", "the empty-row drag did not open the New assignment panel");
       await browser.evaluate("window.__pactTest.key('Escape')");
       await until(browser, "!document.querySelector('.panel')", "Escape did not close the New assignment panel");
 

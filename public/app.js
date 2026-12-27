@@ -8975,8 +8975,9 @@ function bindChrome() {
   // A sideways scroll moves the grid's visible left edge, and with it which
   // paper labels the sticky column would cover, so the labels are re-decided
   // as the timeline scrolls.
+  // A panel is modal over an inert grid, so a grid scroll never moves a panel
+  // under the pointer; only the labels and the Minimap window follow it.
   scroller.addEventListener("scroll", function () {
-    if (panel) closePanel(false);
     queueBlockLabels();
     updateMinimapWindow();
   });

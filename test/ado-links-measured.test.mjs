@@ -328,10 +328,8 @@ async function click(browser, selector) {
 }
 
 
-// Boot sets the initial scroller position on the next animation frame; the
-// panel's own scroll listener closes the panel when the grid scrolls, so wait
-// for that frame before opening the operations panel or a slow run can close
-// it out from under the test.
+// Boot sets the initial scroller position on the next animation frame; wait
+// for that frame so the grid is laid out where the test will measure it.
 async function settleInitialScroll(browser) {
   await browser.evaluate("new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { resolve(true); }, 50); }); }); })");
 }
