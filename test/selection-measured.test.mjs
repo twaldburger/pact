@@ -1004,6 +1004,19 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
       const app = await startApp();
       await openApp(browser, app.base, 1280, 800, '.blk[data-assignment="a1"]');
       await installHelpers(browser);
+      await browser.evaluate(`(function () {
+        window.__pactErrors = [];
+        window.__pactPanelLog = [];
+        window.addEventListener("error", function (e) { window.__pactErrors.push(String(e.message)); });
+        new MutationObserver(function () {
+          window.__pactPanelLog.push({
+            panel: !!document.querySelector(".panel"),
+            at: Date.now(),
+            scrollLeft: document.getElementById("scroller").scrollLeft
+          });
+        }).observe(document.getElementById("panel-layer"), { childList: true });
+        return true;
+      })()`);
 
       // Selection cleared by an ordinary drag on an unselected block.
       await browser.evaluate("window.__pactTest.shiftClick('a1')");
@@ -1049,7 +1062,22 @@ test("Assignment multi-select on the grid, measured in a browser", { skip: SKIP 
         window.__pactTest.send(window, "pointerup", x1, y);
         return true;
       })()`);
-      await until(browser, "!!document.querySelector('.panel')", "the empty-row drag did not open the New assignment panel");
+      try {
+        await until(browser, "!!document.querySelector('.panel')", "the empty-row drag did not open the New assignment panel");
+      } catch (err) {
+        const diag = await browser.evaluate(`(function () {
+          return {
+            errors: window.__pactErrors,
+            log: window.__pactPanelLog,
+            scrollLeft: document.getElementById("scroller").scrollLeft,
+            active: document.activeElement && (document.activeElement.id || document.activeElement.tagName),
+            toast: (document.getElementById("pact-toast") || {}).textContent || "",
+            panelLayerHidden: document.getElementById("panel-layer").hidden,
+            rows: document.querySelectorAll(".tl__body .row").length
+          };
+        })()`);
+        throw new Error(err.message + " " + JSON.stringify(diag));
+      }
       await browser.evaluate("window.__pactTest.key('Escape')");
       await until(browser, "!document.querySelector('.panel')", "Escape did not close the New assignment panel");
 

@@ -756,7 +756,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     assert.deepEqual(childrenOnly.workItemIds, [43]);
     // That run found work item 43 gone: its flat row surfaces the result and the
     // gone flag, and its Project ancestor opened.
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length >= 1 && document.querySelectorAll('.ado__links-badge').length >= 2",
+    await until(browser, "[].slice.call(document.querySelectorAll('#ado-link-list .ado__links-node--assignment .ado__links-workitem')).some(function (n) { return n.textContent.indexOf('43') >= 0; }) && document.querySelectorAll('.ado__links-badge').length >= 2",
       "the gone finding never expanded its ancestor Project");
     const afterChildSync = await browser.evaluate(MEASURE);
     assert.equal(afterChildSync.expanded, "true");
