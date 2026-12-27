@@ -98,7 +98,9 @@ numbers under the same keys - unrounded, where the text rounds to one decimal.
 - Capacity is what a Person offers over the period, net of their Location's
   holidays and their Absences. Allocated is the FTE-days their Assignments take,
   Remaining is the difference and may be negative. Absence Projects are left out
-  of every figure, as in the report.
+  of every figure, as in the report. An archived Absence Project or Assignment
+  is left out of the arithmetic too, exactly as Show archived off leaves it out;
+  Show archived on in the app includes it.
 - Of offer is Allocated over Capacity; of plan is a row over the plan's own
   total; of capacity is a row over what the whole plan offers in the same
   stretch. A stretch offering no Capacity has no share and reads as `-`.
@@ -150,7 +152,9 @@ and the preview is the default. `--dry-run` says the same thing out loud.
   live plan already answers to is refused, naming the record that holds it. A
   Person takes `--daily-rate <n>` (also `--rate <n>`), a positive whole number
   from 1 to 9999 in the plan's Currency per working day, and `--rate none` clears
-  it on an edit.
+  it on an edit. A Project with no `--colour` takes the server's least-used
+  colour slot among every Project on the plan, archived ones included, and the
+  preview names that slot.
 - `person copy <name>`, `project copy <name>` and
   `assignment copy <project> --person <name>` create a second record from one
   that exists, carrying what the app's own Copy carries: a Project's colour,

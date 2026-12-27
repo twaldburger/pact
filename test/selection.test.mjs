@@ -210,6 +210,10 @@ test("a group move writes through the one batch endpoint and keeps selection", (
   assert.match(drag[0], /clampGroupDelta\(entries, rawDay, rawRow, DAYS, gridPeople\.length\)/);
   assert.match(drag[0], /api\("POST", "\/api\/assignments\/batch", \{ updates: updates \}\)/);
   assert.match(drag[0], /archivedInSelection/);
+  // A group move onto an archived Person is refused on the target row whatever
+  // the row delta is, including a horizontal move on that same archived row.
+  assert.match(drag[0], /if \(targetPerson\.archived\) \{/);
+  assert.doesNotMatch(drag[0], /targetPerson\.archived && rowDelta !== 0/);
   assert.match(APP, /function destroySelection\(\) \{[\s\S]*?api\("POST", "\/api\/assignments\/batch", \{ destroy: ids \}\)/);
   assert.match(APP, /function pasteSelectionGroup\(row, dayIdx\) \{[\s\S]*?placeGroup\(copy\.items, dayIdx, rowIndex, DAYS, gridPeople\.length\)/);
   assert.match(APP, /api\("POST", "\/api\/assignments\/batch", \{ create: payloads \}\)/);

@@ -154,3 +154,44 @@ test("a plan file changed underneath refuses the next write over the API", async
   assert.equal(store.get().people.length, 3);
   assert.equal(JSON.parse(fs.readFileSync(planFile, "utf8")).people.length, 0);
 });
+
+test("a page load adopts an externally changed file and reports it", async () => {
+  const { base, planFile, store } = await server();
+  const made = await api(base, "POST", "/api/people", { name: "Dana Vo", availability: 90 });
+  assert.equal(made.status, 201);
+  assert.equal(store.canUndo(), true);
+  // Another writer replaces the file with an empty plan.
+  fs.writeFileSync(planFile, JSON.stringify({
+    range: store.get().range, people: [], projects: [], assignments: []
+  }, null, 2) + "\n");
+
+  const loaded = await api(base, "GET", "/api/plan");
+  assert.equal(loaded.status, 200);
+  assert.deepEqual(loaded.body.people, []);
+  assert.equal(loaded.body.canUndo, false);
+  assert.equal(loaded.body.canRedo, false);
+  assert.match(loaded.body.notice, /changed on disk/);
+  assert.match(loaded.body.notice, /cleared Undo and Redo/);
+  // The adopted plan is now what writes are checked against.
+  const written = await api(base, "POST", "/api/people", { name: "Erin Sol", availability: 70 });
+  assert.equal(written.status, 201);
+  assert.equal(JSON.parse(fs.readFileSync(planFile, "utf8")).people.length, 1);
+});
+
+test("an ordinary reload keeps the server's history", async () => {
+  const { base, store } = await server();
+  const made = await api(base, "POST", "/api/people", { name: "Dana Vo", availability: 90 });
+  assert.equal(made.status, 201);
+
+  const first = await api(base, "GET", "/api/plan");
+  assert.equal(first.status, 200);
+  assert.equal(first.body.canUndo, true);
+  assert.equal(first.body.notice, "");
+  const second = await api(base, "GET", "/api/plan");
+  assert.equal(second.status, 200);
+  assert.equal(second.body.canUndo, true, "a reload of an unchanged file keeps Undo");
+  assert.equal(second.body.notice, "");
+  const undone = await api(base, "POST", "/api/undo");
+  assert.equal(undone.status, 200);
+  assert.equal(store.get().people.some((p) => p.name === "Dana Vo"), false);
+});

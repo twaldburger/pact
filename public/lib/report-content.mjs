@@ -1702,19 +1702,25 @@ export function reportContent(view, plan, options) {
   // no share to state, and is null. Under an active tag selection the rows and the
   // Total row are the matching Projects alone, on those same whole-plan
   // denominators.
+  // One Project as a share of the capacity the plan offers: the row shape both
+  // the By project tag filter's rows and the unfiltered allRows carry.
+  function allocationProjectRow(r) {
+    return {
+      id: r.id,
+      name: r.name,
+      colour: r.colour,
+      cells: r.cells.map(shareOfCapacity),
+      total: offeredTotal > 0 ? r.total / offeredTotal : null,
+      // The row's share of the plan's own FTE-days, the same figure both
+      // project measures print in Of plan.
+      share: r.share
+    };
+  }
   const allocationByProject = {
-    rows: shownRows.map(function (r) {
-      return {
-        id: r.id,
-        name: r.name,
-        colour: r.colour,
-        cells: r.cells.map(shareOfCapacity),
-        total: offeredTotal > 0 ? r.total / offeredTotal : null,
-        // The row's share of the plan's own FTE-days, the same figure both
-        // project measures print in Of plan.
-        share: r.share
-      };
-    }),
+    rows: shownRows.map(allocationProjectRow),
+    // The plan's own unfiltered allocation rows, kept beside the filtered ones
+    // for the command line, as byPerson.allRows is.
+    allRows: projectRows.map(allocationProjectRow),
     // The plan's overall utilisation: the project pivot's own total over the
     // capacity the plan offers, which is what the rows add up to and the figure
     // the allocation chart plots. Under a filter this is the matching
@@ -1723,6 +1729,13 @@ export function reportContent(view, plan, options) {
       cells: shownBuckets.map(shareOfCapacity),
       total: offeredTotal > 0 ? shownTotal / offeredTotal : null,
       share: planTotal > 0 ? shownTotal / planTotal : 0
+    },
+    // The same reading over every delivery Project, independent of the By
+    // project tag choice: what the command line's total states.
+    allTotal: {
+      cells: projectBuckets.map(shareOfCapacity),
+      total: offeredTotal > 0 ? planTotal / offeredTotal : null,
+      share: planTotal > 0 ? 1 : 0
     }
   };
 
@@ -1923,6 +1936,9 @@ export function reportContent(view, plan, options) {
     },
     byProject: {
       rows: shownRows,
+      // Every delivery Project, unfiltered by the By project tag choice: the
+      // rows the command line reads, as byPerson.allRows is for People.
+      allRows: projectRows,
       total: {
         cells: shownBuckets,
         total: shownTotal,

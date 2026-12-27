@@ -70,6 +70,30 @@ const ARCHIVED_ASSIGNMENT = Object.assign({}, FIXTURE, {
     (a.id === "a-borealis-anna" ? Object.assign({}, a, { archived: true }) : a))
 });
 
+// The fixture with archived absence records: one archived Assignment under the
+// live Annual Leave Project, and a live Assignment under an archived Absence
+// Project. Show archived off leaves both out of the absence arithmetic.
+const ARCHIVED_ABSENCE = Object.assign({}, FIXTURE, {
+  projects: FIXTURE.projects.concat([
+    { id: "old-leave", name: "Sabbatical", colour: 5, absence: true, tags: [], notes: "", archived: true }
+  ]),
+  assignments: FIXTURE.assignments.map((a) =>
+    (a.id === "a-leave-anna" ? Object.assign({}, a, { archived: true }) : a)).concat([
+    { id: "a-old-leave-anna", projectId: "old-leave", personId: "anna", start: "2026-11-02", end: "2026-11-06", share: 100, tags: [], note: "" },
+    { id: "a-old-leave-ben", projectId: "old-leave", personId: "ben", start: "2026-11-02", end: "2026-11-06", share: 100, tags: [], note: "" }
+  ])
+});
+const ARCHIVED_ABSENCE_PLAN = path.join(DIR, "archived-absence.pact.json");
+fs.writeFileSync(ARCHIVED_ABSENCE_PLAN, JSON.stringify(ARCHIVED_ABSENCE, null, 2) + "\n");
+
+// The fixture with the stored By project tag choice hiding Solar, so the
+// project reads and previews must use the unfiltered report rows.
+const SPLIT_HIDES_SOLAR = Object.assign({}, FIXTURE, {
+  tagSplit: { off: ["api:Solar", "Testing"] }
+});
+const SPLIT_PLAN = path.join(DIR, "split-hides-solar.pact.json");
+fs.writeFileSync(SPLIT_PLAN, JSON.stringify(SPLIT_HIDES_SOLAR, null, 2) + "\n");
+
 // A plan with two People of one name, for the ambiguous-subject path.
 const DUPLICATE = Object.assign({}, FIXTURE, {
   people: [
@@ -252,6 +276,41 @@ test("the fixture's hand-checkable figures are the ones printed", () => {
   });
   near(sprint.totals.capacity, 12.5);
   near(sprint.totals.allocated, 14.5);
+});
+
+test("the command line leaves archived Absence Projects and Assignments out by default", () => {
+  const summary = okJSON(["plan", "--plan", ARCHIVED_ABSENCE_PLAN, "--period", "2026-11"]);
+  // Anna offers all 21 weekdays and Ben 50% of the 16 days he is not on live
+  // leave; the archived absences under both kinds of archive take nothing off.
+  near(summary.totals.capacity, 29);
+  const people = okJSON(["people", "--plan", ARCHIVED_ABSENCE_PLAN, "--period", "2026-11"]);
+  near(people.people.find((person) => person.id === "anna").capacity, 21);
+  near(people.people.find((person) => person.id === "ben").capacity, 8);
+  const edit = okJSON(["person", "edit", "Anna Meier", "--availability", "80",
+    "--plan", ARCHIVED_ABSENCE_PLAN, "--period", "2026-11"]);
+  near(edit.offered.after.fteDays, 16.8);
+});
+
+test("project reads and figures use the unfiltered rows the By project tag choice hides", () => {
+  const list = okJSON(["projects", "--plan", SPLIT_PLAN, "--period", "2026-11"]);
+  const solarRow = list.projects.find((project) => project.id === "solar");
+  near(solarRow.allocated, 24);
+  near(solarRow.ofPlan, 24 / 27.2);
+  near(list.totals.ofCapacity, 27.2 / 24);
+
+  const one = okJSON(["project", "Solar", "--plan", SPLIT_PLAN, "--period", "2026-11"]);
+  near(one.project.allocated, 24);
+  near(one.project.ofCapacity, 1);
+
+  const preview = okJSON(["project", "archive", "Solar", "--plan", SPLIT_PLAN, "--period", "2026-11"]);
+  near(preview.before.project.allocated, 24);
+  const added = okJSON(["assignment", "add", "Solar", "--person", "Anna Meier",
+    "--from", "2026-11-02", "--to", "2026-11-13", "--share", "50",
+    "--plan", SPLIT_PLAN, "--period", "2026-11"]);
+  near(added.project.before.allocated, 24);
+  // 2026-11-02 to 2026-11-06 is five working days at 50%; the 9th to the 13th
+  // is Anna's live leave, so it adds nothing.
+  near(added.project.after.allocated, 24 + 2.5);
 });
 
 test("an absence Project is listed with no figures, and its tags are not rows", () => {

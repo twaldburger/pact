@@ -1331,6 +1331,53 @@ test("a deleted plan file refuses the next write", () => {
   assert.throws(() => store.setStep({ step: 5 }), /changed on disk/);
 });
 
+test("a reload of an unchanged file keeps the history", () => {
+  const file = tempFile();
+  const store = createStore(file);
+  store.createPerson({ name: "Dana Vo", availability: 90 });
+  assert.equal(store.canUndo(), true);
+
+  const reload = store.reloadIfChanged();
+  assert.deepEqual(reload, { changed: false, notice: "" });
+  assert.equal(store.canUndo(), true, "an ordinary reload must keep Undo");
+  assert.equal(store.historyDepth().undo, 1);
+  store.undo();
+  assert.equal(store.get().people.some((p) => p.name === "Dana Vo"), false);
+});
+
+test("a reload after an external edit adopts the file, clears history and says so", () => {
+  const file = tempFile();
+  const store = createStore(file);
+  store.createPerson({ name: "Dana Vo", availability: 90 });
+  const other = seedPlan();
+  other.people.push({ id: "zoe", name: "Zoe", availability: 100, tags: [], note: "" });
+  fs.writeFileSync(file, JSON.stringify(other, null, 2) + "\n");
+
+  const reload = store.reloadIfChanged();
+  assert.equal(reload.changed, true);
+  assert.match(reload.notice, /changed on disk/);
+  assert.match(reload.notice, /cleared Undo and Redo/);
+  assert.equal(store.get().people.some((p) => p.id === "zoe"), true);
+  assert.equal(store.canUndo(), false, "the old history described another file");
+  assert.equal(store.canRedo(), false);
+  // The adopted fingerprint is what the next write is checked against.
+  store.createPerson({ name: "Erin Sol", availability: 70 });
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).people.some((p) => p.name === "Erin Sol"), true);
+});
+
+test("a reload of an invalid changed file adopts nothing and keeps the stale-write refusal", () => {
+  const file = tempFile();
+  const store = createStore(file);
+  store.createPerson({ name: "Dana Vo", availability: 90 });
+  const before = store.get();
+  fs.writeFileSync(file, "{ not a plan");
+
+  assert.throws(() => store.reloadIfChanged(), PlanFileError);
+  assert.deepEqual(store.get(), before);
+  assert.equal(store.canUndo(), true, "a refused reload must not clear the history");
+  assert.throws(() => store.createPerson({ name: "Erin Sol", availability: 70 }), /changed on disk/);
+});
+
 test("the store trusts its own write, so the next write is no false conflict", () => {
   const file = tempFile();
   const store = createStore(file);

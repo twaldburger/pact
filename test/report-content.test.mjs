@@ -454,6 +454,38 @@ test("a person's offer is read net of their time off", () => {
   near(f.byPerson.total.pct, 17 / 28);
 });
 
+test("absence arithmetic follows Show archived in the plan the screen receives", () => {
+  const plan = {
+    range: { start: "2026-01-01", end: "2026-01-31" },
+    people: [{ id: "anna", name: "Anna", availability: 100, location: "Berlin", tags: [] }],
+    projects: [
+      { id: "solar", name: "Solar", colour: 0, tags: [] },
+      { id: "leave", name: "Annual Leave", colour: 4, absence: true, tags: [] },
+      { id: "old-leave", name: "Sabbatical", colour: 5, absence: true, tags: [], archived: true }
+    ],
+    assignments: [
+      { id: "a1", projectId: "solar", personId: "anna", start: "2026-01-01", end: "2026-01-31", share: 100, tags: [] },
+      { id: "a2", projectId: "leave", personId: "anna", start: "2026-01-05", end: "2026-01-09", share: 100, tags: [], archived: true },
+      { id: "a3", projectId: "old-leave", personId: "anna", start: "2026-01-12", end: "2026-01-16", share: 100, tags: [] }
+    ]
+  };
+  function screenReport(showArchived) {
+    const view = visiblePlan(plan, showArchived);
+    const scope = Object.assign({}, plan, view);
+    return reportContent(view, scope, { zoom: "month" });
+  }
+  // January 2026 has 22 weekdays. Show archived off leaves both archived
+  // absences out, so Anna offers the whole month.
+  const off = screenReport(false);
+  near(off.byPerson.rows.find((row) => row.id === "anna").offered, 22);
+  near(off.byPerson.rows.find((row) => row.id === "anna").total, 22);
+  // Show archived on brings the archived Assignment and the Assignment under
+  // the archived Absence Project into the arithmetic: ten working days off.
+  const on = screenReport(true);
+  near(on.byPerson.rows.find((row) => row.id === "anna").offered, 12);
+  near(on.byPerson.rows.find((row) => row.id === "anna").total, 12);
+});
+
 test("a part-time person reaches 100% of their own offer at their ceiling", () => {
   const plan = fixture();
   // Ben offers half of full time, so a 50% Assignment fills the offer he makes
@@ -897,6 +929,11 @@ test("the By project view filters rows by the shared Project-tag choice", () => 
   assert.deepEqual(one.projectFilter, { active: true, state: "filtered", offered: 4, selected: 1, matching: 1 });
   assert.deepEqual(one.byProject.rows.map((r) => r.id), ["solar"]);
   assert.deepEqual(one.allocationByProject.rows.map((r) => r.id), ["solar"]);
+  // The unfiltered rows and total stay whole for the command line, which reads
+  // every delivery Project whatever the By project tag choice is.
+  assert.deepEqual(one.byProject.allRows.map((r) => r.id), ["solar", "terra", "ops"]);
+  assert.deepEqual(one.allocationByProject.allRows.map((r) => r.id), ["solar", "terra", "ops"]);
+  near(one.allocationByProject.allTotal.total, one.planTotal / one.offeredTotal);
   // A keyed tag and a keyless tag both match by identity: Solar carries
   // api:Solar, Terra carries QA, so both stay and Ops does not.
   plan.tagSplit = { off: ["api:Terra", "Testing"] };
