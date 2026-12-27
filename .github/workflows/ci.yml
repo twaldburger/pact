@@ -44,7 +44,7 @@ jobs:
           node --test \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=tap --test-reporter-destination="$TAP" \
-            --test-concurrency=4
+            --test-concurrency=2
           if ! grep -q '^# skipped 0$' "$TAP"; then
             echo "::error::Unexpected skipped tests; every test must run, including browser measurements."
             grep -E '^# skipped|# SKIP' "$TAP" || true
