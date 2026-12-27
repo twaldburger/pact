@@ -199,13 +199,16 @@ test("the settings panel shows the loaded certificates as a quiet display line o
 
 /* --- the button in the bar ---------------------------------------------- */
 
-test("the button sits in the bar after the view switch and before the Filter", () => {
-  const viewswitch = TOPBAR.indexOf('class="viewswitch"');
-  const button = TOPBAR.indexOf('id="ado-operations"');
-  const filter = TOPBAR.indexOf('id="filter"');
-  assert.ok(viewswitch >= 0 && filter >= 0, "the bar's view switch and Filter are not both in the markup");
-  assert.ok(viewswitch < button && button < filter,
-    "the ADO button belongs between the view switch and the Filter");
+test("the button opens the tools group, before Today and the zoom group", () => {
+  const toolsAt = TOPBAR.indexOf('<div class="topbar__tools">');
+  assert.ok(toolsAt >= 0, "the bar has no tools group");
+  const tools = TOPBAR.slice(toolsAt);
+  const button = tools.indexOf('id="ado-operations"');
+  const today = tools.indexOf('id="today"');
+  const zoom = tools.indexOf('class="zoom"');
+  assert.ok(button >= 0 && today >= 0 && zoom >= 0, "the tools group is missing ADO, Today or Zoom");
+  assert.ok(button < today && today < zoom,
+    "the ADO button belongs first in the tools group, before Today and the zoom group");
   // A word, because the surface has no glyph of its own, and the full name for
   // a reader who cannot see the abbreviation's shape. The word sits in a span
   // of its own because it is the one all-caps label in the bar, and the caps
@@ -284,7 +287,7 @@ test("the two lines of prose that name the doors name them right", () => {
   const section = FEATURES.slice(start, end === -1 ? FEATURES.length : end);
   assert.match(section, /Where the controls are/);
   assert.match(section, /`ADO` button in the top bar/);
-  assert.match(section, /between the\s+`Plan`\/`Report` switch and the Filter/);
+  assert.match(section, /opens its tools\s+group, before `Today` and the zoom group/);
   assert.match(section, /`aria-disabled` rather\s+than `disabled`/);
   // The withheld button's reason, as the rule words it rather than as it was
   // once retyped here: the prose quotes one ellipsis character, not three full

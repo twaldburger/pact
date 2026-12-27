@@ -6,10 +6,10 @@
  * about 225px, so the input's box is 16rem (256px) - 240px of text after the
  * 8px side padding - with a small margin to spare.
  *
- * The bar keeps its own width: the wider control must not wrap the bar's one
- * row or push the page sideways at 1280x720 and 1366x768. A bar too narrow to
- * hold its instruments scrolls inside itself, which is the top bar's own
- * overflow-x rule, not the page's.
+ * The bar keeps its own width: the wider control must not push the page
+ * sideways at 1280x720 and 1366x768. At those widths the bar wraps its tools
+ * below the primary controls rather than scrolling, hiding or clipping any of
+ * them.
  *
  * The browser comes from `test-support/browser.mjs`, which skips - saying which
  * piece is missing, never passing on nothing - where the machine has no Chrome
@@ -49,8 +49,7 @@ const MEASURE = `(function (sample) {
   var scope = document.getElementById('filter-scope');
   var filter = document.getElementById('filter');
   var bar = document.querySelector('.topbar');
-  var instruments = document.querySelector('.topbar__instruments');
-  if (!input || !clear || !scope || !filter || !bar || !instruments) return null;
+  if (!input || !clear || !scope || !filter || !bar) return null;
   var rect = function (el) { return el.getBoundingClientRect(); };
   var s = getComputedStyle(input);
   var canvas = document.createElement('canvas');
@@ -68,11 +67,12 @@ const MEASURE = `(function (sample) {
   var cr = rect(clear);
   var sr = rect(scope);
   input.value = '';
-  var controls = [].slice.call(instruments.children).map(function (el) {
+  var controls = [].slice.call(bar.querySelectorAll('.topbar__primary > *, .topbar__tools > *')).map(function (el) {
     var r = rect(el);
-    return { name: el.className, top: +r.top.toFixed(2), bottom: +r.bottom.toFixed(2),
+    return { name: el.className || el.id, top: +r.top.toFixed(2), bottom: +r.bottom.toFixed(2),
       left: +r.left.toFixed(2), right: +r.right.toFixed(2) };
   });
+  var barRect = rect(bar);
   var doc = document.documentElement;
   return {
     textW: textW,
@@ -85,7 +85,9 @@ const MEASURE = `(function (sample) {
     scope: { left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom,
       text: scope.textContent,
       clipped: scope.scrollWidth > scope.clientWidth + 0.5 },
-    bar: { height: rect(bar).height, scrollWidth: bar.scrollWidth, clientWidth: bar.clientWidth,
+    bar: { height: barRect.height, top: barRect.top, bottom: barRect.bottom,
+      left: barRect.left, right: barRect.right,
+      scrollWidth: bar.scrollWidth, clientWidth: bar.clientWidth,
       overflowX: getComputedStyle(bar).overflowX },
     controls: controls,
     page: {
@@ -135,20 +137,27 @@ for (const [width, height] of [[1280, 720], [1366, 768]]) {
       assert.equal(seen.scope.text, "in 3 areas", at + ": the scope no longer reads its default summary");
       assert.equal(seen.scope.clipped, false, at + ": the scope summary is cut inside the wider Filter");
 
-      // One row: every instrument shares the bar's vertical centre and the bar
-      // keeps its own height rather than growing to wrap a second line.
-      assert.ok(Math.abs(seen.bar.height - 48) <= 0.5, at + ": the bar is " + seen.bar.height + "px tall, not 48px");
-      const centres = seen.controls.map((c) => (c.top + c.bottom) / 2);
-      const spread = Math.max(...centres) - Math.min(...centres);
-      assert.ok(spread <= 0.5, at + ": the bar's controls do not share one row (centres spread " + spread + "px)");
+      // The bar wraps its controls into rows instead of scrolling or clipping
+      // them: it keeps its nominal minimum or grows taller, and every control
+      // sits wholly inside its box.
+      assert.ok(seen.bar.height >= 48 - 0.5, at + ": the bar is only " + seen.bar.height + "px tall");
+      assert.ok(seen.bar.scrollWidth <= seen.bar.clientWidth + 0.5,
+        at + ": the bar overflows itself (" + seen.bar.scrollWidth + "px of content in " +
+        seen.bar.clientWidth + "px)");
+      assert.notEqual(seen.bar.overflowX, "auto", at + ": the bar scrolls horizontally");
+      assert.notEqual(seen.bar.overflowX, "scroll", at + ": the bar scrolls horizontally");
+      for (const control of seen.controls) {
+        assert.ok(control.top >= seen.bar.top - 0.5 && control.bottom <= seen.bar.bottom + 0.5,
+          at + ": " + control.name + " is outside the bar's height");
+        assert.ok(control.left >= seen.bar.left - 0.5 && control.right <= seen.bar.right + 0.5,
+          at + ": " + control.name + " is outside the bar's width");
+      }
 
-      // The page itself does not scroll sideways: a bar wider than the window
-      // stays inside the bar's own overflow-x scroller.
+      // The page itself does not scroll sideways.
       assert.ok(seen.page.docScrollWidth <= seen.page.innerWidth,
         at + ": the document is " + seen.page.docScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
       assert.ok(seen.page.bodyScrollWidth <= seen.page.innerWidth,
         at + ": the body is " + seen.page.bodyScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
-      assert.equal(seen.bar.overflowX, "auto", at + ": the bar has no scroller of its own for an over-wide row");
     } finally {
       await browser.kill();
     }

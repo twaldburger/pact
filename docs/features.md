@@ -14,7 +14,7 @@ and linked from here rather than restated, so the two cannot disagree.
 The whole interface is one board: a column of People down the left, a
 [Timeline](../GLOSSARY.md#timeline) of days across, and the Projects rail down
 the side. Everything else is either in the top bar above it, behind the Settings
-glyph at that bar's right end, or on the report's own page. The plan itself is
+glyph in that bar, or on the report's own page. The plan itself is
 one JSON file, and every change is written to it as it happens.
 
 Start with [the plan and its file](#the-plan-and-its-file) if you are opening
@@ -75,9 +75,35 @@ A malformed or invalid plan file, or a port already in use, stops startup with a
 plain message naming `PACT_DATA` or `PORT` and a non-zero exit rather than a
 stack trace.
 
-**Where the controls are.** The Settings glyph (`...`) at the right end of the
-top bar, then `Plan file...`, opens the Plan file panel in the settings drawer,
+**Where the controls are.** The Settings glyph (`...`) in the top bar's primary
+controls, then `Plan file...`, opens the Plan file panel in the settings drawer,
 holding the current path, a field to type another, `Open` and `New plan`.
+
+## The top bar
+
+The top bar is shared by the Plan and Report pages and is laid out in three
+tiers: the identity (wordmark, plan period and save status), the primary
+controls (`Plan`/`Report`, `New assignment`, the Filter and Settings), and the
+tools (`ADO`, `Today`, the zoom group, the row-height pair, the Grid-spacing
+pair and Undo/Redo). When the window has room for everything the tiers share
+one row, with the controls grouped at the right; when it does not, the tools
+wrap below the primary controls as one right-aligned row. At narrow widths and
+larger text each tier wraps its own controls into as many rows as it needs, so
+no control is hidden, clipped or scrolled sideways. The Filter keeps its 16rem
+input whenever its container is wide enough and shrinks only when the container
+is narrower.
+
+The bar's rendered height is measured and sets `--bar-h`, so the board below it
+and the settings drawer and centred operations panel always start under the bar
+it actually drew: they neither overlap it, leave a gap below it, nor cap a panel
+against a stale bar height.
+
+**Where the controls are.** The identity at the left of the first row; the
+primary controls - the `Plan`/`Report` switch, `New assignment`, the Filter and
+the Settings glyph - at the right of that row; and the tools - `ADO`, `Today`,
+the zoom group, the row-height pair, the Grid-spacing pair and Undo/Redo -
+packed from the right on the same row when they fit, or on the right-aligned
+row below.
 
 ## Save status
 
@@ -860,7 +886,7 @@ carries it across. An empty result names what was typed, says what was searched
 and offers to clear it. The Filter respects Show archived, and a Filter with a
 query changes the count the folded rail shows.
 
-**Where the controls are.** The field at the left of the top bar; the `in N
+**Where the controls are.** The field in the top bar's primary controls; the `in N
 areas` button beside it opens the three Look in switches, announced with
 `aria-expanded`, `aria-controls` and the `Look in` group's own name. The `x`
 clears the field; `Esc` closes the open list first, then the Look in popover
@@ -993,8 +1019,8 @@ live on a report: `Show archived`, `Help...`, the `Milestones` switch that
 rules its chart, and the plan-facing rows, including Plan period, Percentage
 step and Currency, which are plan changes and not saved settings.
 
-**Where the controls are.** The Settings glyph (`...`) at the right end of the
-top bar.
+**Where the controls are.** The Settings glyph (`...`) in the top bar's primary
+controls.
 
 ## Colour palette
 
@@ -1865,10 +1891,10 @@ figures then carry both records. ADO's own dates outside the plan period are
 refused by the plan's rule rather than moved, and widening the period or
 archiving is the answer.
 
-**Where the controls are.** The `ADO` button in the top bar, between the
-`Plan`/`Report` switch and the Filter, so it sits with the three controls that
-change what you are looking at rather than among the settings steppers. It is
-always visible, and it is withdrawn until an operation could work: a mapping in the plan, with both of its lists. Azure CLI sign-in is acquired on demand, so a
+**Where the controls are.** The `ADO` button in the top bar opens its tools
+group, before `Today` and the zoom group; the tools share the primary controls'
+row when there is room and wrap right-aligned below them when there is not. It
+is always visible, and it is withdrawn until an operation could work: a mapping in the plan, with both of its lists. Azure CLI sign-in is acquired on demand, so a
 press on a mapped plan surfaces any missing CLI or sign-in failure rather than
 withholding the door. It is withdrawn
 with `aria-disabled` rather than `disabled`, because a natively disabled button
@@ -2491,9 +2517,9 @@ and no Minimap. The Filter, the zoom and the Settings glyph stay live. Absences
 are left out of every figure, and each report whose figures are net of absences
 says so.
 
-**Where the controls are.** The `Plan`/`Report` links at the left of the top bar;
-the report page's own rail, headed `Reports`, for its reports; the zoom group for
-its buckets.
+**Where the controls are.** The `Plan`/`Report` links in the top bar's primary
+controls; the report page's own rail, headed `Reports`, for its reports; the
+zoom group for its buckets.
 
 ## The reports
 

@@ -146,14 +146,16 @@ test("settings panels open in the inset content-height drawer at their own width
   const browser = await launch(path.join(tempDir(), "profile-A"));
   browsers.push(browser.kill);
   const W = 1280, H = 800;
-  const BAR = 48;
   const INSET = 12;
-  const CAP = H - BAR - 2 * INSET;
   try {
     await openApp(browser, app.base, W, H, ".blk");
     await until(browser,
       "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false' && !!document.getElementById('option-plan-file')",
       "the app chrome never became ready");
+    // The bar wraps at 1280, so the cap comes from its rendered height, not a
+    // fixed token.
+    const BAR = await browser.evaluate("document.querySelector('.topbar').getBoundingClientRect().height");
+    const CAP = H - BAR - 2 * INSET;
 
     /* --- Plan file: the short drawer sizes to its content ------------------ */
     await openFromMenu(browser, "option-plan-file");
@@ -169,7 +171,8 @@ test("settings panels open in the inset content-height drawer at their own width
       "the drawer is not 12px below the top bar: top " + plan.top + ", bar bottom " + plan.barBottom);
     assert.ok(Math.abs(plan.rightGap - INSET) <= 1,
       "the drawer is not 12px from the right edge: gap " + plan.rightGap);
-    assert.equal(plan.maxHeight, CAP + "px");
+    assert.ok(Math.abs(parseFloat(plan.maxHeight) - CAP) <= 1,
+      "the drawer cap is " + plan.maxHeight + ", not " + CAP + "px");
     assert.ok(plan.height < Number(plan.maxHeight.replace("px", "")) - 40,
       "the short Plan file drawer stretched to its cap: " + plan.height + "px");
     assert.ok(plan.bottomGap > INSET + 40,
@@ -199,7 +202,8 @@ test("settings panels open in the inset content-height drawer at their own width
     assert.equal(help.width, 544, "Help is not its 34rem width");
     assert.ok(Math.abs(help.top - (help.barBottom + INSET)) <= 1);
     assert.ok(Math.abs(help.rightGap - INSET) <= 1);
-    assert.equal(help.maxHeight, CAP + "px");
+    assert.ok(Math.abs(parseFloat(help.maxHeight) - CAP) <= 1,
+      "the Help cap is " + help.maxHeight + ", not " + CAP + "px");
     assert.ok(Math.abs(help.height - CAP) <= 1.5,
       "the long Help drawer is not capped at the available space: " + help.height + "px");
     assert.ok(Math.abs(help.bottomGap - INSET) <= 1.5,
@@ -230,7 +234,8 @@ test("settings panels open in the inset content-height drawer at their own width
       assert.ok(Math.abs(m.top - (m.barBottom + INSET)) <= 1, one.name + " top is not 12px below the bar");
       assert.ok(Math.abs(m.rightGap - INSET) <= 1, one.name + " is not 12px from the right");
       assert.ok(m.bottomGap >= INSET - 1, one.name + " runs past the bottom inset");
-      assert.equal(m.maxHeight, CAP + "px");
+      assert.ok(Math.abs(parseFloat(m.maxHeight) - CAP) <= 1,
+        one.name + " cap is " + m.maxHeight + ", not " + CAP + "px");
       await closePanel(browser);
     }
 
@@ -286,7 +291,8 @@ test("settings panels open in the inset content-height drawer at their own width
       "the centred panel is not horizontally centred: left " + ops.leftGap + ", right " + ops.rightViewportGap);
     assert.ok(ops.leftGap >= INSET - 1, "the centred panel runs past the left inset");
     assert.ok(ops.rightViewportGap >= INSET - 1, "the centred panel runs past the right inset");
-    assert.equal(ops.maxHeight, CAP + "px");
+    assert.ok(Math.abs(parseFloat(ops.maxHeight) - CAP) <= 1,
+      "the operations cap is " + ops.maxHeight + ", not " + CAP + "px");
     assert.ok(ops.height < Number(ops.maxHeight.replace("px", "")) - 40,
       "the short operations panel stretched to its cap: " + ops.height + "px");
     assert.ok(ops.bottomGap > INSET + 40,

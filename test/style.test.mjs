@@ -383,8 +383,9 @@ test("the Look in button reserves one width and ellipsises a long summary", () =
 // function: Business Analyst` (38 characters) - whole, without scrolling under
 // the caret. Measured in 13px Archivo medium (the bar's --fs-data and --fw-ui),
 // that sample is 225.13px of text; the input's 16rem box leaves 240px of
-// editable text after its 8px side padding, about 15px of slack. A wider bar
-// must not push the page sideways, so the top bar keeps its own scroller.
+// editable text after its 8px side padding, about 15px of slack. A bar too
+// narrow for its controls wraps them into extra rows instead of scrolling,
+// hiding or widening the page.
 const INPUT = STYLE.match(/\.filter__input\s*\{([^}]*)\}/);
 const TOPBAR = STYLE.match(/\n\.topbar\s*\{([^}]*)\}/);
 const SAMPLE_W = 225.13;
@@ -395,7 +396,7 @@ function remToPx(value) {
   return Number(found[1]) * 16;
 }
 
-test("the Filter input holds a long typed term and the bar keeps it off the page", () => {
+test("the Filter input holds a long typed term and the bar wraps instead of scrolling", () => {
   assert.ok(INPUT, "the .filter__input rule is missing");
   const box = remToPx(declaration(INPUT[1], "width"));
   assert.equal(declaration(INPUT[1], "padding"), "0 var(--sp-3)");
@@ -406,8 +407,10 @@ test("the Filter input holds a long typed term and the bar keeps it off the page
   assert.ok(textArea <= SAMPLE_W + 60,
     "the input was widened past the sample to " + textArea + "px of text for " + SAMPLE_W + "px");
   assert.ok(TOPBAR, "the .topbar rule is missing");
-  assert.equal(declaration(TOPBAR[1], "overflow-x"), "auto",
-    "the top bar has no scroller of its own, so an over-wide bar would widen the page");
+  assert.equal(declaration(TOPBAR[1], "flex-wrap"), "wrap",
+    "the top bar does not wrap its controls into extra rows");
+  assert.equal(declaration(TOPBAR[1], "overflow"), "visible",
+    "the top bar clips or scrolls its controls instead of showing them all");
 });
 
 /* --- the Panels' bound to the viewport ----------------------------------- */

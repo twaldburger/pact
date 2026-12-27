@@ -15,39 +15,49 @@ const PUBLIC = path.join(HERE, "..", "public");
 const HTML = topbarMarkup("plan");
 const STYLE = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
 
-const INSTRUMENTS = HTML.match(/<div class="topbar__instruments">([\s\S]*)/);
+const PRIMARY = HTML.match(/<div class="topbar__primary">([\s\S]*?)<\/div>\s*<div class="topbar__tools">/);
+const TOOLS = HTML.match(/<div class="topbar__tools">([\s\S]*)/);
 const SPACING_GROUP = HTML.match(/<div class="spacing"[^>]*>([\s\S]*?)<\/div>/);
 const ROWHEIGHT_GROUP = HTML.match(/<div class="rowheight"[^>]*>([\s\S]*?)<\/div>/);
 
-test("the bar reads the switch, Filter, Today, Zoom, Row height, Grid spacing, Undo/Redo, Settings", () => {
-  assert.ok(INSTRUMENTS, "the topbar instruments are missing");
-  const bar = INSTRUMENTS[1];
-  const order = [
+function assertOrder(group, patterns, what) {
+  assert.ok(group, what + " group is missing");
+  const order = patterns.map((re) => {
+    const at = group.search(re);
+    assert.notEqual(at, -1, what + " group is missing " + re);
+    return at;
+  });
+  const sorted = order.slice().sort((a, b) => a - b);
+  assert.deepEqual(order, sorted, what + " controls are out of order");
+}
+
+test("the bar reads the primary controls and then the tools", () => {
+  assertOrder(PRIMARY[1], [
     /class="viewswitch"/,
+    /id="new-assignment"/,
     /class="filter"/,
+    /id="options"/
+  ], "primary");
+  assertOrder(TOOLS[1], [
+    /id="ado-operations"/,
     /id="today"/,
     /class="zoom"/,
     /class="rowheight"/,
     /class="spacing"/,
-    /class="history"/,
-    /id="options"/
-  ].map((re) => {
-    const at = bar.search(re);
-    assert.notEqual(at, -1, "the bar is missing " + re);
-    return at;
-  });
-  const sorted = order.slice().sort((a, b) => a - b);
-  assert.deepEqual(order, sorted, "the bar's controls are out of order");
+    /class="history"/
+  ], "tools");
+  assert.ok(HTML.indexOf('class="topbar__primary"') < HTML.indexOf('class="topbar__tools"'),
+    "the tools group is not after the primary group");
 });
 
-test("Today sits between the Filter and the zoom group", () => {
-  assert.ok(INSTRUMENTS, "the topbar instruments are missing");
-  const bar = INSTRUMENTS[1];
-  const filterAt = bar.search(/class="filter"/);
-  const todayAt = bar.search(/id="today"/);
-  const zoomAt = bar.search(/class="zoom"/);
-  assert.ok(filterAt < todayAt && todayAt < zoomAt,
-    "Today is not between the Filter and the zoom group");
+test("Today sits between the ADO button and the zoom group", () => {
+  assert.ok(TOOLS, "the tools group is missing");
+  const tools = TOOLS[1];
+  const adoAt = tools.search(/id="ado-operations"/);
+  const todayAt = tools.search(/id="today"/);
+  const zoomAt = tools.search(/class="zoom"/);
+  assert.ok(adoAt < todayAt && todayAt < zoomAt,
+    "Today is not between the ADO button and the zoom group");
 });
 
 test("the Grid spacing pair is a group of two labelled buttons", () => {
