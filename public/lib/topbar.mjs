@@ -69,13 +69,11 @@ export function topbarMarkup(view) {
       <span class="topbar__context" id="context"></span>
       <span class="topbar__save" id="save-status" role="status" aria-live="polite" aria-atomic="true">Saved</span>
     </div>
-    <div class="topbar__instruments">
+    <div class="topbar__primary">
       <nav class="viewswitch" aria-label="Plan or report">
         <a class="viewswitch__btn" href="${PLAN_PATH}" data-view-link="${VIEW_PLAN}"${planCurrent}>Plan</a>
         <a class="viewswitch__btn" href="${REPORT_PATH}" data-view-link="${VIEW_REPORT}"${reportCurrent}>Report</a>
       </nav>
-      <button type="button" class="ghost is-disabled" id="ado-operations"
-        aria-disabled="true" aria-label="Azure DevOps operations"><span class="ghost__caps">ADO</span></button>
       <button type="button" class="ghost" id="new-assignment">New assignment</button>
       <div class="filter" id="filter">
         <input type="text" class="filter__input" id="filter-input" placeholder="Filter"
@@ -93,6 +91,17 @@ export function topbarMarkup(view) {
         <div class="filter__suggest" id="filter-suggest" role="listbox"
           aria-label="Filter suggestions" hidden></div>
       </div>
+      <div class="options" id="options">
+        <button type="button" class="ghost options__btn" id="options-btn"
+          aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings">
+          <span class="options__glyph" aria-hidden="true">&hellip;</span>
+        </button>
+        <div class="options__menu" id="options-menu" role="menu" aria-label="Settings" hidden></div>
+      </div>
+    </div>
+    <div class="topbar__tools">
+      <button type="button" class="ghost is-disabled" id="ado-operations"
+        aria-disabled="true" aria-label="Azure DevOps operations"><span class="ghost__caps">ADO</span></button>
       <button type="button" class="ghost" id="today">Today</button>
       <div class="zoom" role="group" aria-label="Zoom - the width of one day">
         <button type="button" class="zoom__btn" data-zoom="day" aria-pressed="false">Day</button>
@@ -132,7 +141,8 @@ export function topbarMarkup(view) {
           </svg>
         </button>
       </div>
-      <div class="history" role="group" aria-label="Undo and Redo">        <button type="button" class="history__btn" id="undo-btn"
+      <div class="history" role="group" aria-label="Undo and Redo">
+        <button type="button" class="history__btn" id="undo-btn"
           aria-label="Undo" title="Undo" disabled>
           <svg class="history__glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor"
             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -148,13 +158,6 @@ export function topbarMarkup(view) {
             <path d="M13 6H6.5a3.5 3.5 0 0 0 0 7H9"/>
           </svg>
         </button>
-      </div>
-      <div class="options" id="options">
-        <button type="button" class="ghost options__btn" id="options-btn"
-          aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings">
-          <span class="options__glyph" aria-hidden="true">&hellip;</span>
-        </button>
-        <div class="options__menu" id="options-menu" role="menu" aria-label="Settings" hidden></div>
       </div>
     </div>`;
 }

@@ -52,7 +52,8 @@
      scale. The Stack rail keeps its own fixed height and does not follow. */
   --row-h: 56px;
   --stack-h: 2.75rem;
-  --bar-h: 3rem;          /* the top bar, and what the board sits under */
+  --bar-h: 3rem;          /* the top bar's measured height, and what the board sits under; public/app.js keeps it in sync */
+  --bar-min-h: 3rem;      /* the shortest the top bar gets before its controls wrap */
   /* 232px is 14.5rem at the type's own 16px, the width the rail keeps when
      text grows: past that it would take more of a narrow window from the grid
      than it does at 1x, so its contents wrap inside it instead. On a window
@@ -211,41 +212,71 @@ h1, h2, h3, p { margin: 0; }
 
 /* Topbar -------------------------------------------------------------------- */
 
+/* The bar is three tiers: identity, the primary controls, and the tools. They
+   share one row when the window has room for all of them; otherwise the tools
+   wrap below as one right-aligned group. At narrow widths and large text each
+   tier wraps its own controls rather than hiding, clipping or scrolling any of
+   them. The bar's measured height drives --bar-h (set by the script), so the
+   board and the drawers below it always start under the real bar. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4);
-  height: var(--bar-h);
-  padding: 0 var(--sp-5);
+  gap: var(--sp-3);
+  min-height: var(--bar-min-h);
+  padding: var(--sp-2) var(--sp-5);
   border-bottom: 1px solid var(--rule);
   background: var(--canvas);
-  /* Two zones. The identity holds the wordmark and the range it names; the
-     instruments hold the controls, right-aligned. When the window cannot hold
-     both the bar scrolls on its own, so it never wraps and never pushes the
-     page sideways. */
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: visible;
 }
 
+/* The identity holds the wordmark, the period it names and the save status. Its
+   auto right margin takes the free space on the first line, keeping the
+   controls against the right edge while leaving the identity at the left. It
+   wraps its own three items if the line is narrower than they are. */
 .topbar__identity {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-right: auto;
 }
 
-/* The instruments sit at the end of the bar when there is room, and run off
-   the end in this order when there is not: the Plan/Report switch, Filter,
-   Zoom, Row height, Today, then the Settings control. */
-.topbar__instruments {
+/* The primary controls and the tools are two packed groups. The primary group
+   wraps left to right inside itself; the tools pack from the right, whether
+   they sit on the first line or wrapped below it. Only the Filter may shrink
+   inside the primary group; every other control keeps its own width and wraps
+   instead. */
+.topbar__primary,
+.topbar__tools {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar__primary {
+  justify-content: flex-start;
+  gap: var(--sp-3);
+}
+
+.topbar__tools {
+  justify-content: flex-end;
+  gap: var(--sp-2) var(--sp-3);
   margin-left: auto;
+}
+
+.topbar__primary > :not(.filter),
+.topbar__tools > * {
+  flex: 0 0 auto;
 }
 
 .wordmark {
@@ -583,6 +614,9 @@ h1, h2, h3, p { margin: 0; }
 .filter {
   display: flex;
   align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   height: var(--control-h);
   border: 1px solid var(--control-edge);
   border-radius: var(--radius);
@@ -683,10 +717,9 @@ h1, h2, h3, p { margin: 0; }
   color: var(--ink);
 }
 
-/* The bar can scroll on its own when the window is narrow, so a popover is
-   fixed to the viewport and placed against its trigger by the script rather
-   than by an absolutely-positioned ancestor: that keeps it out of the
-   scroller and out of the page's own width. */
+/* A popover is fixed to the viewport and placed against its trigger by the
+   script rather than by an absolutely-positioned ancestor, so it floats over
+   the page and stays out of the page's own width. */
 .filter__scopes {
   position: fixed;
   z-index: 60;

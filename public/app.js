@@ -294,6 +294,21 @@ var isReport = isReportView(root.getAttribute("data-view"));
 // The bar is mounted before anything below reads it by id, so one source
 // (public/lib/topbar.mjs) fills both pages with exactly the same bar.
 mountTopbar(document.getElementById("topbar"), isReport ? VIEW_REPORT : VIEW_PLAN);
+// The top bar grows taller as its controls wrap at narrow widths or large text,
+// so its measured height drives the board and the panels that hang below it
+// through --bar-h rather than the nominal token. The top bar's own minimum is a
+// separate token, so writing the measured height back cannot pin it open.
+var topbarEl = document.getElementById("topbar");
+function syncBarHeight() {
+  if (!topbarEl) return;
+  root.style.setProperty("--bar-h", topbarEl.getBoundingClientRect().height + "px");
+}
+syncBarHeight();
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(syncBarHeight).observe(topbarEl);
+}
+window.addEventListener("resize", syncBarHeight);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncBarHeight);
 var tl = document.getElementById("tl");
 var scroller = document.getElementById("scroller");
 var stackList = document.getElementById("stack-list");
@@ -8987,8 +9002,6 @@ function bindChrome() {
   // and the bundled font, which may arrive after the first paint. None of
   // them reloads the page.
   window.addEventListener("resize", repositionPopovers);
-  var topbar = document.querySelector(".topbar");
-  if (topbar) topbar.addEventListener("scroll", repositionPopovers);
   window.addEventListener("resize", function () {
     // The reader's text size can change here, which moves the row height at
     // which the row header's two lines stop fitting, and the axis label's own
@@ -9613,9 +9626,7 @@ function optionRowTip(key, tip) {
 }
 
 // Every popover in the bar is fixed to the viewport and placed against its
-// trigger. The bar can scroll on its own when the window is narrow, so this
-// keeps a popover out of that scroller - it is never clipped by it and never
-// adds to the page's own width.
+// trigger, so it floats over the board and never adds to the page's own width.
 function placePopover(node, trigger, align) {
   var r = trigger.getBoundingClientRect();
   var vw = document.documentElement.clientWidth;

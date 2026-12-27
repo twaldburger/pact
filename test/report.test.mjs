@@ -44,20 +44,24 @@ test("the plan and the report mount the same bar from one source", () => {
   assert.match(report, /class="viewswitch__btn" href="\/report.html" data-view-link="report" aria-current="page"/);
 });
 
-test("the switch opens the instruments, before the Filter, in both views", () => {
-  // One bar from one source: read the identity and instruments zones of each
-  // view's markup and check the switch sits in the instruments, first, ahead
-  // of the Filter, with the view's own link still marked current.
+test("the switch opens the primary controls, before New assignment and the Filter, in both views", () => {
+  // One bar from one source: read the identity and primary zones of each
+  // view's markup and check the switch sits in the primary controls, first,
+  // ahead of New assignment, the Filter and Settings, with the view's own link
+  // still marked current.
   [VIEW_PLAN, VIEW_REPORT].forEach((view) => {
     const markup = topbarMarkup(view);
     const identity = markup.match(/<div class="topbar__identity">([\s\S]*?)<\/div>/)[1];
-    const instruments = markup.match(/<div class="topbar__instruments">([\s\S]*)/)[1];
+    const primary = markup.match(/<div class="topbar__primary">([\s\S]*?)<\/div>\s*<div class="topbar__tools">/)[1];
     assert.doesNotMatch(identity, /viewswitch/, "the switch is still in the identity zone");
-    const switchAt = instruments.search(/class="viewswitch"/);
-    const filterAt = instruments.search(/class="filter"/);
-    assert.notEqual(switchAt, -1, "the switch is not in the instruments zone");
-    assert.ok(switchAt < filterAt, "the switch does not precede the Filter");
-    assert.match(instruments, new RegExp(`data-view-link="${view}" aria-current="page"`));
+    const switchAt = primary.search(/class="viewswitch"/);
+    const newAt = primary.search(/id="new-assignment"/);
+    const filterAt = primary.search(/class="filter"/);
+    const optionsAt = primary.search(/id="options"/);
+    assert.notEqual(switchAt, -1, "the switch is not in the primary zone");
+    assert.ok(switchAt < newAt && newAt < filterAt && filterAt < optionsAt,
+      "the primary controls are not switch, New assignment, Filter, Settings");
+    assert.match(primary, new RegExp(`data-view-link="${view}" aria-current="page"`));
   });
 });
 
@@ -103,7 +107,7 @@ test("both pages carry the empty bar host and load the one script", () => {
     assert.match(html, /<header class="topbar" id="topbar"><\/header>/);
     assert.match(html, /<script type="module" src="app\.js">/);
     // The bar is not written into either page; it is mounted from topbar.mjs.
-    assert.doesNotMatch(html, /topbar__instruments/);
+    assert.doesNotMatch(html, /topbar__(primary|tools|instruments)/);
   });
   assert.match(index, /<html lang="en"[^>]*data-view="plan"/);
   assert.match(report, /<html lang="en"[^>]*data-view="report"/);
