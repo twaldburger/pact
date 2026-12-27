@@ -21,6 +21,41 @@ node server.mjs
 Node 20 or later is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server and is reachable on <http://localhost:4173> by default. It starts from a small seeded plan so the screen is not empty.
 
 
+## Running a specific release
+
+PACT 0.1.0 can be run from the tagged checkout or from the source archive on
+the [Releases page](https://github.com/twaldburger/pact/releases).
+
+Clone the tag directly:
+
+```
+git clone --branch v0.1.0 --depth 1 https://github.com/twaldburger/pact.git
+cd pact
+node server.mjs
+```
+
+Or clone first and check out the tag afterwards:
+
+```
+git clone https://github.com/twaldburger/pact.git
+cd pact
+git fetch --tags
+git checkout v0.1.0
+node server.mjs
+```
+
+On the Releases page, the source archive under `Assets` (`Source code (zip)` or
+`Source code (tar.gz)`) holds the same tagged source: download it, extract it,
+and run `node server.mjs` from the extracted folder.
+
+Plan data lives under `data/` beside the code and is not tracked by git: your
+plan file and your local settings at `data/config.json`. Switching to another
+tag in the same folder leaves that data in place. Running from a new folder
+starts from a fresh seeded plan, so to keep your plan, copy your plan file into
+the new folder's `data/`, or point the new checkout at the existing plan file
+through the Plan file panel or `PACT_DATA`.
+
+
 ## Key features
 
 - **Plan capacity on a timeline** - *Who works on what, when, and at what share?* Drag Projects onto People, create, move and resize Assignments, mark holidays and absences, and see availability and over-allocation as the plan changes.
