@@ -311,6 +311,33 @@ test("a remove takes exactly one date and leaves every other Location's dates as
   assert.deepEqual(withoutHolidays(after), withoutHolidays(before));
 });
 
+test("a legacy plan's duplicate Locations and dates merge on removal and leave no duplicate behind", async () => {
+  const plan = fixture();
+  plan.holidays = [
+    { location: "Berlin", dates: [{ date: "2026-11-11", kind: "half" }] },
+    { location: "Berlin", dates: [
+      { date: "2026-11-11", kind: "full" },
+      { date: "2026-11-18", kind: "full" }
+    ] },
+    { location: "Munich", dates: [{ date: "2026-12-24", kind: "half" }] }
+  ];
+  const started = await app(plan);
+  const result = await holiday(started.planPath, ["remove", "Berlin", "2026-11-11", "--apply"],
+    { PACT_URL: started.base });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Berlin's holidays after this: 2026-11-18/);
+  assert.match(result.stdout, /Berlin holds 1 date/);
+  const after = started.file();
+  assert.deepEqual(after.holidays, [
+    { location: "Berlin", dates: [{ date: "2026-11-18", kind: "full" }] },
+    { location: "Munich", dates: [{ date: "2026-12-24", kind: "half" }] }
+  ]);
+  assert.equal(after.holidays.filter((group) => /^berlin$/i.test(group.location.trim())).length, 1,
+    "a duplicate Location survived the removal");
+  assert.equal(after.holidays.some((group) => group.dates.some((entry) => entry.date === "2026-11-11")), false,
+    "a duplicate date survived the removal");
+});
+
 test("removing a Location's last date leaves no empty group behind", async () => {
   const started = await app(onlyBerlin());
   const result = await holiday(started.planPath, ["remove", "Berlin", "2026-11-11", "--apply"],

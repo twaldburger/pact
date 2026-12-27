@@ -164,3 +164,112 @@ test("the Minimap stays on the plan and is absent from every report width", { sk
     await browser.kill();
   }
 });
+
+test("the focused Minimap scrolls the grid by keyboard and keeps pointer scrolling", { skip: SKIP }, async () => {
+  const app = await startApp();
+  const browser = await launch(path.join(tempDir(), "profile-keyboard"));
+  try {
+    await openApp(browser, app.base, 1400, 900, "#minimap:not([hidden])");
+    await until(browser, "parseFloat(document.querySelector('.minimap__window').style.width) > 0",
+      "the Minimap window was not drawn");
+    const strip = await browser.evaluate(`(function () {
+      var m = document.getElementById('minimap');
+      m.focus();
+      var s = document.getElementById('scroller');
+      return {
+        role: m.getAttribute('role'),
+        label: m.getAttribute('aria-label'),
+        controls: m.getAttribute('aria-controls'),
+        orientation: m.getAttribute('aria-orientation'),
+        tabIndex: m.tabIndex,
+        active: document.activeElement === m,
+        valueMin: m.getAttribute('aria-valuemin'),
+        valueMax: Number(m.getAttribute('aria-valuemax')),
+        valueNow: Number(m.getAttribute('aria-valuenow')),
+        valueText: m.getAttribute('aria-valuetext'),
+        maxScroll: Math.max(0, s.scrollWidth - s.clientWidth),
+        scrollLeft: s.scrollLeft
+      };
+    })()`);
+    assert.equal(strip.role, "scrollbar", "the Minimap is not a scrollbar");
+    assert.equal(strip.label, "Timeline overview", "the Minimap lost its accessible name");
+    assert.equal(strip.controls, "scroller");
+    assert.equal(strip.orientation, "horizontal");
+    assert.equal(strip.tabIndex, 0, "the Minimap is not focusable");
+    assert.equal(strip.active, true, "the Minimap could not take focus");
+    assert.equal(strip.valueMin, "0");
+    assert.ok(strip.valueMax > 1, "the Minimap states no value range");
+    assert.match(strip.valueText, /^Showing /, "the Minimap states no visible date range");
+    assert.ok(strip.maxScroll > 0, "the test viewport has no horizontal range to scroll");
+
+    async function press(key, code, vk) {
+      await browser.send("Input.dispatchKeyEvent", {
+        type: "keyDown", key: key, code: code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+      });
+      await browser.send("Input.dispatchKeyEvent", {
+        type: "keyUp", key: key, code: code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+      });
+    }
+    function scrollLeft() {
+      return browser.evaluate("document.getElementById('scroller').scrollLeft");
+    }
+
+    await press("Home", "Home", 36);
+    await until(browser, "document.getElementById('scroller').scrollLeft === 0",
+      "Home did not scroll the grid to the start");
+    await press("ArrowRight", "ArrowRight", 39);
+    await until(browser, "document.getElementById('scroller').scrollLeft > 0",
+      "ArrowRight did not scroll the grid a day on");
+    const afterRight = await scrollLeft();
+    await press("ArrowLeft", "ArrowLeft", 37);
+    await until(browser, "document.getElementById('scroller').scrollLeft === 0",
+      "ArrowLeft did not return the grid a day back");
+    await press("End", "End", 35);
+    await until(browser, "Math.abs(document.getElementById('scroller').scrollLeft - " + strip.maxScroll + ") <= 1",
+      "End did not scroll the grid to the period's end");
+    await press("Home", "Home", 36);
+    await press("Enter", "Enter", 13);
+    await until(browser, "document.getElementById('scroller').scrollLeft > " + afterRight,
+      "Enter did not move the view a screenful on");
+    await press("Home", "Home", 36);
+    await press(" ", "Space", 32);
+    await until(browser, "document.getElementById('scroller').scrollLeft > 0",
+      "Space did not move the view a screenful on");
+    const state = await browser.evaluate(`(function () {
+      var m = document.getElementById('minimap');
+      return {
+        active: document.activeElement === m,
+        valueNow: Number(m.getAttribute('aria-valuenow')),
+        valueText: m.getAttribute('aria-valuetext')
+      };
+    })()`);
+    assert.equal(state.active, true, "keyboard scrolling dropped focus from the Minimap");
+    assert.ok(state.valueNow > 0, "the Minimap's value did not follow the keyboard scroll");
+    assert.match(state.valueText, /^Showing /);
+
+    // A pointer press on the track still moves the view to the day under it.
+    await browser.evaluate("document.getElementById('scroller').scrollLeft = 0; true");
+    await until(browser, "document.querySelector('.minimap__window').style.left === '0%'",
+      "the Minimap window did not follow the grid back to the start");
+    const rect = await browser.evaluate(`(function () {
+      var r = document.getElementById('minimap').getBoundingClientRect();
+      var win = document.querySelector('.minimap__window').getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height, windowRight: win.right };
+    })()`);
+    // Press the track clear of the highlighted window, so this is a track press
+    // rather than dragging the window.
+    const clickX = Math.round(Math.min(rect.left + rect.width - 4,
+      Math.max(rect.windowRight + 4, rect.left + rect.width * 0.9)));
+    const clickY = Math.round(rect.top + rect.height / 2);
+    await browser.send("Input.dispatchMouseEvent", {
+      type: "mousePressed", x: clickX, y: clickY, button: "left", buttons: 1, clickCount: 1
+    });
+    await browser.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased", x: clickX, y: clickY, button: "left", buttons: 0, clickCount: 1
+    });
+    await until(browser, "document.getElementById('scroller').scrollLeft > 0",
+      "a pointer press on the Minimap track stopped scrolling the grid");
+  } finally {
+    await browser.kill();
+  }
+});

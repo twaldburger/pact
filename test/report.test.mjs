@@ -607,8 +607,11 @@ test("table column heads explain Total and Of plan on hover", () => {
     assert.match(table, /title: allocation \? REPORT_TOTAL_ALLOC_TITLE : cost \? REPORT_TOTAL_COST_TITLE : REPORT_TOTAL_FTE_TITLE/, name);
     assert.match(table, /text: "Of plan", cls: "report-table__num", title: cost \? REPORT_OF_PLAN_COST_TITLE : REPORT_OF_PLAN_TITLE/, name);
   });
-  // The table builder puts a head's title on the th itself, where hover finds it.
-  assert.match(functionSource(APP, "reportTable"), /if \(h\.title\) th\.title = h\.title;/);
+  // The table builder puts a head's title on the th itself, where hover finds
+  // it, and describes that same copy off-screen for focus and assistive tech.
+  const table = functionSource(APP, "reportTable");
+  assert.match(table, /th\.title = h\.title;/);
+  assert.match(table, /describe\(th, h\.title\);/);
 });
 
 test("every report view passes a defined subtitle to reportSection", () => {
@@ -1006,8 +1009,11 @@ test("every catalogue tag cell titles its whole tag, and the foot does not", () 
   const cell = functionSource(APP, "reportTagCell");
   assert.ok(cell.length > 0, "reportTagCell is missing");
   assert.match(cell, /return \{ node: box, title: tag, cls: "report-table__name" \};/);
-  // The table puts a cell's title on the cell, which is where a hover finds it.
-  assert.match(functionSource(APP, "reportTable"), /if \(cell\.title\) td\.title = cell\.title;/);
+  // The table puts a cell's title on the cell, which is where a hover finds it,
+  // and describes that same copy off-screen for focus and assistive tech.
+  const reportTableSource = functionSource(APP, "reportTable");
+  assert.match(reportTableSource, /td\.title = cell\.title;/);
+  assert.match(reportTableSource, /describe\(td, cell\.title\);/);
   // The foot states its own figure, not a tag, so it carries no title at all.
   assert.doesNotMatch(table, /text: model\.catalog\.total\.tags \+ " tags"[^}]*title/);
 });
@@ -2048,4 +2054,33 @@ test("the by-tag display mode is stored as a view setting, unknown falling back 
   assert.equal(table.reportTagMode, "table");
   const unknown = await post(started.base, "/api/view", { reportTagMode: "chart" });
   assert.equal(unknown.reportTagMode, "table");
+});
+
+test("report table definitions and cell explanations are exposed off-screen as well as on hover", () => {
+  const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
+  const table = functionSource(APP, "reportTable");
+  // A head's definition and a cell's explanation each get a native title (the
+  // pointer copy, unchanged) and an aria-describedby pointing at a sr-only copy
+  // held outside the table, so the table's own text is untouched.
+  assert.match(table, /if \(h\.title\) \{\s*th\.title = h\.title;\s*describe\(th, h\.title\);/);
+  assert.match(table, /if \(cell\.title\) \{\s*td\.title = cell\.title;\s*describe\(td, cell\.title\);/);
+  assert.match(table, /if \(cell\.description\) describe\(td, cell\.description\);/);
+  assert.match(table, /cell\.definitions\.forEach\(function \(def\) \{ describe\(def\.node, def\.text\); \}\);/);
+  assert.match(table, /pendingDefinitions\.push\(\{ id: id, text: text \}\);/);
+  assert.match(table, /node\.setAttribute\("aria-describedby", existing \? existing \+ " " \+ id : id\);/);
+  assert.match(table, /node\.setAttribute\("tabindex", "0"\);/);
+  assert.match(table, /var host = el\("div", "sr-only"\);/);
+  assert.match(table, /host\.setAttribute\("data-report-definitions", ""\);/);
+  assert.match(table, /wrap\.appendChild\(host\);/);
+  assert.match(table, /th\.setAttribute\("scope", "col"\);/);
+  // The by-tag row name's weight explanation, the matrix foot entry's carrier
+  // count and the area legend's band explanation hand their node and text to
+  // the same rule rather than keeping a hover-only title.
+  assert.match(functionSource(APP, "reportTagNameCell"), /return \{ node: label, cls: "report-table__name", description: r\.title \|\| "" \};/);
+  const entries = functionSource(APP, "reportMatrixEntries");
+  assert.match(entries, /if \(entry\.title\) item\.title = entry\.title;/);
+  assert.match(entries, /definitions\.push\(\{ node: item, text: entry\.title \}\);/);
+  assert.match(entries, /return \{ node: box, definitions: definitions \};/);
+  assert.match(functionSource(APP, "reportAreaCard"), /addReportDefinition\(legendDefinitions, item, band\.title\);/);
+  assert.match(functionSource(APP, "addReportDefinition"), /node\.setAttribute\("aria-describedby", existing \? existing \+ " " \+ id : id\);/);
 });

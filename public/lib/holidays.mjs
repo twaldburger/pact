@@ -40,6 +40,115 @@ export function locationKey(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
+function holidayKindName(kind) {
+  return kind === "half" ? "half day" : "full day";
+}
+
+/*
+ * A legacy plan may carry duplicate Location cards - the same Location spelled
+ * in another case or with whitespace - or the same date twice on one Location,
+ * including a full day and a half day on one date. Loading one reads it as this
+ * deterministic merge: Locations match by locationKey and keep the first
+ * spelling and position, and dates keep the first occurrence's position while a
+ * whole day wins over a half day on a conflicting date, since a date cannot be
+ * both. Malformed entries are carried through untouched so validation still
+ * names them rather than this rule silently dropping them.
+ */
+export function normalizeHolidays(holidays) {
+  if (!Array.isArray(holidays)) return holidays;
+  const out = [];
+  const byLocation = new Map();
+  holidays.forEach(function (group) {
+    if (!group || typeof group !== "object" || Array.isArray(group)) {
+      out.push(group);
+      return;
+    }
+    const location = typeof group.location === "string" ? group.location.trim() : "";
+    if (location === "" || !Array.isArray(group.dates)) {
+      out.push(group);
+      return;
+    }
+    const key = locationKey(group.location);
+    let target = byLocation.get(key);
+    if (!target) {
+      target = Object.assign({}, group, { dates: [] });
+      byLocation.set(key, target);
+      out.push(target);
+    }
+    group.dates.forEach(function (entry) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          !isISODate(entry.date) || !isHolidayKind(entry.kind)) {
+        target.dates.push(entry);
+        return;
+      }
+      const at = target.dates.findIndex(function (kept) {
+        return kept && typeof kept === "object" && !Array.isArray(kept) &&
+          kept.date === entry.date && isHolidayKind(kept.kind);
+      });
+      if (at === -1) {
+        target.dates.push(entry);
+        return;
+      }
+      if (target.dates[at].kind === "half" && entry.kind === "full") {
+        target.dates[at] = Object.assign({}, target.dates[at], { kind: "full" });
+      }
+    });
+  });
+  return out;
+}
+
+/*
+ * The refusals duplicate holidays earn: a Location appearing more than once
+ * (matched case-insensitively and trimmed), or a date appearing more than once
+ * for the same Location, whether within one group or across two groups naming
+ * it. Two Locations sharing a date is ordinary and never refused. The messages
+ * name both places, and a full-versus-half clash says so.
+ */
+export function holidayDuplicateErrors(holidays) {
+  const errors = [];
+  if (!Array.isArray(holidays)) return errors;
+  const locations = new Map();
+  const dates = new Map();
+  holidays.forEach(function (group, g) {
+    if (!group || typeof group !== "object" || Array.isArray(group)) return;
+    const whole = "holidays[" + g + "]";
+    const location = typeof group.location === "string" ? group.location.trim() : "";
+    if (location === "") return;
+    const key = locationKey(location);
+    const first = locations.get(key);
+    if (first) {
+      errors.push(whole + ".location \"" + location + "\" duplicates the Location \"" +
+        first.location + "\" at holidays[" + first.index +
+        "] (Locations are matched case-insensitively and trimmed)");
+    } else {
+      locations.set(key, { index: g, location: location });
+    }
+    if (!Array.isArray(group.dates)) return;
+    let seen = dates.get(key);
+    if (!seen) {
+      seen = new Map();
+      dates.set(key, seen);
+    }
+    group.dates.forEach(function (entry, d) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
+      if (!isISODate(entry.date) || !isHolidayKind(entry.kind)) return;
+      const where = whole + ".dates[" + d + "]";
+      const prior = seen.get(entry.date);
+      if (!prior) {
+        seen.set(entry.date, { where: where, kind: entry.kind });
+        return;
+      }
+      const wording = prior.kind === entry.kind
+        ? "already a " + holidayKindName(prior.kind) + " at " + prior.where
+        : "a " + holidayKindName(entry.kind) + " conflicts with the " +
+          holidayKindName(prior.kind) + " at " + prior.where;
+      errors.push(where + ".date duplicates the holiday " + entry.date +
+        " for \"" + location + "\": " + wording);
+    });
+  });
+  return errors;
+}
+
 function isISODate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(Date.UTC(+value.slice(0, 4), +value.slice(5, 7) - 1, +value.slice(8, 10)));

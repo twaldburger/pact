@@ -93,10 +93,11 @@ export function topbarMarkup(view) {
       </div>
       <div class="options" id="options">
         <button type="button" class="ghost options__btn" id="options-btn"
-          aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings">
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="options-menu"
+          aria-label="Settings" title="Settings">
           <span class="options__glyph" aria-hidden="true">&hellip;</span>
         </button>
-        <div class="options__menu" id="options-menu" role="menu" aria-label="Settings" hidden></div>
+        <div class="options__menu" id="options-menu" role="dialog" aria-label="Settings" tabindex="-1" hidden></div>
       </div>
     </div>
     <div class="topbar__tools">

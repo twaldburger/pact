@@ -175,3 +175,27 @@ export function trackDayAt(clientX, trackLeft, trackWidth, dayCount) {
   if (!(trackWidth > 0) || total === 0) return 0;
   return clamp((clientX - trackLeft) / trackWidth, 0, 1) * total;
 }
+
+/*
+ * The scroll a key on the focused strip asks for, or null when the key is not
+ * the strip's own. Left and Right move one drawn day in that direction, Home
+ * and End jump to the period's start and end, and PageUp, PageDown, Enter and
+ * Space move one visible screenful (never less than one day, so a tiny grid
+ * still steps). The answer is always clamped to the scroller's own range, like
+ * every other scroll rule here.
+ */
+export function minimapKeyScroll(key, scrollLeft, dayWidth, viewportWidth, headWidth, maxScroll) {
+  const max = Number.isFinite(Number(maxScroll)) ? Math.max(0, Number(maxScroll)) : 0;
+  const here = clamp(Number(scrollLeft) || 0, 0, max);
+  const day = Number(dayWidth) > 0 ? Number(dayWidth) : 0;
+  const page = Math.max(day, Math.max(0, (Number(viewportWidth) || 0) - (Number(headWidth) || 0)));
+  let next;
+  if (key === "ArrowLeft") next = here - day;
+  else if (key === "ArrowRight") next = here + day;
+  else if (key === "Home") next = 0;
+  else if (key === "End") next = max;
+  else if (key === "PageUp") next = here - page;
+  else if (key === "PageDown" || key === "Enter" || key === " ") next = here + page;
+  else return null;
+  return clamp(next, 0, max);
+}

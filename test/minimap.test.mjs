@@ -11,7 +11,8 @@ import {
   visibleDayWindow,
   centerScrollLeft,
   dragScrollLeft,
-  trackDayAt
+  trackDayAt,
+  minimapKeyScroll
 } from "../public/lib/minimap.mjs";
 import { defaultScopes } from "../public/lib/filter.mjs";
 
@@ -175,6 +176,43 @@ test("the strip is present in the shell and hidden until enabled", () => {
   assert.match(html, /class="minimap__fill"/);
   assert.match(html, /class="minimap__over"/);
   assert.match(html, /class="minimap__window"/);
+});
+
+test("the Minimap is a focusable, named horizontal scrollbar of the grid", () => {
+  const html = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
+  const strip = html.match(/<div class="minimap"[\s\S]*?>/);
+  assert.ok(strip, "the Minimap markup is missing");
+  assert.match(strip[0], /role="scrollbar"/);
+  assert.match(strip[0], /aria-label="Timeline overview"/);
+  assert.match(strip[0], /aria-controls="scroller"/);
+  assert.match(strip[0], /aria-orientation="horizontal"/);
+  assert.match(strip[0], /aria-valuemin="0"/);
+  assert.match(strip[0], /aria-valuemax="0"/);
+  assert.match(strip[0], /aria-valuenow="0"/);
+  assert.match(strip[0], /tabindex="0"/);
+  const style = fs.readFileSync(path.join(PUBLIC, "style.css"), "utf8");
+  assert.match(style, /\.minimap:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--ink\)/);
+});
+
+test("the keyboard scroll rule moves a day, a screenful or to the ends, always clamped", () => {
+  // 20px days, a 1000px viewport and a 200px column: a screenful is 40 days = 800px.
+  const args = [500, 20, 1000, 200, 1000];
+  assert.equal(minimapKeyScroll("ArrowLeft", ...args), 480);
+  assert.equal(minimapKeyScroll("ArrowRight", ...args), 520);
+  assert.equal(minimapKeyScroll("Home", ...args), 0);
+  assert.equal(minimapKeyScroll("End", ...args), 1000);
+  assert.equal(minimapKeyScroll("PageUp", ...args), 0);
+  assert.equal(minimapKeyScroll("PageDown", ...args), 1000);
+  assert.equal(minimapKeyScroll("Enter", 0, ...args.slice(1)), 800);
+  assert.equal(minimapKeyScroll(" ", 0, ...args.slice(1)), 800);
+  // A screenful cannot shrink below one day, and every answer is held to the
+  // scroller's own range.
+  assert.equal(minimapKeyScroll("PageDown", 0, 20, 100, 200, 1000), 20);
+  assert.equal(minimapKeyScroll("ArrowLeft", 0, ...args.slice(1)), 0);
+  assert.equal(minimapKeyScroll("ArrowRight", 990, ...args.slice(1)), 1000);
+  // A key that is not the strip's returns null so the page keeps it.
+  assert.equal(minimapKeyScroll("a", ...args), null);
+  assert.equal(minimapKeyScroll("Escape", ...args), null);
 });
 
 test("the report shell carries no strip, and the stylesheet hides one there", () => {

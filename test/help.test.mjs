@@ -667,7 +667,9 @@ test("the menu's first row is built as an action that opens the panel over the b
   assert.match(APP, /function buildOptionsMenu\(\) \{[\s\S]{0,600}optionGroupDividers = optionDividerKeys\(items\);[\s\S]{0,200}optionsMenu\.appendChild\(buildHelpItem\(\)\);/);
   assert.match(APP, /function buildHelpItem\(\) \{[\s\S]{0,400}openOptions\(false\);\s*openHelpPanel\(btn\);/);
   assert.match(APP, /btn\.id = "option-help";/);
-  assert.match(APP, /btn\.setAttribute\("role", "menuitem"\)/);
+  // An action row is a native button, not a menu item.
+  const help = APP.slice(APP.indexOf("function buildHelpItem() {"), APP.indexOf("/* The Sprints entry"));
+  assert.doesNotMatch(help, /role", "menuitem/);
   // And the row it opens is the same panel shell as any other panel's.
   assert.match(APP, /function openHelpPanel\(trigger\) \{\n\s+var node = panelShell\("Help"/);
   // Opened in the settings drawer: the panel goes into the shared panel layer,

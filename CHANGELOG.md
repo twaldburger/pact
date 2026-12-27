@@ -18,8 +18,9 @@ First public release.
 - Manage records safely with archive and restore, deletion with Undo and Redo,
   and multi-select group move, delete and copy/paste with landing previews.
 - Analyse the plan with By project, By person, By tag, Utilisation, Tag catalog
-  and Tag matrix reports, in tables and stacked area charts, with filters and
-  copyable plot images.
+  and Tag matrix reports: By project and By tag draw a table or a stacked area
+  chart, Utilisation draws a chart, By person is table-only, and the two tag
+  reports are tables; with filters and copyable plot images on the charts.
 - Classify People, Projects and Assignments with plain, keyed and weighted
   tags, colour by key, and filter and pivot by tag.
 - Model Cost from optional Daily rates and one plan Currency, with clear

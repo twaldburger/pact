@@ -222,7 +222,8 @@ import {
   visibleDayWindow,
   centerScrollLeft,
   dragScrollLeft,
-  trackDayAt
+  trackDayAt,
+  minimapKeyScroll
 } from "./lib/minimap.mjs";
 import {
   DROP_DAYS,
@@ -284,7 +285,8 @@ import {
   holidayKindGroupName,
   holidayLocations,
   holidayCellsFor,
-  isHolidayKind
+  isHolidayKind,
+  locationKey
 } from "./lib/holidays.mjs";
 
 var root = document.documentElement;
@@ -5469,16 +5471,32 @@ function openHolidaysPanel(trigger) {
   // message to refuse with, or null when the list may be saved.
   function normalize() {
     var out = [];
+    var seenLocations = {};
     for (var i = 0; i < working.length; i += 1) {
       var group = working[i];
       var location = group.location.trim();
       if (location === "") return "Each holiday Location needs a name.";
+      var key = locationKey(location);
+      if (Object.prototype.hasOwnProperty.call(seenLocations, key)) {
+        return "Each holiday Location can appear only once: \"" + location + "\" is already another card.";
+      }
+      seenLocations[key] = location;
+      var seenDates = {};
       var dates = [];
       for (var d = 0; d < group.dates.length; d += 1) {
         var entry = group.dates[d];
         if (entry.date === "") return "Each holiday needs a date.";
         if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) return "Each holiday date must be a real date.";
-        dates.push({ date: entry.date, kind: isHolidayKind(entry.kind) ? entry.kind : "full" });
+        var kind = isHolidayKind(entry.kind) ? entry.kind : "full";
+        if (Object.prototype.hasOwnProperty.call(seenDates, entry.date)) {
+          return seenDates[entry.date] !== kind
+            ? "Each holiday date can appear only once per Location: " + entry.date +
+              " cannot be both a full day and a half day for " + location + "."
+            : "Each holiday date can appear only once per Location: " + entry.date +
+              " appears twice for " + location + ".";
+        }
+        seenDates[entry.date] = kind;
+        dates.push({ date: entry.date, kind: kind });
       }
       dates.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       if (dates.length) out.push({ location: location, dates: dates });
@@ -6302,7 +6320,11 @@ function updateMinimapWindow() {
   if (isReport || !minimapEl || minimapEl.hidden || !data || !rangeStart || !DAYS) return;
   var node = minimapEl.querySelector(".minimap__window");
   if (!node) return;
+  minimapEl.setAttribute("aria-valuemin", "0");
+  minimapEl.setAttribute("aria-valuemax", String(Math.max(0, DAYS - 1)));
   if (tl.classList.contains("is-empty")) {
+    minimapEl.setAttribute("aria-valuenow", "0");
+    minimapEl.setAttribute("aria-valuetext", "Empty");
     node.style.left = "0%";
     node.style.width = "0%";
     return;
@@ -6311,6 +6333,11 @@ function updateMinimapWindow() {
     headWidth(), dayWidth(), DAYS);
   node.style.left = (win.start / DAYS) * 100 + "%";
   node.style.width = (win.width / DAYS) * 100 + "%";
+  var first = clamp(Math.floor(win.start), 0, DAYS - 1);
+  var last = clamp(Math.ceil(win.start + win.width) - 1, first, DAYS - 1);
+  minimapEl.setAttribute("aria-valuenow", String(first));
+  minimapEl.setAttribute("aria-valuetext",
+    "Showing " + fmtDay(addDays(rangeStart, first)) + " to " + fmtDay(addDays(rangeStart, last)));
 }
 
 // The strip is shown exactly while its toggle is on. Showing it draws it from
@@ -6368,12 +6395,27 @@ function onMinimapPointerUp(e) {
   } catch (err) { /* ignored */ }
 }
 
+// The focused strip is a keyboard scrollbar too: Left and Right move a day,
+// Home and End jump to the ends, and Enter, Space and the Page keys move a
+// screenful, all through the same scroll arithmetic the pointer uses.
+function onMinimapKeyDown(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  var key = e.key === "Spacebar" ? " " : e.key;
+  var next = minimapKeyScroll(key, scroller.scrollLeft, dayWidth(),
+    scroller.clientWidth, headWidth(), maxScrollLeft());
+  if (next === null) return;
+  e.preventDefault();
+  scroller.scrollLeft = next;
+  updateMinimapWindow();
+}
+
 function initMinimap() {
   if (!minimapEl) return;
   minimapEl.addEventListener("pointerdown", onMinimapPointerDown);
   minimapEl.addEventListener("pointermove", onMinimapPointerMove);
   minimapEl.addEventListener("pointerup", onMinimapPointerUp);
   minimapEl.addEventListener("pointercancel", onMinimapPointerUp);
+  minimapEl.addEventListener("keydown", onMinimapKeyDown);
   syncMinimap();
 }
 
@@ -6594,6 +6636,27 @@ function reportScrollport(node, label) {
   return node;
 }
 
+// A report definition or explanation is exposed to assistive technology and to
+// keyboard focus as well as to the native hover tooltip: the element points at
+// an off-screen copy of the same words, and where it is not natively focusable
+// it takes a tab stop so focus reaches the explanation. The copy sits outside
+// the table, so the table's own text and layout stay exactly as drawn.
+var reportDefinitionSeq = 0;
+function addReportDefinition(host, node, text) {
+  var id = "report-def-" + (++reportDefinitionSeq);
+  var desc = el("span", "");
+  desc.id = id;
+  desc.textContent = text;
+  host.appendChild(desc);
+  var existing = node.getAttribute("aria-describedby");
+  node.setAttribute("aria-describedby", existing ? existing + " " + id : id);
+  var tag = node.tagName;
+  if (!node.hasAttribute("tabindex") && tag !== "BUTTON" && tag !== "A" && tag !== "INPUT" &&
+      tag !== "SELECT" && tag !== "TEXTAREA") {
+    node.setAttribute("tabindex", "0");
+  }
+}
+
 // One table. The first column is sticky so a wide matrix keeps its names, and
 // every numeric column is right-aligned to its own figures. A view whose table
 // is narrower than the report names a modifier: the frame wears it too, so the
@@ -6602,6 +6665,19 @@ function reportTable(headers, rows, modifier, cols, scrollLabel) {
   var wrap = el("div", "report-tablewrap" + (modifier ? " report-tablewrap--" + modifier : ""));
   if (scrollLabel) reportScrollport(wrap, scrollLabel);
   var table = el("table", "report-table" + (modifier ? " report-table--" + modifier : ""));
+  var pendingDefinitions = [];
+  function describe(node, text) {
+    if (!text) return;
+    var id = "report-def-" + (++reportDefinitionSeq);
+    pendingDefinitions.push({ id: id, text: text });
+    var existing = node.getAttribute("aria-describedby");
+    node.setAttribute("aria-describedby", existing ? existing + " " + id : id);
+    var tag = node.tagName;
+    if (!node.hasAttribute("tabindex") && tag !== "BUTTON" && tag !== "A" && tag !== "INPUT" &&
+        tag !== "SELECT" && tag !== "TEXTAREA") {
+      node.setAttribute("tabindex", "0");
+    }
+  }
   // A shared column plan: the colgroup and fixed layout pin each column to one
   // width the tables beside it share, so their edges line up figure for figure.
   if (Array.isArray(cols) && cols.length) {
@@ -6614,8 +6690,12 @@ function reportTable(headers, rows, modifier, cols, scrollLabel) {
   var hrow = el("tr");
   headers.forEach(function (h) {
     var th = el("th", h.cls || "");
+    th.setAttribute("scope", "col");
     th.textContent = h.text;
-    if (h.title) th.title = h.title;
+    if (h.title) {
+      th.title = h.title;
+      describe(th, h.title);
+    }
     hrow.appendChild(th);
   });
   thead.appendChild(hrow);
@@ -6628,13 +6708,31 @@ function reportTable(headers, rows, modifier, cols, scrollLabel) {
       if (cell.colSpan) td.colSpan = cell.colSpan;
       if (cell.node) td.appendChild(cell.node);
       else td.textContent = cell.text == null ? "" : cell.text;
-      if (cell.title) td.title = cell.title;
+      if (cell.title) {
+        td.title = cell.title;
+        describe(td, cell.title);
+      }
+      if (cell.description) describe(td, cell.description);
+      if (Array.isArray(cell.definitions)) {
+        cell.definitions.forEach(function (def) { describe(def.node, def.text); });
+      }
       tr.appendChild(td);
     });
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
   wrap.appendChild(table);
+  if (pendingDefinitions.length) {
+    var host = el("div", "sr-only");
+    host.setAttribute("data-report-definitions", "");
+    pendingDefinitions.forEach(function (entry) {
+      var desc = el("span", "");
+      desc.id = entry.id;
+      desc.textContent = entry.text;
+      host.appendChild(desc);
+    });
+    wrap.appendChild(host);
+  }
   return wrap;
 }
 
@@ -7807,7 +7905,7 @@ function reportTagSplit(levels, scope) {
 function reportTagNameCell(r) {
   var label = reportNameCell(r.label, r.slot);
   if (r.title) label.title = r.title;
-  return { node: label, cls: "report-table__name" };
+  return { node: label, cls: "report-table__name", description: r.title || "" };
 }
 
 // A key card's head, shared by the table and area cards: it names the key
@@ -8274,9 +8372,18 @@ function reportAreaCard(block, model, measure, height, plotContext) {
   body.appendChild(buildAreaChart(block, bands, model, live, measure, height));
   body.appendChild(live);
   var legend = el("div", "report-area__legend");
+  var legendDefinitions = null;
   bands.forEach(function (band) {
     var item = el("span", "report-area__legend-item");
-    if (band.title) item.title = band.title;
+    if (band.title) {
+      item.title = band.title;
+      if (!legendDefinitions) {
+        legendDefinitions = el("div", "sr-only");
+        legendDefinitions.setAttribute("data-report-definitions", "");
+        legend.appendChild(legendDefinitions);
+      }
+      addReportDefinition(legendDefinitions, item, band.title);
+    }
     var swatch = el("i", "report-area__swatch");
     swatch.style.background = areaFill(band);
     item.appendChild(swatch);
@@ -8499,15 +8606,17 @@ function reportMatrixCell(text) {
 // foot draws exactly as the cells above it do.
 function reportMatrixEntries(entries) {
   var box = el("span", "report-table__values");
+  var definitions = [];
   entries.forEach(function (entry, i) {
     if (i > 0) box.appendChild(document.createTextNode(", "));
     var item = el("span", "report-table__entry");
     item.textContent = entry.text;
     if (entry.title) item.title = entry.title;
+    if (entry.title) definitions.push({ node: item, text: entry.title });
     box.appendChild(item);
   });
   if (entries.length === 0) box.textContent = "-";
-  return { node: box };
+  return { node: box, definitions: definitions };
 }
 
 // The Tag catalog's clear states in By record mode: nothing ticked, or a
@@ -9619,6 +9728,57 @@ function optionRowClass(key) {
   return optionGroupDividers.indexOf(key) === -1 ? "options__item" : "options__item options__item--group";
 }
 
+// The Settings popover's top-level rows, in DOM order and without the choices
+// inside a disclosure panel: the rows the popover's own arrow keys walk.
+function optionTopRows() {
+  if (!optionsMenu) return [];
+  return Array.prototype.slice.call(optionsMenu.querySelectorAll("button.options__item")).filter(function (btn) {
+    return !btn.closest(".options__disclosure");
+  });
+}
+
+function optionTopRowOf(node) {
+  var btn = node && node.closest ? node.closest("button.options__item") : null;
+  if (!btn || btn.closest(".options__disclosure")) return null;
+  return btn;
+}
+
+// Opening the popover puts keyboard focus on its first enabled row, so a press
+// on the glyph or ArrowDown lands somewhere useful rather than on a hidden
+// container.
+function focusFirstOptionRow() {
+  var rows = optionTopRows().filter(function (btn) { return !btn.disabled; });
+  if (rows.length) rows[0].focus();
+  else if (optionsMenu) optionsMenu.focus();
+}
+
+// A single-choice disclosure is a real radio group: one tab stop, arrow keys
+// move and choose, Home and End reach its ends. The tick and aria-checked carry
+// the state, and the checked item owns the group's one tab stop.
+function attachRadioGroupKeys(wrap, buttons, keys) {
+  wrap.addEventListener("keydown", function (e) {
+    var delta = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1
+      : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!delta && e.key !== "Home" && e.key !== "End") return;
+    var enabled = keys.map(function (key) { return buttons[key]; }).filter(function (btn) {
+      return btn && !btn.disabled;
+    });
+    if (!enabled.length) return;
+    var i = enabled.indexOf(document.activeElement);
+    if (i === -1) return;
+    var next = e.key === "Home" ? 0 : e.key === "End" ? enabled.length - 1
+      : (i + delta + enabled.length) % enabled.length;
+    e.preventDefault();
+    enabled[next].focus();
+    if (enabled[next].getAttribute("aria-checked") !== "true") enabled[next].click();
+  });
+}
+
+function setChoiceChecked(btn, checked) {
+  btn.setAttribute("aria-checked", checked ? "true" : "false");
+  btn.tabIndex = checked ? 0 : -1;
+}
+
 // A row's tooltip, with the report-only note when the row is one a report
 // disables; the copy itself lives once in options.mjs.
 function optionRowTip(key, tip) {
@@ -9772,7 +9932,7 @@ function updatePaletteMenu() {
   setDisclosureDetail("palette", paletteControl(activePalette).detail);
   paletteItems(activePalette).forEach(function (item) {
     var btn = paletteButtons[item.key];
-    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    if (btn) setChoiceChecked(btn, item.checked);
   });
 }
 
@@ -9783,7 +9943,7 @@ function updateBlockLabelMenu() {
   setDisclosureDetail("blockLabel", blockLabelControl(blockLabelSetting).detail);
   blockLabelItems(blockLabelSetting).forEach(function (item) {
     var btn = blockLabelButtons[item.key];
-    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    if (btn) setChoiceChecked(btn, item.checked);
   });
 }
 
@@ -9793,7 +9953,7 @@ function updateCurrencyMenu() {
   setDisclosureDetail("currency", currencyControl(planCurrency).detail);
   currencyItems(planCurrency).forEach(function (item) {
     var btn = currencyButtons[item.key];
-    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    if (btn) setChoiceChecked(btn, item.checked);
   });
 }
 
@@ -9803,7 +9963,7 @@ function updateStackValueMenu() {
   setDisclosureDetail("stackValue", stackValueControl(stackValue).detail);
   stackValueItems(stackValue).forEach(function (item) {
     var btn = stackValueButtons[item.key];
-    if (btn) btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    if (btn) setChoiceChecked(btn, item.checked);
   });
 }
 
@@ -9893,7 +10053,7 @@ function buildOptionToggle(item) {
   var btn = el("button", optionRowClass(item.key));
   btn.type = "button";
   btn.id = "option-" + item.key;
-  btn.setAttribute("role", "menuitemcheckbox");
+  btn.setAttribute("role", "switch");
   btn.setAttribute("aria-checked", item.checked ? "true" : "false");
   btn.title = optionRowTip(item.key, item.tip);
   var tick = el("span", "options__tick");
@@ -9915,7 +10075,6 @@ function buildDisclosureRow(item, panel) {
   var btn = el("button", optionRowClass(item.key) + " options__item--disclosure");
   btn.type = "button";
   btn.id = "option-" + item.key;
-  btn.setAttribute("role", "menuitem");
   btn.setAttribute("aria-expanded", "false");
   btn.title = optionRowTip(item.key, item.tip);
   btn.appendChild(document.createTextNode(item.label));
@@ -9925,6 +10084,8 @@ function buildDisclosureRow(item, panel) {
   var chevron = el("span", "options__chevron");
   chevron.setAttribute("aria-hidden", "true");
   btn.appendChild(chevron);
+  panel.id = "option-" + item.key + "-panel";
+  btn.setAttribute("aria-controls", panel.id);
   btn.addEventListener("click", function () { toggleDisclosure(item.key); });
   panel.hidden = true;
   disclosureRows[item.key] = { btn: btn, detail: detail, panel: panel };
@@ -9965,7 +10126,6 @@ function buildResetViewItem() {
   var btn = el("button", optionRowClass("reset-view") + " options__item--action");
   btn.type = "button";
   btn.id = "option-reset-view";
-  btn.setAttribute("role", "menuitem");
   btn.title = optionRowTip("reset-view", OPTION_TIPS["reset-view"]);
   btn.appendChild(document.createTextNode("Reset view"));
   btn.addEventListener("click", function () { resetView(); });
@@ -9979,7 +10139,6 @@ function buildHelpItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-help";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   btn.addEventListener("click", function () {
@@ -9996,7 +10155,6 @@ function buildSprintsItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-sprints";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   sprintsOptionDetail = el("span", "options__item-detail");
@@ -10021,7 +10179,6 @@ function buildHolidaysItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-holidays-panel";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   holidaysOptionDetail = el("span", "options__item-detail");
@@ -10047,7 +10204,6 @@ function buildTagsItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-tags";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   tagsOptionDetail = el("span", "options__item-detail");
@@ -10073,7 +10229,6 @@ function buildMilestonesItem() {
   var btn = el("button", optionRowClass("milestones") + " options__item--action");
   btn.type = "button";
   btn.id = "option-milestones-panel";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   milestonesOptionDetail = el("span", "options__item-detail");
@@ -10098,7 +10253,6 @@ function buildPlanFileItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-plan-file";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   planFileOptionDetail = el("span", "options__item-detail");
@@ -10125,7 +10279,6 @@ function buildAdoItem() {
   var btn = el("button", optionRowClass(item.key) + " options__item--action");
   btn.type = "button";
   btn.id = "option-ado";
-  btn.setAttribute("role", "menuitem");
   btn.title = reportTip(item.tip, false);
   btn.appendChild(document.createTextNode(item.label));
   adoOptionDetail = el("span", "options__item-detail");
@@ -12328,14 +12481,15 @@ function openHelpPanel(trigger) {
  * the menu's own tick. Choosing one recolours every chip and block at once. */
 function buildPaletteControl() {
   var wrap = el("div", "options__disclosure");
-  wrap.setAttribute("role", "group");
+  wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Colour palette");
+  var keys = [];
   paletteItems(activePalette).forEach(function (item) {
     var btn = el("button", "options__item");
     btn.type = "button";
     btn.id = "palette-" + item.key;
-    btn.setAttribute("role", "menuitemradio");
-    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.setAttribute("role", "radio");
+    setChoiceChecked(btn, item.checked);
     btn.title = reportTip(item.tip, false);
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
@@ -12343,8 +12497,10 @@ function buildPaletteControl() {
     btn.appendChild(document.createTextNode(item.label));
     btn.addEventListener("click", function () { setPalette(item.key); });
     paletteButtons[item.key] = btn;
+    keys.push(item.key);
     wrap.appendChild(btn);
   });
+  attachRadioGroupKeys(wrap, paletteButtons, keys);
   return wrap;
 }
 
@@ -12354,14 +12510,15 @@ function buildPaletteControl() {
  * overlay toggle. Choosing one relabels every block at once. */
 function buildBlockLabelControl() {
   var wrap = el("div", "options__disclosure");
-  wrap.setAttribute("role", "group");
+  wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Block label");
+  var keys = [];
   blockLabelItems(blockLabelSetting).forEach(function (item) {
     var btn = el("button", "options__item");
     btn.type = "button";
     btn.id = "block-label-" + item.key;
-    btn.setAttribute("role", "menuitemradio");
-    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.setAttribute("role", "radio");
+    setChoiceChecked(btn, item.checked);
     btn.title = reportTip(item.tip, isReport);
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
@@ -12369,8 +12526,10 @@ function buildBlockLabelControl() {
     btn.appendChild(document.createTextNode(item.label));
     btn.addEventListener("click", function () { setBlockLabel(item.key); });
     blockLabelButtons[item.key] = btn;
+    keys.push(item.key);
     wrap.appendChild(btn);
   });
+  attachRadioGroupKeys(wrap, blockLabelButtons, keys);
   return wrap;
 }
 
@@ -12379,14 +12538,15 @@ function buildBlockLabelControl() {
  * Choosing one redraws the Projects stack and stores the setting. */
 function buildStackValueControl() {
   var wrap = el("div", "options__disclosure");
-  wrap.setAttribute("role", "group");
+  wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Stack value");
+  var keys = [];
   stackValueItems(stackValue).forEach(function (item) {
     var btn = el("button", "options__item");
     btn.type = "button";
     btn.id = "stack-value-" + item.key;
-    btn.setAttribute("role", "menuitemradio");
-    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.setAttribute("role", "radio");
+    setChoiceChecked(btn, item.checked);
     btn.title = reportTip(item.tip, isReport);
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
@@ -12394,8 +12554,10 @@ function buildStackValueControl() {
     btn.appendChild(document.createTextNode(item.label));
     btn.addEventListener("click", function () { setStackValue(item.key); });
     stackValueButtons[item.key] = btn;
+    keys.push(item.key);
     wrap.appendChild(btn);
   });
+  attachRadioGroupKeys(wrap, stackValueButtons, keys);
   return wrap;
 }
 
@@ -12404,14 +12566,15 @@ function buildStackValueControl() {
  * the plan's Currency; it converts nothing. */
 function buildCurrencyControl() {
   var wrap = el("div", "options__disclosure");
-  wrap.setAttribute("role", "group");
+  wrap.setAttribute("role", "radiogroup");
   wrap.setAttribute("aria-label", "Currency");
+  var keys = [];
   currencyItems(planCurrency).forEach(function (item) {
     var btn = el("button", "options__item");
     btn.type = "button";
     btn.id = "currency-" + item.key;
-    btn.setAttribute("role", "menuitemradio");
-    btn.setAttribute("aria-checked", item.checked ? "true" : "false");
+    btn.setAttribute("role", "radio");
+    setChoiceChecked(btn, item.checked);
     btn.title = item.tip;
     var tick = el("span", "options__tick");
     tick.setAttribute("aria-hidden", "true");
@@ -12419,8 +12582,10 @@ function buildCurrencyControl() {
     btn.appendChild(document.createTextNode(item.label));
     btn.addEventListener("click", function () { setCurrency(item.key); });
     currencyButtons[item.key] = btn;
+    keys.push(item.key);
     wrap.appendChild(btn);
   });
+  attachRadioGroupKeys(wrap, currencyButtons, keys);
   return wrap;
 }
 
@@ -12613,9 +12778,15 @@ function openOptions(open) {
   } else {
     closeDisclosure();
   }
+  var hadFocus = optionsMenu.contains(document.activeElement);
   optionsMenu.hidden = !open;
   optionsBtn.setAttribute("aria-expanded", open ? "true" : "false");
-  if (open) placePopover(optionsMenu, optionsBtn, "right");
+  if (open) {
+    placePopover(optionsMenu, optionsBtn, "right");
+    focusFirstOptionRow();
+  } else if (hadFocus) {
+    optionsBtn.focus();
+  }
 }
 
 function initOptions() {
@@ -12649,6 +12820,28 @@ function initOptions() {
   optionsBtn.addEventListener("keydown", function (e) {
     if (e.key === "ArrowDown") { openOptions(true); e.preventDefault(); }
   });
+  // The popover is a plain dialog, so its rows are ordinary buttons: Up and
+  // Down walk the top-level rows (never a field, a disclosure's own controls or
+  // a radio group, which handle their own arrows), while Tab keeps the native
+  // order through every control the open popover shows.
+  optionsMenu.addEventListener("keydown", function (e) {
+    var row = optionTopRowOf(document.activeElement);
+    if (!row) return;
+    var rows = optionTopRows().filter(function (btn) { return !btn.disabled; });
+    var i = rows.indexOf(row);
+    if (i === -1) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var next = (i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      rows[next].focus();
+      e.preventDefault();
+    } else if (e.key === "Home") {
+      rows[0].focus();
+      e.preventDefault();
+    } else if (e.key === "End") {
+      rows[rows.length - 1].focus();
+      e.preventDefault();
+    }
+  });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !optionsMenu.hidden) {
       openOptions(false);
@@ -12660,6 +12853,15 @@ function initOptions() {
     if (optionsMenu.hidden) return;
     if (optionsEl.contains(e.target)) return;
     openOptions(false);
+  });
+  // Tabbing out of the popover closes it, so the floating layer never stays
+  // open behind focus that has moved on to the page.
+  optionsEl.addEventListener("focusout", function () {
+    window.setTimeout(function () {
+      if (optionsMenu.hidden) return;
+      if (optionsEl.contains(document.activeElement)) return;
+      openOptions(false);
+    }, 0);
   });
 }
 

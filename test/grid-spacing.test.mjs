@@ -112,7 +112,8 @@ test("the spacing hover does not fire on a disabled button", () => {
 
 test("the bar's ellipsis is named Settings while keeping the options ids", () => {
   const html = topbarMarkup("plan");
+  assert.match(html, /id="options-btn"[^>]*aria-haspopup="dialog"/);
   assert.match(html, /id="options-btn"[^>]*aria-label="Settings" title="Settings"/);
-  assert.match(html, /id="options-menu"[^>]*role="menu" aria-label="Settings"/);
+  assert.match(html, /id="options-menu"[^>]*role="dialog" aria-label="Settings" tabindex="-1"/);
   assert.match(html, /<span class="options__glyph" aria-hidden="true">&hellip;<\/span>/);
 });
