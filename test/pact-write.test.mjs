@@ -136,8 +136,8 @@ function add(planPath, extra, env) {
 
 async function json(base, urlPath, method, body) {
   const options = { method: method || "GET", headers: {} };
+  if (options.method !== "GET" || body !== undefined) options.headers["content-type"] = "application/json";
   if (body !== undefined) {
-    options.headers["content-type"] = "application/json";
     options.body = JSON.stringify(body);
   }
   const response = await fetch(base + urlPath, options);

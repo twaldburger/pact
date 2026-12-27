@@ -906,7 +906,7 @@ test("Assignment unlink is single-record and Project-scoped unlink stays one bat
     assert.equal(record.share, 30);
     assert.equal(record.name, "PACT agreed");
     // One Undo restores the one link.
-    const undone = await fetch(app.base + "/api/undo", { method: "POST" });
+    const undone = await fetch(app.base + "/api/undo", { method: "POST", headers: { "content-type": "application/json" } });
     assert.equal(undone.status, 200);
     assert.equal(app.store.get().assignments.filter((a) => a.id === "multi-a" && a.link).length, 1);
 
@@ -934,7 +934,7 @@ test("Assignment unlink is single-record and Project-scoped unlink stays one bat
     assert.match(await browser.evaluate("document.getElementById('pact-toast').textContent"),
       /^Unlinked 6 records from Azure DevOps \(1 Project and 5 Assignments\): every other field stays as it is, and one Undo brings them back\.$/);
     // One Undo restores the Project link and every Assignment link together.
-    const undoneGroup = await fetch(app.base + "/api/undo", { method: "POST" });
+    const undoneGroup = await fetch(app.base + "/api/undo", { method: "POST", headers: { "content-type": "application/json" } });
     assert.equal(undoneGroup.status, 200);
     const restored = app.store.get();
     assert.deepEqual(restored.projects.filter((p) => p.id === "atlas")[0].link,

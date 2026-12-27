@@ -142,7 +142,9 @@ async function capacities(planPath) {
 }
 
 async function json(base, urlPath, method) {
-  const response = await fetch(base + urlPath, { method: method || "GET" });
+  const chosen = method || "GET";
+  const headers = chosen === "GET" ? {} : { "content-type": "application/json" };
+  const response = await fetch(base + urlPath, { method: chosen, headers: headers });
   return { status: response.status, body: await response.json() };
 }
 

@@ -127,8 +127,11 @@ async function serverFor(plan, stubbed, token) {
   };
 }
 
-async function call(base, method, urlPath) {
-  const res = await fetch(base + urlPath, { method: method });
+async function call(base, method, urlPath, body) {
+  const options = { method: method, headers: {} };
+  if (method !== "GET" || body !== undefined) options.headers["content-type"] = "application/json";
+  if (body !== undefined) options.body = JSON.stringify(body);
+  const res = await fetch(base + urlPath, options);
   const text = await res.text();
   let json = null;
   try { json = JSON.parse(text); } catch (_) { json = null; }
@@ -387,7 +390,7 @@ test("the route returns the ranks keyed by Project id, reading only live linked 
   });
   const started = await serverFor(plan, stubbed, TOKEN);
 
-  const result = await call(started.base, "GET", "/api/ado/stack-ranks");
+  const result = await call(started.base, "POST", "/api/ado/stack-ranks", {});
   assert.equal(result.status, 200, result.text);
   // Atlas's item 5 is second in the Epics backlog behind the unlinked seed
   // item 9 and Cara onboarding's item 7 is fourth in the combined order;
@@ -400,12 +403,12 @@ test("the route returns the ranks keyed by Project id, reading only live linked 
   assert.equal(new URL(fieldCalls[0].url).searchParams.get("fields"), FIELDS);
 });
 
-test("the route is a GET and refuses another verb", async () => {
+test("the route is a POST and refuses another verb", async () => {
   const plan = seedPlan();
   plan.ado = MAPPING;
   const stubbed = stub();
   const started = await serverFor(plan, stubbed, TOKEN);
-  const result = await call(started.base, "POST", "/api/ado/stack-ranks");
+  const result = await call(started.base, "GET", "/api/ado/stack-ranks");
   assert.equal(result.status, 405);
   assert.equal(stubbed.calls.length, 0);
 });

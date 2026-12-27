@@ -125,8 +125,8 @@ async function start(mode, settings) {
 // the body as text, and the headers.
 async function call(base, method, urlPath, body) {
   const options = { method: method, headers: {} };
+  if (method !== "GET" || body !== undefined) options.headers["content-type"] = "application/json";
   if (body !== undefined) {
-    options.headers["content-type"] = "application/json";
     options.body = JSON.stringify(body);
   }
   const res = await fetch(base + urlPath, options);

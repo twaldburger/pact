@@ -63,6 +63,73 @@ function sendError(res, status, message) {
   sendJSON(res, status, { error: message });
 }
 
+// 0.1 has one network mode: loopback only. The API also checks who is asking
+// and how, because a browser page anywhere could otherwise send a request to
+// this machine's loopback port.
+export const BIND_ADDRESS = "127.0.0.1";
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const API_WRITE_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
+
+function hostIsLoopback(req) {
+  const raw = String((req.headers && req.headers.host) || "").trim();
+  if (raw === "") return true;
+  let parsed;
+  try {
+    parsed = new URL("http://" + raw);
+  } catch (_) {
+    return false;
+  }
+  if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    return false;
+  }
+  return LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase());
+}
+
+function originMatchesHost(req) {
+  const raw = String((req.headers && req.headers.origin) || "").trim();
+  if (raw === "") return true;
+  let origin;
+  try {
+    origin = new URL(raw);
+  } catch (_) {
+    return false;
+  }
+  if (origin.protocol !== "http:" && origin.protocol !== "https:") return false;
+  const expectedRaw = requestOrigin(req);
+  if (expectedRaw === "") return false;
+  let expected;
+  try {
+    expected = new URL(expectedRaw);
+  } catch (_) {
+    return false;
+  }
+  return origin.protocol === expected.protocol && origin.host === expected.host;
+}
+
+function apiBoundaryRefusal(req) {
+  if (!hostIsLoopback(req)) {
+    return {
+      status: 403,
+      message: "PACT only accepts API requests addressed to loopback (localhost, 127.0.0.1 or [::1])"
+    };
+  }
+  if (!originMatchesHost(req)) {
+    return { status: 403, message: "PACT refused a cross-origin API request" };
+  }
+  const site = String((req.headers && req.headers["sec-fetch-site"]) || "").trim().toLowerCase();
+  if (site !== "" && site !== "same-origin" && site !== "none") {
+    return { status: 403, message: "PACT refused a cross-origin API request" };
+  }
+  if (API_WRITE_METHODS.has(String(req.method || "").toUpperCase())) {
+    const type = String((req.headers && req.headers["content-type"]) || "")
+      .split(";")[0].trim().toLowerCase();
+    if (type !== "application/json") {
+      return { status: 415, message: "API writes require content-type: application/json" };
+    }
+  }
+  return null;
+}
+
 function planForClient(store, includeArchived) {
   const plan = store.get();
   // Archived records stay in the file. By default the interface only ever sees
@@ -279,6 +346,10 @@ export function createServer(store, options) {
       includeArchived = url.searchParams.get("archived") === "1";
     } catch (_) {
       return sendError(res, 400, "bad request");
+    }
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      const refusal = apiBoundaryRefusal(req);
+      if (refusal) return sendError(res, refusal.status, refusal.message);
     }
     Promise.resolve()
       .then(() => {
@@ -512,11 +583,12 @@ export function createServer(store, options) {
             });
           }
           // The stack rank of each live linked Project's work item, one batch
-          // call on a press: the Projects sort key that needs them is the only
-          // caller, and the browser keeps the ranks in the view.
+          // call on an explicit POST: the Projects sort key that needs them is
+          // the only caller, and the browser keeps the ranks in the view.
           if (pathname === "/api/ado/stack-ranks") {
-            if (req.method !== "GET") return sendError(res, 405, "method not allowed");
-            return projectStackRanks(ado).then((result) => sendJSON(res, 200, result));
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then(() => projectStackRanks(ado))
+              .then((result) => sendJSON(res, 200, result));
           }
           // The sync: every linked record compared field by field with the
           // baseline it was imported with. Without `apply` it is the preview and
@@ -573,19 +645,47 @@ export function createServer(store, options) {
   });
 }
 
+function errorMessage(err) {
+  return err && err.message ? err.message : String(err);
+}
+
 export function main() {
   const port = Number(process.env.PORT || 4173);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    process.stderr.write("PACT: PORT must be a whole number from 0 to 65535, for example PORT=4174 node server.mjs\n");
+    process.exitCode = 1;
+    return { server: null, store: null };
+  }
   const dataDir = path.join(HERE, "data");
   const configFile = path.join(dataDir, "config.json");
   // PACT_DATA wins, then the config, then the default - moving the old default
   // name to the new one when that is what sits there.
-  const resolved = resolvePlanFile({
-    dataDir: dataDir,
-    configFile: configFile,
-    env: process.env.PACT_DATA
-  });
+  let resolved;
+  try {
+    resolved = resolvePlanFile({
+      dataDir: dataDir,
+      configFile: configFile,
+      env: process.env.PACT_DATA
+    });
+  } catch (err) {
+    process.stderr.write("PACT: could not resolve the plan file: " + errorMessage(err) + "\n");
+    process.stderr.write("  Fix the plan file, or set PACT_DATA to another plan file.\n");
+    process.exitCode = 1;
+    return { server: null, store: null };
+  }
   if (resolved.notice) console.log("PACT: " + resolved.notice);
-  const store = createStore(resolved.path);
+  let store;
+  try {
+    store = createStore(resolved.path);
+  } catch (err) {
+    if (err instanceof PlanFileError || err instanceof ValidationError) {
+      process.stderr.write("PACT: the plan file could not be opened: " + err.message + "\n");
+      process.stderr.write("  Fix the plan file, or set PACT_DATA to another plan file.\n");
+      process.exitCode = 1;
+      return { server: null, store: null };
+    }
+    throw err;
+  }
   const server = createServer(store, {
     configPath: configFile,
     home: os.homedir(),
@@ -593,8 +693,19 @@ export function main() {
     source: resolved.source,
     notice: resolved.notice
   });
-  server.listen(port, () => {
-    console.log("PACT serving at http://localhost:" + port + " (plan: " + store.planFilePath() + ")");
+  server.on("error", (err) => {
+    if (err && err.code === "EADDRINUSE") {
+      process.stderr.write("PACT: port " + port + " is already in use. Stop the other process, or start PACT on another port with PORT=4174 node server.mjs\n");
+      process.exitCode = 1;
+      return;
+    }
+    process.stderr.write("PACT: could not start the server: " + errorMessage(err) + "\n");
+    process.exitCode = 1;
+  });
+  server.listen(port, BIND_ADDRESS, () => {
+    const address = server.address();
+    const servingPort = address && typeof address === "object" ? address.port : port;
+    console.log("PACT serving at http://" + BIND_ADDRESS + ":" + servingPort + " (plan: " + store.planFilePath() + ")");
   });
   return { server: server, store: store };
 }

@@ -273,7 +273,7 @@ test("the API reads and writes Currency and a Person's Daily rate", async () => 
   const base = "http://127.0.0.1:" + server.address().port;
   const call = async (method, route, body) => {
     const res = await fetch(base + route, {
-      method, headers: body === undefined ? {} : { "content-type": "application/json" },
+      method, headers: method !== "GET" || body !== undefined ? { "content-type": "application/json" } : {},
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     return { status: res.status, body: await res.json() };
