@@ -179,6 +179,14 @@ async function hoverReadout(browser, value) {
   })()`);
 }
 
+async function waitChip(browser, row, text, state) {
+  await until(browser, `(function () {
+    var chips = [].slice.call(document.querySelectorAll(${JSON.stringify(row)} + " .report-tag--choice"));
+    var chip = chips.find(function (c) { return c.textContent.trim() === ${JSON.stringify(text)}; });
+    return !!chip && chip.getAttribute('data-state') === ${JSON.stringify(state)};
+  })()`, text + " never redrew " + state + " in " + row);
+}
+
 async function chipStates(browser) {
   return browser.evaluate(`(function () {
     function read(row) {
@@ -366,6 +374,7 @@ test("the By project chooser matches By tag and shares its stored selection", { 
     }, "By tag did not update the shared off list");
     await clickNav(browser, "By project");
     await until(browser, "!!document.querySelector('.report-projectcard')", "By project never returned");
+    await waitChip(browser, ".report-tags--tags", "Review", "off");
     const afterByTag = await chipStates(browser);
     assert.equal(tagState(afterByTag, "Review"), "off");
     assert.equal(tagState(afterByTag, "skill:Backend"), "on");

@@ -145,6 +145,14 @@ async function personTable(browser) {
   })()`);
 }
 
+async function waitChip(browser, row, text, state) {
+  await until(browser, `(function () {
+    var chips = [].slice.call(document.querySelectorAll(${JSON.stringify(row)} + " .report-tag--choice"));
+    var chip = chips.find(function (c) { return c.textContent.trim() === ${JSON.stringify(text)}; });
+    return !!chip && chip.getAttribute('data-state') === ${JSON.stringify(state)};
+  })()`, text + " never redrew " + state + " in " + row);
+}
+
 async function chipStates(browser) {
   return browser.evaluate(`(function () {
     function read(row) {
@@ -364,6 +372,7 @@ test("the merged By person view measured in the browser", { skip: SKIP }, async 
     }, "the Tag matrix did not update the shared off list");
     await clickNav(browser, "By person");
     await until(browser, "!!document.querySelector('.report-personcard')", "By person never returned");
+    await waitChip(browser, ".report-tags--tags", "team:Ops", "on");
     const back = await personTable(browser);
     assert.deepEqual(back.rows.map((r) => r.cells[0]), ["Anna Meier", "Ben Okafor", "Total"]);
 

@@ -447,6 +447,7 @@ test("clicking Copy plot writes a 3x light-paper PNG to the clipboard and falls 
     await clickPage(browser, '.report-areagrid .report-area .report-plot-copy');
     await until(browser, "document.getElementById('pact-toast') && document.getElementById('pact-toast').textContent === 'Copied plot to clipboard'",
       "a successful copy never confirmed with the toast");
+    assert.equal(await browser.evaluate("document.getElementById('pact-toast').classList.contains('is-on')"), true);
     await until(browser, "!!window.__plotBlob", "the clipboard write never received a PNG blob");
 
     const png = await browser.evaluate(`(function () {
@@ -503,14 +504,12 @@ test("clicking Copy plot writes a 3x light-paper PNG to the clipboard and falls 
       return {
         view: document.querySelector('.report-nav__item[aria-current] .stack__name').textContent.trim(),
         cards: document.querySelectorAll('.report-areagrid .report-area').length,
-        panels: document.querySelectorAll('.panel').length,
-        toastOn: document.getElementById('pact-toast').classList.contains('is-on')
+        panels: document.querySelectorAll('.panel').length
       };
     })()`);
     assert.equal(afterCopy.view, "By tag");
     assert.equal(afterCopy.cards, 3);
     assert.equal(afterCopy.panels, 0, "copying a plot opened a panel");
-    assert.equal(afterCopy.toastOn, true);
     assert.equal(fs.readFileSync(app.configFile, "utf8"), configBefore,
       "copying a plot changed the saved view settings");
 

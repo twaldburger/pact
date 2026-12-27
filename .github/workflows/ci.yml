@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: browser-actions/setup-chrome@v2
+        id: setup-chrome
+      - name: Verify Chrome is available
+        run: |
+          "${{ steps.setup-chrome.outputs.chrome-path }}" --version
+          command -v chrome
+          chrome --version
+      - name: Run tests
+        env:
+          PACT_REQUIRE_BROWSER: "1"
+          PACT_BROWSER_NO_SANDBOX: "1"
+        run: |
+          set -euo pipefail
+          TAP="$RUNNER_TEMP/test-results.tap"
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$TAP" \
+            --test-concurrency=2
+          if ! grep -q '^# skipped 0$' "$TAP"; then
+            echo "::error::Unexpected skipped tests; every test must run, including browser measurements."
+            grep -E '^# skipped|# SKIP' "$TAP" || true
+            exit 1
+          fi
