@@ -473,6 +473,81 @@ test("a mapping cannot be saved when Azure CLI is missing or the account is reje
   assertNoToken(refused, "mapping past a rejected account");
 });
 
+/* --- the strict https-only allowlist on every route ----------------------- */
+
+const BAD_ORGANIZATION_URLS = [
+  ["an attacker host", "https://evil.example/example", /dev\.azure\.com/],
+  ["plaintext http", "http://dev.azure.com/example", /https:\/\//],
+  ["user info", "https://user:pass@dev.azure.com/example", /user name or password/],
+  ["a port", "https://dev.azure.com:8443/example", /port/],
+  ["a query string", "https://dev.azure.com/example?x=1", /query string or a fragment/],
+  ["a fragment", "https://dev.azure.com/example#frag", /query string or a fragment/],
+  ["a project path", "https://dev.azure.com/example/PACT", /without a project path/],
+  ["an arbitrary path", "https://dev.azure.com/example/PACT/evil", /path after the project|without a project path/]
+];
+
+test("Test connection refuses an invalid address before acquiring a token or calling ADO", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start(undefined, { azRunner: az });
+  for (const [what, organizationUrl, pattern] of BAD_ORGANIZATION_URLS) {
+    const res = await call(app.base, "POST", "/api/ado/test", { organizationUrl: organizationUrl, project: "PACT" });
+    assert.equal(res.status, 400, what + ": " + res.text);
+    assert.match(res.json.error, pattern, what);
+    assertNoToken(res, "refused Test connection: " + what);
+  }
+  assert.equal(az.calls.length, 0, "an invalid address must not acquire a token");
+  assert.equal(app.stub.calls.length, 0, "an invalid address must not reach the outbound call");
+});
+
+test("Save mapping refuses an invalid address before acquiring a token or calling ADO", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start(undefined, { azRunner: az });
+  for (const [what, organizationUrl, pattern] of BAD_ORGANIZATION_URLS) {
+    const res = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, { organizationUrl: organizationUrl }));
+    assert.equal(res.status, 400, what + ": " + res.text);
+    assert.match(res.json.error, pattern, what);
+    assertNoToken(res, "refused Save mapping: " + what);
+  }
+  assert.equal(az.calls.length, 0, "an invalid mapping must not acquire a token");
+  assert.equal(app.stub.calls.length, 0, "an invalid mapping must not reach the outbound call");
+  assert.equal(app.store.get().ado, undefined);
+  assert.equal(app.store.canUndo(), false);
+});
+
+test("an import refuses a link outside the strict https-only allowlist before a token or ADO call", async () => {
+  const az = tokenRunner(TOKEN);
+  const app = await start(undefined, { azRunner: az });
+  app.store.setAdo({ ado: MAPPING });
+  const badLinks = [
+    ["an attacker host", "https://evil.example/PACT/_workitems/edit/12345", /dev\.azure\.com/],
+    ["plaintext http", "http://dev.azure.com/example/PACT/_workitems/edit/12345", /https:\/\/ only/],
+    ["user info", "https://user@dev.azure.com/example/PACT/_workitems/edit/12345", /user name or password/],
+    ["a port", "https://dev.azure.com:8443/example/PACT/_workitems/edit/12345", /port/],
+    ["a query string", "https://dev.azure.com/example/PACT/_workitems/edit/12345?x=1", /query string or a fragment/],
+    ["a fragment", "https://dev.azure.com/example/PACT/_workitems/edit/12345#x", /query string or a fragment/],
+    ["an arbitrary path", "https://dev.azure.com/example/PACT/other/_workitems/edit/12345", /path after the project/]
+  ];
+  for (const [what, id, pattern] of badLinks) {
+    const res = await call(app.base, "POST", "/api/ado/import", { id: id });
+    assert.equal(res.status, 400, what + ": " + res.text);
+    assert.match(res.json.error, pattern, what);
+    assertNoToken(res, "refused import link: " + what);
+  }
+  assert.equal(az.calls.length, 0, "an invalid work-item link must not acquire a token");
+  assert.equal(app.stub.calls.length, 0, "an invalid work-item link must not reach the outbound call");
+});
+
+test("an accepted address is canonicalised before the store writes the mapping", async () => {
+  const app = await start();
+  const saved = await call(app.base, "POST", "/api/ado/mapping", Object.assign({}, MAPPING, {
+    organizationUrl: "https://DEV.AZURE.COM/Example/"
+  }));
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.mapping.organizationUrl, "https://dev.azure.com/example");
+  assert.equal(saved.json.mapping.project, "PACT");
+  assert.equal(app.store.get().ado.organizationUrl, "https://dev.azure.com/example");
+});
+
 /* --- the whole surface --------------------------------------------------- */
 
 test("no response the server sends carries the token, refusal paths included", async () => {

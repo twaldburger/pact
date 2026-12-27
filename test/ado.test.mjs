@@ -102,7 +102,7 @@ test("the plan refuses a credential-shaped key inside its ADO block", () => {
 test("the block's shape is checked: the address pair, a non-empty list for each role, no stray key", () => {
   assert.match(adoRefusals(null)[0], /must be an object/);
   assert.match(adoRefusals({}).join(" "), /organisation address is required/);
-  assert.match(adoRefusals(Object.assign({}, MAPPING, { organizationUrl: "dev.azure.com/x" })).join(" "), /start http:\/\/ or https:\/\//);
+  assert.match(adoRefusals(Object.assign({}, MAPPING, { organizationUrl: "dev.azure.com/x" })).join(" "), /start https:\/\//);
   assert.match(adoRefusals(Object.assign({}, MAPPING, { owner: "tim" })).join(" "), /unknown field 'owner'/);
   // Both lists are required, on a block that carries an address.
   const addressed = { organizationUrl: MAPPING.organizationUrl, project: "PACT" };
@@ -147,6 +147,29 @@ test("a plan file carrying a credential inside its block refuses to load", () =>
     ado: Object.assign({}, MAPPING, { token: "a-secret" })
   })));
   assert.throws(() => createStore(file), /ado must never carry a credential/);
+});
+
+test("a plan file whose mapping address is not an allowed https ADO address refuses to load", () => {
+  const bad = [
+    "https://evil.example/example",
+    "http://dev.azure.com/example",
+    "https://user@dev.azure.com/example",
+    "https://dev.azure.com:8443/example",
+    "https://dev.azure.com/example?x=1",
+    "https://dev.azure.com/example/PACT/evil"
+  ];
+  bad.forEach((organizationUrl) => {
+    const file = tempFile();
+    fs.writeFileSync(file, JSON.stringify(Object.assign(seedPlan(), {
+      ado: Object.assign({}, MAPPING, { organizationUrl: organizationUrl })
+    })));
+    assert.throws(() => createStore(file), /not a valid plan/, organizationUrl);
+    const store = createStore(tempFile());
+    assert.throws(() => store.setAdo({
+      ado: Object.assign({}, MAPPING, { organizationUrl: organizationUrl })
+    }), ValidationError, organizationUrl);
+    assert.equal(store.get().ado, undefined, organizationUrl);
+  });
 });
 
 /* --- the ranks ----------------------------------------------------------- */

@@ -82,13 +82,9 @@ test("a work-item link is read from every shape ADO writes it in", () => {
   const shapes = [
     "https://dev.azure.com/example/PACT/_workitems/edit/12345",
     "https://dev.azure.com/example/PACT/_workitems/edit/12345/",
-    "https://dev.azure.com/example/PACT/_workitems/edit/12345?comment=hello",
-    "https://dev.azure.com/example/PACT/_workitems/edit/12345#discussion",
     "https://example.visualstudio.com/PACT/_workitems/edit/12345",
     "https://example.visualstudio.com/DefaultCollection/PACT/_workitems/edit/12345",
-    // The older link shape keeps the id in the query string.
-    "https://example.visualstudio.com/PACT/_workitems?workitem=12345",
-    // A link pasted without its scheme is still a link.
+    // A link pasted without its scheme is still a link, stored as https.
     "dev.azure.com/example/PACT/_workitems/edit/12345"
   ];
   shapes.forEach((shape) => {
@@ -106,7 +102,15 @@ test("a paste that names no work item is refused with the shapes it could have b
     "https://dev.azure.com/example/PACT/_boards/board/t/PACT%20Team/Stories",
     "https://dev.azure.com/example/PACT/_queries/query/abc",
     "https://example.atlassian.net/browse/PACT-1",
-    "https://dev.azure.com/example/PACT/_workitems/edit/twelve"
+    "https://dev.azure.com/example/PACT/_workitems/edit/twelve",
+    "https://evil.example/example/PACT/_workitems/edit/12345",
+    "http://dev.azure.com/example/PACT/_workitems/edit/12345",
+    "https://user:pass@dev.azure.com/example/PACT/_workitems/edit/12345",
+    "https://dev.azure.com:8443/example/PACT/_workitems/edit/12345",
+    "https://dev.azure.com/example/PACT/_workitems/edit/12345?comment=hello",
+    "https://dev.azure.com/example/PACT/_workitems/edit/12345#discussion",
+    "https://example.visualstudio.com/PACT/_workitems?workitem=12345",
+    "https://dev.azure.com/example/PACT/evil/_workitems/edit/12345"
   ];
   refused.forEach((paste) => {
     const reading = readWorkItemId(paste);
@@ -120,6 +124,23 @@ test("a paste that names no work item is refused with the shapes it could have b
   // A host PACT does not read is refused as a host, not as prose.
   assert.match(readWorkItemId("https://example.atlassian.net/browse/PACT-1").refusal,
     /dev\.azure\.com.*visualstudio\.com/);
+});
+
+test("a work-item link is held to the same strict https-only allowlist", () => {
+  const refused = [
+    ["an attacker host", "https://evil.example/PACT/_workitems/edit/12345", /dev\.azure\.com/],
+    ["plaintext http", "http://dev.azure.com/example/PACT/_workitems/edit/12345", /https:\/\/ only/],
+    ["user info", "https://user@dev.azure.com/example/PACT/_workitems/edit/12345", /user name or password/],
+    ["a port", "https://dev.azure.com:8443/example/PACT/_workitems/edit/12345", /port/],
+    ["a query string", "https://dev.azure.com/example/PACT/_workitems/edit/12345?x=1", /query string or a fragment/],
+    ["a fragment", "https://dev.azure.com/example/PACT/_workitems/edit/12345#x", /query string or a fragment/],
+    ["an arbitrary path", "https://dev.azure.com/example/PACT/other/_workitems/edit/12345", /path after the project/]
+  ];
+  refused.forEach(([what, link, pattern]) => {
+    const reading = readWorkItemId(link);
+    assert.equal(reading.id, 0, what + " was read as a work item");
+    assert.match(reading.refusal, pattern, what);
+  });
 });
 
 /* --- the date fields, per type ------------------------------------------- */
