@@ -90,7 +90,9 @@ decides, and `Not saved` stays on screen in the signal colour until a later
 write lands.
 
 **Where the controls are.** The top bar, after the plan period, beside the
-wordmark. It is read-only.
+wordmark. It is read-only, and a polite live region, so a screen reader
+announces each change of state while a failing write keeps the refusal in its
+own alert.
 
 ## Panels and the settings drawer
 
@@ -135,11 +137,16 @@ shadow or veil.
 The [settings drawer](../GLOSSARY.md#settings-drawer), the centred operations
 panel and every [anchored panel](../GLOSSARY.md#anchored-panel) share the same
 modal layer: clicking outside the panel or pressing `Esc` closes it, the grid
-cannot be clicked while it is open, and focus returns to the trigger that opened
-it (where the Settings menu closed first, focus lands on the page as before).
-Opening a panel moves focus into it - the close control, or Help's search field -
-and the settings drawer slides and fades in from the right under the stylesheet's
-reduced-motion rule.
+cannot be clicked while it is open, and the dialog carries `aria-modal="true"`
+while the page behind it is inert and hidden from assistive technology. `Tab`
+and `Shift+Tab` stay inside the open panel, nested menus and popovers included,
+wrapping at its ends. Focus returns by stable identity to the control that
+opened the panel: a record editor returns to the redrawn block, row header or
+rail row after Save - even when the record moved to another row, Person or
+Project - and a panel opened from the Settings menu returns to the Settings
+button. Opening a panel moves focus into it - the close control, or Help's
+search field - and the settings drawer slides and fades in from the right under
+the stylesheet's reduced-motion rule.
 
 ## People
 
@@ -296,40 +303,50 @@ archived or an absence, they are drawn as separate rounded blocks at their own
 levels. A run of three or more joins each touching pair that shares its base
 boundary.
 
-There are two ways to make one. Dragging a Project from the rail onto a row
-creates five days at 100% from the day under the pointer, kept inside the
-period. Dragging a linked Project creates the Assignment already linked to that
-Project's linked work item, with the Project's name copied into the new
-Assignment's name and the shared baseline reused; dragging an unlinked Project
-creates an unlinked Assignment with an empty name. Dragging across an empty
-stretch of a row opens a New assignment panel
-anchored beside the drawn range, with those dates already set, where a Project, a
-Share, a name, tags and a note are chosen. The dates in that
-panel are read-only: the drawn range is the range, because drawing is how a
-range is set. Only live Projects are offered there; creating a Project stays a
-rail action.
+There are three ways to make one. The explicit `New assignment` button in the top
+bar opens a New assignment panel where the Person, Project, Start, End, Share, a
+name, tags and a note are chosen; the Person and Project lists offer live
+records, the dates must fall inside the Plan period with the start not after the
+end, and Create makes the Assignment and focuses its new block. Dragging a
+Project from the rail onto a row is a pointer shortcut that creates five days at
+100% from the day under the pointer, kept inside the period. Dragging a linked
+Project creates the Assignment already linked to that Project's linked work
+item, with the Project's name copied into the new Assignment's name and the
+shared baseline reused; dragging an unlinked Project creates an unlinked
+Assignment with an empty name. Dragging across an empty stretch of a row opens
+the same New assignment panel anchored beside the drawn range, with the Person
+and those dates already set; the dates stay editable there, so drawing is only a
+shortcut that prefills them. Only live Projects are offered there; creating a
+Project stays a rail action.
 
-Once drawn, an Assignment is changed by its body or its ends. The body moves it
-along time and onto another Person, keeping its length; the end handles change
-its dates or, dragged vertically, its Allocation. Each drag shows the value it
-would set, and Escape during a body drag puts the block back. The vertical drag
-moves by the plan's Step and snaps to the same values its Share stepper reaches,
-so the two can never store different numbers. The grid keeps every drag inside
-the Plan period, and a change that would leave it is refused with a message
-naming the period.
+Once drawn, an Assignment is changed by its body or its ends, or by the fields
+in its own panel. The body moves it along time and onto another Person, keeping
+its length; the end handles change its dates or, dragged vertically, its
+Allocation. Each drag shows the value it would set, and Escape during a body
+drag puts the block back. The vertical drag moves by the plan's Step and snaps
+to the same values its Share stepper reaches, so the two can never store
+different numbers. The grid keeps every drag inside the Plan period, and a
+change that would leave it is refused with a message naming the period. The
+panel's editable Person, Project, Start and End fields make the same moves,
+reschedules and reassignments without a drag, and its Share stepper changes the
+Allocation with the arrow keys, `Home` and `End`; both routes write the same
+record and are kept inside the period.
 
-Clicking a block opens its anchored panel beside it: Name, Share, tags and a
-note, plus Copy, Archive and Delete. The panel also carries one `ADO` row
+Clicking a block opens its anchored panel beside it: Person, Project, Start, End,
+Name, Share, tags and a note, plus Copy, Archive and Delete. Saving the panel
+writes the dates, Person, Project, Share, name, tags and note together, and the
+record's redrawn block gets focus back. The panel also carries one `ADO` row
 saying whether a work item is
 behind the Assignment - the item's id as a link to it, or `not linked` with a
 `Link...` control on a live unlinked Assignment - which is
 [Importing a work item](#importing-a-work-item)'s own row. Assignment tags
 are their own
 vocabulary, suggested from that Project's other Assignments. The Delete key
-deletes the Assignment under the pointer with no confirmation -
-[Undo](../GLOSSARY.md#undo) is the recovery - and `Ctrl+C` then `Ctrl+V` over a
-block copies it to the pointer's row at the same share, name, tags, note,
-length and thin link. If the source carries a [Link](../GLOSSARY.md#link), the
+deletes the focused Assignment - or the record under the pointer when no record
+has focus - with no confirmation, and [Undo](../GLOSSARY.md#undo) is the
+recovery. `Ctrl+C` then `Ctrl+V` on focused blocks copies the held Assignment to
+the focused block's row and start day, or to the pointer's row and day when no
+record has focus, at the same share, name, tags, note, length and thin link. If the source carries a [Link](../GLOSSARY.md#link), the
 paste keeps the same work item on the same Project and marks the new dates as
 decided rather than assumed, because the paste's dates are a person's choice.
 That copy lives in memory only; the system clipboard is never read or written,
@@ -396,20 +413,26 @@ date from the whole plan, so a Filter that hides an Assignment never changes
 what the row says; a day that is not a working day for that Person carries no
 load at all.
 
-**Where the controls are.** Drag a Project from the rail onto a row, or drag
-across empty row space, to create. Drag a block's body or ends to change it;
-click it, or focus it and press Enter, to open it. Copy, Archive and Delete sit
+**Where the controls are.** The `New assignment` button in the top bar opens the
+panel for a new Assignment; dragging a Project from the rail onto a row, or
+dragging across empty row space, creates one as a pointer shortcut. Drag a
+block's body or ends to change it, or click it, or focus it and press Enter, to
+open its panel and edit Person, Project, Start, End, Name, Share, tags and note
+with the keyboard. Copy, Archive and Delete sit
 at the foot of the Assignment dialog, in that order, with Copy in the ordinary
-style and Archive and Delete in the danger one. The `Delete` key needs only the
-pointer over a block, a row header or a rail row, and it deletes with no
-dialog: over a block that Assignment alone, over a row header the Person and
-over a rail row the Project - the same record `Ctrl+C` picks up, from the same
-lookup. A Person's or a Project's Assignments go with them in one write, the
-notice names the count, and [Undo](../GLOSSARY.md#undo) is one step back for all
-of it. `Ctrl+C` and `Ctrl+V` need only the pointer over a block; over a rail
-row, `Ctrl+C` copies that Project and `Ctrl+V` over the rail makes the copy, and
-over a row header, `Ctrl+C` copies that Person and `Ctrl+V` over the People
-column makes that one.
+style and Archive and Delete in the danger one. The `Delete` key acts on the
+focused record first - a block, a Person row header or a Projects rail row - or
+on the Assignment selection, and falls back to the pointer only when no record
+has focus. It deletes with no dialog: over a block that Assignment alone, over a
+row header the Person and over a rail row the Project - the same record
+`Ctrl+C` picks up, from the same lookup. A Person's or a Project's Assignments
+go with them in one write, the notice names the count, and
+[Undo](../GLOSSARY.md#undo) is one step back for all of it. `Ctrl+C` and `Ctrl+V`
+also act on the focused record first and fall back to the pointer; `Ctrl+V` on a
+focused block lands the held Assignment or group at that block's own start day
+and row. Over a rail row, `Ctrl+C` copies that Project and `Ctrl+V` over the
+rail makes the copy, and over a row header, `Ctrl+C` copies that Person and
+`Ctrl+V` over the People column makes that one.
 
 ## Selecting Assignments
 
@@ -434,14 +457,16 @@ selected blocks stay selected after release, and the row figures and
 over-allocation hatching update after the move. Dragging an unselected block
 clears the old selection and moves just that block as before.
 
-`Delete` over the grid with a selection removes every selected Assignment,
-archived ones included, immediately and with no dialog, in one write and one
-Undo step, and the toast names the count (`Deleted 3 Assignments`). The
-selection clears after it. `Ctrl+C` or `Cmd+C` over the grid with a selection
-holds the group with its relative day and Person-row offsets instead of the
-single block under the pointer and says `Copied 3 Assignments`; archived
-Assignments are skipped, since they are uncopyable. `Ctrl+V` or `Cmd+V` over a
-Person's row and day places the group anchored there, keeping relative dates
+`Delete` with an Assignment selection - or with focus on a selected block -
+removes every selected Assignment, archived ones included, immediately and with
+no dialog, in one write and one Undo step, and the toast names the count
+(`Deleted 3 Assignments`). The selection clears after it. `Ctrl+C` or `Cmd+C`
+with a selection, focused on a block or with no record focused, holds the group
+with its relative day and Person-row offsets instead of the single block under
+the pointer and says `Copied 3 Assignments`; archived Assignments are skipped,
+since they are uncopyable. `Ctrl+V` or `Cmd+V` on a focused block places the
+group anchored at that block's row and start day, and with no record focused it
+anchors at the pointer's Person row and day, keeping relative dates
 and rows, clamped as a whole inside the Plan period and visible rows, with the
 same Link and create rules as a single paste and no read or write of the system
 clipboard. A refused destination pastes nothing and keeps the copy; a
@@ -836,8 +861,12 @@ and offers to clear it. The Filter respects Show archived, and a Filter with a
 query changes the count the folded rail shows.
 
 **Where the controls are.** The field at the left of the top bar; the `in N
-areas` button beside it opens the three Look in switches; the `x` clears the
-field; `Esc` closes the open list first, then the scope popover, then the Filter.
+areas` button beside it opens the three Look in switches, announced with
+`aria-expanded`, `aria-controls` and the `Look in` group's own name. The `x`
+clears the field; `Esc` closes the open list first, then the Look in popover
+returning focus to its button, then the Filter. The popover also closes when
+focus leaves it or its button. The Filter draws a visible focus ring while its
+field has keyboard focus.
 
 ## Show archived
 
@@ -1175,7 +1204,9 @@ every FTE-day figure and every sprint figure is built from. They do not reduce a
 Person's Availability, and they are not absences.
 
 **Where the controls are.** `Settings` then `Holidays...`, whose detail counts
-the dates configured, opens the Holidays panel in the settings drawer.
+the dates configured, opens the Holidays panel in the settings drawer. Each
+date's `x` remove control is named for that holiday date and Location rather
+than being a bare multiplication sign.
 
 ## Tags, typed tags and colour by key
 
@@ -3215,7 +3246,8 @@ card and `Utilisation` - carries a quiet `Copy plot` control at the top-right of
 its card head. It is overlaid at the head's top-right without changing the
 head's height or moving the key, and stays hidden until the header area is
 hovered or keyboard focus enters it, with no layout shift, and remains a
-focusable native button named and tooltipped `Copy plot`. Clicking it copies the
+focusable native button named and tooltipped `Copy plot: <card name>`, so each
+plot's control has its own accessible name and no two read alike. Clicking it copies the
 plot as a 3x PNG on a fixed light paper, independent of the active palette
 scheme or theme: the image carries a title, a y-axis label, an x-axis label and
 the period subtitle derived from the current report state and plan period, the
@@ -3256,14 +3288,14 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Pointer over a Projects rail row, Person row header or Assignment block | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. With a selection and the pointer over the grid, copies the selected group with relative day and Person-row offsets instead of the single block under the pointer. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position on the board and stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
-| Pointer over the rail for a held Project, the People column for a held Person, or a Person's row for a held Assignment or held group | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the row and day under the pointer, or a held group anchored at that Person row and day with relative dates and rows kept and the new blocks selected. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Requires a pointer position and stands down while a text field or editable content has focus. A held kind pastes only on its own surface. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
-| Assignment block, Person row header or Projects rail row under the pointer | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. With a selection and the pointer over the grid, deletes every selected Assignment (archived ones included) in one write and clears the selection; the toast names the count. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Requires a pointer position and stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
+| Focused Assignment block, Person row header or Projects rail row, an Assignment selection, or else the pointer over one of them | `Ctrl+C` or `Cmd+C` | Copies that Project, Person or Assignment into PACT's own session clipboard. A focused record comes first, then an Assignment selection, then the record under the pointer; with a selection and focus on a block or no focused record, copies the selected group with relative day and Person-row offsets instead of the single block. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Stands down while a text field or editable content has focus. An archived Assignment is not copied, and the system clipboard is never read or written. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Focused Person row header, Projects rail row or Assignment block for a held record, otherwise the surface under the pointer | `Ctrl+V` or `Cmd+V` | Pastes the held record and uses up the copy: Project over the rail, Person in the People column, Assignment onto the focused block's row and start day or the pointer's row and day, or a held group anchored there with relative dates and rows kept and the new blocks selected. | Accepts Ctrl or Meta (Cmd); Alt and Shift are rejected. Stands down while a text field or editable content has focus. A held kind pastes only on its own surface; the pointer is only the fallback when no record has focus. Panels and drags are not checked; a report has no board surface, so the key does nothing there. |
+| Focused Assignment block, Person row header or Projects rail row, an Assignment selection, or else the pointer over one of them | `Delete` | Deletes the record with no dialog: that Assignment, Person or Project. A focused record comes first, then an Assignment selection, then the pointer; with a selection and focus on a block or no focused record, deletes every selected Assignment (archived ones included) in one write and clears the selection; the toast names the count. A Person or Project takes their Assignments in one write, and the toast names the cascade. | `Backspace` is not handled. Stands down while a text field or editable content has focus. Archived records delete too. Panels, drags and modifiers are not checked, and a report has no board surface, so nothing happens there. |
 | Plan page with no text field focused, no panel or Settings menu open and no drag in flight | `Ctrl+Z` | Undo through the same history path as the Undo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Also stands down in a report, when there is nothing to undo (the Undo button is disabled), and for an event a nearer control has already cancelled. Clears any Assignment selection. |
 | Same context as `Ctrl+Z` | `Ctrl+Y` | Redo through the same history path as the Redo button. | Ctrl only: Meta (Cmd), Alt and Shift are rejected. Same stand-downs as `Ctrl+Z`, including an empty redo history. Clears any Assignment selection. |
 | Anywhere on the plan with a held copy | `Escape` | Clears PACT's held Project, Person or Assignment copy and removes its row tint or paste ghost. With an Assignment selection, clears the selection first. | Document-level, not limited to a focused field. Stands down while a panel or the Settings menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
 | Anywhere on the plan with an Assignment selection | `Escape` | Clears the Assignment selection and hides the selection pill. | Document-level, not limited to a focused field. Stands down while a panel or the Settings menu is open, while a drag is in flight, and when a nearer control has already cancelled the key. |
-| Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus to the control that opened it where that trigger is still showing. | Panels opened from the Settings menu close with the menu already hidden, so focus lands on the page. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
+| Any open panel, including a record editor, the settings drawer and Help | `Escape` | Closes the panel and returns focus by stable identity to the control that opened it: the redrawn record's block, row header or rail row after a save, and the Settings button for a panel opened from the Settings menu. | The page behind an open panel is inert and hidden from assistive technology. An open nested list, picker, menu or inline field takes the first Escape; a second Escape closes the panel. |
 | Assignment body drag or an empty-row range draw | `Escape` | Cancels the drag: a moved block is put back, and a drawn range band is removed. | Only the Assignment body drag and the range draw bind Escape; edge drags and a rail-to-row drag do not. |
 | Assignment group drag | `Escape` | Cancels the group move without a write, putting every selected block back in place. | The selection stays; the blocks are not written until the pointer is released. |
 
@@ -3287,6 +3319,7 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Filter field with a highlighted suggestion | `Enter` | Applies the highlighted suggestion. | Choosing a prefix keeps the caret in the field and offers that field's own values. |
 | Filter field | `Escape` | Closes the suggestion list; else closes the Look in scope popover; else clears the Filter. | Checked in that order. |
 | Filter field with suggestions open | `Tab` | Closes the suggestion list. | Focus moves on natively. |
+| Look in scope button or one of its switches | `Escape` | Closes the Look in popover and returns focus to the Look in button. | The popover also closes when focus leaves it or its button. The button states `aria-expanded`, `aria-controls="filter-scopes"` names the popover, and the popover is a `Look in` group. |
 
 **Tag field and tag chips**
 
@@ -3339,6 +3372,9 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
+| Any open panel, including its nested menus and popovers | `Tab` or `Shift+Tab` | Moves through the panel's own focusable controls and wraps at its first and last stop. | Focus never escapes to the inert page behind the panel; the dialog carries `aria-modal="true"` and the background is `aria-hidden` and inert. |
+| Top bar `New assignment` button | `Enter` or `Space` | Opens the New assignment panel for a new Assignment. | Native button activation. The panel's Person and Project are selects, Start and End are date fields, and Create validates the dates against the Plan period. |
+| New assignment panel or Assignment panel | `Tab`, arrow keys and typing | Moves through and edits the Person and Project selects, Start and End dates, and Name, Share, tags and note. | The Share value is a `spinbutton` stepped by the arrow keys, `Home` and `End`; the date fields accept a typed `YYYY-MM-DD` date or the native picker. In an Assignment panel Save writes every edited field. |
 | Any panel form (Person, Project, Assignment, New assignment, Milestone, Sprints, Plan file, Azure DevOps settings or Import) | `Enter` in a single-line field | Submits the form's primary action, such as Save, Create, Open, Save mapping or Import. | Fields that handle Enter themselves keep it: the tag field, the ADO link field and the pickers. In a textarea, Enter inserts a newline. |
 | Settings menu: Plan period Start or End date field | `Enter` | Applies the start and end dates, same as Apply. | |
 | Settings menu: Percentage step number field | `Enter` | Applies the percentage step, same as Apply. | |
@@ -3351,6 +3387,7 @@ Each table below names the context a key acts in and the exact modifier the hand
 
 | Context | Keys | Action | Notes |
 | --- | --- | --- | --- |
-| Focused `Copy plot` button in a plot card head | `Enter` or `Space` | Copies that plot's PNG to the clipboard, or downloads it when image clipboard writing is unavailable or refused. | The button is a native button named and tooltipped `Copy plot`. Its icon is hidden until the card head is hovered or keyboard focus enters it, and it stays in the tab order while hidden. |
+| Focused `Copy plot` button in a plot card head | `Enter` or `Space` | Copies that plot's PNG to the clipboard, or downloads it when image clipboard writing is unavailable or refused. | The button is a native button named and tooltipped `Copy plot: <card name>`, unique to that plot. Its icon is hidden until the card head is hovered or keyboard focus enters it, and it stays in the tab order while hidden. |
+| Focused report tag chip in a tag chooser | `Enter` or `Space` | Toggles that tag, key or `All` chip on or off. | The chip is a native button with `aria-pressed`; the save redraws the chooser and focus returns to the matching chip by stable identity. |
 | Focused `Utilisation` chart, or a focused `By project` or `By tag` Area chart | `ArrowLeft`, `ArrowRight` | Moves the ruler one bucket earlier or later, staying on the chart's buckets. | The chart is a focusable group (`tabindex="0"`); focusing it shows the first bucket's readout, and the readout is hidden when focus leaves. On `Utilisation` the readout states the bucket's allocated and capacity FTE-days, share and free or over FTE-days, and a no-capacity bucket says `no capacity`. If no bucket has been read yet, the first arrow still starts at the first bucket. Modifiers are not checked. |
 | Same focused report charts | `Home`, `End` | Moves the ruler to the first or last bucket. | |

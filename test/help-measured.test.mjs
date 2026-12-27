@@ -198,7 +198,8 @@ test("Help opens from Settings, searches, follows links and returns focus on Esc
     assert.deepEqual(switched.current, ["Feature reference"]);
 
     // Escape closes Help. The menu that opened it was already hidden, so focus
-    // lands on the page rather than on a hidden menu row.
+    // goes back to the Settings button that owns the menu rather than to a
+    // hidden menu row.
     await browser.evaluate(`(function () {
       var search = document.querySelector('.help__search');
       search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -214,7 +215,7 @@ test("Help opens from Settings, searches, follows links and returns focus on Esc
       };
     })()`);
     assert.equal(closed.optionsHidden, true);
-    assert.equal(closed.active, "body", "focus did not return to the page after closing Help");
+    assert.equal(closed.active, "options-btn", "focus did not return to the Settings button after closing Help");
   } finally {
     await browser.kill();
   }

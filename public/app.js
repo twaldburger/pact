@@ -22,6 +22,7 @@ import {
   archivedPersonRefusal,
   assignmentsHiddenRefusal,
   dropRefusal,
+  outsideRangeRefusal,
   rangeSettingRefusal,
   clampShare,
   stepShare,
@@ -1131,7 +1132,7 @@ function blockFor(entry) {
   b.setAttribute("role", "button");
   b.setAttribute("tabindex", "0");
   b.setAttribute("data-assignment", a.id);
-  b.setAttribute("aria-selected", selectedIds.has(a.id) ? "true" : "false");
+  b.setAttribute("aria-pressed", selectedIds.has(a.id) ? "true" : "false");
   // The full label on hover, whatever the grid can show: a block too narrow or
   // too short for its own label still names what its label names and its share
   // under the pointer, with the Assignment's note on a second line when it has
@@ -2274,28 +2275,81 @@ function onClipboardPointerLeave() {
   clearPastePreview();
 }
 
+// The record the keyboard is focused on, if any: an Assignment block, a Person
+// row header or a Projects rail row. Copy, paste and Delete resolve this before
+// the pointer, so they work without a mouse; the pointer is only the fallback
+// when no record has focus.
+function focusedRecord() {
+  var node = document.activeElement;
+  if (!node || node === document.body || isReport) return null;
+  var block = node.closest ? node.closest("[data-assignment]") : null;
+  if (block) {
+    return { surface: GRID, kind: ASSIGNMENT, id: block.getAttribute("data-assignment"), node: block };
+  }
+  var head = node.closest ? node.closest(".rowhead[data-person]") : null;
+  if (head) {
+    return { surface: PEOPLE, kind: PERSON, id: head.getAttribute("data-person"), node: head };
+  }
+  var item = node.closest ? node.closest(".stack__item[data-project]") : null;
+  if (item) {
+    return { surface: RAIL, kind: PROJECT, id: item.getAttribute("data-project"), node: item };
+  }
+  return null;
+}
+
+function focusedPoint(focus) {
+  var r = focus.node.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
 function onClipboardKey(e) {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
   var key = e.key ? e.key.toLowerCase() : "";
   if (key !== "c" && key !== "v") return;
-  if (isTextEditing() || !clipboardPointer) return;
-  var x = clipboardPointer.x, y = clipboardPointer.y;
+  if (isTextEditing()) return;
+  var focus = focusedRecord();
 
   if (key === "c") {
+    if (focus && focus.surface === GRID && selectedIds.size > 0) {
+      e.preventDefault();
+      if (copySelectionGroup()) {
+        updatePastePreview();
+        showToast(groupCopyNotice(clipboard && clipboard.items ? clipboard.items.length : 0));
+      }
+      return;
+    }
+    if (!focus && !isReport && selectedIds.size > 0) {
+      e.preventDefault();
+      if (copySelectionGroup()) {
+        updatePastePreview();
+        showToast(groupCopyNotice(clipboard && clipboard.items ? clipboard.items.length : 0));
+      }
+      return;
+    }
     // Only the rail's rows pick a Project up and only a row header picks a
     // Person up. A block in the grid carries nothing: it names a Project the
     // reader is hovering, and copying that Project from there would copy
     // something nobody pointed at.
+    var x, y;
+    if (focus) {
+      var point = focusedPoint(focus);
+      x = point.x;
+      y = point.y;
+    } else if (clipboardPointer) {
+      x = clipboardPointer.x;
+      y = clipboardPointer.y;
+    } else {
+      return;
+    }
+    if (focus && focus.kind === ASSIGNMENT) {
+      if (copyAssignmentAt(x, y)) {
+        e.preventDefault();
+        updatePastePreview();
+      }
+      return;
+    }
     var pick = pickupAt(x, y);
     if (!pick) {
-      if (selectedIds.size > 0 && clipboardSurfaceAt(x, y) === GRID) {
-        e.preventDefault();
-        if (copySelectionGroup()) {
-          updatePastePreview();
-          showToast(groupCopyNotice(clipboard && clipboard.items ? clipboard.items.length : 0));
-        }
-        return;
-      }
       if (copyAssignmentAt(x, y)) {
         e.preventDefault();
         updatePastePreview();
@@ -2314,6 +2368,35 @@ function onClipboardKey(e) {
     return;
   }
 
+  if (focus) {
+    var focusIntent = pasteIntent(clipboard, focus.surface);
+    if (focusIntent === PROJECT) {
+      e.preventDefault();
+      pasteProject();
+      return;
+    }
+    if (focusIntent === PERSON) {
+      e.preventDefault();
+      pastePerson();
+      return;
+    }
+    if (focus.kind === ASSIGNMENT) {
+      var held = assignmentById[focus.id];
+      var spot = focusedPoint(focus);
+      var targetRow = rowInfoAt(spot.x, spot.y);
+      var gridIntent = pasteIntent(clipboard, GRID);
+      if (!held || !targetRow) return;
+      if (gridIntent !== ASSIGNMENT && gridIntent !== ASSIGNMENT_GROUP) return;
+      e.preventDefault();
+      clearPastePreview();
+      if (gridIntent === ASSIGNMENT_GROUP) pasteSelectionGroup(targetRow, held.startIdx);
+      else pasteAssignment(targetRow, held.startIdx);
+    }
+    return;
+  }
+
+  if (!clipboardPointer) return;
+  var x = clipboardPointer.x, y = clipboardPointer.y;
   var intent = pasteIntent(clipboard, clipboardSurfaceAt(x, y));
   if (!intent) return;
   if (intent === PROJECT) {
@@ -2334,20 +2417,42 @@ function onClipboardKey(e) {
   else pasteAssignment(row, indexFromClientX(x));
 }
 
-// The Delete key deletes the record under the pointer, with no dialog: the
-// Assignment whose block it is on, else the Person of the row header or the
-// Project of the rail row - the record Ctrl+C picks up, from the same lookup.
-// Destroying a Person or a Project takes every Assignment of theirs in the same
-// write, so the notice names the cascade the store itself counted, and Undo
-// steps the whole removal back. A text field keeps the key for itself, so
-// editing is untouched, and a pointer that is not on a record leaves it alone.
+// The Delete key deletes the record target, with no dialog: the focused block,
+// row header or rail row first, else the Assignment selection, else the record
+// under the pointer - the same lookup Ctrl+C picks up. Destroying a Person or a
+// Project takes every Assignment of theirs in the same write, so the notice
+// names the cascade the store itself counted, and Undo steps the whole removal
+// back. A text field keeps the key for itself, so editing is untouched.
 function onDeleteKey(e) {
-  if (e.key !== "Delete" || isTextEditing() || !clipboardPointer) return;
-  var x = clipboardPointer.x, y = clipboardPointer.y;
-  if (selectedIds.size > 0 && clipboardSurfaceAt(x, y) === GRID) {
+  if (e.key !== "Delete" || isTextEditing()) return;
+  var focus = focusedRecord();
+  var x, y, surface;
+  if (focus) {
+    var point = focusedPoint(focus);
+    x = point.x;
+    y = point.y;
+    surface = focus.surface;
+  } else if (!isReport && selectedIds.size > 0) {
     e.preventDefault();
     closePanel(false);
     destroySelection();
+    return;
+  } else {
+    if (!clipboardPointer) return;
+    x = clipboardPointer.x;
+    y = clipboardPointer.y;
+    surface = clipboardSurfaceAt(x, y);
+  }
+  if (selectedIds.size > 0 && surface === GRID) {
+    e.preventDefault();
+    closePanel(false);
+    destroySelection();
+    return;
+  }
+  if (focus && focus.kind === ASSIGNMENT) {
+    e.preventDefault();
+    closePanel(false);
+    destroyAssignment(focus.id);
     return;
   }
   var node = document.elementFromPoint(x, y);
@@ -2370,6 +2475,7 @@ function onDeleteKey(e) {
     if (!result) return;
     showToast(deletionNotice(pick.kind, name, result.assignments));
   });
+  return;
 }
 
 /* --- interaction: drag an assignment's edges ----------------------------- */
@@ -3174,7 +3280,7 @@ function applySelectionVisuals() {
     var node = nodes[i];
     var on = selectedIds.has(node.getAttribute("data-assignment"));
     node.classList.toggle("is-multi-selected", on);
-    node.setAttribute("aria-selected", on ? "true" : "false");
+    node.setAttribute("aria-pressed", on ? "true" : "false");
   }
   updateSelectionSurface();
 }
@@ -3229,6 +3335,8 @@ function onSelectionEscape(e) {
 
 var panel = null;
 var panelTrigger = null;
+var panelReturn = null;
+var panelInert = [];
 var selectedBlock = null;
 
 function select(block) {
@@ -3237,17 +3345,144 @@ function select(block) {
   if (block) block.classList.add("is-selected");
 }
 
+// Whether a node is actually shown and focusable: used by focus restoration and
+// by the panel focus trap, so both agree on what can take focus.
+function isFocusableVisible(node) {
+  if (!node || !node.isConnected || node.disabled) return false;
+  if (node.closest && node.closest("[hidden]")) return false;
+  var cs = window.getComputedStyle(node);
+  if (cs.display === "none" || cs.visibility === "hidden") return false;
+  return node.getClientRects().length > 0;
+}
+
+// The stable identity of the control a panel returns focus to: a record's own
+// id when the trigger is a block, row header or rail row, otherwise the
+// control's id. A Settings menu item closes with the menu, so the identity it
+// leaves is the Settings button that opened the menu.
+function panelReturnIdentity(trigger) {
+  if (!trigger || trigger.nodeType !== 1) return null;
+  if (optionsMenu && optionsMenu.contains(trigger)) return { id: "options-btn" };
+  var focusable = trigger.matches &&
+    trigger.matches("button, a[href], input, select, textarea, [tabindex]");
+  if (!focusable) return null;
+  if (trigger.hasAttribute("data-assignment")) {
+    return { assignment: trigger.getAttribute("data-assignment") };
+  }
+  if (trigger.hasAttribute("data-person")) {
+    return { person: trigger.getAttribute("data-person") };
+  }
+  if (trigger.hasAttribute("data-project")) {
+    return { project: trigger.getAttribute("data-project") };
+  }
+  if (trigger.id) return { id: trigger.id };
+  return null;
+}
+
+function panelReturnElement(identity) {
+  if (!identity) return null;
+  if (identity.assignment) {
+    return tl.querySelector('[data-assignment="' + identity.assignment + '"]');
+  }
+  if (identity.person) {
+    return tl.querySelector('.rowhead[data-person="' + identity.person + '"]');
+  }
+  if (identity.project) {
+    var rows = document.querySelectorAll(".stack__item[data-project]");
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute("data-project") === identity.project) return rows[i];
+    }
+    return null;
+  }
+  if (identity.id) return document.getElementById(identity.id);
+  return null;
+}
+
+function restorePanelFocus(identity) {
+  var target = panelReturnElement(identity);
+  if (target && isFocusableVisible(target)) { target.focus(); return true; }
+  return false;
+}
+
+// While a panel is open the page behind it is inert and hidden from assistive
+// technology, so only the dialog can be reached by keyboard or screen reader.
+function setPanelBackgroundInert(on) {
+  if (on) {
+    panelInert = [];
+    Array.prototype.forEach.call(document.body.children, function (child) {
+      if (child === panelLayer) return;
+      if (child.tagName === "SCRIPT" || child.tagName === "NOSCRIPT") return;
+      panelInert.push({
+        node: child,
+        inert: !!child.inert,
+        ariaHidden: child.getAttribute("aria-hidden")
+      });
+      child.inert = true;
+      child.setAttribute("aria-hidden", "true");
+    });
+    return;
+  }
+  panelInert.forEach(function (entry) {
+    entry.node.inert = entry.inert;
+    if (entry.ariaHidden === null) entry.node.removeAttribute("aria-hidden");
+    else entry.node.setAttribute("aria-hidden", entry.ariaHidden);
+  });
+  panelInert = [];
+}
+
+// Every focus stop inside the open dialog, nested menus and popovers included:
+// the whole panel layer is the trap's scope, not only the panel element, because
+// the operations panel's row menu is a sibling of the panel inside the layer.
+function panelFocusStops() {
+  var nodes = panelLayer.querySelectorAll(
+    'a[href], button, input, select, textarea, [tabindex]');
+  var stops = [];
+  for (var i = 0; i < nodes.length; i++) {
+    var node = nodes[i];
+    if (node.getAttribute("tabindex") === "-1") continue;
+    if (node.type === "hidden") continue;
+    if (!isFocusableVisible(node)) continue;
+    stops.push(node);
+  }
+  return stops;
+}
+
+function onPanelTabKey(e) {
+  if (!panel || e.key !== "Tab" || e.defaultPrevented) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  var stops = panelFocusStops();
+  if (!stops.length) { e.preventDefault(); return; }
+  var first = stops[0], last = stops[stops.length - 1];
+  var active = document.activeElement;
+  if (!active || !panelLayer.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 function closePanel(restoreFocus) {
   if (!panel) return;
+  var returnTo = panelReturn;
+  var trigger = panelTrigger;
   panelLayer.hidden = true;
   panelLayer.innerHTML = "";
   adoRowMenuCloser = null;
   panel = null;
   select(null);
-  if (restoreFocus && panelTrigger && document.contains(panelTrigger)) {
-    panelTrigger.focus();
-  }
+  setPanelBackgroundInert(false);
+  panelReturn = null;
   panelTrigger = null;
+  if (!restoreFocus) return;
+  if (!restorePanelFocus(returnTo) && trigger && isFocusableVisible(trigger)) {
+    trigger.focus();
+  }
 }
 
 /*
@@ -3286,12 +3521,15 @@ function panelPlacement(node) {
 function openPanel(node, trigger, rect) {
   closePanel(false);
   panelTrigger = trigger || null;
+  panelReturn = panelReturnIdentity(trigger);
   panelLayer.hidden = false;
   panelLayer.appendChild(node);
   panel = node;
+  node.setAttribute("aria-modal", "true");
   var placement = panelPlacement(node);
   node.classList.toggle("panel--drawer", placement === "drawer");
   node.classList.toggle("panel--centred", placement === "centre");
+  setPanelBackgroundInert(true);
   var close = node.querySelector(".panel__close");
   if (close) close.focus();
 
@@ -3306,6 +3544,8 @@ function openPanel(node, trigger, rect) {
     node.style.top = top + "px";
   }
 }
+
+var panelShellSeq = 0;
 
 function panelShell(title, sub) {
   var node = el("div", "panel");
@@ -3323,8 +3563,10 @@ function panelShell(title, sub) {
   node.appendChild(h);
   if (sub) {
     var s = el("p", "panel__sub");
+    s.id = "panel-sub-" + (++panelShellSeq);
     s.textContent = sub;
     node.appendChild(s);
+    node.setAttribute("aria-describedby", s.id);
   }
   return node;
 }
@@ -3342,16 +3584,56 @@ function field(term, valueNode) {
 }
 
 // A form row: the label that names the control and the control itself, laid out
-// by the stylesheet's label column. A row whose label explains itself carries
-// its explanation as the native title - the delay a block's title has, and
-// nothing added to the panel.
+// by the stylesheet's label column. The label is programmatic - aria-labelledby
+// on the control - and a row whose label explains itself adds that explanation
+// as aria-describedby, while keeping the native title for hover.
+var formRowSeq = 0;
+
+function fieldTargets(control) {
+  if (!control || control.nodeType !== 1) return [];
+  var tag = control.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return [control];
+  var role = control.getAttribute("role");
+  if (role === "spinbutton" || role === "combobox") return [control];
+  var found = control.querySelector(
+    "input:not([type='hidden']):not([type='checkbox']):not([type='radio']), " +
+    "select, textarea, [role='spinbutton'], [role='combobox']");
+  return found ? [found] : [];
+}
+
 function formRow(label, control, tip) {
   var row = el("div", "form__row");
+  var seq = ++formRowSeq;
+  var labelId = "form-label-" + seq;
   var span = el("span");
+  span.id = labelId;
   span.textContent = label;
   if (tip) span.setAttribute("title", tip);
   row.appendChild(span);
   row.appendChild(control);
+  var descId = null;
+  if (tip) {
+    var desc = el("span", "sr-only");
+    desc.id = "form-desc-" + seq;
+    desc.textContent = tip;
+    row.appendChild(desc);
+    descId = desc.id;
+  }
+  var targets = fieldTargets(control);
+  if (targets.length) {
+    targets.forEach(function (target) {
+      target.setAttribute("aria-labelledby", labelId);
+      if (descId) {
+        var existing = target.getAttribute("aria-describedby");
+        target.setAttribute("aria-describedby", existing ? existing + " " + descId : descId);
+      }
+    });
+  } else if (control && control.nodeType === 1 && control.querySelector &&
+      control.querySelector("button, a, input, select, textarea, [tabindex]")) {
+    if (!control.getAttribute("role")) control.setAttribute("role", "group");
+    control.setAttribute("aria-labelledby", labelId);
+    if (descId) control.setAttribute("aria-describedby", descId);
+  }
   return row;
 }
 
@@ -3444,9 +3726,16 @@ function submitPanel(node, error, request, done) {
   error.clear();
   var control = node.querySelector("[data-save]");
   if (control) control.disabled = true;
-  return request().then(refresh).then(function (result) {
-    closePanel(true);
-    if (done) done(result);
+  // The refresh redraws the grid and closes the panel before this promise
+  // settles, so the stable identity is kept here and focus is put back on the
+  // redrawn record or control once the write has landed.
+  var returnTo = panelReturn;
+  return request().then(function (result) {
+    return refresh().then(function () {
+      if (panel === node) closePanel(true);
+      else restorePanelFocus(returnTo);
+      if (done) done(result);
+    });
   }).catch(function (err) {
     if (control) control.disabled = false;
     error.set(err && err.message ? err.message : "Could not save the change.");
@@ -4584,15 +4873,50 @@ function openAssignmentPanel(a, trigger) {
   // Project - no colour, no tags of its own, no share.
   var nameInput = input(a.raw.name);
   form.appendChild(formRow("Name", nameInput));
+
+  // The Person and Project the block belongs to, and the dates it covers, are
+  // editable here as well as by dragging: the panel is the keyboard's route to
+  // moving, rescheduling and reassigning an Assignment. The current record's
+  // Person and Project are offered even when archived so an existing block is
+  // never silently moved off them.
+  var personSelect = document.createElement("select");
+  data.people.forEach(function (person) {
+    if (person.archived && person.id !== a.person.id) return;
+    var option = document.createElement("option");
+    option.value = person.id;
+    option.textContent = person.name + (person.archived ? " (archived)" : "");
+    personSelect.appendChild(option);
+  });
+  personSelect.value = a.person.id;
+  form.appendChild(formRow("Person", personSelect));
+
+  var projectSelect = document.createElement("select");
+  data.projects.forEach(function (project) {
+    if (project.archived && project.id !== a.project.id) return;
+    var option = document.createElement("option");
+    option.value = project.id;
+    option.textContent = project.name + (project.archived ? " (archived)" : "");
+    projectSelect.appendChild(option);
+  });
+  projectSelect.value = a.project.id;
+  form.appendChild(formRow("Project", projectSelect));
+
+  var startInput = dateField(a.raw.start, "Start");
+  form.appendChild(formRow("Start", startInput));
+  var endInput = dateField(a.raw.end, "End");
+  form.appendChild(formRow("End", endInput));
+
   // The Share stepper and a vertical edge drag reach the same number; it opens
   // on the Assignment's current share, so the two cannot disagree.
   var share = shareControl(a.share);
   form.appendChild(formRow("Share", share.node));
-  // Assignment tags are offered from that Project's other Assignments only.
+  // Assignment tags are offered from that Project's other Assignments only,
+  // following the Project chosen above.
   var tags = tagEditor(a.raw.tags, function () {
-    return suggestAssignmentTags(data.assignments, a.project.id, a.id);
+    return suggestAssignmentTags(data.assignments, projectSelect.value, a.id);
   });
   form.appendChild(formRow("Tags", tags.node));
+  projectSelect.addEventListener("change", function () { tags.refresh(); });
   var noteInput = input(a.raw.note);
   form.appendChild(formRow("Note", noteInput));
   // The ADO row is on every Assignment's panel: a linked one reads the work
@@ -4662,8 +4986,36 @@ function openAssignmentPanel(a, trigger) {
   }
   foot.appendChild(el("span", "panel__spacer"));
   var save = saveButton("Save", function () {
+    var startValue = startInput.value;
+    var endValue = endInput.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startValue) || !/^\d{4}-\d{2}-\d{2}$/.test(endValue)) {
+      error.set("An assignment needs a start date and an end date.");
+      (startValue ? endInput : startInput).focus();
+      return;
+    }
+    if (startValue > endValue) {
+      error.set("The start date must not be after the end date.");
+      startInput.focus();
+      return;
+    }
+    var refusal = outsideRangeRefusal(startValue, endValue, data.range);
+    if (refusal) { error.set(refusal); startInput.focus(); return; }
+    if (!personSelect.value) {
+      error.set("Choose a person for this assignment.");
+      personSelect.focus();
+      return;
+    }
+    if (!projectSelect.value) {
+      error.set("Choose a project for this assignment.");
+      projectSelect.focus();
+      return;
+    }
     submitPanel(node, error, function () {
       return api("PATCH", "/api/assignments/" + encodeURIComponent(a.id), {
+        projectId: projectSelect.value,
+        personId: personSelect.value,
+        start: startValue,
+        end: endValue,
         name: nameInput.value,
         share: share.value(),
         tags: tags.tags(),
@@ -4684,19 +5036,38 @@ function openAssignmentPanel(a, trigger) {
 // set by drawing, never typed - the Share stepper opens on 100%, and the Project
 // is required, because an Assignment cannot exist without one.
 function openNewAssignmentPanel(person, range, rect, trigger) {
-  var start = addDays(rangeStart, range.start);
-  var end = addDays(rangeStart, range.end);
-  var node = panelShell("New assignment", person.name);
-
-  var fields = el("dl", "fields");
-  fields.appendChild(field("Dates", fmtRange(start, end)));
-  node.appendChild(fields);
+  var start = range ? addDays(rangeStart, range.start) : null;
+  var end = range ? addDays(rangeStart, range.end) : null;
+  if (!start || !end) {
+    var today = data.today ? udate(data.today) : rangeStart;
+    if (dayDiff(rangeStart, today) < 0 || dayDiff(rangeEnd, today) < 0) today = rangeStart;
+    start = today;
+    end = addDays(start, DROP_DAYS - 1);
+    if (end > rangeEnd) end = rangeEnd;
+  }
+  var node = panelShell("New assignment", person ? person.name : "Choose the Person, Project, dates and Share.");
 
   var form = el("form", "form");
   var nameInput = input("");
   form.appendChild(formRow("Name", nameInput));
+
+  // The person the work belongs to: a drawn range starts on that row's Person,
+  // while the explicit New assignment action asks for one.
+  var personSelect = document.createElement("select");
+  var choosePerson = document.createElement("option");
+  choosePerson.value = "";
+  choosePerson.textContent = "Choose a person";
+  personSelect.appendChild(choosePerson);
+  data.people.filter(function (p) { return !p.archived; }).forEach(function (p) {
+    var option = document.createElement("option");
+    option.value = p.id;
+    option.textContent = p.name;
+    personSelect.appendChild(option);
+  });
+  if (person) personSelect.value = person.id;
+  form.appendChild(formRow("Person", personSelect));
+
   var projectSelect = document.createElement("select");
-  projectSelect.setAttribute("aria-label", "Project");
   var choose = document.createElement("option");
   choose.value = "";
   choose.textContent = "Choose a project";
@@ -4709,6 +5080,13 @@ function openNewAssignmentPanel(person, range, rect, trigger) {
     projectSelect.appendChild(option);
   });
   form.appendChild(formRow("Project", projectSelect));
+
+  // The dates are editable: a drawn range prefills them, and typing another
+  // start or end reschedules the new Assignment without a drag.
+  var startInput = dateField(iso(start), "Start");
+  form.appendChild(formRow("Start", startInput));
+  var endInput = dateField(iso(end), "End");
+  form.appendChild(formRow("End", endInput));
 
   // Creating an Assignment starts at the whole range; the stepper walks to every
   // other share, exactly as an edge drag would set it.
@@ -4732,17 +5110,38 @@ function openNewAssignmentPanel(person, range, rect, trigger) {
   foot.appendChild(button("btn-ghost", "Cancel", function () { closePanel(true); }));
   foot.appendChild(el("span", "panel__spacer"));
   var create = saveButton("Create", function () {
-    if (!projectSelect.value) {
+    var personId = personSelect.value;
+    if (!personId) {
+      error.set("Choose a person for this assignment.");
+      personSelect.focus();
+      return;
+    }
+    var projectId = projectSelect.value;
+    if (!projectId) {
       error.set("Choose a project for this assignment.");
       projectSelect.focus();
       return;
     }
+    var startValue = startInput.value;
+    var endValue = endInput.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startValue) || !/^\d{4}-\d{2}-\d{2}$/.test(endValue)) {
+      error.set("An assignment needs a start date and an end date.");
+      (startValue ? endInput : startInput).focus();
+      return;
+    }
+    if (startValue > endValue) {
+      error.set("The start date must not be after the end date.");
+      startInput.focus();
+      return;
+    }
+    var refusal = outsideRangeRefusal(startValue, endValue, data.range);
+    if (refusal) { error.set(refusal); startInput.focus(); return; }
     submitPanel(node, error, function () {
       return api("POST", "/api/assignments", {
-        projectId: projectSelect.value,
-        personId: person.id,
-        start: iso(start),
-        end: iso(end),
+        projectId: projectId,
+        personId: personId,
+        start: startValue,
+        end: endValue,
         share: share.value(),
         name: nameInput.value,
         tags: tags.tags(),
@@ -4758,7 +5157,8 @@ function openNewAssignmentPanel(person, range, rect, trigger) {
   form.addEventListener("submit", function (e) { e.preventDefault(); create.click(); });
 
   openPanel(node, trigger, rect);
-  projectSelect.focus();
+  if (personSelect.value) projectSelect.focus();
+  else personSelect.focus();
 }
 
 /* --- Sprints panel ------------------------------------------------------- */
@@ -5029,10 +5429,15 @@ function openHolidaysPanel(trigger) {
         });
         row.appendChild(kind);
 
-        row.appendChild(button("holiday__remove", "\u00d7", function () {
+        var removeDate = button("holiday__remove", "\u00d7", function () {
           group.dates.splice(di, 1);
           renderList();
-        }));
+        });
+        var dateName = entry.date || "date " + (di + 1);
+        removeDate.setAttribute("aria-label", "Remove holiday date " + dateName +
+          (group.location ? " for " + group.location : ""));
+        removeDate.setAttribute("title", "Remove holiday date");
+        row.appendChild(removeDate);
         dates.appendChild(row);
       });
       card.appendChild(dates);
@@ -6030,6 +6435,7 @@ function reportTagChip(tag, slot, choice) {
     chip.setAttribute("data-state", choice.state);
     chip.setAttribute("aria-pressed", choice.state === "on" ? "true" : "false");
     if (choice.name) chip.setAttribute("aria-label", choice.name);
+    if (choice.focusKey) chip.setAttribute("data-report-tag-chip", choice.focusKey);
     chip.addEventListener("click", choice.onClick);
   }
   if (coloured) {
@@ -7267,7 +7673,10 @@ function reportTagSplit(levels, scope) {
   // panel's refusal reads under its form.
   var error = errorLine(head);
 
-  function save(next) {
+  var splitKey = (scope || "shared") + "|" + levels.join(",");
+  function chipKey(rowName, tag) { return splitKey + "|" + rowName + "|" + tag; }
+
+  function save(next, focusKey) {
     // The next tick is read against what this one leaves, not against the plan
     // the screen was drawn from, so two ticks landing inside one save cannot
     // drop the first one's tag.
@@ -7292,6 +7701,18 @@ function reportTagSplit(levels, scope) {
     }
     api("PATCH", "/api/plan", patch)
       .then(function () { return refresh({ keepPanel: true }); })
+      .then(function () {
+        // The chip that was pressed is redrawn by the refresh, so focus is put
+        // back on its replacement by stable identity rather than lost.
+        if (!focusKey) return;
+        var chips = tl.querySelectorAll("[data-report-tag-chip]");
+        for (var i = 0; i < chips.length; i++) {
+          if (chips[i].getAttribute("data-report-tag-chip") === focusKey) {
+            chips[i].focus();
+            break;
+          }
+        }
+      })
       .catch(function (err) {
         error.set(err && err.message ? err.message : "Could not save the tags.");
       });
@@ -7300,11 +7721,13 @@ function reportTagSplit(levels, scope) {
   // Both rows are the chooser's chip, given a state and a press. A key
   // carries no colour of its own - the colours belong to its tags - so it shows
   // no swatch at all.
-  function choice(tag, slot, on, name, onPress) {
+  function choice(tag, slot, on, name, onPress, rowName) {
+    var key = chipKey(rowName, tag);
     return reportTagChip(tag, slot, {
       state: on,
       name: name,
-      onClick: function () { save(onPress()); }
+      focusKey: key,
+      onClick: function () { save(onPress(), key); }
     });
   }
 
@@ -7316,8 +7739,9 @@ function reportTagSplit(levels, scope) {
   // ticked row reads unpressed, and its All clears that row rather than leaving
   // it half off. The state is read off the stored off list, never stored twice.
   function allChip(rowEl, tags, name) {
+    var rowName = rowEl.classList.contains("report-tags--" + "keys") ? "keys" : "tags";
     rowEl.appendChild(choice("All", null, tagKeyState(tags, selected).all ? "on" : "off",
-      name, function () { return tagToggled(selected, tags); }));
+      name, function () { return tagToggled(selected, tags); }, rowName));
   }
 
   // A row is its name and its chips on one line, so naming the rows costs the
@@ -7343,7 +7767,7 @@ function reportTagSplit(levels, scope) {
       var state = tagKeyState(group.tags, selected);
       keysRow.appendChild(choice(group.key, null, state.all ? "on" : "off",
         "Select or clear all " + group.key + " tags",
-        function () { return tagToggled(selected, group.tags); }));
+        function () { return tagToggled(selected, group.tags); }, "keys"));
     });
   }
 
@@ -7354,7 +7778,7 @@ function reportTagSplit(levels, scope) {
     offered.forEach(function (tag) {
       var slot = Object.prototype.hasOwnProperty.call(tagSlotMap, tag) ? tagSlotMap[tag] : null;
       tagsRow.appendChild(choice(tag, slot, selected.indexOf(tag) !== -1 ? "on" : "off",
-        null, function () { return tagToggled(selected, [tag]); }));
+        null, function () { return tagToggled(selected, [tag]); }, "tags"));
     });
   }
 
@@ -7381,19 +7805,21 @@ function reportTagCardHead(block, copySpec) {
   head.appendChild(key);
   if (typeof copySpec === "function") {
     head.classList.add("report-card__head--copy");
-    head.appendChild(reportPlotCopyButton(copySpec));
+    head.appendChild(reportPlotCopyButton(copySpec, block.label));
   }
   return head;
 }
 
 // The quiet copy control at a plot card head's top-right: hidden until the
 // head area is hovered or keyboard focus enters it, but always a focusable
-// native button with the accessible name and tooltip `Copy plot`.
-function reportPlotCopyButton(buildSpec) {
+// native button. Its accessible name and tooltip include the card's own title,
+// so every plot's button has a unique name.
+function reportPlotCopyButton(buildSpec, plotName) {
   var btn = el("button", "report-plot-copy");
   btn.type = "button";
-  btn.title = "Copy plot";
-  btn.setAttribute("aria-label", "Copy plot");
+  var name = "Copy plot: " + (plotName || "plot");
+  btn.title = name;
+  btn.setAttribute("aria-label", name);
   var icon = svgNode("svg", {
     viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
     "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round",
@@ -8420,6 +8846,7 @@ function render(opts) {
   // is the plus, so the accessible name carries the meaning.
   var addPerson = el("button", "add");
   addPerson.type = "button";
+  addPerson.id = "add-person";
   addPerson.setAttribute("aria-label", "Add person");
   addPerson.setAttribute("title", "Add person");
   addPerson.textContent = "+";
@@ -8480,6 +8907,12 @@ function bindChrome() {
       openProjectPanel(null, e.currentTarget);
     });
   }
+  var newAssignmentBtn = document.getElementById("new-assignment");
+  if (newAssignmentBtn) {
+    newAssignmentBtn.addEventListener("click", function (e) {
+      openNewAssignmentPanel(null, null, null, e.currentTarget);
+    });
+  }
   // The Today control returns the owner to now: it brings today back into the
   // middle of the view and puts the Marker back on today. When the set period
   // excludes today it is inert, and updateTodayControl announces that.
@@ -8522,6 +8955,9 @@ function bindChrome() {
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && panel) closePanel(true);
   });
+  // Tab and Shift+Tab stay inside an open panel, nested menus and popovers
+  // included, rather than moving into the inert page behind it.
+  document.addEventListener("keydown", onPanelTabKey);
   // Copy and paste what the pointer is over: a Project from a rail row, a
   // Person from a row header, an Assignment from a block. They stand down inside
   // text fields, so the browser's own keys are untouched there.
@@ -8539,8 +8975,9 @@ function bindChrome() {
   // A sideways scroll moves the grid's visible left edge, and with it which
   // paper labels the sticky column would cover, so the labels are re-decided
   // as the timeline scrolls.
+  // A panel is modal over an inert grid, so a grid scroll never moves a panel
+  // under the pointer; only the labels and the Minimap window follow it.
   scroller.addEventListener("scroll", function () {
-    if (panel) closePanel(false);
     queueBlockLabels();
     updateMinimapWindow();
   });
@@ -8761,6 +9198,29 @@ function initFilter() {
   filterClear.addEventListener("click", function () { clearFilter(); });
   filterScopeBtn.addEventListener("click", function () {
     openScopes(filterScopesEl.hidden);
+  });
+  filterScopeBtn.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || filterScopesEl.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openScopes(false);
+    filterScopeBtn.focus();
+  });
+  filterScopesEl.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || filterScopesEl.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openScopes(false);
+    filterScopeBtn.focus();
+  });
+  // Focus leaving the Look in popover and its trigger closes it, so Tab never
+  // walks away from a list left floating over the page.
+  filterEl.addEventListener("focusout", function () {
+    window.setTimeout(function () {
+      if (filterScopesEl.hidden) return;
+      if (filterEl.contains(document.activeElement)) return;
+      openScopes(false);
+    }, 0);
   });
   scopeSwitches().forEach(function (btn) {
     btn.addEventListener("click", function () {

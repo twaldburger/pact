@@ -197,6 +197,18 @@ h1, h2, h3, p { margin: 0; }
   border-radius: var(--radius);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Topbar -------------------------------------------------------------------- */
 
 .topbar {
@@ -599,7 +611,13 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .filter__input::placeholder { color: var(--ink-soft); }
-.filter__input:focus-visible { outline: none; }
+/* The Filter's focus ring: inset on the field so the whole control keeps its
+   frame and the ring never spills into the bar's half-height clip. */
+.filter__input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
 
 .filter__clear {
   appearance: none;

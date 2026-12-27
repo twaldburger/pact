@@ -328,10 +328,8 @@ async function click(browser, selector) {
 }
 
 
-// Boot sets the initial scroller position on the next animation frame; the
-// panel's own scroll listener closes the panel when the grid scrolls, so wait
-// for that frame before opening the operations panel or a slow run can close
-// it out from under the test.
+// Boot sets the initial scroller position on the next animation frame; wait
+// for that frame so the grid is laid out where the test will measure it.
 async function settleInitialScroll(browser) {
   await browser.evaluate("new Promise(function (resolve) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { resolve(true); }, 50); }); }); })");
 }
@@ -756,7 +754,7 @@ test("findings open their Project ancestors, sit once per work item, and each ro
     assert.deepEqual(childrenOnly.workItemIds, [43]);
     // That run found work item 43 gone: its flat row surfaces the result and the
     // gone flag, and its Project ancestor opened.
-    await until(browser, "document.querySelectorAll('#ado-link-list .ado__links-node--assignment').length >= 1 && document.querySelectorAll('.ado__links-badge').length >= 2",
+    await until(browser, "[].slice.call(document.querySelectorAll('#ado-link-list .ado__links-node--assignment .ado__links-workitem')).some(function (n) { return n.textContent.indexOf('43') >= 0; }) && document.querySelectorAll('.ado__links-badge').length >= 2",
       "the gone finding never expanded its ancestor Project");
     const afterChildSync = await browser.evaluate(MEASURE);
     assert.equal(afterChildSync.expanded, "true");

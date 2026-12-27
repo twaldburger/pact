@@ -221,8 +221,8 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
     assert.equal(initial.buttons, 3, "one copy control per By tag Area key card");
     initial.perCard.forEach((card) => {
       assert.equal(card.headContains, true, card.key + " copy button is not in the card head");
-      assert.equal(card.label, "Copy plot", card.key + " accessible name");
-      assert.equal(card.title, "Copy plot", card.key + " native tooltip");
+      assert.equal(card.label, "Copy plot: " + card.key, card.key + " accessible name");
+      assert.equal(card.title, "Copy plot: " + card.key, card.key + " native tooltip");
       assert.equal(card.svg, true, card.key + " copy icon is missing");
       assert.equal(card.opacity, "0", card.key + " copy icon is visible before hover or focus");
       assert.equal(card.pointerEvents, "none", card.key + " hidden copy icon catches the pointer");
@@ -332,8 +332,8 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
     })()`);
     assert.equal(projectCopy.cards, 1);
     assert.equal(projectCopy.buttons, 1, "the By project Area card has no copy control");
-    assert.equal(projectCopy.label, "Copy plot");
-    assert.equal(projectCopy.title, "Copy plot");
+    assert.equal(projectCopy.label, "Copy plot: Projects");
+    assert.equal(projectCopy.title, "Copy plot: Projects");
     assert.equal(projectCopy.opacity, "0");
 
     await clickNav(browser, "Utilisation");
@@ -352,8 +352,8 @@ test("plot card copy controls stay hidden until hovered or focused, and only plo
     })()`);
     assert.equal(utilisationCopy.cards, 1);
     assert.equal(utilisationCopy.buttons, 1, "the Utilisation card has no copy control");
-    assert.equal(utilisationCopy.label, "Copy plot");
-    assert.equal(utilisationCopy.title, "Copy plot");
+    assert.equal(utilisationCopy.label, "Copy plot: Capacity vs allocation");
+    assert.equal(utilisationCopy.title, "Copy plot: Capacity vs allocation");
     assert.equal(utilisationCopy.opacity, "0");
 
     /* --- Table reports never carry a copy control ------------------------- */

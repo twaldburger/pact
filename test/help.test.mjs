@@ -788,7 +788,8 @@ test("the panel still closes on Escape and gives focus back to the glyph", () =>
   // The switch adds a pair of buttons inside the panel and nothing to the
   // layer's own key handling, so the existing close and focus return hold.
   assert.match(APP, /if \(e\.key === "Escape" && panel\) closePanel\(true\);/);
-  assert.match(APP, /function closePanel\(restoreFocus\)[\s\S]{0,400}panelTrigger\.focus\(\);/);
+  assert.match(APP, /function closePanel\(restoreFocus\)[\s\S]{0,600}restorePanelFocus\(returnTo\)/);
+  assert.match(APP, /function panelReturnIdentity\(trigger\)[\s\S]{0,300}optionsMenu\.contains\(trigger\)\) return \{ id: "options-btn" \};/);
   // A switch is a real button, so the keyboard reaches and presses it.
   assert.match(helpPanel(), /var button = el\("button", "help__switch-btn"\);\n\s+button\.type = "button";/);
 });
