@@ -435,7 +435,8 @@ person add takes these as well
 
 project add takes these as well
   --colour <slot>      the Project's colour slot, 0 to 9; without it the app takes
-                       the least-used slot, and the preview names the one it
+                       the least-used slot among every Project on the plan,
+                       archived ones included, and the preview names the one it
                        expects to be taken
 
 person edit and project edit take these as well
@@ -594,7 +595,8 @@ Creating a Person or a Project
 
   --apply sends the create body through the app's own POST /api/people or
   POST /api/projects, so the server mints the id - and, for a Project with no
-  --colour, takes its least-used colour slot. The tool then reads the plan back
+  --colour, takes its least-used colour slot among every Project on the plan,
+  archived ones included. The tool then reads the plan back
   and confirms the record the app holds has the values it asked for; a creation
   the plan does not show exits non-zero and says it did not land.
 
@@ -663,7 +665,9 @@ Rescheduling or resizing an Assignment
   Assignment holds them; a write that did not land exits non-zero.
 
   A Person may hold several Assignments of one Project. More than one match is
-  an error naming the candidates, never a guess.
+  an error naming the candidates, never a guess. As with assignment add, the
+  resulting dates must fall inside the plan's period, and a move outside it is
+  refused before anything is shown or written.
 
   The app must be the one holding this plan file: the tool reads the app's
   /api/plan-file and refuses rather than change a different plan. Where the app

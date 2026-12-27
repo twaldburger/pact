@@ -65,7 +65,7 @@ A date configured against a Location and marked as a full day or a half day off,
 _Avoid_: public holiday, bank holiday, vacation, leave, absence
 
 **Absence**:
-A Project marked as an absence, so every Assignment under it takes time away from the Person rather than adding work to them: its days are not working days, and the time comes off the Capacity the Person offers on the days it covers instead of counting towards what they are allocated. Because it is a Project, it is tracked like any other work - a date range, a share, tags - so holiday, sick leave and rotation can be its Project tags rather than a Project each.
+A Project marked as an absence, so every Assignment under it takes time away from the Person rather than adding work to them: its days are not working days, and the time comes off the Capacity the Person offers on the days it covers instead of counting towards what they are allocated. Because it is a Project, it is tracked like any other work - a date range, a share, tags - so holiday, sick leave and rotation can be its Project tags rather than a Project each. An archived Absence Project or Assignment follows Show archived: left out of the absence arithmetic by default and included when Show archived is on.
 _Avoid_: holiday, leave, time off, vacation, non-working day
 
 **Working day**:
@@ -247,7 +247,7 @@ To permanently destroy a Person, a Project or an Assignment; deleting a Person o
 _Avoid_: remove, purge, destroy, hide
 
 **Undo**:
-To step the plan back one change at a time, and Redo to step forward again, from two controls in the top bar. Every change is one step - a move, a reassign or a resize, a panel save, a create, an archive, a delete, a restore, a Plan period change or a Step change - because each is one write, and a delete it reverses brings the record and its Assignments back. Its history is the last 100 changes, held in the running server's memory: it survives a page reload and is lost when the server restarts. Nothing about it is written to disk.
+To step the plan back one change at a time, and Redo to step forward again, from two controls in the top bar. Every change is one step - a move, a reassign or a resize, a panel save, a create, an archive, a delete, a restore, a Plan period change or a Step change - because each is one write, and a delete it reverses brings the record and its Assignments back. Its history is the last 100 changes, held in the running server's memory: it survives a page reload and is lost when the server restarts, except that a reload which finds the plan file changed on disk adopts that file and clears Undo and Redo with a notice. Nothing about it is written to disk.
 _Avoid_: revert, roll back, history, snapshot
 
 **Filter**:

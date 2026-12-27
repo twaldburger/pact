@@ -552,6 +552,36 @@ test("a creation the app accepts but does not hold is not reported as done", asy
   assert.doesNotMatch(result.stdout, /Applied through/);
 });
 
+test("a move outside the plan period is refused before anything is previewed or written", async () => {
+  const started = await app(fixture());
+  const before = started.bytes();
+
+  const beyond = await move(started.planPath, ["--to", "2027-01-08"]);
+  assert.equal(beyond.status, 1);
+  assert.match(beyond.stderr, /must fall inside the plan's period, 2026-11-01 to 2026-12-31 inclusive/);
+  assert.equal(beyond.stdout, "");
+
+  const crossing = await move(started.planPath, ["--from", "2026-10-30", "--to", "2026-11-13"]);
+  assert.equal(crossing.status, 1);
+  assert.match(crossing.stderr, /must fall inside the plan's period, 2026-11-01 to 2026-12-31 inclusive/);
+
+  assert.deepEqual(started.bytes(), before);
+});
+
+test("the move preview reports an existing partial overflow accurately", async () => {
+  const plan = fixture();
+  plan.range = { start: "2026-11-01", end: "2026-11-20" };
+  plan.assignments = plan.assignments.map((entry) =>
+    (entry.id === "a-atlas-anna" ? Object.assign({}, entry, { start: "2026-10-28", end: "2026-11-06" }) : entry));
+  const started = await app(plan);
+  const result = await move(started.planPath,
+    ["--from", "2026-11-02", "--to", "2026-11-13", "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const data = JSON.parse(result.stdout);
+  assert.equal(data.before.outsidePlan, true, "the old span reaches before the plan period");
+  assert.equal(data.after.outsidePlan, false, "the new span fits inside the plan period");
+});
+
 test("a request that changes nothing, or a date it could not write, is refused", async () => {
   const started = await app(fixture());
   const before = started.bytes();
@@ -842,6 +872,22 @@ test("--apply creates exactly one Project in the colour slot the preview named",
   // plan as well as in the file.
   const plan = await json(started.base, "/api/plan");
   assert.equal(plan.body.assignments.filter((entry) => entry.projectId === created.id).length, 0);
+});
+
+test("the project add colour preview counts archived Projects as the server does", async () => {
+  const plan = fixture();
+  plan.projects.push({ id: "old", name: "Old Work", colour: 1, tags: [], notes: "", archived: true });
+  const started = await app(plan);
+  // Live Projects sit in slots 0, 3 and 4; the archived Project claims slot 1,
+  // so the least-used slot among every Project is 2.
+  const preview = await projectCreate(started.planPath, ["--tag", "api:Northwind"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Northwind, colour slot 2 \(the least used\)/);
+  const applied = await projectCreate(started.planPath, ["--tag", "api:Northwind", "--apply"],
+    { PACT_URL: started.base });
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.equal(started.file().projects.find((project) => project.name === "Northwind").colour, 2,
+    "the preview matched the slot the server chose");
 });
 
 test("a colour named is the colour taken, and the preview says it was named", async () => {

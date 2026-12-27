@@ -2561,7 +2561,7 @@ function beginGroupDrag(a, block, e) {
     entries.forEach(function (entry) {
       var targetPerson = gridPeople[entry.rowIndex + rowDelta];
       if (!targetPerson) { refusal = "The selection would leave the visible rows."; return; }
-      if (targetPerson.archived && rowDelta !== 0) {
+      if (targetPerson.archived) {
         refusal = archivedPersonRefusal(targetPerson.name);
         return;
       }
@@ -2924,6 +2924,7 @@ function refresh(opts) {
     var previousStart = rangeStart;
     data = plan;
     render(opts);
+    if (plan.notice) showToast(plan.notice);
     // When the range has gained days to the left, hold the owner's view in
     // place rather than letting the restored scroll slip a whole month back.
     if (previousStart) {
@@ -12267,6 +12268,7 @@ function boot() {
     initPalette();
     initSelectionSurface();
     render();
+    if (plan.notice) showToast(plan.notice);
     initZoom();
     bindChrome();
     initFilter();

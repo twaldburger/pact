@@ -27,7 +27,10 @@ The plan is one JSON file holding the [Plan period](../GLOSSARY.md#plan-period),
 the People, the Projects, the [Assignments](../GLOSSARY.md#assignment), the
 Milestones, the holidays, the sprint cadence, the tag colours and the report's
 tag split. The server reads that file at start-up and writes it after every
-change; a page reload re-reads it, so the screen is never ahead of the disk.
+change; a page load re-reads the disk when the file's fingerprint shows somebody
+else changed it, adopts that plan, and clears Undo and Redo with a notice,
+while a reload of an unchanged file keeps the server's history. So the screen is
+never ahead of the disk.
 
 The default file is `data/default.pact.json`. On a fresh checkout it is created
 from a seeded plan - three people and four projects, with one of the people
@@ -198,7 +201,9 @@ its work is read: Absence.
 A colour is one of ten slots in the active palette, never a free colour, so
 switching palette recolours every Project without changing which Project it is.
 A new Project takes the least-used slot, which is the one least likely to sit
-beside a Project of the same colour.
+beside a Project of the same colour. The server's automatic choice counts every
+Project on the plan, archived ones included, so an archived Project still claims
+its colour slot.
 
 The rail's row for a Project ends in its whole-plan
 [FTE-days](../GLOSSARY.md#fte-day), rounded to whole days, read across all of
@@ -464,7 +469,10 @@ be Project tags on one absence Project rather than a Project each.
 
 Its days are not working days for that Person, so the time comes off the
 [Capacity](../GLOSSARY.md#capacity) they offer over those days rather than
-counting towards what they are allocated. In the grid an absence is drawn
+counting towards what they are allocated. An archived Absence Project or
+Assignment follows Show archived like any other archived record: left out of
+the absence arithmetic by default, and included when Show archived is on. In the
+grid an absence is drawn
 hatched at the bottom of the row in the calendar's own grey - the same grey
 the weekend band and a full-day holiday fill use - whatever the Project's
 colour or a colour-by-key choice says, with its label in the deep ink; it
@@ -856,9 +864,11 @@ undoing a group move, bulk Delete or group paste restores or removes the whole
 group in one step.
 
 The history is the running server's memory: the last 100 changes. It survives a
-page reload because the server does, and it is gone when the server restarts,
-because nothing about it is written to disk. Both buttons grey out when there is
-nothing to step to.
+page reload because the server does, unless the plan file changed on disk since
+PACT last read it - a reload then adopts the changed file and clears Undo and
+Redo with a notice - and it is gone when the server restarts, because nothing
+about it is written to disk. Both buttons grey out when there is nothing to step
+to.
 
 **Where the controls are.** The two curved-arrow buttons in the top bar, after
 the grid-spacing pair. `Ctrl+Z` steps back and `Ctrl+Y` steps forward through

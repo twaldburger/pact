@@ -130,7 +130,7 @@ function apiBoundaryRefusal(req) {
   return null;
 }
 
-function planForClient(store, includeArchived) {
+function planForClient(store, includeArchived, notice) {
   const plan = store.get();
   // Archived records stay in the file. By default the interface only ever sees
   // the live plan, so an archived Person or Project takes its Assignments off
@@ -142,6 +142,9 @@ function planForClient(store, includeArchived) {
   return {
     today: todayISO(),
     range: plan.range,
+    // Set only when this load adopted a plan file changed on disk, so the page
+    // can say that Undo and Redo were cleared rather than losing them silently.
+    notice: notice || "",
     // The step is the interface's rule; an absent one reads as the default 10.
     step: normalizeStep(plan.step),
     // The plan's Currency, passed through as the rule reads it: USD when the
@@ -392,7 +395,12 @@ export function createServer(store, options) {
           return readBody(req).then((body) => sendJSON(res, 200, writeView(configPath, body)));
         }
         if (pathname === "/api/plan") {
-          if (req.method === "GET") return sendJSON(res, 200, planForClient(store, includeArchived));
+          if (req.method === "GET") {
+            // A page load re-reads the disk when someone else changed it; an
+            // ordinary reload of an unchanged file keeps the server's history.
+            const reload = store.reloadIfChanged();
+            return sendJSON(res, 200, planForClient(store, includeArchived, reload.notice));
+          }
           // The plan's settings: the period, set with both ends together, the
           // percentage step, and the sprint cadence with its adjustments. Each
           // is its own write and its own body.
