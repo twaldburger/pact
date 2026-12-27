@@ -34,6 +34,12 @@ from a seeded plan - three people and four projects, with one of the people
 over-committed - so the first screen is not empty. That seed is convenience
 data, not part of anyone's real plan.
 
+Every plan file carries a top-level `schemaVersion`, currently `1`. A plan
+written before the field existed loads as version 1 and gains the field on its
+next save. A plan whose `schemaVersion` is newer than this PACT supports, or is
+not a whole number of at least 1, is refused with a clear message and left
+untouched rather than read as the wrong shape or overwritten.
+
 The active file is chosen in the [Plan file](../GLOSSARY.md#plan-file)
 panel. A path is stored absolute with `~` expanded; there are no relative paths.
 Opening a file that is not there is refused plainly and leaves the running plan

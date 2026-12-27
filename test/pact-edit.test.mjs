@@ -43,6 +43,7 @@ const scratchDir = scratch("pact-edit");
 // switch are both hand-checkable.
 function fixture() {
   return {
+    schemaVersion: 1,
     range: { start: "2026-11-01", end: "2026-12-31" },
     step: 10,
     cadence: { start: "2026-11-02", length: 14, namePrefix: "Sprint ", nameNumber: 1 },

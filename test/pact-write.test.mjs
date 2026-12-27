@@ -43,6 +43,7 @@ const scratchDir = scratch("pact-write");
 // Atlas to the 20th is 14 FTE-days. Hand-checkable, so the diff's figures are.
 function fixture() {
   return {
+    schemaVersion: 1,
     range: { start: "2026-11-01", end: "2026-12-31" },
     step: 10,
     cadence: { start: "2026-11-02", length: 14, namePrefix: "Sprint ", nameNumber: 1 },
