@@ -26,9 +26,7 @@ import { SKIP, launch, openApp } from "../test-support/browser.mjs";
 const tempDir = scratch("filter-width-browser");
 
 const servers = [];
-const browsers = [];
 after(() => Promise.all(servers.map((s) => new Promise((done) => s.close(done)))));
-after(() => Promise.all(browsers.map((kill) => kill())));
 
 async function startApp() {
   const dir = tempDir();
@@ -105,51 +103,54 @@ for (const [width, height] of [[1280, 720], [1366, 768]]) {
   test("the Filter holds the long typed term at " + at, { skip: SKIP }, async () => {
     const base = await startApp();
     const browser = await launch(path.join(tempDir(), "profile"));
-    browsers.push(browser.kill);
-    await openApp(browser, base, width, height, ".filter__input", "/");
+    try {
+      await openApp(browser, base, width, height, ".filter__input", "/");
 
-    const seen = await browser.evaluate(MEASURE);
-    assert.ok(seen, at + ": the Filter was not measured");
+      const seen = await browser.evaluate(MEASURE);
+      assert.ok(seen, at + ": the Filter was not measured");
 
-    // The sample fits the editable text area, with a small margin over it, and
-    // the input itself does not scroll to show it.
-    assert.ok(seen.textW > 200, at + ": the sample measured " + seen.textW + "px of text");
-    assert.ok(seen.contentW >= seen.textW + SLACK,
-      at + ": the sample needs " + seen.textW.toFixed(2) + "px and the field offers " +
-      seen.contentW.toFixed(2) + "px, not " + SLACK + "px more");
-    assert.ok(seen.typed.scrollWidth <= seen.typed.clientWidth + 0.5,
-      at + ": typing the sample scrolls the input (" + seen.typed.scrollWidth + "px of content in " +
-      seen.typed.clientWidth + "px)");
-    // It is not over-widened past what the term needs: no more than a term's
-    // worth (~60px) of slack beyond the sample.
-    assert.ok(seen.contentW - seen.textW <= 60,
-      at + ": the field offers " + (seen.contentW - seen.textW).toFixed(2) + "px of slack for a " +
-      seen.textW.toFixed(2) + "px sample");
+      // The sample fits the editable text area, with a small margin over it, and
+      // the input itself does not scroll to show it.
+      assert.ok(seen.textW > 200, at + ": the sample measured " + seen.textW + "px of text");
+      assert.ok(seen.contentW >= seen.textW + SLACK,
+        at + ": the sample needs " + seen.textW.toFixed(2) + "px and the field offers " +
+        seen.contentW.toFixed(2) + "px, not " + SLACK + "px more");
+      assert.ok(seen.typed.scrollWidth <= seen.typed.clientWidth + 0.5,
+        at + ": typing the sample scrolls the input (" + seen.typed.scrollWidth + "px of content in " +
+        seen.typed.clientWidth + "px)");
+      // It is not over-widened past what the term needs: no more than a term's
+      // worth (~60px) of slack beyond the sample.
+      assert.ok(seen.contentW - seen.textW <= 60,
+        at + ": the field offers " + (seen.contentW - seen.textW).toFixed(2) + "px of slack for a " +
+        seen.textW.toFixed(2) + "px sample");
 
-    // The clear and Look in controls stay inside the same control, aligned to
-    // its height, and the Look in summary is not cut.
-    for (const [name, part] of [["clear", seen.clear], ["scope", seen.scope]]) {
-      assert.ok(part.top >= seen.filter.top - 0.5 && part.bottom <= seen.filter.bottom + 0.5,
-        at + ": the " + name + " control is outside the Filter's height");
-      assert.ok(part.left >= seen.filter.left - 0.5 && part.right <= seen.filter.right + 0.5,
-        at + ": the " + name + " control is outside the Filter's width");
+      // The clear and Look in controls stay inside the same control, aligned to
+      // its height, and the Look in summary is not cut.
+      for (const [name, part] of [["clear", seen.clear], ["scope", seen.scope]]) {
+        assert.ok(part.top >= seen.filter.top - 0.5 && part.bottom <= seen.filter.bottom + 0.5,
+          at + ": the " + name + " control is outside the Filter's height");
+        assert.ok(part.left >= seen.filter.left - 0.5 && part.right <= seen.filter.right + 0.5,
+          at + ": the " + name + " control is outside the Filter's width");
+      }
+      assert.equal(seen.scope.text, "in 3 areas", at + ": the scope no longer reads its default summary");
+      assert.equal(seen.scope.clipped, false, at + ": the scope summary is cut inside the wider Filter");
+
+      // One row: every instrument shares the bar's vertical centre and the bar
+      // keeps its own height rather than growing to wrap a second line.
+      assert.ok(Math.abs(seen.bar.height - 48) <= 0.5, at + ": the bar is " + seen.bar.height + "px tall, not 48px");
+      const centres = seen.controls.map((c) => (c.top + c.bottom) / 2);
+      const spread = Math.max(...centres) - Math.min(...centres);
+      assert.ok(spread <= 0.5, at + ": the bar's controls do not share one row (centres spread " + spread + "px)");
+
+      // The page itself does not scroll sideways: a bar wider than the window
+      // stays inside the bar's own overflow-x scroller.
+      assert.ok(seen.page.docScrollWidth <= seen.page.innerWidth,
+        at + ": the document is " + seen.page.docScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
+      assert.ok(seen.page.bodyScrollWidth <= seen.page.innerWidth,
+        at + ": the body is " + seen.page.bodyScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
+      assert.equal(seen.bar.overflowX, "auto", at + ": the bar has no scroller of its own for an over-wide row");
+    } finally {
+      await browser.kill();
     }
-    assert.equal(seen.scope.text, "in 3 areas", at + ": the scope no longer reads its default summary");
-    assert.equal(seen.scope.clipped, false, at + ": the scope summary is cut inside the wider Filter");
-
-    // One row: every instrument shares the bar's vertical centre and the bar
-    // keeps its own height rather than growing to wrap a second line.
-    assert.ok(Math.abs(seen.bar.height - 48) <= 0.5, at + ": the bar is " + seen.bar.height + "px tall, not 48px");
-    const centres = seen.controls.map((c) => (c.top + c.bottom) / 2);
-    const spread = Math.max(...centres) - Math.min(...centres);
-    assert.ok(spread <= 0.5, at + ": the bar's controls do not share one row (centres spread " + spread + "px)");
-
-    // The page itself does not scroll sideways: a bar wider than the window
-    // stays inside the bar's own overflow-x scroller.
-    assert.ok(seen.page.docScrollWidth <= seen.page.innerWidth,
-      at + ": the document is " + seen.page.docScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
-    assert.ok(seen.page.bodyScrollWidth <= seen.page.innerWidth,
-      at + ": the body is " + seen.page.bodyScrollWidth + "px wide in a " + seen.page.innerWidth + "px window");
-    assert.equal(seen.bar.overflowX, "auto", at + ": the bar has no scroller of its own for an over-wide row");
   });
 }

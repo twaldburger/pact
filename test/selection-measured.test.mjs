@@ -9,7 +9,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createStore, todayISO } from "../lib/plan.mjs";
+import { createStore } from "../lib/plan.mjs";
 import { createServer } from "../server.mjs";
 import { scratch } from "../test-support/scratch.mjs";
 import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
@@ -20,11 +20,17 @@ const browsers = [];
 after(() => Promise.all(servers.map((s) => new Promise((done) => s.close(done)))));
 after(() => Promise.all(browsers.map((kill) => kill())));
 
-function day(offset) {
-  return new Date(Date.parse(todayISO() + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
-}
-
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// The fixture is anchored to a fixed Monday so its dates and the Marker's
+// reading day never land on a weekend, whatever day the suite runs. The period
+// starts five days earlier, so the anchor day sits at index 5.
+const ANCHOR = "2026-01-05";
+const MARKER_DAY = 5;
+
+function day(offset) {
+  return new Date(Date.parse(ANCHOR + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
+}
 
 function rangeLabel(startOffset, endOffset) {
   const a = new Date(day(startOffset) + "T00:00:00Z");
@@ -281,6 +287,22 @@ const HELPERS = `(function () {
 
 async function installHelpers(browser) {
   await browser.evaluate(HELPERS);
+  await pinMarker(browser);
+}
+
+// Put the Marker on the fixture's fixed weekday, and keep the whole fixture in
+// view so a click on a day coordinate lands on the drawn grid.
+async function pinMarker(browser) {
+  const at = await browser.evaluate(`(function () {
+    var x = window.__pactTest.gridX(${MARKER_DAY}) + window.__pactTest.dayWidth() / 2;
+    var axis = document.querySelector('.tl__axis');
+    var r = axis.getBoundingClientRect();
+    axis.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: r.top + r.height / 2 }));
+    var scroller = document.getElementById('scroller');
+    if (scroller) scroller.scrollLeft = 0;
+    return document.querySelector('.marker').getAttribute('aria-valuenow');
+  })()`);
+  assert.equal(at, String(MARKER_DAY), "the Marker did not land on the fixture's weekday");
 }
 
 async function selection(browser) {

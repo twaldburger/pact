@@ -14,10 +14,15 @@ import path from "node:path";
 // under a directory named test as a test file of its own.
 export function scratch(label) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pact-" + label + "-"));
+  const remove = () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // A browser just killed can hold its profile directory for a moment, and a
   // throwing cleanup hook skips every after-hook registered behind it - which
   // leaves a test file's servers listening and the suite waiting forever.
-  after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  after(remove);
+  // The file's own after hooks are registered behind this one and run after
+  // it, so a browser or server they close can recreate files under the root.
+  // The exit sweep runs once those hooks have finished, whatever their order.
+  process.once("exit", remove);
   return function () {
     return fs.mkdtempSync(path.join(root, "case-"));
   };
