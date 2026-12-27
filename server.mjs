@@ -684,10 +684,18 @@ export function main() {
   if (resolved.notice) console.log("PACT: " + resolved.notice);
   let store;
   try {
-    store = createStore(resolved.path);
+    // Only the built-in default file is seeded on a fresh checkout. A path
+    // chosen by config or PACT_DATA must already exist: creating a new plan
+    // there silently would hide a wrong path behind a brand-new empty-looking plan.
+    store = createStore(resolved.path, { seed: resolved.source === "default" });
   } catch (err) {
     if (err instanceof PlanFileError || err instanceof ValidationError) {
       process.stderr.write("PACT: the plan file could not be opened: " + err.message + "\n");
+      if (resolved.source === "env") {
+        process.stderr.write("  PACT_DATA names the plan file, and it could not be opened.\n");
+      } else if (resolved.source === "config") {
+        process.stderr.write("  data/config.json names the plan file, and it could not be opened.\n");
+      }
       process.stderr.write("  Fix the plan file, or set PACT_DATA to another plan file.\n");
       process.exitCode = 1;
       return { server: null, store: null };

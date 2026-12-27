@@ -35,7 +35,9 @@ never ahead of the disk.
 The default file is `data/default.pact.json`. On a fresh checkout it is created
 from a seeded plan - three people and four projects, with one of the people
 over-committed - so the first screen is not empty. That seed is convenience
-data, not part of anyone's real plan.
+data, not part of anyone's real plan. Only that built-in default path is
+seeded: a plan path named by `data/config.json` or `PACT_DATA` that does not
+exist is refused plainly rather than created behind the owner's back.
 
 Every plan file carries a top-level `schemaVersion`, currently `1`. A plan
 written before the field existed loads as version 1 and gains the field on its
@@ -47,18 +49,24 @@ The active file is chosen in the [Plan file](../GLOSSARY.md#plan-file)
 panel. A path is stored absolute with `~` expanded; there are no relative paths.
 Opening a file that is not there is refused plainly and leaves the running plan
 loaded; the panel then offers to create it instead, under the `.pact.json`
-suffix. Creating one gives a
+suffix. A symlink is resolved to its target, and writes go through to the target
+while the symlink itself stays in place. A read-only or unreadable file is
+refused plainly, and refusals state the reason without echoing the absolute path
+or quoting the file's contents. Creating one gives a
 plan with a default period and nothing else in it. `PACT_DATA` in the
 environment wins over the panel and fixes the file for that run, in which case
 the panel says so and its field is disabled.
 
 Writes are atomic: the new plan is written to a temporary file beside the old
-one and renamed over it, so an interrupted save cannot truncate the plan. A
-write is refused when the file changed underneath the app since it last read it,
-which is what stops two windows from silently overwriting each other. The app
-writes only the active plan file and its own settings file, and keeps no
-backups of its own: the saved settings live in `data/config.json` beside the
-app, not in the plan.
+one and renamed over it, so an interrupted save cannot truncate the plan. A new
+file is created readable only by its owner (`0600`) and new directories are
+private (`0700`), while an existing file keeps its mode and ownership; a
+read-only plan file is refused at startup as well as when opened. A save that
+changes nothing writes nothing and adds no Undo step. A write is refused when
+the file changed underneath the app since it last read it, which is what stops
+two windows from silently overwriting each other. The app writes only the active
+plan file and its own settings file, and keeps no backups of its own: the saved
+settings live in `data/config.json` beside the app, not in the plan.
 
 The server binds to loopback only (`127.0.0.1`); there is no non-loopback mode
 in 0.1. Its API refuses cross-origin requests using `Origin`, `Host` and
@@ -150,7 +158,10 @@ Location and Availability: a compact field of positive whole digits from 1 to
 9999 per day, with the plan's [Currency](../GLOSSARY.md#currency) code beside it
 and blank for no rate. The Email is what an
 [import](../GLOSSARY.md#link) from Azure DevOps matches a Person by, compared
-without case. Availability moves in the plan's [Step](../GLOSSARY.md#step), from
+without case. Clearing the Email removes it. Two live People may not share an
+email, compared without case: setting a duplicate on create or update is
+refused, while a legacy plan that already holds one still loads and can be
+edited. Availability moves in the plan's [Step](../GLOSSARY.md#step), from
 one step up to 100%; one step is also the floor, so a 10% step floors at 10%.
 
 Location and tags are free text with suggestions, not fixed lists. A Location
@@ -1606,8 +1617,10 @@ put away.
 At the assignment level the owner is matched to a Person **by email and never by
 name** - the instance's own `uniqueName`, compared without case against each
 live Person's email - because "Anna Meier" and "Meier, Anna (EXT)" are one
-person and no string comparison can know that. When the email matches a live
-Person, the import uses them automatically. When it matches no live Person - or
+person and no string comparison can know that. When the email matches one live
+Person, the import uses them automatically. When it matches more than one live
+Person on a legacy plan, the import refuses rather than guessing which one the
+work belongs to. When it matches no live Person - or
 the item is unassigned, or assigned to a group or an identity with no email -
 the import does **not** refuse and never creates a Person: it returns the item
 and its resolved context with every live Person on the plan, and the panel draws

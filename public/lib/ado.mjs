@@ -888,16 +888,43 @@ export function assignedIdentity(fields) {
   return { kind: "person", name: name, email: email };
 }
 
-// The live Person carrying an email, or null. Archived People are not matched:
-// work does not land on somebody the plan has put away. Email is compared
-// without case, because a mailbox is not case-sensitive.
-export function personForEmail(people, email) {
+// Every live Person carrying an email. Archived People are not matched: work
+// does not land on somebody the plan has put away. Email is compared without
+// case, because a mailbox is not case-sensitive.
+export function peopleForEmail(people, email) {
   const wanted = String(email === undefined || email === null ? "" : email).trim().toLowerCase();
-  if (wanted === "") return null;
+  if (wanted === "") return [];
   return (people || []).filter(function (person) {
     return person && !person.archived && typeof person.email === "string" &&
       person.email.trim().toLowerCase() === wanted;
-  })[0] || null;
+  });
+}
+
+// The one live Person carrying an email, or null when none or more than one
+// does. A legacy plan may hold two live People with one email; refusing to pick
+// between them is the honest answer rather than silently taking the first.
+export function personForEmail(people, email) {
+  const matches = peopleForEmail(people, email);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+// The refusal an import earns when ADO's owner matches more than one live
+// Person on a legacy plan: it does not guess which one the work belongs to.
+export function ambiguousEmailRefusal(facts) {
+  const f = facts || {};
+  const id = f.workItemId;
+  const title = String(f.title || "").trim();
+  const assignee = f.assignee || {};
+  const who = String(assignee.name || "").trim() === ""
+    ? String(assignee.email || "").trim()
+    : String(assignee.name).trim() + " <" + String(assignee.email || "").trim() + ">";
+  const names = (Array.isArray(f.people) ? f.people : []).map(function (person) {
+    return String((person && person.name) || "").trim();
+  }).filter(function (name) { return name !== ""; }).join(", ");
+  return "Work item " + id + (title === "" ? "" : " (\"" + title + "\")") +
+    " is assigned to " + who + ", an email shared by more than one live Person on the plan" +
+    (names === "" ? "" : " (" + names + ")") +
+    ". Give each live Person a distinct email, then import it again.";
 }
 
 // The live Project with a name, matched without case and without surrounding

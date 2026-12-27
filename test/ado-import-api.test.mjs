@@ -520,6 +520,20 @@ test("with no live People the import refuses, saying a Person must be added to P
   assert.equal(app.store.canUndo(), false);
 });
 
+test("an email shared by two live People is refused rather than guessed", async () => {
+  const app = await start({
+    plan: (plan) => { plan.people[1].email = "ANNA@example.com"; },
+    items: { 1000: EPIC, 1001: feature() }
+  });
+  const before = app.store.get();
+  const res = await importOf(app, { id: 1001 });
+  assert.equal(res.status, 409, res.text);
+  assert.match(res.json.error, /more than one live Person/);
+  assert.match(res.json.error, /anna@example\.com/i);
+  assert.deepEqual(app.store.get(), before);
+  assert.equal(app.store.canUndo(), false);
+});
+
 test("an email matching a Person uses them automatically, and a chosen Person can override it", async () => {
   const app = await start({ items: { 1000: EPIC, 1001: feature() } });
   const before = app.store.get();
@@ -668,8 +682,9 @@ test("the same project-level import twice offers the Project, then links rather 
   assert.equal(used.json.facts.created, false);
   assert.equal(projectImportLine(used.json.facts),
     "Linked Epic #2000 to the existing Project \"Super Epic Project\": nothing was created.");
-  // The link is its own single commit, one step back.
-  assert.equal(app.store.historyDepth().undo, 2);
+  // The Project already carries that link, so writing it again changes nothing:
+  // a no-op save writes no file and records no Undo step.
+  assert.equal(app.store.historyDepth().undo, 1);
 });
 
 test("Import as a copy names the new Project X (copy), numbered by the app's own rule", async () => {

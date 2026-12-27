@@ -43,9 +43,12 @@ function copyApp(appDir) {
 }
 
 async function launchServer(appDir, env, port) {
+  const merged = Object.assign({}, process.env);
+  delete merged.PACT_DATA;
+  Object.assign(merged, env);
   const child = spawn(process.execPath, ["server.mjs"], {
     cwd: appDir,
-    env: Object.assign({}, process.env, env),
+    env: merged,
     stdio: ["ignore", "pipe", "pipe"]
   });
   let output = "";
@@ -94,14 +97,14 @@ async function api(base, method, urlPath, body) {
   return { status: res.status, body: payload };
 }
 
-test("node server.mjs seeds PACT_DATA and keeps the plan and config across a restart", async () => {
+test("node server.mjs seeds the default plan on a fresh checkout and keeps plan and config across a restart", async () => {
   const dir = tempDir();
   const appDir = path.join(dir, "app");
   copyApp(appDir);
-  const planFile = path.join(dir, "shared.pact.json");
+  const planFile = path.join(appDir, "data", "default.pact.json");
   const configFile = path.join(appDir, "data", "config.json");
   const port = await freePort();
-  const env = { PACT_DATA: planFile, PORT: String(port) };
+  const env = { PORT: String(port) };
   let child = null;
   try {
     const first = await launchServer(appDir, env, port);
@@ -113,13 +116,15 @@ test("node server.mjs seeds PACT_DATA and keeps the plan and config across a res
     assert.deepEqual(seeded.body.projects.map((project) => project.id),
       ["atlas", "borealis", "cara-onboarding", "warehouse-move"]);
     assert.match(seeded.body.today, /^\d{4}-\d{2}-\d{2}$/);
-    assert.equal(fs.existsSync(planFile), true, "the PACT_DATA plan file was not created from the seed");
+    assert.equal(fs.existsSync(planFile), true, "the default plan file was not created from the seed");
+    assert.equal(fs.statSync(planFile).mode & 0o777, 0o600, "the new plan file is not private");
+    assert.equal(fs.statSync(path.dirname(planFile)).mode & 0o777, 0o700, "the new data directory is not private");
 
     const planState = await api(first.base, "GET", "/api/plan-file");
     assert.equal(planState.status, 200);
     assert.equal(planState.body.path, planFile);
-    assert.equal(planState.body.source, "env");
-    assert.equal(planState.body.locked, true);
+    assert.equal(planState.body.source, "default");
+    assert.equal(planState.body.locked, false);
 
     const patch = await api(first.base, "PATCH", "/api/plan", { step: 5 });
     assert.equal(patch.status, 200);
@@ -148,4 +153,64 @@ test("node server.mjs seeds PACT_DATA and keeps the plan and config across a res
   } finally {
     if (child) await stopServer(child);
   }
+});
+
+test("a missing PACT_DATA plan file is refused rather than seeded", async () => {
+  const dir = tempDir();
+  const appDir = path.join(dir, "app");
+  copyApp(appDir);
+  const planFile = path.join(dir, "not-there.pact.json");
+  const port = await freePort();
+  const started = await launchServer(appDir, { PACT_DATA: planFile, PORT: String(port) }, port)
+    .then((started) => started)
+    .catch((err) => ({ error: err }));
+  if (started.child) {
+    await stopServer(started.child);
+    assert.fail("the server started even though PACT_DATA named a missing file");
+  }
+  assert.match(String(started.error && started.error.message), /no plan file/);
+  assert.match(String(started.error && started.error.message), /PACT_DATA/);
+  assert.equal(fs.existsSync(planFile), false, "the missing PACT_DATA file was seeded behind the owner's back");
+});
+
+test("a missing config plan file is refused rather than seeded", async () => {
+  const dir = tempDir();
+  const appDir = path.join(dir, "app");
+  copyApp(appDir);
+  const missing = path.join(dir, "from-config.pact.json");
+  fs.mkdirSync(path.join(appDir, "data"), { recursive: true });
+  fs.writeFileSync(path.join(appDir, "data", "config.json"),
+    JSON.stringify({ planFile: missing }, null, 2) + "\n");
+  const port = await freePort();
+  const started = await launchServer(appDir, { PORT: String(port) }, port)
+    .then((started) => started)
+    .catch((err) => ({ error: err }));
+  if (started.child) {
+    await stopServer(started.child);
+    assert.fail("the server started even though config named a missing file");
+  }
+  assert.match(String(started.error && started.error.message), /no plan file/);
+  assert.equal(fs.existsSync(missing), false, "the missing config file was seeded behind the owner's back");
+});
+
+test("a read-only plan file stops startup plainly, with no stack", async () => {
+  const dir = tempDir();
+  const appDir = path.join(dir, "app");
+  copyApp(appDir);
+  const planFile = path.join(dir, "readonly.pact.json");
+  fs.writeFileSync(planFile, JSON.stringify({ range: { start: "2026-01-01", end: "2026-12-31" }, people: [], projects: [], assignments: [] }) + "\n");
+  fs.chmodSync(planFile, 0o444);
+  const port = await freePort();
+  let result;
+  try {
+    const started = await launchServer(appDir, { PACT_DATA: planFile, PORT: String(port) }, port)
+      .catch((err) => err);
+    if (started && started.child) await stopServer(started.child);
+    result = started instanceof Error ? started.message : "server started";
+  } finally {
+    fs.chmodSync(planFile, 0o644);
+  }
+  assert.match(String(result), /not writable/);
+  assert.match(String(result), /PACT_DATA/);
+  assert.doesNotMatch(String(result), /^\s+at\s/m);
 });
