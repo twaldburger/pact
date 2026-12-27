@@ -32,9 +32,7 @@ import { SKIP, launch, openApp, until } from "../test-support/browser.mjs";
 const tempDir = scratch("catalog-width-browser");
 
 const servers = [];
-const browsers = [];
 after(() => Promise.all(servers.map((s) => new Promise((done) => s.close(done)))));
-after(() => Promise.all(browsers.map((kill) => kill())));
 
 async function startApp() {
   const dir = tempDir();
@@ -182,105 +180,108 @@ for (const [width, height] of [[1440, 900], [600, 800]]) {
   test("the Tag catalog's table is sized to its columns at " + at, { skip: SKIP }, async () => {
     const base = await startApp();
     const browser = await launch(path.join(tempDir(), "profile"));
-    browsers.push(browser.kill);
-    await openCatalog(browser, base, width, height);
+    try {
+      await openCatalog(browser, base, width, height);
 
-    const short = await measure(browser);
-    assert.ok(short, at + ": the catalogue's table was not measured");
-    assert.ok(short.tableW > 0, at + ": the catalogue's table has no width");
+      const short = await measure(browser);
+      assert.ok(short, at + ": the catalogue's table was not measured");
+      assert.ok(short.tableW > 0, at + ": the catalogue's table has no width");
 
-    // The three count columns are equal, hold their width through every plan
-    // below, and clip no axis header. `Assignments` is the widest as an
-    // uppercase axis header, so a clipped one is a column the labels do not fit.
-    assert.equal(short.countW.length, 3, at + ": the catalogue no longer has three count columns");
-    assert.ok(equalCounts(short), at + ": the count columns are " + short.countW.join(", ") + "px, not equal");
-    short.headers.forEach((head) => {
-      assert.equal(head.clipped, false, at + ": the " + head.text + " header is clipped");
-    });
+      // The three count columns are equal, hold their width through every plan
+      // below, and clip no axis header. `Assignments` is the widest as an
+      // uppercase axis header, so a clipped one is a column the labels do not fit.
+      assert.equal(short.countW.length, 3, at + ": the catalogue no longer has three count columns");
+      assert.ok(equalCounts(short), at + ": the count columns are " + short.countW.join(", ") + "px, not equal");
+      short.headers.forEach((head) => {
+        assert.equal(head.clipped, false, at + ": the " + head.text + " header is clipped");
+      });
 
-    // A table of short tags is the compact one it has always been: three 5.5rem
-    // counts beside a 7.5rem tag column, 24rem in all.
-    assert.ok(Math.abs(short.tableW - 384) <= 0.5, at + ": a table of short tags is " + short.tableW + "px, not 384px");
-    assert.ok(Math.abs(short.tagColW - FLOOR) <= 0.5, at + ": the tag column is " + short.tagColW + "px, not " + FLOOR + "px");
-    // The table is a column of counts, not a matrix: the report's own container
-    // is far wider than what the table needs.
-    if (width === 1440) {
-      assert.ok(short.tableW <= short.reportW * 0.5,
-        at + ": the table is " + short.tableW + "px against the report's " + short.reportW + "px");
+      // A table of short tags is the compact one it has always been: three 5.5rem
+      // counts beside a 7.5rem tag column, 24rem in all.
+      assert.ok(Math.abs(short.tableW - 384) <= 0.5, at + ": a table of short tags is " + short.tableW + "px, not 384px");
+      assert.ok(Math.abs(short.tagColW - FLOOR) <= 0.5, at + ": the tag column is " + short.tagColW + "px, not " + FLOOR + "px");
+      // The table is a column of counts, not a matrix: the report's own container
+      // is far wider than what the table needs.
+      if (width === 1440) {
+        assert.ok(short.tableW <= short.reportW * 0.5,
+          at + ": the table is " + short.tableW + "px against the report's " + short.reportW + "px");
+      }
+      assertFrame(short, at);
+
+      // The longest tag the dummy plan holds is drawn whole inside that floor.
+      assert.ok(short.longest, at + ": the catalogue drew no tag rows");
+      assert.ok(short.longest.cellW >= short.longest.textW + short.longest.pad - 0.5,
+        at + ": " + short.longest.tag + " is " + short.longest.textW + "px of text needing " +
+        (short.longest.textW + short.longest.pad) + "px, in a " + short.longest.cellW + "px column");
+      assert.equal(short.longest.truncated, false, at + ": the longest tag, " + short.longest.tag + ", is truncated");
+      // Every tag cell states its whole tag to hover, drawn whole or not; the
+      // foot states its own thing and so carries none.
+      assert.equal(short.rows.filter((row) => !row.total).length, short.rows.length - 1,
+        at + ": the foot is the only total row");
+      short.rows.forEach((row) => {
+        if (row.total) assert.equal(row.title, null, at + ": the Total cell carries a title");
+        else assert.equal(row.title, row.tag, at + ": the cell for " + row.tag + " titles " + JSON.stringify(row.title));
+      });
+
+      // The owner's tag, 25 characters with a space in it: the column takes the
+      // width that tag needs, the space does not wrap the cell, and the counts
+      // beside it do not move.
+      const plan = await api(base, "GET", "/api/plan");
+      const project = plan.projects[0];
+      let tags = (project.tags || []).concat([OWNER]);
+      await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
+      const grown = await measureAgain(browser, base, width, height);
+      const ownerRow = tagRow(grown, OWNER);
+      assert.ok(ownerRow, at + ": " + OWNER + " drew no row");
+      assert.ok(grown.tagColW > short.tagColW + 0.5,
+        at + ": the tag column stayed " + grown.tagColW + "px for " + OWNER);
+      assert.ok(ownerRow.cellW >= ownerRow.textW + ownerRow.pad - 0.5,
+        at + ": " + OWNER + " is " + ownerRow.textW + "px of text needing " +
+        (ownerRow.textW + ownerRow.pad) + "px, in a " + ownerRow.cellW + "px column");
+      assert.equal(ownerRow.truncated, false, at + ": " + OWNER + " was cut before the cap");
+      assert.equal(ownerRow.lines, 1, at + ": " + OWNER + " was wrapped onto " + ownerRow.lines + " lines");
+      assert.equal(ownerRow.title, OWNER, at + ": " + OWNER + "'s cell does not title the whole tag");
+      // And it leaves headroom: the column is still short of the cap, by the
+      // width of another realistic tag.
+      assert.ok(grown.tagColW < CAP - 0.5,
+        at + ": " + OWNER + " took the tag column to " + grown.tagColW + "px, at or over the " + CAP + "px cap");
+      assert.ok(equalCounts(grown), at + ": the count columns are " + grown.countW.join(", ") + "px, not equal");
+      assert.deepEqual(grown.countW, short.countW, at + ": a longer tag moved the count columns");
+      assertFrame(grown, at);
+
+      // A tag past the cap: the column stops at 16rem and the tag is cut with an
+      // ellipsis, so the whole of it has to be somewhere - on the cell's title.
+      tags = tags.concat([CAPPED]);
+      await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
+      const capped = await measureAgain(browser, base, width, height);
+      const cappedRow = tagRow(capped, CAPPED);
+      assert.ok(cappedRow, at + ": the capped tag drew no row");
+      assert.ok(Math.abs(capped.tagColW - CAP) <= 0.5,
+        at + ": a tag past the cap left the tag column at " + capped.tagColW + "px, not " + CAP + "px");
+      assert.ok(Math.abs(capped.tableW - (short.tableW - FLOOR + CAP)) <= 0.5,
+        at + ": the capped table is " + capped.tableW + "px, not the counts plus " + CAP + "px");
+      assert.equal(cappedRow.truncated, true, at + ": the capped tag was not cut at the cap");
+      assert.equal(cappedRow.overflow, "ellipsis", at + ": the cut tag has no ellipsis to show it was cut");
+      assert.equal(cappedRow.lines, 1, at + ": the cut tag was wrapped onto " + cappedRow.lines + " lines");
+      assert.equal(cappedRow.title, CAPPED, at + ": the cut tag's cell does not title the whole tag");
+      assert.deepEqual(capped.countW, short.countW, at + ": a cut tag moved the count columns");
+      assertFrame(capped, at);
+
+      // And a longer tag still: the table does not grow again, and the title is
+      // the whole of the longer name rather than the part the cap can hold.
+      tags = tags.concat([LONGER]);
+      await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
+      const past = await measureAgain(browser, base, width, height);
+      const pastRow = tagRow(past, LONGER);
+      assert.ok(pastRow, at + ": the longer tag drew no row");
+      assert.ok(Math.abs(past.tableW - capped.tableW) <= 0.5,
+        at + ": the table grew from " + capped.tableW + "px to " + past.tableW + "px past the cap");
+      assert.equal(pastRow.truncated, true, at + ": the longer tag was not cut at the cap");
+      assert.equal(pastRow.title, LONGER, at + ": the longer tag's cell does not title the whole tag");
+      assert.deepEqual(past.countW, short.countW, at + ": a longer tag moved the count columns");
+      assertFrame(past, at);
+    } finally {
+      await browser.kill();
     }
-    assertFrame(short, at);
-
-    // The longest tag the dummy plan holds is drawn whole inside that floor.
-    assert.ok(short.longest, at + ": the catalogue drew no tag rows");
-    assert.ok(short.longest.cellW >= short.longest.textW + short.longest.pad - 0.5,
-      at + ": " + short.longest.tag + " is " + short.longest.textW + "px of text needing " +
-      (short.longest.textW + short.longest.pad) + "px, in a " + short.longest.cellW + "px column");
-    assert.equal(short.longest.truncated, false, at + ": the longest tag, " + short.longest.tag + ", is truncated");
-    // Every tag cell states its whole tag to hover, drawn whole or not; the
-    // foot states its own thing and so carries none.
-    assert.equal(short.rows.filter((row) => !row.total).length, short.rows.length - 1,
-      at + ": the foot is the only total row");
-    short.rows.forEach((row) => {
-      if (row.total) assert.equal(row.title, null, at + ": the Total cell carries a title");
-      else assert.equal(row.title, row.tag, at + ": the cell for " + row.tag + " titles " + JSON.stringify(row.title));
-    });
-
-    // The owner's tag, 25 characters with a space in it: the column takes the
-    // width that tag needs, the space does not wrap the cell, and the counts
-    // beside it do not move.
-    const plan = await api(base, "GET", "/api/plan");
-    const project = plan.projects[0];
-    let tags = (project.tags || []).concat([OWNER]);
-    await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
-    const grown = await measureAgain(browser, base, width, height);
-    const ownerRow = tagRow(grown, OWNER);
-    assert.ok(ownerRow, at + ": " + OWNER + " drew no row");
-    assert.ok(grown.tagColW > short.tagColW + 0.5,
-      at + ": the tag column stayed " + grown.tagColW + "px for " + OWNER);
-    assert.ok(ownerRow.cellW >= ownerRow.textW + ownerRow.pad - 0.5,
-      at + ": " + OWNER + " is " + ownerRow.textW + "px of text needing " +
-      (ownerRow.textW + ownerRow.pad) + "px, in a " + ownerRow.cellW + "px column");
-    assert.equal(ownerRow.truncated, false, at + ": " + OWNER + " was cut before the cap");
-    assert.equal(ownerRow.lines, 1, at + ": " + OWNER + " was wrapped onto " + ownerRow.lines + " lines");
-    assert.equal(ownerRow.title, OWNER, at + ": " + OWNER + "'s cell does not title the whole tag");
-    // And it leaves headroom: the column is still short of the cap, by the
-    // width of another realistic tag.
-    assert.ok(grown.tagColW < CAP - 0.5,
-      at + ": " + OWNER + " took the tag column to " + grown.tagColW + "px, at or over the " + CAP + "px cap");
-    assert.ok(equalCounts(grown), at + ": the count columns are " + grown.countW.join(", ") + "px, not equal");
-    assert.deepEqual(grown.countW, short.countW, at + ": a longer tag moved the count columns");
-    assertFrame(grown, at);
-
-    // A tag past the cap: the column stops at 16rem and the tag is cut with an
-    // ellipsis, so the whole of it has to be somewhere - on the cell's title.
-    tags = tags.concat([CAPPED]);
-    await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
-    const capped = await measureAgain(browser, base, width, height);
-    const cappedRow = tagRow(capped, CAPPED);
-    assert.ok(cappedRow, at + ": the capped tag drew no row");
-    assert.ok(Math.abs(capped.tagColW - CAP) <= 0.5,
-      at + ": a tag past the cap left the tag column at " + capped.tagColW + "px, not " + CAP + "px");
-    assert.ok(Math.abs(capped.tableW - (short.tableW - FLOOR + CAP)) <= 0.5,
-      at + ": the capped table is " + capped.tableW + "px, not the counts plus " + CAP + "px");
-    assert.equal(cappedRow.truncated, true, at + ": the capped tag was not cut at the cap");
-    assert.equal(cappedRow.overflow, "ellipsis", at + ": the cut tag has no ellipsis to show it was cut");
-    assert.equal(cappedRow.lines, 1, at + ": the cut tag was wrapped onto " + cappedRow.lines + " lines");
-    assert.equal(cappedRow.title, CAPPED, at + ": the cut tag's cell does not title the whole tag");
-    assert.deepEqual(capped.countW, short.countW, at + ": a cut tag moved the count columns");
-    assertFrame(capped, at);
-
-    // And a longer tag still: the table does not grow again, and the title is
-    // the whole of the longer name rather than the part the cap can hold.
-    tags = tags.concat([LONGER]);
-    await api(base, "PATCH", "/api/projects/" + encodeURIComponent(project.id), { tags: tags });
-    const past = await measureAgain(browser, base, width, height);
-    const pastRow = tagRow(past, LONGER);
-    assert.ok(pastRow, at + ": the longer tag drew no row");
-    assert.ok(Math.abs(past.tableW - capped.tableW) <= 0.5,
-      at + ": the table grew from " + capped.tableW + "px to " + past.tableW + "px past the cap");
-    assert.equal(pastRow.truncated, true, at + ": the longer tag was not cut at the cap");
-    assert.equal(pastRow.title, LONGER, at + ": the longer tag's cell does not title the whole tag");
-    assert.deepEqual(past.countW, short.countW, at + ": a longer tag moved the count columns");
-    assertFrame(past, at);
   });
 }

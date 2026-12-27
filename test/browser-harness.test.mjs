@@ -11,12 +11,15 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HarnessError, requestBook, until } from "../test-support/browser.mjs";
 
-const HARNESS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "test-support", "browser.mjs");
+const SUPPORT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "test-support");
+const HARNESS = path.join(SUPPORT, "browser.mjs");
+const SCRATCH = path.join(SUPPORT, "scratch.mjs");
 
 test("a request is answered by the message carrying its id and stops waiting", async () => {
   const written = [];
@@ -153,4 +156,41 @@ test("until rethrows a stalled or closed connection immediately instead of waiti
   await assert.rejects(until(browser, "true", "the page never drew"), /did not answer within 20000ms/);
   assert.equal(calls, 1);
   assert.ok(Date.now() - started < 1000);
+});
+
+test("a scratch root recreated by a file's own after hook is still removed when the process ends", async () => {
+  const script = [
+    "import test, { after } from \"node:test\";",
+    "import fs from \"node:fs\";",
+    "import path from \"node:path\";",
+    "import { scratch } from " + JSON.stringify(pathToFileURL(SCRATCH).href) + ";",
+    "const tempDir = scratch(\"scratch-order-check\");",
+    "const dir = tempDir();",
+    "after(() => {",
+    "  const profile = path.join(dir, \"profile\");",
+    "  fs.mkdirSync(profile, { recursive: true });",
+    "  fs.writeFileSync(path.join(profile, \"late\"), \"x\");",
+    "});",
+    "test(\"files appear after the scratch cleanup hook\", () => {",
+    "  process.stdout.write(\"SCRATCH_ROOT:\" + path.dirname(dir) + \"\\n\");",
+    "});"
+  ].join("\n");
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk; });
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  const exited = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 10000);
+    child.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code: code, signal: signal }); });
+  });
+  if (!exited) child.kill("SIGKILL");
+  assert.notEqual(exited, false, "the scratch child stayed alive: " + stderr);
+  assert.equal(exited.code, 0, "the scratch child failed: " + stderr);
+  const found = stdout.match(/^SCRATCH_ROOT:(.+)$/m);
+  assert.ok(found, "the child did not report its scratch root: " + stdout);
+  assert.equal(fs.existsSync(found[1]), false,
+    "the scratch root survived the file's own after hook: " + found[1]);
 });
