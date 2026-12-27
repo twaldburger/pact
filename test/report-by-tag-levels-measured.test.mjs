@@ -133,6 +133,14 @@ async function clickChipByText(browser, row, text) {
   assert.equal(ok, true, "no chip " + text + " in " + row);
 }
 
+async function waitChip(browser, row, text, state) {
+  await until(browser, `(function () {
+    var chips = [].slice.call(document.querySelectorAll(${JSON.stringify(row)} + " .report-tag--choice"));
+    var chip = chips.find(function (c) { return c.textContent.trim() === ${JSON.stringify(text)}; });
+    return !!chip && chip.getAttribute('data-state') === ${JSON.stringify(state)};
+  })()`, text + " never redrew " + state + " in " + row);
+}
+
 async function chipStates(browser) {
   return browser.evaluate(`(function () {
     function read(row) {
@@ -576,6 +584,8 @@ test("the By tag People level pivots People tags, shows both measures and modes,
     }, "the shared People untick disturbed the By tag People selection");
     await clickNav(browser, "By tag");
     await until(browser, "!!document.querySelector('.report-tagcards')", "By tag never returned");
+    await waitChip(browser, ".report-tags--tags", "team:Ops", "off");
+    await waitChip(browser, ".report-tags--tags", "skill:Python", "on");
     const byTagChips = await chipStates(browser);
     assert.equal(byTagChips.tags.find((c) => c.text === "team:Ops").state, "off");
     assert.equal(byTagChips.tags.find((c) => c.text === "skill:Python").state, "on");
@@ -601,6 +611,7 @@ test("the By tag People level pivots People tags, shows both measures and modes,
     }, "the By tag Projects tick did not write the shared Project off list");
     await clickNav(browser, "By project");
     await until(browser, "!!document.querySelector('.report-projecttable')", "By project never drew");
+    await waitChip(browser, ".report-tags--tags", "Review", "off");
     const projectChip = await browser.evaluate(`(function () {
       var chip = [].slice.call(document.querySelectorAll('.report-tags--tags .report-tag--choice'))
         .find(function (c) { return c.textContent.trim() === 'Review'; });
