@@ -312,10 +312,13 @@ h1, h2, h3, p { margin: 0; }
   display: flex;
   align-items: stretch;
   height: var(--control-h);
-  border: 1px solid var(--control-edge);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
+}
+
+.ghost {
+  border: 1px solid var(--control-edge);
 }
 
 .zoom,
@@ -352,8 +355,8 @@ h1, h2, h3, p { margin: 0; }
   justify-content: center;
   height: 100%;
   padding: 0 var(--sp-4);
-  border: 0;
-  border-right: 1px solid var(--control-edge);
+  border: 1px solid var(--control-edge);
+  border-right: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -363,10 +366,18 @@ h1, h2, h3, p { margin: 0; }
   cursor: pointer;
 }
 
+.zoom__btn:first-child,
+.rowheight__btn:first-child,
+.spacing__btn:first-child,
+.history__btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+
 .zoom__btn:last-child,
 .rowheight__btn:last-child,
 .spacing__btn:last-child,
-.history__btn:last-child { border-right: 0; }
+.history__btn:last-child {
+  border-right: 1px solid var(--control-edge);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
 
 /* The row height, the Grid spacing and Undo/Redo - quiet square pairs beside
    the zoom, each disabled at the end of its range: 32..120 for the row height,
@@ -413,33 +424,15 @@ h1, h2, h3, p { margin: 0; }
    The base is the bar's ink, not --ink-soft: a disabled text control reads the
    way a disabled glyph does, the same colour through the same --op-disabled.
    45% of an already-soft grey reads as almost nothing beside 45% of ink, which
-   is why ADO looked fainter than Undo. A disabled control's frame fades with
-   its ink, the same as a disabled ghost button; a shared group whose every
-   button is unavailable fades its wrapper frame once and keeps the buttons
-   inside at full opacity so the fade is not doubled. */
+   is why ADO looked fainter than Undo. A control's frame fades with its ink:
+   each grouped segment draws its own part of the frame, so a disabled segment
+   fades its own border even while its neighbour can still act. */
 .topbar button:disabled,
 .topbar button[aria-disabled="true"],
 .topbar button.is-disabled {
   color: var(--ink);
   opacity: var(--op-disabled);
   cursor: default;
-}
-
-/* A shared frame belongs to the control group, so when every button in the
-   group is unavailable the frame fades with them, the same as a disabled solo
-   control. Its buttons stop fading themselves so the opacity is not doubled. */
-.topbar .zoom:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
-.topbar .rowheight:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
-.topbar .spacing:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))),
-.topbar .history:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) {
-  opacity: var(--op-disabled);
-}
-
-.topbar .zoom:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
-.topbar .rowheight:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
-.topbar .spacing:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button,
-.topbar .history:not(:has(> button:not(:disabled):not([aria-disabled="true"]):not(.is-disabled))) > button {
-  opacity: 1;
 }
 
 /* One control language for the quiet actions that sit in a column's own

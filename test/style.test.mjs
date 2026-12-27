@@ -1265,25 +1265,22 @@ test("a disabled control in the bar takes no hover tint, whichever mark carries 
   }
 });
 
-// The border, decided: a disabled control fades its whole frame with its ink,
-// and a shared group fades its wrapper frame once rather than leaving a dark
-// frame around greyed-out buttons.
-test("a fully disabled control group fades its shared frame without double-fading its buttons", () => {
-  const groups = [".zoom", ".rowheight", ".spacing", ".history"];
+// The border, decided: each grouped segment owns its part of the frame, so a
+// disabled segment fades its own border with its ink even while its neighbour
+// can still act; the group itself draws no frame.
+test("each grouped control segment owns its frame so a disabled segment fades its own border", () => {
+  const groups = [".zoom__btn", ".rowheight__btn", ".spacing__btn", ".history__btn"];
   const rules = cssRules(STYLE);
-  const fade = rules.find((rule) =>
-    groups.every((group) => selectorsOf(rule).some((selector) =>
-      selector.startsWith(".topbar " + group + ":not(:has(> button:not("))) &&
-    declared(rule.body, "opacity") === "var(--op-disabled)"
+  const segment = rules.find((rule) =>
+    groups.every((group) => selectorsOf(rule).includes(group)) &&
+    declared(rule.body, "border") === "1px solid var(--control-edge)"
   );
-  assert.ok(fade, "fully disabled control groups do not fade their shared frame");
-  const reset = rules.find((rule) =>
-    groups.every((group) => selectorsOf(rule).some((selector) =>
-      selector.startsWith(".topbar " + group + ":not(:has(> button:not(") &&
-      selector.endsWith("> button"))) &&
-    declared(rule.body, "opacity") === "1"
-  );
-  assert.ok(reset, "buttons inside a fully disabled group would fade twice");
+  assert.ok(segment, "grouped control segments do not own the control-edge frame");
+  for (const wrapper of [".zoom", ".rowheight", ".spacing", ".history"]) {
+    const framed = rules.find((rule) =>
+      selectorsOf(rule).includes(wrapper) && declared(rule.body, "border"));
+    assert.equal(framed, undefined, wrapper + " still draws its own border");
+  }
 });
 
 test("a disabled ghost keeps its frame, drawn through the same opacity", () => {
@@ -1313,7 +1310,7 @@ test("interactive form and button edges clear 3:1 on canvas and panel while divi
   // not the quiet rule or rule-strong they used to share with dividers.
   const interactive = [
     ["form fields", /\.form input,\s*\.form select,\s*\.form textarea\s*\{([^}]*)\}/],
-    ["ghost buttons", /\.zoom,\s*\.rowheight,\s*\.spacing,\s*\.history,\s*\.ghost\s*\{([^}]*)\}/],
+    ["grouped control buttons", /\.zoom__btn,\s*\.rowheight__btn,\s*\.spacing__btn,\s*\.history__btn\s*\{([^}]*)\}/],
     ["dialog buttons", /\.btn-ghost\s*\{([^}]*)\}/],
     ["stepper buttons", /\.stepper__btn\s*\{([^}]*)\}/],
     ["swatches", /\.swatch::after\s*\{([^}]*)\}/],
