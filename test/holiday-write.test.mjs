@@ -46,6 +46,7 @@ const scratchDir = scratch("pact-holiday-write");
 // Munich, whose holidays and whose Capacity must not move.
 function fixture() {
   return {
+    schemaVersion: 1,
     range: { start: "2026-11-01", end: "2026-12-31" },
     step: 10,
     people: [
