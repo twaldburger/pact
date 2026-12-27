@@ -978,6 +978,67 @@ test("a malformed holiday entry is refused by name", () => {
   assert.deepEqual(validatePlan(plan), ["holidays[0] must be an object"]);
 });
 
+test("duplicate holiday Locations and duplicate dates are refused by validatePlan and the store", () => {
+  const plan = seedPlan();
+  plan.holidays = [
+    { location: "Switzerland", dates: [{ date: "2026-12-25", kind: "full" }] },
+    { location: " switzerland ", dates: [{ date: "2026-12-24", kind: "half" }] }
+  ];
+  const errors = validatePlan(plan);
+  assert.deepEqual(errors, [
+    'holidays[1].location "switzerland" duplicates the Location "Switzerland" at holidays[0] ' +
+      "(Locations are matched case-insensitively and trimmed)"
+  ]);
+
+  plan.holidays = [{
+    location: "Portugal",
+    dates: [
+      { date: "2026-05-01", kind: "full" },
+      { date: "2026-05-01", kind: "half" }
+    ]
+  }];
+  assert.deepEqual(validatePlan(plan), [
+    'holidays[0].dates[1].date duplicates the holiday 2026-05-01 for "Portugal": ' +
+      "a half day conflicts with the full day at holidays[0].dates[0]"
+  ]);
+
+  const file = tempFile();
+  const store = createStore(file);
+  const before = fs.readFileSync(file, "utf8");
+  assert.throws(() => store.setHolidays({ holidays: plan.holidays }),
+    /duplicates the holiday 2026-05-01 for "Portugal"/);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
+test("a legacy plan with duplicate Locations and dates still loads as the deterministic merge", () => {
+  const file = tempFile();
+  const plan = seedPlan();
+  plan.holidays = [
+    { location: "Switzerland", dates: [{ date: "2026-12-24", kind: "half" }] },
+    { location: "Portugal", dates: [{ date: "2026-08-15", kind: "full" }] },
+    { location: " switzerland ", dates: [
+      { date: "2026-12-25", kind: "full" },
+      { date: "2026-12-24", kind: "full" }
+    ] }
+  ];
+  fs.writeFileSync(file, JSON.stringify(plan, null, 2) + "\n");
+  const before = fs.readFileSync(file, "utf8");
+  const store = createStore(file);
+  // The merge keeps the first Location spelling and position, and the whole day
+  // wins over the conflicting half day while the date keeps its first place.
+  assert.deepEqual(store.get().holidays, [
+    { location: "Switzerland", dates: [
+      { date: "2026-12-24", kind: "full" },
+      { date: "2026-12-25", kind: "full" }
+    ] },
+    { location: "Portugal", dates: [{ date: "2026-08-15", kind: "full" }] }
+  ]);
+  // Loading alone does not rewrite the legacy file; the next save stores the merge.
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  store.createPerson({ name: "Dana Vo", availability: 90 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).holidays, store.get().holidays);
+});
+
 test("the store sets the holidays and they round-trip through the plan file", () => {
   const file = tempFile();
   const store = createStore(file);

@@ -191,6 +191,47 @@ test("Copy, Paste and Delete resolve the focused record before the pointer", () 
   assert.match(keys, /pasteSelectionGroup\(targetRow, held\.startIdx\)/);
 });
 
+test("the Settings popover is a dialog with native rows, not a menu of form controls", () => {
+  const bar = topbarMarkup("plan");
+  assert.match(bar, /id="options-btn"[^>]*aria-haspopup="dialog"/);
+  assert.match(bar, /id="options-btn"[^>]*aria-controls="options-menu"/);
+  assert.match(bar, /id="options-menu"[^>]*role="dialog" aria-label="Settings" tabindex="-1" hidden/);
+  // The toggle rows are switches, the disclosure rows are native buttons with
+  // aria-expanded and aria-controls, and the action rows carry no menu role.
+  const toggle = sourceFrom("function buildOptionToggle(", "\n/* A disclosure row");
+  assert.match(toggle, /btn\.setAttribute\("role", "switch"\);/);
+  assert.match(toggle, /btn\.setAttribute\("aria-checked", item\.checked \? "true" : "false"\);/);
+  const disclosure = sourceFrom("function buildDisclosureRow(", "\n// One disclosure at a time");
+  assert.match(disclosure, /btn\.setAttribute\("aria-expanded", "false"\);/);
+  assert.match(disclosure, /panel\.id = "option-" \+ item\.key \+ "-panel";/);
+  assert.match(disclosure, /btn\.setAttribute\("aria-controls", panel\.id\);/);
+  assert.doesNotMatch(disclosure, /setAttribute\("role", "menuitem/);
+  const actions = sourceFrom("function buildResetViewItem()", "\n/* The Help entry");
+  assert.doesNotMatch(actions, /setAttribute\("role", "menuitem/);
+  // Single-choice disclosures are radio groups with one tab stop and arrow keys.
+  for (const name of ["buildPaletteControl", "buildBlockLabelControl", "buildStackValueControl", "buildCurrencyControl"]) {
+    const choice = sourceFrom("function " + name + "(", "\n}\n");
+    assert.match(choice, /wrap\.setAttribute\("role", "radiogroup"\);/);
+    assert.match(choice, /btn\.setAttribute\("role", "radio"\);/);
+    assert.match(choice, /attachRadioGroupKeys\(wrap, /);
+  }
+  assert.match(sourceFrom("function attachRadioGroupKeys(", "\nfunction setChoiceChecked"), /e\.key === "ArrowDown" \|\| e\.key === "ArrowRight" \? 1/);
+  assert.match(APP, /btn\.tabIndex = checked \? 0 : -1;/);
+  // Opening focuses the first enabled row, and arrow keys walk the top-level
+  // rows; Tab keeps native order and leaving closes the popover; Escape closes
+  // and restores focus, as an outside press closes without stealing it.
+  assert.match(sourceFrom("function openOptions(open) {", "\nfunction initOptions"), /focusFirstOptionRow\(\);/);
+  assert.match(APP, /function optionTopRows\(\) \{[\s\S]*?optionsMenu\.querySelectorAll\("button\.options__item"\)[\s\S]*?!btn\.closest\("\.options__disclosure"\);/);
+  const init = sourceFrom("function initOptions() {", "\n/* --- the view switch");
+  assert.match(init, /optionsMenu\.addEventListener\("keydown", function \(e\) \{\s*var row = optionTopRowOf\(document\.activeElement\);/);
+  assert.match(init, /e\.key === "ArrowDown" \|\| e\.key === "ArrowUp"/);
+  assert.match(init, /optionsEl\.addEventListener\("focusout", function \(\) \{/);
+  assert.match(init, /if \(optionsEl\.contains\(document\.activeElement\)\) return;\s*openOptions\(false\);/);
+  assert.match(init, /if \(e\.key === "Escape" && !optionsMenu\.hidden\) \{\s*openOptions\(false\);/);
+  assert.match(init, /if \(optionsEl\.contains\(e\.target\)\) return;\s*openOptions\(false\);/);
+  assert.match(sourceFrom("function openOptions(open) {", "\nfunction initOptions"), /else if \(hadFocus\) \{\s*optionsBtn\.focus\(\);/);
+});
+
 test("the feature reference documents the modal panels and the keyboard route", () => {
   const prose = FEATURES.replace(/\s+/g, " ");
   assert.match(prose, /dialog carries `aria-modal="true"` while the page behind it is inert and hidden from assistive technology/);

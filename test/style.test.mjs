@@ -510,7 +510,7 @@ test("the settings drawer is an inset content-height sheet capped below the bar"
   assert.equal(declaration(DRAWER[1], "right"), "var(--drawer-inset)");
   assert.equal(declaration(DRAWER[1], "bottom"), "auto");
   assert.equal(declaration(DRAWER[1], "left"), "auto");
-  assert.equal(declaration(DRAWER[1], "max-width"), "calc(100vw - 2 * var(--drawer-inset))");
+  assert.equal(declaration(DRAWER[1], "max-width"), "calc(100% - 2 * var(--drawer-inset))");
   assert.equal(declaration(DRAWER[1], "max-height"),
     "calc(100vh - var(--bar-h) - 2 * var(--drawer-inset))");
   assert.equal(declaration(DRAWER[1], "animation"), "drawer-in var(--dur) var(--ease)");

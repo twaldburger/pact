@@ -37,7 +37,9 @@
       </div>
     </div>
 
-    <div class="minimap" id="minimap" role="group" aria-label="Timeline overview" hidden>
+    <div class="minimap" id="minimap" role="scrollbar" aria-label="Timeline overview"
+      aria-controls="scroller" aria-orientation="horizontal"
+      aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" hidden>
       <svg class="minimap__svg" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
         <path class="minimap__fill" d=""></path>
         <path class="minimap__over" d=""></path>

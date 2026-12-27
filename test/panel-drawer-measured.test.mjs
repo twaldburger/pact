@@ -359,3 +359,49 @@ test("settings panels open in the inset content-height drawer at their own width
     await browser.kill();
   }
 });
+
+test("the settings drawer stays inside a 375px window with a classic scrollbar gutter", { skip: SKIP }, async () => {
+  const app = await startApp();
+  const browser = await launch(path.join(tempDir(), "profile-375"));
+  try {
+    await openApp(browser, app.base, 375, 720, ".blk");
+    await until(browser,
+      "document.getElementById('ado-operations') && document.getElementById('ado-operations').getAttribute('aria-disabled') === 'false' && !!document.getElementById('option-sprints')",
+      "the app chrome never became ready");
+    await openFromMenu(browser, "option-sprints");
+    await until(browser, "!!document.querySelector('.panel--sprints.panel--drawer')",
+      "the Sprints drawer never opened at 375px");
+    await settle(browser);
+    const measured = await browser.evaluate(`(function () {
+      var p = document.querySelector('.panel--sprints.panel--drawer');
+      var probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;left:0;right:0;top:0;height:0';
+      document.body.appendChild(probe);
+      var layoutWidth = probe.getBoundingClientRect().width;
+      probe.remove();
+      var r = p.getBoundingClientRect();
+      return {
+        left: r.left,
+        right: r.right,
+        width: r.width,
+        layoutWidth: layoutWidth,
+        innerWidth: window.innerWidth,
+        rightInset: layoutWidth - r.right,
+        maxWidth: getComputedStyle(p).maxWidth
+      };
+    })()`);
+    // 100% of the fixed containing block, not 100vw: the classic root
+    // scrollbar gutter is outside that block, and 100vw would overhang the
+    // drawer's left edge by the gutter's width.
+    assert.equal(measured.maxWidth, "calc(100% - 24px)", "the drawer cap went back to 100vw");
+    assert.ok(measured.left >= 12 - 0.5,
+      "the drawer overhung the left edge at 375px: left " + measured.left +
+      " (layout width " + measured.layoutWidth + ", innerWidth " + measured.innerWidth + ")");
+    assert.ok(measured.rightInset >= 12 - 0.5,
+      "the drawer overhung the right edge at 375px: right inset " + measured.rightInset);
+    assert.ok(measured.width <= measured.layoutWidth - 24 + 0.5,
+      "the drawer was wider than the layout viewport minus its insets: " + measured.width);
+  } finally {
+    await browser.kill();
+  }
+});

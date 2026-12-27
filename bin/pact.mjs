@@ -57,6 +57,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import { validatePlan } from "../lib/plan.mjs";
+import { normalizeHolidays } from "../public/lib/holidays.mjs";
 import * as query from "../lib/query.mjs";
 import {
   importLine,
@@ -1298,6 +1299,12 @@ function loadPlan(resolved) {
   } catch (_) {
     // The parser's own sentence can quote the file's bytes, so never pass it on.
     throw new CliError("the plan file is not valid JSON", "plan-file", 1);
+  }
+  // A legacy plan carrying duplicate holiday Locations or dates is read as the
+  // same deterministic merge the app loads, so the tool and the app agree on
+  // what the plan holds and a write sends the merged list back.
+  if (plan && typeof plan === "object" && !Array.isArray(plan) && plan.holidays !== undefined) {
+    plan.holidays = normalizeHolidays(plan.holidays);
   }
   const errors = validatePlan(plan);
   if (errors.length > 0) {

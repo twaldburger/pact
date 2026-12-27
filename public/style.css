@@ -2325,6 +2325,13 @@ h1, h2, h3, p { margin: 0; }
 
 .minimap[hidden] { display: none; }
 
+/* The focused strip wears the app's own two-pixel focus ring, so a keyboard
+   user can see where the arrow keys will scroll the grid. */
+.minimap:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* The strip belongs to the grid; a report page never shows one. */
 [data-view="report"] .minimap { display: none; }
 
@@ -3282,7 +3289,10 @@ down to the last row and no further. */
   right: var(--drawer-inset);
   bottom: auto;
   left: auto;
-  max-width: calc(100vw - 2 * var(--drawer-inset));
+  /* Percentage of the viewport the fixed box is laid out in, not 100vw: vw
+     counts the classic scrollbar gutter on the root, so a 30rem drawer at a
+     375px window overhung the left edge by the gutter's width. */
+  max-width: calc(100% - 2 * var(--drawer-inset));
   max-height: calc(100vh - var(--bar-h) - 2 * var(--drawer-inset));
   animation: drawer-in var(--dur) var(--ease);
 }

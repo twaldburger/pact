@@ -461,3 +461,247 @@ test("report tag chips keep focus across the redraw and Copy plot buttons have u
     await browser.kill();
   }
 });
+
+test("report table definitions are described off-screen and reachable by focus", { skip: SKIP }, async () => {
+  const app = await startApp(seedPlan());
+  const browser = await newBrowser();
+  try {
+    await openApp(browser, app.base, 1280, 800, ".report-table", "/report.html");
+    const described = await browser.evaluate(`(function () {
+      function check(node) {
+        var ids = (node.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean);
+        var texts = ids.map(function (id) {
+          var target = document.getElementById(id);
+          return target ? target.textContent : null;
+        });
+        var inTable = !!node.closest('.report-table');
+        var target = ids.length ? document.getElementById(ids[0]) : null;
+        return {
+          tag: node.tagName,
+          text: node.textContent,
+          title: node.title,
+          ids: ids,
+          texts: texts,
+          described: ids.length > 0 && texts.indexOf(node.title) !== -1,
+          tabIndex: node.tabIndex,
+          inTable: inTable,
+          hostOutsideTable: !!target && !target.closest('.report-table')
+        };
+      }
+      var table = document.querySelector('.report-table');
+      var ths = [].slice.call(table.querySelectorAll('th[title]')).map(check);
+      return {
+        ths: ths,
+        tableText: table.textContent,
+        definitions: document.querySelectorAll('[data-report-definitions]').length
+      };
+    })()`);
+    assert.ok(described.ths.length > 0, "no report table head carries a definition");
+    for (const th of described.ths) {
+      assert.equal(th.described, true, th.text + " head is not described by its definition");
+      assert.equal(th.tabIndex, 0, th.text + " head is not focusable");
+      assert.equal(th.hostOutsideTable, true, th.text + " definition sits inside the table");
+    }
+    assert.ok(described.ths.some((th) => th.text === "Total" && /Total FTE-days/.test(th.title)));
+    assert.ok(described.definitions > 0, "no off-screen definitions host was drawn");
+    assert.equal(described.tableText.includes("Total FTE-days over the period."), false,
+      "the definition copy leaked into the table's own text");
+
+    // Cost cells carry their own explanation: every titled cell has the same
+    // words off-screen, is focusable, and can receive keyboard focus.
+    await browser.evaluate(`(function () {
+      var button = [].slice.call(document.querySelectorAll('.report-mode__btn')).filter(function (b) {
+        return b.getAttribute('data-measure') === 'cost';
+      })[0];
+      button.click();
+      return true;
+    })()`);
+    await until(browser, "document.querySelectorAll('.report-table td[title]').length > 0",
+      "the Cost table drew no explained cell");
+    const cells = await browser.evaluate(`(function () {
+      var table = document.querySelector('.report-table');
+      var tds = [].slice.call(table.querySelectorAll('td[title]')).map(function (node) {
+        var id = (node.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean)[0];
+        var target = id ? document.getElementById(id) : null;
+        return {
+          title: node.title,
+          described: !!target && target.textContent === node.title,
+          outside: !!target && !target.closest('.report-table'),
+          tabIndex: node.tabIndex
+        };
+      });
+      var first = table.querySelector('td[title]');
+      first.focus();
+      return { tds: tds, focused: document.activeElement === first, tableText: table.textContent };
+    })()`);
+    assert.ok(cells.tds.length > 0, "no Cost cell carries its explanation");
+    for (const cell of cells.tds) {
+      assert.equal(cell.described, true, cell.title + " cell is not described by its explanation");
+      assert.equal(cell.outside, true, cell.title + " explanation sits inside the table");
+      assert.equal(cell.tabIndex, 0, cell.title + " cell is not focusable");
+    }
+    assert.ok(cells.tds.some((cell) => cell.title === "No work in this row is rated."));
+    assert.equal(cells.focused, true, "a described Cost cell could not take focus");
+    assert.equal(cells.tableText.includes("No work in this row is rated."), false,
+      "a Cost explanation leaked into the table's own text");
+  } finally {
+    await browser.kill();
+  }
+});
+
+test("the Settings popover is a dialog with focus entry, row arrows, Tab-out and focus restoration", { skip: SKIP }, async () => {
+  const app = await startApp(seedPlan());
+  const browser = await newBrowser();
+  async function press(key, code, vk) {
+    await browser.send("Input.dispatchKeyEvent", {
+      type: "keyDown", key: key, code: code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+    });
+    await browser.send("Input.dispatchKeyEvent", {
+      type: "keyUp", key: key, code: code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk
+    });
+  }
+  try {
+    await openApp(browser, app.base, 1280, 800, ".blk");
+    const opened = await browser.evaluate(`(function () {
+      document.getElementById('options-btn').click();
+      var menu = document.getElementById('options-menu');
+      var toggle = document.getElementById('option-weekends');
+      var disclosure = document.getElementById('option-palette');
+      var panel = document.getElementById('option-palette-panel');
+      return {
+        hidden: menu.hidden,
+        role: menu.getAttribute('role'),
+        label: menu.getAttribute('aria-label'),
+        active: document.activeElement.id,
+        expanded: document.getElementById('options-btn').getAttribute('aria-expanded'),
+        controls: document.getElementById('options-btn').getAttribute('aria-controls'),
+        haspopup: document.getElementById('options-btn').getAttribute('aria-haspopup'),
+        menuRoles: menu.querySelectorAll(
+          '[role="menu"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+        ).length,
+        toggleRole: toggle.getAttribute('role'),
+        toggleChecked: toggle.getAttribute('aria-checked'),
+        disclosureRole: disclosure.getAttribute('role'),
+        disclosureExpanded: disclosure.getAttribute('aria-expanded'),
+        disclosureControls: disclosure.getAttribute('aria-controls'),
+        panelHidden: panel ? panel.hidden : null,
+        panelRole: panel ? panel.getAttribute('role') : null
+      };
+    })()`);
+    assert.equal(opened.hidden, false);
+    assert.equal(opened.role, "dialog", "the Settings popover is not a dialog");
+    assert.equal(opened.label, "Settings");
+    assert.equal(opened.active, "option-help", "opening did not focus the first row");
+    assert.equal(opened.expanded, "true");
+    assert.equal(opened.controls, "options-menu");
+    assert.equal(opened.haspopup, "dialog", "the glyph does not announce a dialog popup");
+    assert.equal(opened.menuRoles, 0, "the Settings popover still carries menu roles");
+    assert.equal(opened.toggleRole, "switch", "a checkable row is not a switch");
+    assert.ok(opened.toggleChecked === "true" || opened.toggleChecked === "false");
+    assert.equal(opened.disclosureRole, null, "a disclosure row still has a menu item role");
+    assert.equal(opened.disclosureExpanded, "false");
+    assert.equal(opened.disclosureControls, "option-palette-panel");
+    assert.equal(opened.panelHidden, true);
+    assert.equal(opened.panelRole, "radiogroup", "a choice disclosure is not a radio group");
+
+    // Arrow keys walk the top-level rows, wrap at the ends and reach Home/End.
+    await press("ArrowDown", "ArrowDown", 40);
+    await until(browser, "document.activeElement.id === 'option-weekends'",
+      "ArrowDown did not move to the next Settings row");
+    await press("End", "End", 35);
+    await until(browser, "document.activeElement.id === 'option-ado'",
+      "End did not reach the last Settings row");
+    await press("Home", "Home", 36);
+    await until(browser, "document.activeElement.id === 'option-help'",
+      "Home did not return to the first Settings row");
+    await press("ArrowUp", "ArrowUp", 38);
+    await until(browser, "document.activeElement.id === 'option-ado'",
+      "ArrowUp did not wrap to the last Settings row");
+    await press("Home", "Home", 36);
+
+    // Enter/Space activate a native row: toggle Weekends and see its state move.
+    await press("ArrowDown", "ArrowDown", 40);
+    const beforeToggle = await browser.evaluate("document.getElementById('option-weekends').getAttribute('aria-checked')");
+    await press(" ", "Space", 32);
+    await until(browser, "document.getElementById('option-weekends').getAttribute('aria-checked') !== " +
+      JSON.stringify(beforeToggle), "Space did not toggle the focused Settings switch");
+    await browser.evaluate("document.getElementById('option-palette').click(); true");
+    await until(browser, "document.getElementById('option-palette').getAttribute('aria-expanded') === 'true'",
+      "the Colour palette disclosure did not open");
+    const radios = await browser.evaluate(`(function () {
+      var panel = document.getElementById('option-palette-panel');
+      return [].slice.call(panel.querySelectorAll('[role="radio"]')).map(function (b) {
+        return { id: b.id, checked: b.getAttribute('aria-checked'), tabIndex: b.tabIndex };
+      });
+    })()`);
+    assert.ok(radios.length === 2, "the Colour palette disclosure is not two radio choices");
+    const checked = radios.filter((r) => r.checked === "true")[0];
+    const unchecked = radios.filter((r) => r.checked !== "true")[0];
+    assert.equal(checked.tabIndex, 0, "the checked radio does not own the tab stop");
+    assert.equal(unchecked.tabIndex, -1, "an unchecked radio is a second tab stop");
+    await browser.evaluate("document.getElementById('" + checked.id + "').focus(); true");
+    await press("ArrowDown", "ArrowDown", 40);
+    await until(browser, `(function () {
+      var next = document.getElementById(${JSON.stringify(unchecked.id)});
+      return next.getAttribute('aria-checked') === 'true' && next.tabIndex === 0 &&
+        document.activeElement === next;
+    })()`, "ArrowDown did not move the radio choice");
+    // Escape closes the popover and restores focus to the Settings glyph.
+    await press("Escape", "Escape", 27);
+    await until(browser, "document.getElementById('options-menu').hidden",
+      "Escape did not close the Settings popover");
+    assert.equal(await browser.evaluate("document.activeElement.id"), "options-btn",
+      "Escape did not restore focus to the Settings glyph");
+
+    // Opening from the keyboard focuses the first row; Tab out of the last row
+    // keeps native order, leaves the popover and closes it without stealing focus.
+    await browser.evaluate("document.getElementById('options-btn').focus(); true");
+    await press("ArrowDown", "ArrowDown", 40);
+    await until(browser, "!document.getElementById('options-menu').hidden && document.activeElement.id === 'option-help'",
+      "ArrowDown on the Settings glyph did not open the popover on its first row");
+    await press("End", "End", 35);
+    await until(browser, "document.activeElement.id === 'option-ado'",
+      "End did not reach the last Settings row before Tab");
+    await press("Tab", "Tab", 9);
+    await until(browser, "document.getElementById('options-menu').hidden",
+      "Tabbing out of the Settings popover did not close it");
+    const afterTab = await browser.evaluate(`(function () {
+      return {
+        inside: document.getElementById('options').contains(document.activeElement),
+        expanded: document.getElementById('options-btn').getAttribute('aria-expanded')
+      };
+    })()`);
+    assert.equal(afterTab.inside, false, "focus stayed inside the Settings popover after Tab");
+    assert.equal(afterTab.expanded, "false");
+
+    // An outside press closes the popover too.
+    await browser.evaluate("document.getElementById('options-btn').click(); true");
+    await until(browser, "!document.getElementById('options-menu').hidden", "the Settings popover did not reopen");
+    await browser.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true");
+    await until(browser, "document.getElementById('options-menu').hidden",
+      "an outside press did not close the Settings popover");
+    assert.equal(await browser.evaluate("document.getElementById('options-btn').getAttribute('aria-expanded')"),
+      "false");
+
+    // The same dialog on the report skips the disabled rows with its arrows.
+    await openApp(browser, app.base, 1280, 800, "#tl.is-report", "/report.html");
+    await until(browser, "!!document.querySelector('.report__heading')", "the report never drew");
+    await until(browser, "!!document.getElementById('option-milestones')", "the Settings rows never mounted");
+    await browser.evaluate("document.getElementById('options-btn').click(); true");
+    await until(browser, "!document.getElementById('options-menu').hidden", "the report Settings popover did not open");
+    assert.equal(await browser.evaluate("document.getElementById('options-menu').getAttribute('role')"), "dialog");
+    assert.equal(await browser.evaluate("document.activeElement.id"), "option-help",
+      "the report Settings popover did not focus its first row");
+    assert.equal(await browser.evaluate("document.getElementById('option-weekends').disabled"), true);
+    await press("ArrowDown", "ArrowDown", 40);
+    await until(browser, "document.activeElement.id === 'option-milestones'",
+      "the report's arrow navigation did not skip its disabled Settings rows");
+    await press("Escape", "Escape", 27);
+    await until(browser, "document.getElementById('options-menu').hidden",
+      "Escape did not close the report Settings popover");
+    assert.equal(await browser.evaluate("document.activeElement.id"), "options-btn",
+      "the report Settings popover did not restore focus on Escape");
+  } finally {
+    await browser.kill();
+  }
+});

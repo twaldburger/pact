@@ -715,6 +715,14 @@ The stretch of the period the grid currently shows is highlighted. Dragging that
 highlight scrolls the grid; pressing or dragging anywhere else on the strip
 moves the view to the day under the pointer.
 
+The strip is also a focusable horizontal `scrollbar` named `Timeline overview`
+with `aria-controls="scroller"` and a visible focus ring. `ArrowLeft` and
+`ArrowRight` move the view one drawn day earlier or later, `Home` and `End` jump
+to the start and end of the period, `Enter`, `Space` and `PageDown` move one
+visible screenful on and `PageUp` one back, all clamped to the scroller's range.
+Its accessible value states the visible day range, so focus announces what is
+showing as the keys move it.
+
 **Where the controls are.** `Settings` then `Minimap`, and the strip itself at
 the board's bottom-right. On a report the `Minimap` row is disabled beside the
 other grid-only rows, and the strip is not drawn.
@@ -1004,6 +1012,24 @@ A disclosure opens its control in place, one at a time, and keeps its own value
 line visible while open. A checkable row ticks when its state is on. The menu
 closes on `Esc`, on a press outside it, or when it opens a panel.
 
+The Settings control is a disclosure popover with dialog semantics: the glyph
+carries `aria-haspopup="dialog"`, `aria-expanded` and
+`aria-controls="options-menu"`, and the popover is a non-modal `dialog` named
+`Settings`. Opening it - by a press or by `ArrowDown` on the glyph - moves focus
+to its first enabled row. `ArrowDown`, `ArrowUp`, `Home` and `End` walk the
+top-level rows, wrapping at the ends and skipping a row the page disables; `Tab`
+keeps the native order through every control the open popover shows and closes
+the popover when focus leaves it. A checkable row is a `switch` with
+`aria-checked`; a disclosure row is a native button with `aria-expanded` and
+`aria-controls` naming the panel it opens; and the choices inside the `Colour
+palette`, `Block label`, `Stack value` and `Currency` disclosures are a
+`radiogroup` of `radio` buttons with one tab stop, walked and chosen with the
+arrow keys and `Home`/`End`. Action rows are native buttons, so `Enter` or
+`Space` activates the focused row. `Esc` closes the popover and returns focus to
+the Settings glyph, a press outside closes it without moving focus, and a panel
+opened from the popover still returns focus to the Settings glyph when it
+closes.
+
 Every row in the Settings menu, and every choice inside its `Colour palette`,
 `Block label`, `Currency` and `Stack value`
 disclosures, carries a native hover tooltip stating what the
@@ -1223,6 +1249,17 @@ per date, `Add date` and `Add location`, and one `Save holidays` for the whole
 list. Locations are suggested from the People and from the Locations already
 configured. A half day takes half of that day rather than all of it, and two
 marks on one date add up only as far as a whole day.
+
+Each Location appears once, matched case-insensitively and trimmed, and a date
+appears at most once for a Location - whether within one card or across two
+cards naming it - while two different Locations may share a date. A save
+refuses a duplicate Location or a duplicate date with a clear message, naming a
+full-versus-half conflict on one date. A legacy plan that already holds
+duplicates still opens: it is loaded as a deterministic merge, keeping the first
+Location's spelling and position and each date's first place, with a full day
+winning over a half day on a conflicting date. The next save that changes the
+plan stores the merged list, and removing a date removes every entry for it so a
+legacy duplicate can never stay active.
 
 The dates feed two things and nothing else: the
 [holiday band](#the-holiday-band) in the grid, and the working-day counts that
@@ -2584,7 +2621,15 @@ row's
 is the matching People's; `Of plan` is the share of the plan's total FTE-days in
 both measures, and `By person report`'s `Of offer` is the person's FTE-days
 against the
-FTE-days they offer over the period.
+FTE-days they offer over the period. Those definitions are not hover-only: every
+report table head or cell that carries a `title` explanation - the bucket date
+ranges, `Total`, `Of plan` and `Of offer` heads, the `No rate` and partial-rate
+Cost cells, a by-tag row's weight breakdown and a Tag matrix foot entry's
+carrier count - also carries `aria-describedby` pointing at an off-screen copy
+of the same words outside the table, and takes a keyboard focus stop where it is
+not a native control. Focusing one announces its definition, while the table's
+own copy and visual layout stay unchanged. A plot's area legend item likewise
+describes its band's explanation off-screen and on focus.
 
 - `By project` - one merged report for the plan's project matrix, with
   the rail entry named `By project` and the report heading naming the
@@ -3386,8 +3431,12 @@ Each table below names the context a key acts in and the exact modifier the hand
 | Azure DevOps row actions menu | `ArrowDown`, `ArrowUp` | Moves through the menu items, wrapping at the ends. | |
 | Azure DevOps row actions menu | `Home`, `End` | Moves to the first or last item. | |
 | Azure DevOps row actions menu | `Escape` | Closes the menu and returns focus to its trigger. | |
-| Settings button | `ArrowDown` | Opens the Settings menu. | |
-| Settings menu | `Escape` | Closes the Settings menu and returns focus to the Settings button. | Inside the menu, Tab moves between the native buttons and Enter or Space activates the focused control; there is no arrow-key traversal of the Settings menu. |
+| Settings button | `ArrowDown` | Opens the Settings popover and focuses its first enabled row. | A press on the glyph does the same. The popover is a non-modal dialog named `Settings`. |
+| Settings popover | `ArrowDown`, `ArrowUp` | Moves through the top-level rows, wrapping at the ends and skipping disabled rows. | Rows are native buttons, so Enter or Space activates the focused row. |
+| Settings popover | `Home`, `End` | Moves to the first or last enabled top-level row. | |
+| Settings popover: `Colour palette`, `Block label`, `Stack value` or `Currency` choice | `ArrowDown`, `ArrowRight`, `ArrowUp`, `ArrowLeft`, `Home`, `End` | Moves and chooses among the radio choices. | The group has one tab stop, on the checked radio. |
+| Settings popover | `Tab` or `Shift+Tab` | Moves through the open popover's controls in native order; leaving it closes the popover. | |
+| Settings popover | `Escape` | Closes the popover and returns focus to the Settings button. | |
 | Related projects button in the Milestone panel | `ArrowDown` | Opens the Related projects picker and focuses its search field. | Enter, Space or a click also toggles the button natively. |
 | Related projects search field | `Enter` | Moves focus to the first visible Project checkbox instead of submitting the Milestone form. | If no Project matches, focus stays in the search field. |
 | Related projects search field or visible checkbox | `ArrowDown`, `ArrowUp` | Moves focus through the search field and the visible checkboxes. | Hidden checkboxes are skipped; movement stops at the ends. Space ticks or clears a focused checkbox natively. |
