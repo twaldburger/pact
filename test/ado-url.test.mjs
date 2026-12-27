@@ -18,8 +18,12 @@ import {
   ADO_ROW_TIPS,
   ADO_URL_SHAPES,
   addressFromUrl,
+  addressRefusals,
+  adoRefusals,
   adoUrlFor,
   mappingRefusal,
+  normalizeAdo,
+  readAdoAddress,
   readAdoUrl,
   typeRanks
 } from "../public/lib/ado.mjs";
@@ -64,10 +68,20 @@ test("a trailing slash is dropped", () => {
   assert.equal(readAdoUrl("https://dev.azure.com/example/").organization, "example");
 });
 
-test("a query string and a fragment are dropped", () => {
-  const reading = readAdoUrl("https://dev.azure.com/example/PACT?foo=bar&baz=1#anchor");
-  assert.equal(reading.organizationUrl, "https://dev.azure.com/example");
-  assert.equal(reading.project, "PACT");
+test("a query string and a fragment are refused, not dropped", () => {
+  [
+    "https://dev.azure.com/example/PACT?foo=bar&baz=1",
+    "https://dev.azure.com/example/PACT?foo=bar&baz=1#anchor",
+    "https://dev.azure.com/example/PACT#anchor",
+    "https://dev.azure.com/example?foo=bar",
+    "https://example.visualstudio.com/PACT?workitem=12345"
+  ].forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.equal(reading.project, "", url);
+    assert.match(reading.refusal, /query string or a fragment/, url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
 });
 
 test("percent-encoded names are decoded", () => {
@@ -76,9 +90,105 @@ test("percent-encoded names are decoded", () => {
 });
 
 test("the scheme may be left off, and is stored as https", () => {
-  assert.deepEqual(readAdoUrl("dev.azure.com/example/PACT"), readAdoUrl("http://dev.azure.com/example/PACT"));
-  assert.equal(readAdoUrl("http://dev.azure.com/example/PACT").organizationUrl,
+  assert.deepEqual(readAdoUrl("dev.azure.com/example/PACT"),
+    readAdoUrl("https://dev.azure.com/example/PACT"));
+  assert.equal(readAdoUrl("dev.azure.com/example/PACT").organizationUrl,
     "https://dev.azure.com/example");
+});
+
+test("plaintext http is refused", () => {
+  [
+    "http://dev.azure.com/example/PACT",
+    "http://example.visualstudio.com/PACT",
+    "ftp://dev.azure.com/example/PACT",
+    "http://dev.azure.com/example/PACT/_workitems/edit/12345"
+  ].forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.equal(reading.project, "", url);
+    assert.match(reading.refusal, /https:\/\/ only/, url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
+});
+
+test("user info and ports are refused", () => {
+  const userInfo = [
+    "https://user@dev.azure.com/example/PACT",
+    "https://user:password@dev.azure.com/example/PACT",
+    "https://@dev.azure.com/example/PACT",
+    "https://user@example.visualstudio.com/PACT"
+  ];
+  userInfo.forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.match(reading.refusal, /user name or password/, url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
+  const ports = [
+    "https://dev.azure.com:8443/example/PACT",
+    "https://dev.azure.com:443/example/PACT",
+    "https://example.visualstudio.com:443/PACT"
+  ];
+  ports.forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.match(reading.refusal, /port/, url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
+});
+
+test("an arbitrary path below the project is refused", () => {
+  [
+    "https://dev.azure.com/example/PACT/evil",
+    "https://dev.azure.com/example/PACT/anything/else",
+    "https://dev.azure.com/example/PACT/_evil",
+    "https://dev.azure.com/example/PACT/_workitems-extra",
+    "https://example.visualstudio.com/PACT/evil",
+    "https://example.visualstudio.com/DefaultCollection/PACT/anything",
+    "https://dev.azure.com/example/_workitems/edit/12345"
+  ].forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.equal(reading.project, "", url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
+});
+
+test("an attacker host that merely looks like ADO is refused", () => {
+  [
+    "https://dev.azure.com.evil.example/example/PACT",
+    "https://evil-dev.azure.com/example/PACT",
+    "https://example.visualstudio.com.evil.example/PACT",
+    "https://evilvisualstudio.com/PACT",
+    "https://dev.azure.com@evil.example/example/PACT",
+    "https://dev.azure.com%2eevil.example/example/PACT"
+  ].forEach((url) => {
+    const reading = readAdoUrl(url);
+    assert.equal(reading.organizationUrl, "", url);
+    assert.equal(reading.project, "", url);
+    assert.notEqual(reading.refusal, "", url);
+    assert.ok(reading.refusal.includes(ADO_URL_SHAPES), url);
+  });
+});
+
+test("equivalent accepted spellings canonicalise to one pair", () => {
+  const dev = readAdoUrl("https://DEV.AZURE.COM/Example/PACT/");
+  const vs = readAdoUrl("https://Example.VisualStudio.com/DefaultCollection/PACT/");
+  assert.deepEqual(dev, {
+    organizationUrl: "https://dev.azure.com/example",
+    organization: "example",
+    project: "PACT",
+    refusal: ""
+  });
+  assert.equal(vs.organization, "example");
+  assert.equal(vs.project, "PACT");
+  assert.equal(vs.organizationUrl, "https://example.visualstudio.com");
+  assert.deepEqual(readAdoAddress({ organizationUrl: "https://DEV.AZURE.COM/Example/", project: " PACT " }), {
+    organizationUrl: "https://dev.azure.com/example",
+    organization: "example",
+    project: "PACT",
+    refusal: ""
+  });
 });
 
 /* --- a URL with no project is not an error ------------------------------- */
@@ -141,6 +251,46 @@ test("every refusal names the shapes it accepts", () => {
   ["https://example.com/x/y", "prose", "", "https://dev.azure.com"].forEach((url) => {
     assert.ok(readAdoUrl(url).refusal.includes(ADO_URL_SHAPES), url);
   });
+});
+
+/* --- the stored mapping's address pair ----------------------------------- */
+
+test("a stored mapping's address is held to the same strict allowlist", () => {
+  const bad = [
+    "https://evil.example/example",
+    "http://dev.azure.com/example",
+    "https://user@dev.azure.com/example",
+    "https://dev.azure.com:8443/example",
+    "https://dev.azure.com/example?x=1",
+    "https://dev.azure.com/example#frag",
+    "https://dev.azure.com/example/PACT",
+    "https://dev.azure.com/example/PACT/evil",
+    "dev.azure.com/example"
+  ];
+  bad.forEach((organizationUrl) => {
+    const refusals = addressRefusals({ organizationUrl: organizationUrl, project: "PACT" });
+    assert.equal(refusals.length, 1, organizationUrl);
+    const blockRefusals = adoRefusals({
+      organizationUrl: organizationUrl,
+      project: "PACT",
+      projectLevels: ["Epic"],
+      assignmentLevels: ["Feature"]
+    });
+    assert.deepEqual(blockRefusals, refusals, organizationUrl);
+  });
+});
+
+test("a valid stored mapping canonicalises its address and keeps its project", () => {
+  const saved = normalizeAdo({
+    organizationUrl: "https://DEV.AZURE.COM/Example/",
+    project: " PACT ",
+    projectLevels: ["Epic"],
+    assignmentLevels: ["Feature"]
+  });
+  assert.equal(saved.organizationUrl, "https://dev.azure.com/example");
+  assert.equal(saved.project, "PACT");
+  assert.deepEqual(addressRefusals(saved), []);
+  assert.deepEqual(adoRefusals(saved), []);
 });
 
 /* --- the pair a press sends ---------------------------------------------- */

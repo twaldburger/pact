@@ -1272,15 +1272,19 @@ plan and never read back as two fields, so a mis-pasted URL is caught at `Test
 connection`, which reports the project it read. Five shapes are read:
 `https://dev.azure.com/{org}/{project}`, `https://dev.azure.com/{org}` which names
 no project, `https://{org}.visualstudio.com/{project}`,
-`https://{org}.visualstudio.com/DefaultCollection/{project}`, and any page below
-one of them, such as a work item or a board - the project is a path segment, so
-`_workitems` and `_boards` are never taken for it. A query string, a fragment
-and a trailing slash are ignored, and `%20`-style encoding is decoded, so
-`PACT%20Lab` is the project `PACT Lab`. A host that is neither `dev.azure.com`
-nor `{org}.visualstudio.com` is refused rather than coerced into one, and the
-refusal names the shapes it does accept. A URL carrying no project is refused
-rather than used without one: the panel asks for a URL, so the project has to
-be in it.
+`https://{org}.visualstudio.com/DefaultCollection/{project}`, and an ADO page
+below one of them, such as a work item or a board - the project is a path
+segment, so `_workitems` and `_boards` are never taken for it. Only `https://` is
+accepted: plaintext `http://`, user info, a port, a query string, a fragment, a
+host that is neither `dev.azure.com` nor `{org}.visualstudio.com`, and any path
+that is not an ADO organisation, project or page address are refused rather than
+coerced, and the refusal names the shapes it does accept. A trailing slash and
+`%20`-style encoding are normalised, so `PACT%20Lab` is the project `PACT Lab`.
+A URL carrying no project is refused rather than used without one: the panel
+asks for a URL, so the project has to be in it. The same rule checks the plan's
+stored mapping when the plan is loaded or saved and again before every Azure
+DevOps operation, so an existing invalid mapping is refused with the reason and
+has to be re-entered.
 
 The mapping is the plan's `ado` block: the organisation's address, the ADO
 project's name, and **two lists of work-item type names** - the types whose items
@@ -1481,11 +1485,13 @@ account has no visible subscriptions or a tenant requires MFA - set
 **The import.** The operations panel holds one field and one press: paste a
 work-item id - `12345`, or `#12345` - or the browser's link to it, and press
 `Import`. The link may be any of the shapes ADO writes, such as
-`https://dev.azure.com/{org}/{project}/_workitems/edit/12345`, the same page
-under `https://{org}.visualstudio.com/DefaultCollection/{project}`, or the older
-form that keeps the id in the query string; a host that is neither
-`dev.azure.com` nor `{org}.visualstudio.com` is refused with the shapes that are
-read. **One work item per press, and its children are not imported** - the hint
+`https://dev.azure.com/{org}/{project}/_workitems/edit/12345` or the same page
+under `https://{org}.visualstudio.com/DefaultCollection/{project}`, read through
+the same strict `https://` address rule as the settings URL: a host that is
+neither `dev.azure.com` nor `{org}.visualstudio.com`, plaintext `http://`, user
+info, a port, a query string, a fragment or an arbitrary path is refused with
+the shapes that are read. **One work item per press, and its children are not
+imported** - the hint
 under the field says so, rather than leaving it to be discovered.
 
 **Children are never imported, and there is no exception to ask for.** A work

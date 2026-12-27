@@ -101,7 +101,7 @@ function isNonEmptyText(value) {
 }
 
 /*
- * One URL in, the address pair out.
+ * One URL in, the address pair out, through one strict https-only validator.
  *
  * The panel asks for a URL because that is what a person has to hand - the
  * browser bar, or a work item pasted out of a chat - while the plan stores the
@@ -117,11 +117,13 @@ function isNonEmptyText(value) {
  *   https://{org}.visualstudio.com/DefaultCollection/{project}
  *   https://dev.azure.com/{org}/{project}/_workitems/edit/{id}
  *
- * and the same deep links under a board. The project is a path segment and
- * never `_workitems` or `_boards`; a query string, a fragment and a trailing
- * slash are dropped; `%20`-style encoding is decoded, so `PACT%20Lab` is the
- * project `PACT Lab`. A host that is neither dev.azure.com nor
- * {org}.visualstudio.com is refused rather than coerced into one.
+ * and the same deep links under a board or another ADO page. The project is a
+ * path segment and never `_workitems` or `_boards`; a trailing slash and
+ * `%20`-style encoding are normalised, so `PACT%20Lab` is the project
+ * `PACT Lab`. Only https is read: plaintext http, user info, a port, a query
+ * string, a fragment, a host that is neither dev.azure.com nor
+ * {org}.visualstudio.com, and a path that is not an ADO organisation, project
+ * or page address are all refused rather than coerced into one.
  *
  * A URL carrying no project is not an error: the organisation is read and the
  * project comes back empty, which `addressFromUrl` refuses - the panel asks for
@@ -139,6 +141,24 @@ const COLLECTION_SEGMENT = "defaultcollection";
 // An organisation's name is a DNS label: ADO uses it as one.
 const ORGANISATION_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+// ADO pages a project link may point at. Anything else below the project is an
+// arbitrary path and is refused with the organisation address.
+const ADO_PAGE_SEGMENTS = new Set([
+  "_workitems",
+  "_boards",
+  "_queries",
+  "_sprints",
+  "_backlogs",
+  "_iterations",
+  "_releases",
+  "_wiki",
+  "_dashboards",
+  "_pipelines",
+  "_environments",
+  "_analytics",
+  "_settings",
+  "_test"
+]);
 
 // What a failed read answers: no address, and the refusal with the shapes it
 // would have accepted named, because "invalid URL" alone leaves a reader stuck.
@@ -165,31 +185,48 @@ function pathSegments(pathname) {
     });
 }
 
-// The project a path names: the first segment that is not ADO's own page
-// address, which is always written with a leading underscore.
-function projectFrom(segments) {
-  const found = segments.filter(function (segment) { return segment.charAt(0) !== "_"; })[0];
-  return found || "";
+function pagePathAllowed(tail) {
+  if (tail.length === 0) return true;
+  return ADO_PAGE_SEGMENTS.has(String(tail[0]).toLowerCase());
 }
 
 /*
- * The URL as the address pair, or the refusal that says what PACT reads. The
- * scheme may be left off - a URL copied out of a message often has it - and is
- * always stored as https, which is what ADO serves.
- */
-/*
  * A pasted ADO address, read once: the host, the decoded path segments and the
- * query, or the refusal that says why PACT cannot read it. One definition of
- * what an ADO address is, shared by the mapping's URL reader and the work-item
- * reader, so a host the panel accepts for an organisation is a host it accepts
- * for a work item.
+ * refusal that says why PACT cannot read it. One definition of what an ADO
+ * address is, shared by the mapping's URL reader and the work-item reader, so
+ * a host the panel accepts for an organisation is a host it accepts for a work
+ * item, and every rejected shape is rejected in the same place.
  */
 function adoAddress(raw) {
+  const text = String(raw === undefined || raw === null ? "" : raw).trim();
+  if (text === "") return { refusal: "Enter the URL of your Azure DevOps organisation or project." };
+  if (text.startsWith("//")) return { refusal: "That is not a URL." };
+  const hasScheme = URL_SCHEME.test(text);
   let parsed;
   try {
-    parsed = new URL(URL_SCHEME.test(raw) ? raw : "https://" + raw);
+    parsed = new URL(hasScheme ? text : "https://" + text);
   } catch (_) {
     return { refusal: "That is not a URL." };
+  }
+  if (parsed.protocol !== "https:") {
+    return {
+      refusal: "PACT reads Azure DevOps over https:// only, and '" +
+        parsed.protocol.replace(/:$/, "") + "://' is not https."
+    };
+  }
+  const rest = hasScheme ? text.slice(text.indexOf("://") + 3) : text;
+  const authority = rest.split(/[/?#]/, 1)[0] || "";
+  // The URL's authority must be exactly the host: no credentials before it and
+  // no port after it. Reading parsed.username or parsed.port alone misses an
+  // empty user info marker and a default port, so the raw authority is checked.
+  if (authority.indexOf("@") !== -1 || parsed.username !== "" || parsed.password !== "") {
+    return { refusal: "An Azure DevOps URL must not carry a user name or password." };
+  }
+  if (authority.indexOf(":") !== -1 || parsed.port !== "") {
+    return { refusal: "An Azure DevOps URL must not name a port." };
+  }
+  if (text.indexOf("?") !== -1 || text.indexOf("#") !== -1 || parsed.search !== "" || parsed.hash !== "") {
+    return { refusal: "An Azure DevOps URL must not carry a query string or a fragment." };
   }
   const host = parsed.hostname.toLowerCase();
   // A host is letters, digits, dots and hyphens. Anything else - a sentence
@@ -199,7 +236,6 @@ function adoAddress(raw) {
   return {
     host: host,
     segments: pathSegments(parsed.pathname),
-    params: parsed.searchParams,
     refusal: ""
   };
 }
@@ -213,24 +249,43 @@ export function readAdoUrl(text) {
   const segments = address.segments;
 
   if (host === DEV_AZURE_HOST) {
-    const organization = segments[0] || "";
+    const organization = String(segments[0] || "").toLowerCase();
     if (!ORGANISATION_NAME.test(organization)) {
       return unreadable("https://dev.azure.com/ needs the organisation's name after it.");
     }
-    return readable("https://" + DEV_AZURE_HOST + "/" + organization, organization,
-      projectFrom(segments.slice(1)));
+    const rest = segments.slice(1);
+    let project = "";
+    if (rest.length > 0) {
+      if (rest[0].charAt(0) === "_") {
+        return unreadable("The URL needs the project's name before its pages.");
+      }
+      project = rest[0];
+      if (!pagePathAllowed(rest.slice(1))) {
+        return unreadable("The path after the project is not an Azure DevOps page PACT reads.");
+      }
+    }
+    return readable("https://" + DEV_AZURE_HOST + "/" + organization, organization, project);
   }
 
   if (host.endsWith(VISUAL_STUDIO_SUFFIX)) {
-    const organization = host.slice(0, -VISUAL_STUDIO_SUFFIX.length);
+    const organization = host.slice(0, -VISUAL_STUDIO_SUFFIX.length).toLowerCase();
     if (!ORGANISATION_NAME.test(organization)) {
       return unreadable("PACT reads 'dev.azure.com' and '<organisation>.visualstudio.com' " +
         "addresses, and '" + host + "' is neither.");
     }
-    const afterCollection = segments[0] && segments[0].toLowerCase() === COLLECTION_SEGMENT
-      ? segments.slice(1)
-      : segments;
-    return readable("https://" + host, organization, projectFrom(afterCollection));
+    let rest = segments;
+    if (rest[0] && rest[0].toLowerCase() === COLLECTION_SEGMENT) rest = rest.slice(1);
+    let project = "";
+    if (rest.length > 0) {
+      if (rest[0].charAt(0) === "_") {
+        return unreadable("The URL needs the project's name before its pages.");
+      }
+      project = rest[0];
+      if (!pagePathAllowed(rest.slice(1))) {
+        return unreadable("The path after the project is not an Azure DevOps page PACT reads.");
+      }
+    }
+    return readable("https://" + organization + VISUAL_STUDIO_SUFFIX, organization, project);
   }
 
   return unreadable("PACT reads 'dev.azure.com' and '<organisation>.visualstudio.com' " +
@@ -271,6 +326,48 @@ export function addressFromUrl(text) {
 }
 
 /*
+ * The strict refusal for a stored organisation address: https only, the ADO
+ * host allowlist, no user info, no port, no query, no fragment, and no project
+ * path (the project is the mapping's own field).
+ */
+function organizationAddressRefusal(value) {
+  const raw = trimOrganizationUrl(value);
+  if (raw === "") return "The organisation address is required, as https://dev.azure.com/<organisation>.";
+  if (!/^https:\/\//i.test(raw)) {
+    return "The organisation address must start https://, as https://dev.azure.com/<organisation>.";
+  }
+  const reading = readAdoUrl(raw);
+  if (reading.refusal !== "") return reading.refusal;
+  if (reading.project !== "") {
+    return "The organisation address must name only the organisation, as https://dev.azure.com/<organisation>, without a project path.";
+  }
+  return "";
+}
+
+/*
+ * The mapping's two address fields read as one canonical pair, or the refusal.
+ * Shared by server routes, plan validation and every ADO operation before a
+ * token is acquired or a request is made.
+ */
+export function readAdoAddress(input) {
+  const block = input || {};
+  const organizationUrl = trimOrganizationUrl(block.organizationUrl);
+  const refusal = organizationAddressRefusal(organizationUrl);
+  if (refusal !== "") return { organizationUrl: "", organization: "", project: "", refusal: refusal };
+  const project = String(block.project === undefined || block.project === null ? "" : block.project).trim();
+  if (project === "") {
+    return { organizationUrl: "", organization: "", project: "", refusal: "The ADO project name is required." };
+  }
+  const reading = readAdoUrl(organizationUrl);
+  return {
+    organizationUrl: reading.organizationUrl,
+    organization: reading.organization,
+    project: project,
+    refusal: ""
+  };
+}
+
+/*
  * What the panel's two mapping rows say on hover, one sentence each. They are
  * titles rather than on-screen lines because the panel's owner asked for the
  * explanation to be on hover and the rows to be named after PACT's own things:
@@ -293,8 +390,9 @@ export function addressRefusals(input) {
   const errors = [];
   if (!isNonEmptyText(block.organizationUrl)) {
     errors.push("The organisation address is required, as https://dev.azure.com/<organisation>.");
-  } else if (!/^https?:\/\/[^\s/]+/i.test(trimOrganizationUrl(block.organizationUrl))) {
-    errors.push("The organisation address must start http:// or https://.");
+  } else {
+    const refusal = organizationAddressRefusal(block.organizationUrl);
+    if (refusal !== "") errors.push(refusal);
   }
   if (!isNonEmptyText(block.project)) errors.push("The ADO project name is required.");
   return errors;
@@ -393,8 +491,10 @@ export function adoRefusals(block) {
 // in the order it was given, and a singular slot read as the list of one it
 // means. A tag level - the key this build no longer uses - is not carried.
 export function normalizeAdo(block) {
+  const trimmed = trimOrganizationUrl(block.organizationUrl);
+  const reading = readAdoUrl(trimmed);
   return {
-    organizationUrl: trimOrganizationUrl(block.organizationUrl),
+    organizationUrl: reading.refusal === "" ? reading.organizationUrl : trimmed,
     project: String(block.project).trim(),
     projectLevels: levelNames(block, "projectLevels", "projectLevel"),
     assignmentLevels: levelNames(block, "assignmentLevels", "assignmentLevel")
@@ -713,16 +813,16 @@ export function datePart(value) {
  * may be. Two forms are read, because those are the two forms a person has to
  * hand - the bare id from a chat message, and the browser's own work-item link.
  *
- *   ​12345
+ *   12345
  *   #12345
  *   https://dev.azure.com/{org}/{project}/_workitems/edit/12345
  *   https://{org}.visualstudio.com/DefaultCollection/{project}/_workitems/edit/12345
- *   https://{org}.visualstudio.com/{project}/_workitems?workitem=12345
  *
- * The host rule is the address reader's own, so a link from a host PACT does
- * not read is refused with the same sentence it would get for an organisation
- * address. `_workitems` is ADO's own page name, always written with a leading
- * underscore, so no project name is ever mistaken for it.
+ * The whole link goes through the same strict https-only address reader as the
+ * organisation URL, so a host, scheme, user info, port, query, fragment or
+ * path it refuses is refused here too, with the same sentence. `_workitems` is
+ * ADO's own page name, always written with a leading underscore, so no project
+ * name is ever mistaken for it.
  */
 export const ADO_WORK_ITEM_SHAPES =
   "Paste a work-item id such as 12345, or a work-item link such as " +
@@ -742,21 +842,18 @@ export function readWorkItemId(text) {
     return id > 0 ? { id: id, refusal: "" } : workItemRefusal("A work item id starts at 1.");
   }
   const address = adoAddress(raw);
-  if (address.refusal) return workItemRefusal("That is not a work item id or link.");
-  if (address.host !== DEV_AZURE_HOST && !address.host.endsWith(VISUAL_STUDIO_SUFFIX)) {
-    return {
-      id: 0,
-      refusal: "PACT reads 'dev.azure.com' and '<organisation>.visualstudio.com' work-item links, and '" +
-        address.host + "' is neither."
-    };
-  }
+  if (address.refusal) return workItemRefusal(address.refusal === "Enter the URL of your Azure DevOps organisation or project."
+    ? "That is not a work item id or link."
+    : address.refusal);
+  const reading = readAdoUrl(raw);
+  if (reading.refusal !== "") return workItemRefusal(reading.refusal);
   const at = address.segments.findIndex(function (segment) {
     return segment.toLowerCase().indexOf("_workitems") === 0;
   });
   if (at !== -1) {
     // Below `_workitems`, the id is the one number-segment there is: the page
-    // name `edit` sits between them on a work-item link and not on the query
-    // form, so a segment of digits is looked for rather than a fixed offset.
+    // name `edit` sits between it and `_workitems`, so a segment of digits is
+    // looked for rather than a fixed offset.
     const digits = address.segments.slice(at + 1).filter(function (segment) {
       return segment.toLowerCase() !== "edit";
     }).filter(function (segment) {
@@ -764,9 +861,6 @@ export function readWorkItemId(text) {
     })[0];
     if (digits) return { id: Number(digits), refusal: "" };
   }
-  // The older link shape keeps the id in the query string.
-  const fromQuery = address.params ? (address.params.get("workitem") || address.params.get("id") || "").trim() : "";
-  if (/^\d{1,9}$/.test(fromQuery) && Number(fromQuery) > 0) return { id: Number(fromQuery), refusal: "" };
   return workItemRefusal("That link names no work item.");
 }
 
