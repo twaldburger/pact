@@ -19,10 +19,13 @@ This page is the how. It is the one the map's third rule points at.
 node server.mjs
 ```
 
-Node 20 or later is the only requirement. The server prints the URL it serves
-on - `http://localhost:4173/` unless `PORT` says otherwise - and the plan file
-it opened. Everything below is against that URL. `PACT_URL` is where the tool
-looks for the app when it is not on the default port.
+Node 24 or later, including the current supported LTS release, is the only
+requirement to run the app. Measuring what it draws in a test additionally needs
+Chrome or Chromium on `PATH`; a machine without one skips those tests and says
+so. The server prints the URL it serves on - `http://localhost:4173/` unless
+`PORT` says otherwise - and the plan file it opened. Everything below is
+against that URL. `PACT_URL` is where the tool looks for the app when it is not
+on the default port.
 
 ## Read the settings first
 
@@ -101,14 +104,15 @@ stand in for looking at it: a capture nobody read is a file, not a check.
 ## One measurement is a test
 
 `test/panel-footer-measured.test.mjs` measures a dialog's footer the same way:
-it launches the Chrome or Chromium on `PATH` against a scratch profile, opens a
-Person's, a Project's, an Assignment's and an archived Assignment's footer at
-1280x800 and 1024x768, and asserts that every press shares one `offsetTop` and
-that the footer's content is one press tall. It skips, saying which piece is
-missing, where a machine has no browser - a skip there is a statement that
-nothing was measured, never a pass. Everything else the suite asserts about the
-footer is structure read from the two files, which cannot tell a row from a
-stack.
+it launches the Chrome or Chromium on `PATH` (`chromium`, `chromium-browser`,
+`google-chrome` or `chrome`) against a scratch profile, opens a Person's, a
+Project's, an Assignment's and an archived Assignment's footer at 1280x800 and
+1024x768, and asserts that every press shares one `offsetTop` and that the
+footer's content is one press tall. It skips, saying which piece is missing,
+where a machine has no browser or no Node WebSocket client - a skip there is a
+statement that nothing was measured, never a pass. Everything else the suite
+asserts about the footer is structure read from the two files, which cannot tell
+a row from a stack.
 
 ## Where the answers live
 

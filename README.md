@@ -18,21 +18,21 @@
 ```
 node server.mjs
 ```
-Node 20 or later is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server and is reachable on <http://localhost:4173> by default. It starts from a small seeded plan so the screen is not empty.
+Node 24 or later, including the current supported LTS release, is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server and is reachable on <http://localhost:4173> by default. It starts from a small seeded plan so the screen is not empty.
 
 
 ## Key features
 
 - **Plan capacity on a timeline** - *Who works on what, when, and at what share?* Drag Projects onto People, create, move and resize Assignments, mark holidays and absences, and see availability and over-allocation as the plan changes.
 - **See workload and utilisation at a glance** - *Who is overloaded, who has room, and where is the crunch?* Row totals compare assigned share with availability at the Marker, the Utilisation report shows allocated against offered capacity, and the Minimap gives an overview of the whole period.
-- **Reports for decisions** - *How is work distributed, how much capacity is used, and what does it cost?* By project, By person, By tag, Utilisation, Tag catalog and Tag matrix reports show FTE-days, Allocation and Cost as tables and stacked area charts, with filters, consistent totals, and copyable slide-ready plots.
+- **Reports for decisions** - *How is work distributed, how much capacity is used, and what does it cost?* `By project`, `By person` and `By tag` are merged reports over FTE-days, Allocation and Cost, with `By project` and `By tag` in Table or stacked Area display and `By person` Table-only. `Utilisation` is a capacity-against-allocation chart, `Tag catalog` and `Tag matrix` list and pivot tags, and the plots on `By project` Area, `By tag` Area and `Utilisation` offer `Copy plot` for a slide-ready PNG, with filters and consistent totals throughout.
 - **Tags that make the plan queryable** - *Who or what belongs together, and how does work split across categories?* Plain, keyed and weighted tags classify People, Projects and Assignments; colour by key, filter across levels, pivot By tag, and browse the Tag catalog and Tag matrix.
 - **Cost and rates alongside capacity** - *What does this plan, project, person or tag cost?* Optional daily rates and a plan Currency turn FTE-days into Cost in the reports and Projects stack, with clear No rate and partial-rate handling.
 - **Change plans safely** - *What if we move work to another date or person, duplicate a group, or remove something?* Multi-select and move a group, copy/paste relative groups with landing previews, delete in one step, archive and restore records, and Undo/Redo whole changes as one unit.
 - **Own your data, locally** - *Where is my data, and can I trust it?* One plan JSON file and one local config, atomic writes, stale-write refusal, automatic save status, no telemetry, and no cloud dependency; a team can share the plan file from a shared drive.
 - **Optional Azure DevOps alignment** - *How does our delivery plan stay aligned with the Azure DevOps backlog?* Import or link mapped work items, sync titles with conflicts raised rather than guessed, write back linked Assignments, and mark linked records on the plan.
 - **Scriptable and agent-ready** - *How can automation read or change PACT without bypassing its rules?* The command-line tool exposes plan reads, writes and the live view state, using the same validation, reporting rules and atomic writes as the app.
-- **Easy to learn and tune** - *Where is that control, what does it do, and how do I get back to a clean view?* Hover tooltips explain controls, Help is searchable (feature reference, glossary, keyboard shortcuts), and Saved settings with Reset view let each view be adjusted and restored.
+- **Easy to learn and tune** - *Where is that control, what does it do, and how do I get back to a clean view?* Hover tooltips explain controls, Help is searchable (Feature reference, Glossary and Command line), and Saved settings with Reset view let each view be adjusted and restored.
 
 
 ## Data model and design principles

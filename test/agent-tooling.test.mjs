@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scratch } from "../test-support/scratch.mjs";
 import { helpSections } from "../public/lib/help.mjs";
+import { seedPlan } from "../lib/plan.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..");
@@ -102,7 +103,7 @@ test("the table is one row per command, in a stated order", () => {
 
 test("the table names only commands the tool takes, and the help describes them", () => {
   const plan = path.join(scratchDir(), "empty-plan.json");
-  fs.writeFileSync(plan, fs.readFileSync(path.join(ROOT, "data", "default.pact.json"), "utf8"));
+  fs.writeFileSync(plan, JSON.stringify(seedPlan(), null, 2) + "\n");
   const help = toolHelp();
   const heads = [...new Set(pageRows(pageTable()).slice(2).map((row) => {
     return row.split("|")[1].trim().replace(/^`|`$/g, "").split(" ")[0];

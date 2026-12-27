@@ -851,10 +851,10 @@ buttons.
 
 ## In-app help
 
-The help is opened from the first entry of the Settings menu: this reference, the
-[glossary](../GLOSSARY.md) and the [command line](agent-tooling.md), in the Help
-panel in the right-hand settings drawer. The grid does not move because it
-exists, and `Esc`, the close control or a press outside it closes it. Because
+The help is opened from the first entry of the Settings menu: the `Feature
+reference` (this page), the [Glossary](../GLOSSARY.md) and the
+[Command line](agent-tooling.md), in the Help panel in the right-hand settings
+drawer. The grid does not move because it exists, and `Esc`, the close control or a press outside it closes it. Because
 the menu that opened it
 is closed first, focus lands on the page when the panel goes, exactly as it does
 for the menu's other panel entries. The entry is in the menu of both pages, so
@@ -879,7 +879,7 @@ this reference, with the field empty: the document read last is not remembered.
 
 Inside the text, a link to the glossary or to another section of this page
 moves within the panel, and the switch marks whichever document the panel is
-then showing. A link anywhere else - the README, an ADR, the scope doc - is
+then showing. A link anywhere else - the README or an ADR - is
 drawn as plain text, because reading the rest of the docs tree is not what this
 panel is for. The three documents are read from the repository each time the
 panel opens rather than kept as a copy, so the help cannot describe a version
@@ -1157,12 +1157,15 @@ shows the tag as it is stored - `api:EVE:30` - because that is what the field
 holds. The percentage form belongs to the report's Tag matrix cells, where a
 weight rides beside its value in brackets.
 
-A key on a record is either wholly weighted or wholly unweighted, so converting
-a key means replacing its tags in a single edit. A half-weighted key is refused
-when the plan is saved, naming the record and the tag: a Project's weighted key
-must total exactly 100, and a Person's must total at most their Availability and
-more than zero. A Project's weights are the shares of its own FTE-days, dividing
-them across the key's tags within the Project. A Person's weights are absolute
+Weight validation applies to People and Projects only: on a Person or a Project
+a key is either wholly weighted or wholly unweighted, so converting a key means
+replacing its tags in a single edit, and a half-weighted key is refused when the
+plan is saved, naming the record and the tag: a Project's weighted key must
+total exactly 100, and a Person's must total at most their Availability and more
+than zero. Assignment and Milestone tags are exempt from weight validation - they
+may carry weights, but no key on them is checked for half-weighting or a total.
+A Project's weights are the shares of its own FTE-days, dividing them across the
+key's tags within the Project. A Person's weights are absolute
 points of their Availability, stored and displayed, and in the By tag report's
 People level they divide that Person's planned FTE-days by `weight / Availability`
 across the key's tags, with any points below Availability drawn as an
