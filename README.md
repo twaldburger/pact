@@ -20,40 +20,7 @@ node server.mjs
 ```
 Node 24 or later, including the current supported LTS release, is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server on loopback only (`127.0.0.1`), reachable on <http://localhost:4173> by default. Its API accepts writes only as same-origin `application/json` and refuses cross-origin requests. If the port is already in use, start it with `PORT=4174 node server.mjs`; a malformed or invalid plan file stops startup with a plain message instead of a stack trace. It starts from a small seeded plan so the screen is not empty.
 
-
-## Running a specific release
-
-PACT 0.1.0 can be run from the tagged checkout or from the source archive on
-the [Releases page](https://github.com/twaldburger/pact/releases).
-
-Clone the tag directly:
-
-```
-git clone --branch v0.1.0 --depth 1 https://github.com/twaldburger/pact.git
-cd pact
-node server.mjs
-```
-
-Or clone first and check out the tag afterwards:
-
-```
-git clone https://github.com/twaldburger/pact.git
-cd pact
-git fetch --tags
-git checkout v0.1.0
-node server.mjs
-```
-
-On the Releases page, the source archive under `Assets` (`Source code (zip)` or
-`Source code (tar.gz)`) holds the same tagged source: download it, extract it,
-and run `node server.mjs` from the extracted folder.
-
-Plan data lives under `data/` beside the code and is not tracked by git: your
-plan file and your local settings at `data/config.json`. Switching to another
-tag in the same folder leaves that data in place. Running from a new folder
-starts from a fresh seeded plan, so to keep your plan, copy your plan file into
-the new folder's `data/`, or point the new checkout at the existing plan file
-through the Plan file panel or `PACT_DATA`.
+To run a specific version instead, see [Running a specific release](#running-a-specific-release).
 
 
 ## Key features
@@ -88,6 +55,41 @@ The core concepts and design choices are:
 - **Collaboration with a shared plan file:** a team can point multiple PACT installations at the same plan file on a shared drive while everybody keeps their own `config.json`. There are no accounts, permissions or live synchronisation: others' changes appear after a reload, the changed-on-disk guard refuses a stale write rather than silently overwriting it, and concurrent edits are not merged.
 - **Optional Azure DevOps integration:** a configured mapping lets you import work items as Projects or Assignments, link or unlink existing records, sync linked titles (with conflicts raised rather than guessed) and write back a linked Assignment. It authenticates through Azure CLI on demand and calls Azure DevOps only on explicit operations: `Test connection`, `Save mapping`, `an import`, `linking an existing Assignment`, `a sync`, `a write back` and `picking the ADO stack rank sort`.
 - **Agent-friendly tooling:** every read, write and live view state is exposed through a documented command-line tool that shares the app's validation, report math and atomic writes - no separate backend or direct file editing required.
+
+
+## Running a specific release
+
+PACT 0.1.0 can be run from the tagged checkout or from the source archive on
+the [Releases page](https://github.com/twaldburger/pact/releases).
+
+Clone the tag directly:
+
+```
+git clone --branch v0.1.0 --depth 1 https://github.com/twaldburger/pact.git
+cd pact
+node server.mjs
+```
+
+Or clone first and check out the tag afterwards:
+
+```
+git clone https://github.com/twaldburger/pact.git
+cd pact
+git fetch --tags
+git checkout v0.1.0
+node server.mjs
+```
+
+On the Releases page, the source archive under `Assets` (`Source code (zip)` or
+`Source code (tar.gz)`) holds the same tagged source: download it, extract it,
+and run `node server.mjs` from the extracted folder.
+
+Plan data lives under `data/` beside the code and is not tracked by git: your
+plan file and your local settings at `data/config.json`. Switching to another
+tag in the same folder leaves that data in place. Running from a new folder
+starts from a fresh seeded plan, so to keep your plan, copy your plan file into
+the new folder's `data/`, or point the new checkout at the existing plan file
+through the Plan file panel or `PACT_DATA`.
 
 
 ## Docs
