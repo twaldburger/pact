@@ -3133,8 +3133,12 @@ function unreachable(base, err) {
 
 async function ask(base, method, route, body) {
   const options = { method: method, signal: AbortSignal.timeout(SERVER_TIMEOUT_MS) };
-  if (body !== undefined) {
+  // Every write declares JSON, even a bodyless one, because the server refuses
+  // an API write that does not.
+  if (method !== "GET" || body !== undefined) {
     options.headers = { "content-type": "application/json" };
+  }
+  if (body !== undefined) {
     options.body = JSON.stringify(body);
   }
   let response;

@@ -82,8 +82,8 @@ async function startApp() {
 
 async function api(base, method, urlPath, body) {
   const options = { method: method, headers: {} };
+  if (method !== "GET" || body !== undefined) options.headers["content-type"] = "application/json";
   if (body !== undefined) {
-    options.headers["content-type"] = "application/json";
     options.body = JSON.stringify(body);
   }
   const res = await fetch(base + urlPath, options);

@@ -57,6 +57,13 @@ writes only the active plan file and its own settings file, and keeps no
 backups of its own: the saved settings live in `data/config.json` beside the
 app, not in the plan.
 
+The server binds to loopback only (`127.0.0.1`); there is no non-loopback mode
+in 0.1. Its API refuses cross-origin requests using `Origin`, `Host` and
+`Sec-Fetch-Site` checks, and every API write must declare `application/json`.
+A malformed or invalid plan file, or a port already in use, stops startup with a
+plain message naming `PACT_DATA` or `PORT` and a non-zero exit rather than a
+stack trace.
+
 **Where the controls are.** The Settings glyph (`...`) at the right end of the
 top bar, then `Plan file...`, opens the Plan file panel in the settings drawer,
 holding the current path, a field to type another, `Open` and `New plan`.
@@ -710,8 +717,10 @@ Assignment - sorts last in both directions rather than displacing real work.
 
 `ADO stack rank` reads each linked Project's work item order from Azure DevOps
 when the key is picked in the menu; picking it again while it is in force is the
-refresh. Azure DevOps leaves the order fields `Microsoft.VSTS.Common.StackRank`
-and `Microsoft.VSTS.Common.BacklogPriority` empty on a work item until it is
+refresh. That read is an explicit `POST /api/ado/stack-ranks` request made only
+by the press, never a GET or a background refresh. Azure DevOps leaves the order
+fields `Microsoft.VSTS.Common.StackRank` and `Microsoft.VSTS.Common.BacklogPriority`
+empty on a work item until it is
 moved on a backlog, so the order comes from the Azure Boards backlogs instead:
 the project's backlog levels are combined in portfolio hierarchy order - Epics,
 then Features, then Stories, then Tasks - and within a level in the order the
@@ -1371,9 +1380,9 @@ surfaced.
 
 Every ADO call is the direct result of a press - `Test connection`, `Save
 mapping`, an import, linking an existing Assignment, a sync, a write back or
-picking the ADO stack rank sort - and never of a timer, a poll or a background
-check. Opening the settings panel reads the plan's mapping only and invokes
-neither Azure DevOps nor Azure CLI. With ADO unreachable the plan keeps working
+picking the ADO stack rank sort, which sends `POST /api/ado/stack-ranks` - and
+never of a timer, a poll or a background check. Opening the settings panel reads
+the plan's mapping only and invokes neither Azure DevOps nor Azure CLI. With ADO unreachable the plan keeps working
 exactly as it does without a connection, and the panel whose press failed says
 why. Saving the mapping is one plan write, so it is one Undo step back, like
 any other change.

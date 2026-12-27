@@ -120,8 +120,8 @@ function settle() {
 
 async function call(base, method, urlPath, body) {
   const options = { method: method, headers: {} };
+  if (method !== "GET" || body !== undefined) options.headers["content-type"] = "application/json";
   if (body !== undefined) {
-    options.headers["content-type"] = "application/json";
     options.body = JSON.stringify(body);
   }
   const res = await fetch(base + urlPath, options);
@@ -137,6 +137,7 @@ function callNamingHost(base, host, method, urlPath, body) {
   const at = new URL(base);
   const headers = { host: host };
   let payload;
+  if (String(method || "").toUpperCase() !== "GET") headers["content-type"] = "application/json";
   if (body !== undefined) {
     payload = JSON.stringify(body);
     headers["content-type"] = "application/json";

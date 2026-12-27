@@ -22,10 +22,11 @@ node server.mjs
 Node 24 or later, including the current supported LTS release, is the only
 requirement to run the app. Measuring what it draws in a test additionally needs
 Chrome or Chromium on `PATH`; a machine without one skips those tests and says
-so. The server prints the URL it serves on - `http://localhost:4173/` unless
-`PORT` says otherwise - and the plan file it opened. Everything below is
-against that URL. `PACT_URL` is where the tool looks for the app when it is not
-on the default port.
+so. The server binds to loopback only (`127.0.0.1`) and prints the URL it serves
+on - `http://127.0.0.1:4173/` (`http://localhost:4173/` works too) unless `PORT`
+says otherwise - and the plan file it opened. Everything below is against that
+URL. `PACT_URL` is where the tool looks for the app when it is not on the
+default port.
 
 ## Read the settings first
 

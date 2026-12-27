@@ -115,7 +115,9 @@ function startServer(publicDir) {
 }
 
 async function get(base, urlPath, method) {
-  const res = await fetch(base + urlPath, { method: method || "GET" });
+  const chosen = method || "GET";
+  const headers = chosen === "GET" ? {} : { "content-type": "application/json" };
+  const res = await fetch(base + urlPath, { method: chosen, headers: headers });
   let body = null;
   try {
     body = await res.json();

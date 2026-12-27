@@ -18,7 +18,7 @@
 ```
 node server.mjs
 ```
-Node 24 or later, including the current supported LTS release, is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server and is reachable on <http://localhost:4173> by default. It starts from a small seeded plan so the screen is not empty.
+Node 24 or later, including the current supported LTS release, is the only requirement. Beyond that there is nothing to install, no build step and no dependency. PACT runs a local server on loopback only (`127.0.0.1`), reachable on <http://localhost:4173> by default. Its API accepts writes only as same-origin `application/json` and refuses cross-origin requests. If the port is already in use, start it with `PORT=4174 node server.mjs`; a malformed or invalid plan file stops startup with a plain message instead of a stack trace. It starts from a small seeded plan so the screen is not empty.
 
 
 ## Running a specific release

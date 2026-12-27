@@ -2837,8 +2837,12 @@ function beginRangeDraw(person, row, e) {
 
 function api(method, url, body) {
   var options = { method: method, headers: {} };
-  if (body !== undefined) {
+  // Every write declares JSON, even a bodyless one, because the server refuses
+  // an API write that does not.
+  if (method !== "GET" || body !== undefined) {
     options.headers["content-type"] = "application/json";
+  }
+  if (body !== undefined) {
     options.body = JSON.stringify(body);
   }
   // Every non-GET is a write, and the status reports the writes in flight.
@@ -8846,7 +8850,7 @@ function applySort(kind, state) {
 // both the sort and the order exactly as they were. Picking the key again while
 // it is in force is the refresh; the direction toggle reuses these ranks.
 function selectAdoStackRankSort() {
-  api("GET", "/api/ado/stack-ranks").then(function (reply) {
+  api("POST", "/api/ado/stack-ranks", {}).then(function (reply) {
     adoStackRanks = normalizeAdoStackRanks(reply && reply.ranks);
     applySort("projects", selectSortKey("projects", sortState.projects, ADO_STACK_RANK_KEY));
   }).catch(showError);
