@@ -251,7 +251,7 @@ test("a type with no backlog level cannot sit in either list", () => {
 test("the settings are always an entry in the Settings menu's last group, after Plan file", () => {
   const groups = optionGroups(optionsItems());
   const last = groups[groups.length - 1];
-  assert.deepEqual(last, ["plan-file", "ado"]);
+  assert.deepEqual(last, ["plan-file", "ado", "server-logs"]);
   // Titled for what it configures, with the ellipsis every panel-opener here
   // carries: opening it is the settings and nothing else.
   assert.equal(adoItem(null).label, "Azure DevOps...");

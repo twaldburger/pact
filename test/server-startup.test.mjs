@@ -214,3 +214,41 @@ test("a read-only plan file stops startup plainly, with no stack", async () => {
   assert.match(String(result), /PACT_DATA/);
   assert.doesNotMatch(String(result), /^\s+at\s/m);
 });
+
+test("the live log level and log tail reset to PACT_LOG when the server restarts", async () => {
+  const dir = tempDir();
+  const appDir = path.join(dir, "app");
+  copyApp(appDir);
+  const port = await freePort();
+  const env = { PORT: String(port), PACT_LOG: "off" };
+  let child = null;
+  try {
+    const first = await launchServer(appDir, env, port);
+    child = first.child;
+    const initial = await api(first.base, "GET", "/api/logs");
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.level, "off");
+    assert.deepEqual(initial.body.lines, []);
+
+    const changed = await api(first.base, "POST", "/api/logs/level", { level: "debug" });
+    assert.equal(changed.status, 200);
+    assert.equal(changed.body.level, "debug");
+    const links = await api(first.base, "GET", "/api/ado/links");
+    assert.equal(links.status, 200);
+    const live = await api(first.base, "GET", "/api/logs");
+    assert.equal(live.body.level, "debug");
+    assert.ok(live.body.lines.length >= 2, "the live debug lines were not buffered");
+
+    await stopServer(child);
+    child = null;
+
+    const second = await launchServer(appDir, env, port);
+    child = second.child;
+    const restarted = await api(second.base, "GET", "/api/logs");
+    assert.equal(restarted.status, 200);
+    assert.equal(restarted.body.level, "off", "the live level survived a server restart");
+    assert.deepEqual(restarted.body.lines, [], "the log tail survived a server restart");
+  } finally {
+    if (child) await stopServer(child);
+  }
+});

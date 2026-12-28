@@ -38,7 +38,8 @@ const MENU_IDS = [
   "option-range", "option-step",
   "option-currency", "currency-USD", "currency-CHF", "currency-EUR",
   "option-sprints", "option-holidays-panel", "option-tags",
-  "option-milestones-panel", "option-plan-file", "option-ado"
+  "option-milestones-panel", "option-plan-file", "option-ado",
+  "option-server-logs"
 ];
 
 const MEASURE_MENU = `(function () {
@@ -141,6 +142,7 @@ test("Settings names the glyph and menu, and every row wears its tooltip on both
     assert.equal(plan.rows["option-tags"].title, OPTION_TIPS.tags);
     assert.equal(plan.rows["option-plan-file"].title, OPTION_TIPS["plan-file"]);
     assert.equal(plan.rows["option-ado"].title, OPTION_TIPS.ado);
+    assert.equal(plan.rows["option-server-logs"].title, OPTION_TIPS["server-logs"]);
     assert.equal(plan.startTitle, OPTION_TIPS["range-start"]);
     assert.equal(plan.endTitle, OPTION_TIPS["range-end"]);
     assert.equal(plan.stepTitle, OPTION_TIPS.step);

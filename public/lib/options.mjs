@@ -23,6 +23,7 @@ import { cadenceFrom, sprintsFor } from "./sprints.mjs";
 import { tagKeys, tagColourSlots } from "./tags.mjs";
 import { CURRENCIES, normalizeCurrency } from "./cost.mjs";
 import { STACK_VALUE_LABELS, normalizeStackValue } from "./stack.mjs";
+import { serverLogLevelLabel } from "./logs.mjs";
 
 /*
  * The tooltip copy for every row and sub-row of the Settings menu, in the
@@ -68,7 +69,8 @@ export const OPTION_TIPS = Object.freeze({
   tags: "Opens tag colour settings: which tag keys colour by, and the colours assigned to tag values.",
   "milestones-panel": "Opens the Milestones list to add, edit or remove dated milestones and choose their colour and related Projects.",
   "plan-file": "Opens the active plan file panel: current path, open another plan, or start a new empty plan.",
-  ado: "Opens Azure DevOps connection settings: organisation URL, project, mapping levels and Test connection; Azure DevOps is called only on a press."
+  ado: "Opens Azure DevOps connection settings: organisation URL, project, mapping levels and Test connection; Azure DevOps is called only on a press.",
+  "server-logs": "Opens the Server logs dock at the bottom of the window: PACT's ADO endpoint calls, with Off, Info and Debug levels."
 });
 
 export const REPORT_ONLY_TIP_SUFFIX = "; only available on the Plan page.";
@@ -133,7 +135,7 @@ export function optionGroups(items) {
     view,
     ["archived"],
     ["range", "step", "currency", "sprints", "holidays", "tags", "milestones"],
-    ["plan-file", "ado"]
+    ["plan-file", "ado", "server-logs"]
   ];
 }
 
@@ -299,6 +301,20 @@ export function adoItem(mapping) {
     label: "Azure DevOps...",
     detail: project === "" ? "Not configured" : project,
     tip: OPTION_TIPS.ado
+  };
+}
+
+/*
+ * The Server logs entry in the Settings menu: the dock's door, in the final
+ * group after Azure DevOps. Its detail states the level in force (`Off`,
+ * `Info` or `Debug`), read from the server's live level.
+ */
+export function serverLogsItem(level) {
+  return {
+    key: "server-logs",
+    label: "Server logs...",
+    detail: serverLogLevelLabel(level),
+    tip: OPTION_TIPS["server-logs"]
   };
 }
 

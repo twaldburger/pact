@@ -32,7 +32,19 @@ import {
 } from "./lib/panels.mjs";
 import { offeredTags, tickToggled, commitLabel, committedTags, renamedTags, enterTags, choiceText, choiceRows, applyLabel } from "./lib/tag-picker.mjs";
 import { planQuery } from "./lib/visibility.mjs";
-import { OPTION_TIPS, optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "./lib/options.mjs";
+import { OPTION_TIPS, optionsItems, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, serverLogsItem, reportTip } from "./lib/options.mjs";
+import {
+  SERVER_LOGS_TITLE,
+  SERVER_LOGS_LEVELS,
+  SERVER_LOGS_HEIGHT_MIN,
+  SERVER_LOGS_HEIGHT_MAX,
+  SERVER_LOGS_HEIGHT_DEFAULT,
+  SERVER_LOGS_HEIGHT_STEP,
+  normalizeServerLogLevel,
+  serverLogsHint,
+  serverLogsEmpty,
+  clampLogsHeight
+} from "./lib/logs.mjs";
 import { mountTopbar, viewFromAttribute, VIEW_PLAN, VIEW_REPORT, isReportView, reportDisabledControlIds } from "./lib/topbar.mjs";
 import { reportBucketLabel, reportFigure, reportSharePercent, FILTER_HANDOFF_KEY, serializeFilterHandoff, parseFilterHandoff } from "./lib/report.mjs";
 import { reportContent, tagKeyGroups, tagKeyState, tagKeyedTags, tagChoices, tagSelection, tagToggled, nextTagOff, TAG_CATALOG_LEVELS, TAG_SELECTION_BY_TAG_PEOPLE } from "./lib/report-content.mjs";
@@ -9731,6 +9743,24 @@ var planFileState = null;
 var planFileOptionDetail = null;
 var adoState = null;
 var adoOptionDetail = null;
+var serverLogsOptionDetail = null;
+// The Server logs dock: its selected level and buffer live on the server, while
+// its viewport height and whether it is open are this page's session only.
+var serverLogsLevel = "info";
+var serverLogsLines = [];
+var serverLogsLimit = 500;
+var serverLogsDock = null;
+var serverLogsGrip = null;
+var serverLogsViewport = null;
+var serverLogsPre = null;
+var serverLogsEmptyEl = null;
+var serverLogsHintEl = null;
+var serverLogsCopyBtn = null;
+var serverLogsClearBtn = null;
+var serverLogsLevelButtons = {};
+var serverLogsHeightRem = SERVER_LOGS_HEIGHT_DEFAULT;
+var serverLogsStream = null;
+var serverLogsReturn = null;
 
 // The rows a divider sits above, set from options.mjs' grouping rule as the
 // menu is built; every row builder asks it through optionRowClass, so no row
@@ -10058,6 +10088,7 @@ function buildOptionsMenu() {
   optionsMenu.appendChild(buildMilestonesItem());
   optionsMenu.appendChild(buildPlanFileItem());
   optionsMenu.appendChild(buildAdoItem());
+  optionsMenu.appendChild(buildServerLogsItem());
 }
 
 // One checkable row: a tick, a label and what it does. updateOptionsMenu reads
@@ -10309,6 +10340,30 @@ function updateAdoItem() {
   adoOptionDetail.textContent = adoItem(adoState && adoState.mapping).detail;
 }
 
+/* The Server logs entry: an action, not a toggle. It opens the bottom dock,
+ * and its detail states the live logging level the server is running at. */
+function buildServerLogsItem() {
+  var item = serverLogsItem(serverLogsLevel);
+  var btn = el("button", optionRowClass(item.key) + " options__item--action");
+  btn.type = "button";
+  btn.id = "option-server-logs";
+  btn.title = reportTip(item.tip, false);
+  btn.appendChild(document.createTextNode(item.label));
+  serverLogsOptionDetail = el("span", "options__item-detail");
+  serverLogsOptionDetail.textContent = item.detail;
+  btn.appendChild(serverLogsOptionDetail);
+  btn.addEventListener("click", function () {
+    openOptions(false);
+    openServerLogsDock(btn);
+  });
+  return btn;
+}
+
+function updateServerLogsItem() {
+  if (!serverLogsOptionDetail) return;
+  serverLogsOptionDetail.textContent = serverLogsItem(serverLogsLevel).detail;
+}
+
 // The connection's state is the server's to know: the menu, the settings panel
 // and the bar's operations button read it back rather than keeping a copy that
 // another tab or an Undo could stale. One fetch serves all three, so the button
@@ -10335,6 +10390,346 @@ function loadPlanFileState() {
   }).catch(function () {
     return planFileState;
   });
+}
+
+/* --- the Server logs dock ------------------------------------------------ */
+
+// The level in force is the server's to know: the Settings row and the dock
+// read it back rather than keeping a copy another tab could stale.
+function loadServerLogsState() {
+  return api("GET", "/api/logs").then(function (state) {
+    if (state && state.level !== undefined) {
+      serverLogsLevel = normalizeServerLogLevel(state.level);
+      updateServerLogsItem();
+      paintServerLogs();
+    }
+    return state;
+  }).catch(function () {
+    return null;
+  });
+}
+
+function rootFontPx() {
+  var size = parseFloat(window.getComputedStyle(root).fontSize);
+  return Number.isFinite(size) && size > 0 ? size : 16;
+}
+
+function syncServerLogsDockHeight() {
+  var height = serverLogsDock && !serverLogsDock.hidden ? serverLogsDock.offsetHeight : 0;
+  root.style.setProperty("--dock-h", height + "px");
+}
+
+function paintServerLogs() {
+  if (!serverLogsDock) return;
+  if (serverLogsHintEl) serverLogsHintEl.textContent = serverLogsHint(serverLogsLevel);
+  SERVER_LOGS_LEVELS.forEach(function (entry) {
+    var button = serverLogsLevelButtons[entry.key];
+    if (button) button.setAttribute("aria-pressed", entry.key === serverLogsLevel ? "true" : "false");
+  });
+  var text = serverLogsLines.join("\n");
+  if (serverLogsPre) {
+    if (serverLogsPre.textContent !== text) serverLogsPre.textContent = text;
+    serverLogsPre.hidden = serverLogsLines.length === 0;
+  }
+  if (serverLogsEmptyEl) {
+    serverLogsEmptyEl.hidden = serverLogsLines.length !== 0;
+    serverLogsEmptyEl.textContent = serverLogsLines.length === 0 ? serverLogsEmpty(serverLogsLevel) : "";
+  }
+  if (serverLogsCopyBtn) serverLogsCopyBtn.disabled = serverLogsLines.length === 0;
+  if (serverLogsClearBtn) serverLogsClearBtn.disabled = serverLogsLines.length === 0;
+}
+
+function scrollServerLogsToBottom() {
+  if (!serverLogsViewport) return;
+  serverLogsViewport.scrollTop = serverLogsViewport.scrollHeight;
+}
+
+function serverLogsAtBottom() {
+  if (!serverLogsViewport) return true;
+  return serverLogsViewport.scrollHeight - serverLogsViewport.scrollTop -
+    serverLogsViewport.clientHeight <= 2;
+}
+
+function showServerLogsSnapshot(level, lines, limit, bottom) {
+  serverLogsLevel = normalizeServerLogLevel(level);
+  if (Number.isInteger(limit) && limit > 0) serverLogsLimit = limit;
+  var list = Array.isArray(lines) ? lines.slice(-serverLogsLimit) : [];
+  serverLogsLines = list;
+  updateServerLogsItem();
+  paintServerLogs();
+  if (bottom) scrollServerLogsToBottom();
+}
+
+function applyServerLogsLevel(level, bottom) {
+  var next = normalizeServerLogLevel(level);
+  var changed = next !== serverLogsLevel;
+  serverLogsLevel = next;
+  updateServerLogsItem();
+  paintServerLogs();
+  if (bottom || changed) scrollServerLogsToBottom();
+}
+
+function appendServerLogs(lines) {
+  if (!Array.isArray(lines) || !lines.length) return;
+  var hidden = !serverLogsDock || serverLogsDock.hidden;
+  var atBottom = hidden || !serverLogsViewport || serverLogsAtBottom();
+  var previousTop = serverLogsViewport ? serverLogsViewport.scrollTop : 0;
+  var merged = serverLogsLines.concat(lines);
+  var removed = Math.max(0, merged.length - serverLogsLimit);
+  serverLogsLines = removed ? merged.slice(removed) : merged;
+  paintServerLogs();
+  if (hidden || !serverLogsViewport) return;
+  if (atBottom) {
+    scrollServerLogsToBottom();
+  } else if (removed) {
+    var lineHeight = parseFloat(window.getComputedStyle(serverLogsPre).lineHeight) || 16;
+    serverLogsViewport.scrollTop = previousTop + removed * lineHeight;
+  } else {
+    serverLogsViewport.scrollTop = previousTop;
+  }
+}
+
+function handleServerLogsEvent(event) {
+  if (!event || typeof event !== "object") return;
+  if (event.type === "snapshot") {
+    showServerLogsSnapshot(event.level, event.lines, event.limit, true);
+    return;
+  }
+  var level = event.level !== undefined ? normalizeServerLogLevel(event.level) : serverLogsLevel;
+  if (event.type === "clear") {
+    serverLogsLevel = level;
+    serverLogsLines = [];
+    updateServerLogsItem();
+    paintServerLogs();
+    if (serverLogsViewport) serverLogsViewport.scrollTop = 0;
+    return;
+  }
+  if (event.type === "level") {
+    applyServerLogsLevel(level, true);
+    return;
+  }
+  if (event.type === "append") {
+    if (level !== serverLogsLevel) {
+      serverLogsLevel = level;
+      updateServerLogsItem();
+    }
+    appendServerLogs(event.lines);
+  }
+}
+
+function closeServerLogsStream() {
+  if (!serverLogsStream) return;
+  serverLogsStream.close();
+  serverLogsStream = null;
+}
+
+function startServerLogsStream() {
+  closeServerLogsStream();
+  if (typeof EventSource !== "function") return;
+  serverLogsStream = new EventSource("/api/logs/stream");
+  serverLogsStream.onmessage = function (event) {
+    var data;
+    try { data = JSON.parse(event.data); } catch (_) { return; }
+    handleServerLogsEvent(data);
+  };
+}
+
+function setServerLogsHeight(rem) {
+  serverLogsHeightRem = clampLogsHeight(rem);
+  root.style.setProperty("--log-h", serverLogsHeightRem + "rem");
+  if (serverLogsGrip) {
+    serverLogsGrip.setAttribute("aria-valuenow", String(Math.round(serverLogsHeightRem * 100) / 100));
+  }
+  syncServerLogsDockHeight();
+}
+
+function setServerLogsLevel(level) {
+  var wanted = normalizeServerLogLevel(level);
+  if (!serverLogsDock || serverLogsDock.hidden) return;
+  if (wanted === serverLogsLevel) {
+    scrollServerLogsToBottom();
+    return;
+  }
+  api("POST", "/api/logs/level", { level: wanted }).then(function (result) {
+    applyServerLogsLevel(result && result.level !== undefined ? result.level : wanted, true);
+  }).catch(function (err) {
+    showToast(err && err.message ? err.message : "Could not change the server log level.");
+  });
+}
+
+function serverLogsCopy() {
+  var text = serverLogsLines.join("\n");
+  if (!text) return;
+  var clipboard = typeof navigator !== "undefined" ? navigator.clipboard : null;
+  if (clipboard && typeof clipboard.writeText === "function") {
+    Promise.resolve().then(function () {
+      return clipboard.writeText(text);
+    }).catch(function () {
+      showToast("Could not copy the server logs.");
+    });
+    return;
+  }
+  showToast("Could not copy the server logs.");
+}
+
+function serverLogsClear() {
+  if (!serverLogsLines.length) return;
+  api("POST", "/api/logs/clear", {}).then(function (state) {
+    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true);
+  }).catch(function (err) {
+    showToast(err && err.message ? err.message : "Could not clear the server logs.");
+  });
+}
+
+function closeServerLogsDock() {
+  if (!serverLogsDock) return;
+  closeServerLogsStream();
+  serverLogsDock.hidden = true;
+  root.style.setProperty("--dock-h", "0px");
+  var identity = panelReturnIdentity(serverLogsReturn);
+  var target = (identity && panelReturnElement(identity)) || document.getElementById("options-btn");
+  serverLogsReturn = null;
+  if (target && isFocusableVisible(target)) target.focus();
+}
+
+function openServerLogsDock(trigger) {
+  ensureServerLogsDock();
+  serverLogsReturn = trigger || null;
+  serverLogsDock.hidden = false;
+  setServerLogsHeight(serverLogsHeightRem);
+  paintServerLogs();
+  scrollServerLogsToBottom();
+  serverLogsViewport.focus();
+  api("GET", "/api/logs").then(function (state) {
+    if (!serverLogsDock || serverLogsDock.hidden) return;
+    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true);
+  }).catch(function () {
+    /* the live stream still supplies a snapshot when it connects */
+  }).then(function () {
+    if (serverLogsDock && !serverLogsDock.hidden) startServerLogsStream();
+  });
+}
+
+function ensureServerLogsDock() {
+  if (serverLogsDock) return;
+  var dock = el("section", "server-logs");
+  dock.id = "server-logs";
+  dock.setAttribute("aria-label", SERVER_LOGS_TITLE);
+  dock.hidden = true;
+
+  var grip = el("div", "server-logs__grip");
+  grip.id = "server-logs-grip";
+  grip.setAttribute("role", "separator");
+  grip.setAttribute("aria-orientation", "horizontal");
+  grip.setAttribute("aria-label", "Resize Server logs");
+  grip.setAttribute("aria-controls", "server-logs-viewport");
+  grip.setAttribute("aria-valuemin", String(SERVER_LOGS_HEIGHT_MIN));
+  grip.setAttribute("aria-valuemax", String(SERVER_LOGS_HEIGHT_MAX));
+  grip.setAttribute("aria-valuenow", String(serverLogsHeightRem));
+  grip.setAttribute("title", "Drag to resize Server logs");
+  grip.tabIndex = 0;
+  grip.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    ev.preventDefault();
+    var startY = ev.clientY;
+    var startHeight = serverLogsViewport.getBoundingClientRect().height;
+    var unit = rootFontPx();
+    function onMove(move) {
+      setServerLogsHeight((startHeight + (startY - move.clientY)) / unit);
+    }
+    function onEnd() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  });
+  grip.addEventListener("keydown", function (ev) {
+    var next = null;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowRight") next = serverLogsHeightRem + SERVER_LOGS_HEIGHT_STEP;
+    else if (ev.key === "ArrowDown" || ev.key === "ArrowLeft") next = serverLogsHeightRem - SERVER_LOGS_HEIGHT_STEP;
+    else if (ev.key === "Home") next = SERVER_LOGS_HEIGHT_MIN;
+    else if (ev.key === "End") next = SERVER_LOGS_HEIGHT_MAX;
+    if (next === null) return;
+    ev.preventDefault();
+    setServerLogsHeight(next);
+  });
+
+  var head = el("div", "server-logs__head");
+  var title = el("h2", "server-logs__title");
+  title.textContent = SERVER_LOGS_TITLE;
+  head.appendChild(title);
+
+  var controls = el("div", "server-logs__controls");
+  var levels = el("div", "report-mode report-mode--3 server-logs__levels");
+  levels.setAttribute("role", "group");
+  levels.setAttribute("aria-label", "Server log level");
+  SERVER_LOGS_LEVELS.forEach(function (entry) {
+    var btn = el("button", "report-mode__btn");
+    btn.type = "button";
+    btn.id = "server-logs-level-" + entry.key;
+    btn.textContent = entry.label;
+    btn.setAttribute("aria-pressed", entry.key === serverLogsLevel ? "true" : "false");
+    btn.addEventListener("click", function () { setServerLogsLevel(entry.key); });
+    serverLogsLevelButtons[entry.key] = btn;
+    levels.appendChild(btn);
+  });
+  controls.appendChild(levels);
+
+  var copy = button("btn-ghost", "Copy", serverLogsCopy);
+  copy.id = "server-logs-copy";
+  copy.disabled = true;
+  controls.appendChild(copy);
+  var clear = button("btn-ghost", "Clear", serverLogsClear);
+  clear.id = "server-logs-clear";
+  clear.disabled = true;
+  controls.appendChild(clear);
+  var close = button("btn-ghost", "Close", closeServerLogsDock);
+  close.id = "server-logs-close";
+  controls.appendChild(close);
+  head.appendChild(controls);
+
+  var hint = el("p", "server-logs__hint");
+  hint.id = "server-logs-hint";
+  hint.textContent = serverLogsHint(serverLogsLevel);
+
+  var viewport = el("div", "server-logs__viewport");
+  viewport.id = "server-logs-viewport";
+  viewport.setAttribute("role", "log");
+  viewport.setAttribute("aria-label", "Server log lines");
+  viewport.tabIndex = 0;
+  var pre = el("pre", "server-logs__lines");
+  pre.id = "server-logs-lines";
+  var empty = el("p", "server-logs__empty");
+  empty.hidden = true;
+  viewport.appendChild(pre);
+  viewport.appendChild(empty);
+
+  dock.appendChild(grip);
+  dock.appendChild(head);
+  dock.appendChild(hint);
+  dock.appendChild(viewport);
+  document.body.appendChild(dock);
+
+  serverLogsDock = dock;
+  serverLogsGrip = grip;
+  serverLogsViewport = viewport;
+  serverLogsPre = pre;
+  serverLogsEmptyEl = empty;
+  serverLogsHintEl = hint;
+  serverLogsCopyBtn = copy;
+  serverLogsClearBtn = clear;
+  paintServerLogs();
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(syncServerLogsDockHeight).observe(serverLogsDock);
+  }
+  window.addEventListener("resize", syncServerLogsDockHeight);
+}
+
+function initServerLogs() {
+  loadServerLogsState();
 }
 
 /* The Plan file panel: the active file's resolved path, a field to type
@@ -12788,6 +13183,7 @@ function openOptions(open) {
     updateTagsItem();
     updateMilestonesItem();
     loadPlanFileState();
+    loadServerLogsState();
   } else {
     closeDisclosure();
   }
@@ -12959,6 +13355,7 @@ function boot() {
     bindChrome();
     initFilter();
     initOptions();
+    initServerLogs();
     initAdoOperationsButton();
     initViewSwitch();
     syncReportControls();

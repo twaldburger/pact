@@ -1002,8 +1002,10 @@ they do, with a divider above the first row of each group after the first:
   `Currency` disclosure, then the `Sprints...`, `Holidays...`, `Tags...` and
   `Milestones...` panel
   entries, each stating in its detail what opening it will find;
-- `Plan file...`, and `Azure DevOps...` beside it, whose detail says
-  `Not configured` or names the mapped ADO project.
+- `Plan file...`, `Azure DevOps...` beside it, whose detail says
+  `Not configured` or names the mapped ADO project, and `Server logs...`
+  after it, whose detail states the live logging level (`Off`, `Info` or
+  `Debug`).
 
 A disclosure opens its control in place, one at a time, and keeps its own value
 line visible while open. A checkable row ticks when its state is on. The menu
@@ -1038,9 +1040,10 @@ disables the rows it cannot act on - the grid's display settings, `Block label`,
 `Stack value` and `Reset
 view` - rather than moving or hiding them. Which rows those are is stated once,
 beside the menu's own items, so the two pages cannot disagree. Note what stays
-live on a report: `Show archived`, `Help...`, the `Milestones` switch that
-rules its chart, and the plan-facing rows, including Plan period, Percentage
-step and Currency, which are plan changes and not saved settings.
+live on a report: `Show archived`, `Help...`, `Server logs...`, the
+`Milestones` switch that rules its chart, and the plan-facing rows, including
+Plan period, Percentage step and Currency, which are plan changes and not
+saved settings.
 
 **Where the controls are.** The Settings glyph (`...`) in the top bar's primary
 controls.
@@ -2383,9 +2386,9 @@ lines. Nothing else is logged: no plan reads, no grid events, no line per static
 file. A line is an aid to reading what PACT did, not an audit trail.
 
 **One variable, three levels, and a command each.** `PACT_LOG` is read from the
-environment the server starts in, beside `PORT` and `PACT_DATA`, and it is the
-whole of the control. These are the four commands that start PACT, and the first
-runs at the default without naming a level:
+environment the server starts in, beside `PORT` and `PACT_DATA`, and it sets the
+startup level. These are the four commands that start PACT, and the first runs
+at the default without naming a level:
 
 | Command | The level, and what it prints |
 | --- | --- |
@@ -2414,8 +2417,9 @@ prefix - setting the variable first, above, is the only form there. Written
 after it -
 `node server.mjs PACT_LOG=debug` - node hands the assignment to the server as an
 argument and PACT never sees it: the run starts at the default, and that looks
-exactly like debug mode not working. A level is read once, when the server
-starts, so a new one needs the server restarted rather than the page reloaded.
+exactly like debug mode not working. The startup level is read once, when the
+server starts; after that the Server logs dock changes the live level in memory
+until the server restarts, when `PACT_LOG` applies again.
 
 **Reading a line.** Every line starts with a three-column tree gutter, then the
 time, the id, the side of the boundary, the method, the status, how long it
@@ -2507,11 +2511,49 @@ surprise.
 `PACT_LOG=verbose node server.mjs` logs at `info` and says so once, at startup,
 rather than once per line, with
 `PACT_LOG: "verbose" is not a level - off, info and debug are; logging at info.`
+The Server logs dock then shows `Info` as the live level.
 
-**Where the controls are.** There are none in the app. The level travels in the
-environment the server is started in, it is read once when that server starts,
-and it is the terminal the server was started from that the lines are printed
-to.
+**The Server logs dock.** `Settings` then `Server logs...` opens a full-width,
+non-modal dock at the bottom of the window on Plan and Report. It is titled
+`Server logs` and shows the session's recent lines at the level the server is
+running at: the same formatter, tree gutter, fixed columns, newest-at-bottom
+groups and redaction rules as the terminal, never request or response headers
+or API bodies. The viewport has `role="log"`, is keyboard focusable, scrolls
+long lines horizontally rather than wrapping, and follows new lines while it is
+at the bottom; scrolling up keeps the reader's place, and reopening the dock or
+changing level starts at the bottom. Its header carries one inline subtitle and
+level hint - at `Info`, `PACT's ADO endpoint calls. Kept in memory until the
+server restarts. Info: PACT endpoint requests and any DevOps calls; query strings
+omitted.` - with shorter Off and Debug hints, the Debug hint warning inline that
+response bodies may contain personal data. There is no footer hint.
+
+The controls are the three-way `Off`, `Info` and `Debug` segmented switch, the
+ghost buttons `Copy`, `Clear` and `Close`, and the top grip. `Off` stops new
+lines and `Info`/`Debug` select live logging; the terminal continues at the same
+selected level and is neither replaced nor suppressed. `Copy` copies the dock's
+current text and `Clear` empties the server's buffer without changing the level;
+both are disabled when the dock has no text. Empty states distinguish `Off`
+(logging is off and no new ADO endpoint requests are recorded) from no requests
+yet at `Info`/`Debug`. The grip resizes the viewport by pointer drag or
+keyboard arrow keys (`Home` and `End` reach the ends), with separator ARIA
+values: it defaults to 13rem, ranges from 8rem to 30rem, and its height is
+session-only, not persisted. `Close` hides only the dock; the selected level
+keeps running, a modal panel's veil still covers the dock while the buffer keeps
+recording, and reopening from Settings shows the accumulated lines.
+
+**The buffer.** The server keeps a bounded in-memory tail of about 500 rendered
+lines from startup, whether or not the dock has ever been opened, shared by all
+tabs, surviving a page reload and reset by a server restart. `Clear` empties it.
+The live level starts from `PACT_LOG` (`Info` when unset or invalid, preserving
+the one-time fallback notice), changes through the dock's switch, and resets to
+the startup level on restart. The tail, its live updates, the level and Clear are
+served through same-origin `/api/logs` routes under the usual loopback and API
+boundary rules, and the existing API routes are unchanged.
+
+**Where the controls are.** `Settings` then `Server logs...` opens the dock;
+its header holds the `Off`/`Info`/`Debug` switch, `Copy`, `Clear` and `Close`,
+and the top grip resizes it. `PACT_LOG` remains the startup level for the
+terminal the server was started from.
 
 ## Reset view
 

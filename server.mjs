@@ -63,6 +63,41 @@ function sendError(res, status, message) {
   sendJSON(res, status, { error: message });
 }
 
+function logState(log) {
+  return { level: log.level, lines: log.tail(), limit: log.tailLimit };
+}
+
+// The live stream for the Server logs dock. A snapshot goes out first, then
+// one event per append, clear or level change; a keep-alive comment keeps an
+// idle local connection from being mistaken for dead.
+function openLogStream(req, res, log) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-store",
+    "connection": "keep-alive"
+  });
+  const send = function (event) {
+    if (res.writableEnded || res.destroyed) return;
+    res.write("data: " + JSON.stringify(event) + "\n\n");
+  };
+  send({ type: "snapshot", level: log.level, lines: log.tail(), limit: log.tailLimit });
+  const unsubscribe = log.subscribe(send);
+  const beat = setInterval(function () {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(": keep-alive\n\n");
+  }, 15000);
+  beat.unref();
+  let closed = false;
+  const close = function () {
+    if (closed) return;
+    closed = true;
+    clearInterval(beat);
+    unsubscribe();
+  };
+  req.on("close", close);
+  res.on("close", close);
+}
+
 // 0.1 has one network mode: loopback only. The API also checks who is asking
 // and how, because a browser page anywhere could otherwise send a request to
 // this machine's loopback port.
@@ -356,6 +391,38 @@ export function createServer(store, options) {
     }
     Promise.resolve()
       .then(() => {
+        // The server-side log tail and its live stream: the dock reads the
+        // snapshot, follows the stream, changes the in-memory level and clears
+        // the tail. These routes add nothing to the log themselves and keep
+        // the existing /api routes' contract unchanged.
+        if (pathname === "/api/logs" || pathname.startsWith("/api/logs/")) {
+          if (pathname === "/api/logs") {
+            if (req.method !== "GET") return sendError(res, 405, "method not allowed");
+            return sendJSON(res, 200, logState(log));
+          }
+          if (pathname === "/api/logs/stream") {
+            if (req.method !== "GET") return sendError(res, 405, "method not allowed");
+            return openLogStream(req, res, log);
+          }
+          if (pathname === "/api/logs/level") {
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then((body) => {
+              const wanted = body && body.level;
+              if (!log.setLevel(wanted)) {
+                return sendError(res, 400, "level must be off, info or debug");
+              }
+              return sendJSON(res, 200, { level: log.level });
+            });
+          }
+          if (pathname === "/api/logs/clear") {
+            if (req.method !== "POST") return sendError(res, 405, "method not allowed");
+            return readBody(req).then(() => {
+              log.clear();
+              return sendJSON(res, 200, logState(log));
+            });
+          }
+          return sendError(res, 404, "no such endpoint");
+        }
         // The plan-file endpoints: read the active file and switch it. Switching
         // reloads the named file, and the choice is remembered in the config so
         // it survives a restart.
