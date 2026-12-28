@@ -60,7 +60,13 @@ async function startApp(options) {
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: fetchImpl
+    fetchImpl: fetchImpl,
+    // Deterministic token, so no test path can fall through to the real
+    // Azure CLI on a machine where it is missing or not signed in.
+    tokenProvider: settings.tokenProvider || {
+      getToken: async function () { return TOKEN; },
+      invalidate: function () {}
+    }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
@@ -82,6 +88,22 @@ async function clearLogs(base) {
   });
   await res.text();
   await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+// The app's boot calls GET /api/ado, whose start and closing lines land around
+// the first draw. Wait for that closing line before clearing so an in-flight
+// boot request cannot append lines into the cleared buffer.
+async function clearBootLogs(base) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const state = await (await fetch(base + "/api/logs")).json();
+    if (state.lines.some((line) => line.startsWith("└─") && line.endsWith(" " + base + "/api/ado"))) {
+      await clearLogs(base);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the app boot's /api/ado closing line never reached the log");
 }
 
 async function openDock(browser) {
@@ -203,7 +225,7 @@ test("the dock opens from Settings as a full-width bottom dock with one-line hin
     // No top-bar control was added (the Settings menu row itself lives in the
     // header's popover and is not a bar control).
     assert.equal(await browser.evaluate("!!document.querySelector('.topbar__instruments > #server-logs, .topbar__identity > #server-logs')"), false);
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
     const opened = await browser.evaluate(DOCK_MEASURE);
     assert.equal(opened.dock.hidden, false);
@@ -307,7 +329,7 @@ test("copy, clear, live lines, horizontal scrolling and modality all work", { sk
   browsers.push(browser.kill);
   try {
     await openApp(browser, base, 1280, 800, ".blk");
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
 
     await trigger(base, "/api/ado/links?archived=1");
@@ -427,7 +449,7 @@ test("the dock resizes by keyboard and pointer, follows the tail, preserves scro
   browsers.push(browser.kill);
   try {
     await openApp(browser, base, 1280, 800, ".blk");
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
 
     /* --- keyboard resize and ARIA values -------------------------------- */
@@ -727,7 +749,7 @@ test("failed rows wear the full-row alert background while every other row and C
   browsers.push(browser.kill);
   try {
     await openApp(browser, base, 1280, 800, ".blk");
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
 
     await browser.evaluate(`(function () {
