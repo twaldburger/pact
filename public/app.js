@@ -9748,6 +9748,8 @@ var serverLogsOptionDetail = null;
 // its viewport height and whether it is open are this page's session only.
 var serverLogsLevel = "info";
 var serverLogsLines = [];
+var serverLogsFailed = [];
+var serverLogsRenderedKey = null;
 var serverLogsLimit = 500;
 var serverLogsDock = null;
 var serverLogsGrip = null;
@@ -10426,9 +10428,23 @@ function paintServerLogs() {
     var button = serverLogsLevelButtons[entry.key];
     if (button) button.setAttribute("aria-pressed", entry.key === serverLogsLevel ? "true" : "false");
   });
-  var text = serverLogsLines.join("\n");
   if (serverLogsPre) {
-    if (serverLogsPre.textContent !== text) serverLogsPre.textContent = text;
+    // One row per rendered line, with the newline kept as a text node between
+    // them so textContent and Copy stay the exact plain text; the flex rows
+    // ignore that whitespace, and only a failed call row carries the alert fill.
+    var renderedKey = serverLogsLines.map(function (line, index) {
+      return (serverLogsFailed[index] ? "1" : "0") + line;
+    }).join("\n");
+    if (renderedKey !== serverLogsRenderedKey) {
+      serverLogsRenderedKey = renderedKey;
+      serverLogsPre.textContent = "";
+      serverLogsLines.forEach(function (line, index) {
+        if (index > 0) serverLogsPre.appendChild(document.createTextNode("\n"));
+        var row = el("span", "server-logs__line" + (serverLogsFailed[index] ? " is-failed" : ""));
+        row.textContent = line;
+        serverLogsPre.appendChild(row);
+      });
+    }
     serverLogsPre.hidden = serverLogsLines.length === 0;
   }
   if (serverLogsEmptyEl) {
@@ -10437,6 +10453,11 @@ function paintServerLogs() {
   }
   if (serverLogsCopyBtn) serverLogsCopyBtn.disabled = serverLogsLines.length === 0;
   if (serverLogsClearBtn) serverLogsClearBtn.disabled = serverLogsLines.length === 0;
+}
+
+function normalizeServerLogsFailed(lines, failed) {
+  var flags = Array.isArray(failed) ? failed : [];
+  return lines.map(function (_, index) { return flags[index] === true; });
 }
 
 function scrollServerLogsToBottom() {
@@ -10450,11 +10471,14 @@ function serverLogsAtBottom() {
     serverLogsViewport.clientHeight <= 2;
 }
 
-function showServerLogsSnapshot(level, lines, limit, bottom) {
+function showServerLogsSnapshot(level, lines, limit, bottom, failed) {
   serverLogsLevel = normalizeServerLogLevel(level);
   if (Number.isInteger(limit) && limit > 0) serverLogsLimit = limit;
-  var list = Array.isArray(lines) ? lines.slice(-serverLogsLimit) : [];
-  serverLogsLines = list;
+  var all = Array.isArray(lines) ? lines : [];
+  var allFailed = normalizeServerLogsFailed(all, failed);
+  var keep = Math.min(all.length, serverLogsLimit);
+  serverLogsLines = keep ? all.slice(all.length - keep) : [];
+  serverLogsFailed = keep ? allFailed.slice(allFailed.length - keep) : [];
   updateServerLogsItem();
   paintServerLogs();
   if (bottom) scrollServerLogsToBottom();
@@ -10469,14 +10493,16 @@ function applyServerLogsLevel(level, bottom) {
   if (bottom || changed) scrollServerLogsToBottom();
 }
 
-function appendServerLogs(lines) {
+function appendServerLogs(lines, failed) {
   if (!Array.isArray(lines) || !lines.length) return;
   var hidden = !serverLogsDock || serverLogsDock.hidden;
   var atBottom = hidden || !serverLogsViewport || serverLogsAtBottom();
   var previousTop = serverLogsViewport ? serverLogsViewport.scrollTop : 0;
   var merged = serverLogsLines.concat(lines);
+  var mergedFailed = serverLogsFailed.concat(normalizeServerLogsFailed(lines, failed));
   var removed = Math.max(0, merged.length - serverLogsLimit);
   serverLogsLines = removed ? merged.slice(removed) : merged;
+  serverLogsFailed = removed ? mergedFailed.slice(removed) : mergedFailed;
   paintServerLogs();
   if (hidden || !serverLogsViewport) return;
   if (atBottom) {
@@ -10492,13 +10518,14 @@ function appendServerLogs(lines) {
 function handleServerLogsEvent(event) {
   if (!event || typeof event !== "object") return;
   if (event.type === "snapshot") {
-    showServerLogsSnapshot(event.level, event.lines, event.limit, true);
+    showServerLogsSnapshot(event.level, event.lines, event.limit, true, event.failed);
     return;
   }
   var level = event.level !== undefined ? normalizeServerLogLevel(event.level) : serverLogsLevel;
   if (event.type === "clear") {
     serverLogsLevel = level;
     serverLogsLines = [];
+    serverLogsFailed = [];
     updateServerLogsItem();
     paintServerLogs();
     if (serverLogsViewport) serverLogsViewport.scrollTop = 0;
@@ -10513,7 +10540,7 @@ function handleServerLogsEvent(event) {
       serverLogsLevel = level;
       updateServerLogsItem();
     }
-    appendServerLogs(event.lines);
+    appendServerLogs(event.lines, event.failed);
   }
 }
 
@@ -10575,7 +10602,7 @@ function serverLogsCopy() {
 function serverLogsClear() {
   if (!serverLogsLines.length) return;
   api("POST", "/api/logs/clear", {}).then(function (state) {
-    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true);
+    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true, state.failed);
   }).catch(function (err) {
     showToast(err && err.message ? err.message : "Could not clear the server logs.");
   });
@@ -10602,7 +10629,7 @@ function openServerLogsDock(trigger) {
   serverLogsViewport.focus();
   api("GET", "/api/logs").then(function (state) {
     if (!serverLogsDock || serverLogsDock.hidden) return;
-    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true);
+    if (state) showServerLogsSnapshot(state.level, state.lines, state.limit, true, state.failed);
   }).catch(function () {
     /* the live stream still supplies a snapshot when it connects */
   }).then(function () {

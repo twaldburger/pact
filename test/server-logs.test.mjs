@@ -212,7 +212,7 @@ test("the tail records from startup, before any reader asks, and only ADO endpoi
 test("changing the level is live for both terminal and tail, and Clear empties only the tail buffer", async () => {
   const app = await start({ env: { PACT_LOG: "off" } });
   const initial = await request(app.base, "GET", "/api/logs");
-  assert.deepEqual(initial.json, { level: "off", lines: [], limit: TAIL_LIMIT });
+  assert.deepEqual(initial.json, { level: "off", lines: [], failed: [], limit: TAIL_LIMIT });
   assert.deepEqual(app.terminal, []);
 
   const on = await request(app.base, "POST", "/api/logs/level", {}, { level: "debug" });
@@ -282,6 +282,39 @@ test("the live stream starts with a snapshot and pushes appends, level changes a
     assert.deepEqual(stream.events.find((event) => event.type === "clear").lines, []);
   } finally {
     stream.req.destroy();
+  }
+});
+
+test("the state and stream carry failed flags beside the rendered lines at Info and Debug", async () => {
+  for (const level of ["info", "debug"]) {
+    const app = await start({ level: level });
+    const stream = await openStream(app.base);
+    try {
+      await waitUntil(() => stream.events.length > 0, "the stream never sent its snapshot");
+      assert.deepEqual(stream.events[0].failed, []);
+
+      const res = await request(app.base, "POST", "/api/ado/import", {}, { id: "not-a-number" });
+      assert.equal(res.status, 409);
+      await waitUntil(() => stream.events.filter((event) => event.type === "append")
+        .reduce((total, event) => total + event.lines.length, 0) >= 2,
+      "the stream never pushed the failed lines");
+
+      const state = await request(app.base, "GET", "/api/logs");
+      assert.equal(state.json.failed.length, state.json.lines.length, state.text);
+      assert.deepEqual(state.json.failed, [false, true]);
+      assert.match(state.json.lines[0], /┌─ .*api POST\s+\.\.\./);
+      assert.match(state.json.lines[1], /└─ .*api POST\s+409/);
+
+      const appended = stream.events.filter((event) => event.type === "append")
+        .reduce((all, event) => all.concat(event.failed), []);
+      assert.deepEqual(appended, [false, true]);
+
+      await request(app.base, "POST", "/api/logs/clear", {}, {});
+      const cleared = await request(app.base, "GET", "/api/logs");
+      assert.deepEqual(cleared.json.failed, [], "Clear left failure flags behind");
+    } finally {
+      stream.req.destroy();
+    }
   }
 });
 
