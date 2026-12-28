@@ -2521,7 +2521,19 @@ groups and redaction rules as the terminal, never request or response headers
 or API bodies. The viewport has `role="log"`, is keyboard focusable, scrolls
 long lines horizontally rather than wrapping, and follows new lines while it is
 at the bottom; scrolling up keeps the reader's place, and reopening the dock or
-changing level starts at the bottom. Its header carries one inline subtitle and
+changing level starts at the bottom.
+
+Every log field stays plain `--ink` text, with no muted metadata or extra
+colours. Only a failed call row carries the alert treatment: a 4xx or 5xx status
+on an `ado` call or an `api` close line, or a transport error code such as
+`ECONNRESET` or another failed call with no successful answer, draws a full-row
+`--signal` background with `--canvas` text (7.18:1 contrast). The background
+spans the whole row and viewport width and stays under the line while scrolling
+horizontally. Start headers, pending `...` lines, successful calls, requests
+that made no ADO calls and Debug body lines stay plain in both `Info` and
+`Debug`, and the status or error code remains in the line so colour is not the
+only cue. The rendered line text, fixed columns, terminal output and plain-text
+`Copy` are unchanged. Its header carries one inline subtitle and
 level hint - at `Info`, `PACT's ADO endpoint calls. Kept in memory until the
 server restarts. Info: PACT endpoint requests and any DevOps calls; query strings
 omitted.` - with shorter Off and Debug hints, the Debug hint warning inline that

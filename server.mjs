@@ -64,7 +64,7 @@ function sendError(res, status, message) {
 }
 
 function logState(log) {
-  return { level: log.level, lines: log.tail(), limit: log.tailLimit };
+  return { level: log.level, lines: log.tail(), failed: log.tailFailed(), limit: log.tailLimit };
 }
 
 // The live stream for the Server logs dock. A snapshot goes out first, then
@@ -80,7 +80,7 @@ function openLogStream(req, res, log) {
     if (res.writableEnded || res.destroyed) return;
     res.write("data: " + JSON.stringify(event) + "\n\n");
   };
-  send({ type: "snapshot", level: log.level, lines: log.tail(), limit: log.tailLimit });
+  send(Object.assign({ type: "snapshot" }, logState(log)));
   const unsubscribe = log.subscribe(send);
   const beat = setInterval(function () {
     if (res.writableEnded || res.destroyed) return;

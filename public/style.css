@@ -2084,7 +2084,7 @@ h1, h2, h3, p { margin: 0; }
 .server-logs__viewport {
   height: var(--log-h, 13rem);
   overflow: auto;
-  padding: var(--sp-3) var(--sp-5);
+  padding: var(--sp-3) 0;
   background: var(--canvas);
   border-top: 1px solid var(--rule);
 }
@@ -2095,12 +2095,29 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .server-logs__lines {
+  display: flex;
+  flex-direction: column;
   margin: 0;
+  color: var(--ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: var(--fs-data);
   line-height: 1.45;
   white-space: pre;
   min-width: max-content;
+}
+
+/* One row per line, stretched to the whole scrollable width so a failed call's
+   alert fill covers the viewport and stays under the line while scrolling. */
+.server-logs__line {
+  display: block;
+  padding: 0 var(--sp-5);
+  background: transparent;
+  color: inherit;
+}
+
+.server-logs__line.is-failed {
+  background: var(--signal);
+  color: var(--canvas);
 }
 
 .server-logs__lines[hidden] { display: none; }

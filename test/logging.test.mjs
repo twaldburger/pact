@@ -29,6 +29,7 @@ import {
   requestOrigin,
   adoEvent,
   formatEvent,
+  eventFailed,
   BODY_LIMIT,
   REDACTED
 } from "../lib/log.mjs";
@@ -400,6 +401,52 @@ test("a debug body under a request's ADO child continues the gutter and aligns t
   assert.equal(parts[1], "│  " + " ".repeat(41) + 'request: {"q":1}');
   assert.equal(parts[2], "│  " + " ".repeat(41) + 'response: {"ok":true}');
   assert.equal(lines[2].slice(0, 3), "└─ ");
+});
+
+/* --- failed calls, as structured metadata beside the lines ---------------- */
+
+test("eventFailed reads a failure from event fields, never a pending or successful call", () => {
+  const at = new Date(2024, 0, 2, 3, 4, 5, 6);
+  assert.equal(eventFailed(requestStartEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links" })), false);
+  assert.equal(eventFailed(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links", status: 200, ms: 1 })), false);
+  assert.equal(eventFailed(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links", status: 204, ms: 1 })), false);
+  assert.equal(eventFailed(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links", status: 404, ms: 1 })), true);
+  assert.equal(eventFailed(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links", status: 502, ms: 1 })), true);
+  assert.equal(eventFailed(requestEvent({ at: at, id: "0001", method: "GET", path: "/api/ado/links", status: "-", ms: 1 })), true);
+
+  assert.equal(eventFailed(adoEvent({ at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 200, ms: 1 })), false);
+  assert.equal(eventFailed(adoEvent({ at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 404, ms: 1 })), true);
+  assert.equal(eventFailed(adoEvent({ at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 503, ms: 1 })), true);
+  assert.equal(eventFailed(adoEvent({
+    at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: "-", ms: 1, error: "ECONNRESET"
+  })), true);
+  assert.equal(eventFailed(adoEvent({ at: at, id: "0001", method: "GET", path: ORGANIZATION + "/x", status: "-", ms: 1 })), true);
+});
+
+test("the log carries failure flags beside its lines, at Info and Debug, with Debug bodies plain", () => {
+  const log = createLog({ level: "debug", write: () => {} });
+  log.requestStart({ id: "0001", method: "GET", path: "/api/ado/test" });
+  log.ado({ id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 404, ms: 4, received: '{"error":"no"}' });
+  log.ado({ id: "0001", method: "GET", path: ORGANIZATION + "/y", status: 200, ms: 2, received: '{"ok":true}' });
+  log.requestClose({ id: "0001", method: "GET", path: "/api/ado/test", status: 404, ms: 9 });
+
+  const lines = log.tail();
+  const failed = log.tailFailed();
+  assert.equal(lines.length, failed.length, "flags and lines drifted apart");
+  assert.deepEqual(failed, [false, true, false, false, false, true]);
+  assert.equal(lines[0].slice(0, 3), "┌─ ", "the start header stays plain");
+  assert.match(lines[1], /404/);
+  assert.match(lines[2], /response: \{"error":"no"\}/);
+  assert.equal(failed[2], false, "a debug body line was marked failed");
+  assert.match(lines[4], /response: \{"ok":true\}/);
+  assert.equal(failed[4], false, "a successful call was marked failed");
+  assert.match(lines[5], /api GET\s+404/);
+
+  const limited = createLog({ level: "debug", write: () => {}, tailLimit: 2 });
+  limited.ado({ id: "0001", method: "GET", path: ORGANIZATION + "/x", status: 500, ms: 1, received: '{"bad":true}' });
+  assert.deepEqual(limited.tailFailed(), [true, false], "a bounded tail kept the call flag with its head line");
+  limited.ado({ id: "0002", method: "GET", path: ORGANIZATION + "/y", status: 200, ms: 1, received: '{"ok":true}' });
+  assert.deepEqual(limited.tailFailed(), [false, false], "a bounded tail kept a successful call plain");
 });
 
 /* --- the address's origin: where an api line went ------------------------ */

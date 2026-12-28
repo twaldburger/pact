@@ -44,22 +44,29 @@ after(() => Promise.all([
   ...servers.map((server) => new Promise((done) => server.close(done)))
 ]));
 
-async function startApp() {
+async function startApp(options) {
+  const settings = options || {};
   const dir = tempDir();
   const planFile = path.join(dir, "plan.json");
   fs.writeFileSync(planFile, JSON.stringify(fixturePlan(), null, 2) + "\n");
   const store = createStore(planFile);
-  const fetchImpl = async () => ({
+  const fetchImpl = settings.fetchImpl || (async () => ({
     status: 404,
     headers: { get: () => null },
     text: async () => "{}"
-  });
+  }));
   const server = createServer(store, {
     configPath: path.join(dir, "config.json"),
     home: dir,
     platform: "linux",
     env: {},
-    fetchImpl: fetchImpl
+    fetchImpl: fetchImpl,
+    // Deterministic token, so no test path can fall through to the real
+    // Azure CLI on a machine where it is missing or not signed in.
+    tokenProvider: settings.tokenProvider || {
+      getToken: async function () { return TOKEN; },
+      invalidate: function () {}
+    }
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
@@ -81,6 +88,22 @@ async function clearLogs(base) {
   });
   await res.text();
   await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+// The app's boot calls GET /api/ado, whose start and closing lines land around
+// the first draw. Wait for that closing line before clearing so an in-flight
+// boot request cannot append lines into the cleared buffer.
+async function clearBootLogs(base) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    const state = await (await fetch(base + "/api/logs")).json();
+    if (state.lines.some((line) => line.startsWith("└─") && line.endsWith(" " + base + "/api/ado"))) {
+      await clearLogs(base);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("the app boot's /api/ado closing line never reached the log");
 }
 
 async function openDock(browser) {
@@ -202,7 +225,7 @@ test("the dock opens from Settings as a full-width bottom dock with one-line hin
     // No top-bar control was added (the Settings menu row itself lives in the
     // header's popover and is not a bar control).
     assert.equal(await browser.evaluate("!!document.querySelector('.topbar__instruments > #server-logs, .topbar__identity > #server-logs')"), false);
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
     const opened = await browser.evaluate(DOCK_MEASURE);
     assert.equal(opened.dock.hidden, false);
@@ -306,7 +329,7 @@ test("copy, clear, live lines, horizontal scrolling and modality all work", { sk
   browsers.push(browser.kill);
   try {
     await openApp(browser, base, 1280, 800, ".blk");
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
 
     await trigger(base, "/api/ado/links?archived=1");
@@ -426,7 +449,7 @@ test("the dock resizes by keyboard and pointer, follows the tail, preserves scro
   browsers.push(browser.kill);
   try {
     await openApp(browser, base, 1280, 800, ".blk");
-    await clearLogs(base);
+    await clearBootLogs(base);
     await openDock(browser);
 
     /* --- keyboard resize and ARIA values -------------------------------- */
@@ -586,6 +609,318 @@ test("the dock resizes by keyboard and pointer, follows the tail, preserves scro
       "the report page lost the server's live Debug level across the navigation");
     assert.equal(onReport.hint.text, SERVER_LOGS_HINTS.debug);
     assert.ok(TAIL_LIMIT >= 400);
+  } finally {
+    await browser.kill();
+  }
+});
+
+/* --- failed rows: the only coloured treatment in the dock ----------------- */
+
+function rgbOf(value) {
+  const match = String(value).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  assert.ok(match, "not a computed colour: " + value);
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function relativeLuminance(rgb) {
+  const channels = rgb.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(a, b) {
+  const first = relativeLuminance(a);
+  const second = relativeLuminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+async function postJson(base, urlPath, body) {
+  const res = await fetch(base + urlPath, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  await res.text();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+}
+
+const ROWS_MEASURE = `(function () {
+  var viewport = document.getElementById('server-logs-viewport');
+  var pre = document.getElementById('server-logs-lines');
+  var vr = viewport.getBoundingClientRect();
+  var rootStyle = getComputedStyle(document.documentElement);
+  var rows = [].slice.call(pre.querySelectorAll('.server-logs__line')).map(function (row, index) {
+    var cs = getComputedStyle(row);
+    var rect = row.getBoundingClientRect();
+    var range = document.createRange();
+    range.selectNodeContents(row);
+    var textRect = range.getBoundingClientRect();
+    return {
+      index: index,
+      text: row.textContent,
+      failed: row.classList.contains('is-failed'),
+      className: row.className,
+      background: cs.backgroundColor,
+      color: cs.color,
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      width: rect.width,
+      textWidth: textRect.width
+    };
+  });
+  return {
+    tokenSignal: rootStyle.getPropertyValue('--signal').trim(),
+    tokenCanvas: rootStyle.getPropertyValue('--canvas').trim(),
+    preText: pre.textContent,
+    viewport: {
+      left: vr.left,
+      right: vr.right,
+      top: vr.top,
+      bottom: vr.bottom,
+      width: vr.width,
+      clientWidth: viewport.clientWidth,
+      clientHeight: viewport.clientHeight,
+      scrollWidth: viewport.scrollWidth,
+      scrollLeft: viewport.scrollLeft
+    },
+    rows: rows
+  };
+})()`;
+
+function assertPlainRow(row) {
+  assert.equal(row.failed, false, "a plain row was marked failed: " + row.text);
+  assert.equal(row.background, "rgba(0, 0, 0, 0)", "a plain row gained a background: " + row.text);
+  assert.deepEqual(rgbOf(row.color), [22, 50, 58], "a plain row is not --ink: " + row.text);
+}
+
+function assertFailedRow(row, measured) {
+  assert.equal(row.failed, true, "a failed row is not marked: " + row.text);
+  assert.match(row.className, /\bis-failed\b/);
+  assert.deepEqual(rgbOf(row.background), [158, 43, 37], "a failed row is not --signal: " + row.text);
+  assert.deepEqual(rgbOf(row.color), [251, 251, 250], "a failed row is not --canvas: " + row.text);
+  assert.ok(row.width >= measured.viewport.clientWidth - 1,
+    "failed background is narrower than the viewport: " + row.width + " vs " + measured.viewport.clientWidth);
+  assert.ok(row.width > row.textWidth + 20,
+    "failed background hugs the text instead of the row: " + row.width + " vs " + row.textWidth);
+  assert.ok(Math.abs(row.left - measured.viewport.left) <= 1,
+    "failed row does not begin at the viewport edge: " + row.left + " vs " + measured.viewport.left);
+}
+
+test("failed rows wear the full-row alert background while every other row and Copy stay plain", { skip: SKIP }, async () => {
+  const BACKLOGS = {
+    count: 4,
+    value: [
+      { id: "Microsoft.RequirementCategory", name: "Stories", rank: 1, workItemTypes: [{ name: "User Story" }] },
+      { id: "Microsoft.FeatureCategory", name: "Features", rank: 2, workItemTypes: [{ name: "Feature" }] },
+      { id: "Microsoft.EpicCategory", name: "Epics", rank: 3, workItemTypes: [{ name: "Epic" }] }
+    ]
+  };
+  const TYPES = { count: 3, value: [{ name: "Epic" }, { name: "Feature" }, { name: "User Story" }] };
+  const reply = (status, body) => ({
+    status: status,
+    headers: { get: () => "application/json" },
+    text: async () => JSON.stringify(body)
+  });
+  let mode = "ok";
+  const fetchImpl = async (url) => {
+    if (mode === "reset") {
+      const err = new TypeError("fetch failed");
+      err.cause = { code: "ECONNRESET" };
+      throw err;
+    }
+    if (mode === "fail404") return reply(404, { message: "nope" });
+    const pathname = new URL(url).pathname;
+    if (pathname === "/example/_apis/projects/PACT") return reply(200, { id: "proj-1", name: "PACT" });
+    if (pathname === "/example/_apis/projects/proj-1/teams") {
+      return reply(200, { count: 1, value: [{ id: "team-1", name: "PACT Team" }] });
+    }
+    if (pathname === "/example/PACT/PACT%20Team/_apis/work/backlogs") return reply(200, BACKLOGS);
+    if (pathname === "/example/PACT/_apis/work/backlogs") return reply(200, BACKLOGS);
+    if (pathname === "/example/PACT/_apis/wit/workitemtypes") return reply(200, TYPES);
+    return reply(404, {});
+  };
+
+  const base = await startApp({ fetchImpl: fetchImpl });
+  const browser = await launch(path.join(tempDir(), "profile-failed"));
+  browsers.push(browser.kill);
+  try {
+    await openApp(browser, base, 1280, 800, ".blk");
+    await clearBootLogs(base);
+    await openDock(browser);
+
+    await browser.evaluate(`(function () {
+      window.__copied = null;
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: function (text) { window.__copied = text; return Promise.resolve(); } }
+        });
+      } catch (err) { return false; }
+      return !!(navigator.clipboard && navigator.clipboard.writeText);
+    })()`);
+
+    /* --- Info: successful and pending rows stay plain -------------------- */
+    mode = "ok";
+    await postJson(base, "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await waitLines(browser, 6);
+    const infoSuccess = await browser.evaluate(ROWS_MEASURE);
+    assert.equal(infoSuccess.tokenSignal, "#9E2B25");
+    assert.equal(infoSuccess.tokenCanvas, "#FBFBFA");
+    assert.equal(infoSuccess.rows.length, 6);
+    assert.ok(infoSuccess.rows.some((row) => row.text.includes("┌─") && row.text.includes("...")),
+      "the pending start header is missing");
+    assert.ok(infoSuccess.rows.some((row) => row.text.includes("└─") && row.text.includes("200")),
+      "the successful closing line is missing");
+    infoSuccess.rows.forEach(assertPlainRow);
+    assert.equal(contrastRatio([158, 43, 37], [251, 251, 250]).toFixed(2), "7.18");
+
+    /* --- Info: 4xx/5xx ado call and api close are failed ----------------- */
+    mode = "fail404";
+    await postJson(base, "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await waitLines(browser, 9);
+    const infoFailed = await browser.evaluate(ROWS_MEASURE);
+    assert.equal(infoFailed.rows.length, 9);
+    const new404 = infoFailed.rows.slice(-3);
+    assertPlainRow(new404[0]);
+    assert.ok(new404[0].text.includes("┌─") && new404[0].text.includes("..."), new404[0].text);
+    assertFailedRow(new404[1], infoFailed);
+    assert.ok(new404[1].text.includes("ado") && new404[1].text.includes("404"), new404[1].text);
+    assertFailedRow(new404[2], infoFailed);
+    assert.ok(new404[2].text.includes("api") && new404[2].text.includes("404"), new404[2].text);
+    infoFailed.rows.slice(0, 6).forEach(assertPlainRow);
+
+    /* --- Info: a transport error is failed, and Copy stays plain text ---- */
+    mode = "reset";
+    await postJson(base, "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await waitLines(browser, 12);
+    const infoTransport = await browser.evaluate(ROWS_MEASURE);
+    const newReset = infoTransport.rows.slice(-3);
+    assertPlainRow(newReset[0]);
+    assertFailedRow(newReset[1], infoTransport);
+    assert.ok(newReset[1].text.includes("ECONNRESET"), newReset[1].text);
+    assertFailedRow(newReset[2], infoTransport);
+    assert.ok(newReset[2].text.includes("502"), newReset[2].text);
+    // Status text and the error code stay visible; colour is not the only cue.
+    assert.ok(newReset[1].text.includes("-"), newReset[1].text);
+
+    await browser.evaluate("document.getElementById('server-logs-copy').click(); true");
+    await until(browser, "window.__copied !== null", "Copy did not write the log text");
+    const copiedInfo = await browser.evaluate("window.__copied");
+    const serverInfo = await (await fetch(base + "/api/logs")).json();
+    assert.equal(copiedInfo, infoTransport.preText, "Copy changed the dock text");
+    assert.equal(copiedInfo, serverInfo.lines.join("\n"), "Copy differs from the server tail");
+    assert.equal(copiedInfo.includes("\u001b"), false, "Copy carries an ANSI escape");
+    assert.ok(copiedInfo.includes("ECONNRESET"), copiedInfo);
+
+    /* --- Debug: failed call rows are failed, bodies and success stay plain */
+    await browser.evaluate("document.getElementById('server-logs-level-debug').click(); true");
+    await until(browser, "document.getElementById('server-logs-hint').textContent === " + JSON.stringify(SERVER_LOGS_HINTS.debug),
+      "Debug did not draw its hint");
+    await clearLogs(base);
+    await until(browser, "document.getElementById('server-logs-lines').hidden", "Clear did not empty the dock");
+
+    mode = "fail404";
+    await postJson(base, "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await waitLines(browser, 4);
+    const debugFailed = await browser.evaluate(ROWS_MEASURE);
+    assert.equal(debugFailed.rows.length, 4, debugFailed.preText);
+    const debugRows = debugFailed.rows;
+    assertPlainRow(debugRows[0]);
+    assert.ok(debugRows[0].text.includes("┌─") && debugRows[0].text.includes("..."));
+    assertFailedRow(debugRows[1], debugFailed);
+    assert.ok(debugRows[1].text.includes("ado") && debugRows[1].text.includes("404"), debugRows[1].text);
+    assertPlainRow(debugRows[2]);
+    assert.match(debugRows[2].text, /^│\s+response: /, "the body line is not beneath its call");
+    assertFailedRow(debugRows[3], debugFailed);
+    assert.ok(debugRows[3].text.includes("api") && debugRows[3].text.includes("404"), debugRows[3].text);
+
+    mode = "ok";
+    await postJson(base, "/api/ado/test", { organizationUrl: ORGANIZATION, project: "PACT" });
+    await waitLines(browser, 14);
+    const debugSuccess = await browser.evaluate(ROWS_MEASURE);
+    const successRows = debugSuccess.rows.slice(4);
+    assert.ok(successRows.some((row) => /^│\s+response: /.test(row.text)), "debug bodies are missing");
+    assert.ok(successRows.some((row) => row.text.includes("ado") && row.text.includes("200")));
+    successRows.forEach(assertPlainRow);
+
+    /* --- A long failed line scrolls horizontally, and the fill stays under it */
+    const long = "x".repeat(520);
+    await postJson(base, "/api/ado/import?note=" + long, { id: "not-a-number" });
+    await until(browser, "(function(){ var t = document.getElementById('server-logs-lines').textContent; " +
+      "return t && t.includes('note=" + long + "'); })()", "the long failed line never drew");
+    await until(browser, "(function () { var v = document.getElementById('server-logs-viewport'); " +
+      "return v.scrollHeight - v.scrollTop - v.clientHeight <= 2; })()", "the dock did not follow the tail");
+    const scrollMeasure = await browser.evaluate(`(function () {
+      var viewport = document.getElementById('server-logs-viewport');
+      var rows = [].slice.call(document.querySelectorAll('#server-logs-lines .server-logs__line'));
+      var closed = rows.filter(function (row) {
+        return row.classList.contains('is-failed') && row.textContent.includes('api') && row.textContent.includes('note=');
+      })[0];
+      function measure() {
+        var vr = viewport.getBoundingClientRect();
+        var r = closed.getBoundingClientRect();
+        var y = (r.top + r.bottom) / 2;
+        var leftHit = document.elementFromPoint(vr.left + 8, y);
+        var rightHit = document.elementFromPoint(vr.left + viewport.clientWidth - 8, y);
+        return {
+          scrollLeft: viewport.scrollLeft,
+          scrollWidth: viewport.scrollWidth,
+          clientWidth: viewport.clientWidth,
+          rowLeft: r.left,
+          rowRight: r.right,
+          rowWidth: r.width,
+          rowTop: r.top,
+          rowBottom: r.bottom,
+          viewportLeft: vr.left,
+          viewportRight: vr.right,
+          viewportTop: vr.top,
+          viewportBottom: vr.bottom,
+          leftHitFailed: !!(leftHit && leftHit.closest && leftHit.closest('.server-logs__line.is-failed')),
+          rightHitFailed: !!(rightHit && rightHit.closest && rightHit.closest('.server-logs__line.is-failed')),
+          background: getComputedStyle(closed).backgroundColor,
+          color: getComputedStyle(closed).color,
+          text: closed.textContent
+        };
+      }
+      viewport.scrollLeft = 0;
+      var beforeScroll = measure();
+      viewport.scrollLeft = viewport.scrollWidth - viewport.clientWidth;
+      var afterScroll = measure();
+      return { beforeScroll: beforeScroll, afterScroll: afterScroll };
+    })()`);
+    assert.ok(scrollMeasure.beforeScroll.scrollWidth > scrollMeasure.beforeScroll.clientWidth + 100,
+      "the long failed line did not make the viewport scroll: " +
+      scrollMeasure.beforeScroll.scrollWidth + " vs " + scrollMeasure.beforeScroll.clientWidth);
+    assert.ok(scrollMeasure.beforeScroll.rowWidth >= scrollMeasure.beforeScroll.clientWidth - 1);
+    assert.ok(scrollMeasure.beforeScroll.rowLeft <= scrollMeasure.beforeScroll.viewportLeft + 1);
+    assert.ok(scrollMeasure.afterScroll.scrollLeft > 0, "the viewport did not scroll horizontally");
+    assert.ok(scrollMeasure.afterScroll.rowLeft <= scrollMeasure.afterScroll.viewportLeft + 1,
+      "the failed fill stopped at the left after scrolling");
+    assert.ok(scrollMeasure.afterScroll.rowRight >= scrollMeasure.afterScroll.viewportLeft +
+      scrollMeasure.afterScroll.clientWidth - 1,
+    "the failed fill no longer covers the right edge after scrolling");
+    assert.equal(scrollMeasure.afterScroll.leftHitFailed, true,
+      "the failed background left the left of the viewport while scrolled");
+    assert.equal(scrollMeasure.afterScroll.rightHitFailed, true,
+      "the failed background left the right of the viewport while scrolled");
+    assert.deepEqual(rgbOf(scrollMeasure.afterScroll.background), [158, 43, 37]);
+    assert.deepEqual(rgbOf(scrollMeasure.afterScroll.color), [251, 251, 250]);
+    assert.ok(scrollMeasure.afterScroll.text.includes("note=" + long));
+    assert.match(scrollMeasure.afterScroll.text, /api POST\s+\d{3}/);
+
+    // Copy in Debug is still the exact plain text, failed rows included.
+    await browser.evaluate("window.__copied = null; document.getElementById('server-logs-copy').click(); true");
+    await until(browser, "window.__copied !== null", "Debug Copy did not write the log text");
+    const copiedDebug = await browser.evaluate("window.__copied");
+    const debugState = await (await fetch(base + "/api/logs")).json();
+    assert.equal(copiedDebug, debugState.lines.join("\n"), "Debug Copy differs from the server tail");
+    assert.equal(copiedDebug.includes("\u001b"), false, "Debug Copy carries an ANSI escape");
+    assert.ok(copiedDebug.includes("note=" + long));
+    assert.ok(copiedDebug.includes("ECONNRESET") === false, "cleared Info lines came back");
   } finally {
     await browser.kill();
   }

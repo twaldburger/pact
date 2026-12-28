@@ -15,6 +15,10 @@ While PACT is pre-1.0, its versioning policy is described in
   `Off`/`Info`/`Debug` levels, `Copy`, `Clear`, `Close`, a resizable session-only
   viewport, follow-tail scrolling, and the same formatter and redaction rules as
   the terminal, backed by a bounded server-side buffer that records from startup.
+- Mark failed Server logs rows in the dock - a 4xx/5xx `ado` call or `api`
+  close, a transport error, or a call with no successful answer - with a
+  full-row alert background and canvas text, while every other field, line and
+  `Copy` text stays plain ink and status or error text stays visible.
 
 ## [0.1.0] - 2026-12-27
 
