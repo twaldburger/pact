@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OPTION_TIPS, REPORT_ONLY_TIP_SUFFIX, optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, reportTip } from "../public/lib/options.mjs";
+import { OPTION_TIPS, REPORT_ONLY_TIP_SUFFIX, optionsItems, optionGroups, optionDividerKeys, reportDisabledOptionKeys, dividerUnit, rangeControl, stepControl, paletteItems, paletteControl, blockLabelControl, blockLabelItems, currencyItems, currencyControl, stackValueItems, stackValueControl, sprintsItem, holidaysItem, tagsItem, milestonesItem, helpItem, adoItem, serverLogsItem, reportTip } from "../public/lib/options.mjs";
 import { VIEW_KEYS } from "../public/lib/view.mjs";
 import { ZOOM_DEFAULT, ZOOM_LEVELS } from "../public/lib/timeline.mjs";
 import { sprintsFor } from "../public/lib/sprints.mjs";
@@ -336,7 +336,7 @@ test("the menu reads as five groups in order: the help, what is drawn, what is i
     ["weekends", "holidays", "milestones", "availabilityLines", "assignments", "dividers", "minimap", "marker", "adoMarks", "palette", "blockLabel", "stackValue", "reset-view"],
     ["archived"],
     ["range", "step", "currency", "sprints", "holidays", "tags", "milestones"],
-    ["plan-file", "ado"]
+    ["plan-file", "ado", "server-logs"]
   ]);
   // The Block label follows the palette directly: both are display choices
   // about how a block is drawn, and neither is one of the overlay toggles.
@@ -402,6 +402,16 @@ test("no row is divided because it is an action", () => {
 });
 
 
+test("Server logs is the final group's dock entry, its detail naming Off, Info or Debug", () => {
+  assert.deepEqual(serverLogsItem("off"), {
+    key: "server-logs", label: "Server logs...", detail: "Off", tip: OPTION_TIPS["server-logs"]
+  });
+  assert.equal(serverLogsItem("info").detail, "Info");
+  assert.equal(serverLogsItem("debug").detail, "Debug");
+  assert.equal(serverLogsItem(undefined).detail, "Info");
+  assert.equal(serverLogsItem("verbose").detail, "Info");
+});
+
 test("every Settings menu row and sub-row carries a non-empty tooltip from the one copy", () => {
   const rows = optionsItems(false, false, true, false, false, false, true, false, true, true);
   rows.forEach((item) => {
@@ -415,7 +425,7 @@ test("every Settings menu row and sub-row carries a non-empty tooltip from the o
     paletteItems("paired"), paletteItems("set3"), blockLabelItems("both"),
     currencyControl("USD"), currencyItems("USD"), stackValueControl("fte"), stackValueItems("fte"),
     helpItem(), sprintsItem(undefined), holidaysItem(undefined), tagsItem(undefined),
-    milestonesItem(undefined), adoItem(null)]
+    milestonesItem(undefined), adoItem(null), serverLogsItem("info")]
     .flat()
     .forEach((item) => assert.ok(typeof item.tip === "string" && item.tip.length > 0,
       item.key + " has no tooltip"));

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 While PACT is pre-1.0, its versioning policy is described in
 [RELEASING.md](RELEASING.md).
 
+## [Unreleased]
+
+### Added
+
+- Open PACT's Azure DevOps endpoint log in a full-width, non-modal `Server logs`
+  bottom dock from `Settings` then `Server logs...` on Plan and Report, with live
+  `Off`/`Info`/`Debug` levels, `Copy`, `Clear`, `Close`, a resizable session-only
+  viewport, follow-tail scrolling, and the same formatter and redaction rules as
+  the terminal, backed by a bounded server-side buffer that records from startup.
+
 ## [0.1.0] - 2026-12-27
 
 First public release.

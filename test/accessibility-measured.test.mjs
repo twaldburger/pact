@@ -609,13 +609,13 @@ test("the Settings popover is a dialog with focus entry, row arrows, Tab-out and
     await until(browser, "document.activeElement.id === 'option-weekends'",
       "ArrowDown did not move to the next Settings row");
     await press("End", "End", 35);
-    await until(browser, "document.activeElement.id === 'option-ado'",
+    await until(browser, "document.activeElement.id === 'option-server-logs'",
       "End did not reach the last Settings row");
     await press("Home", "Home", 36);
     await until(browser, "document.activeElement.id === 'option-help'",
       "Home did not return to the first Settings row");
     await press("ArrowUp", "ArrowUp", 38);
-    await until(browser, "document.activeElement.id === 'option-ado'",
+    await until(browser, "document.activeElement.id === 'option-server-logs'",
       "ArrowUp did not wrap to the last Settings row");
     await press("Home", "Home", 36);
 
@@ -660,7 +660,7 @@ test("the Settings popover is a dialog with focus entry, row arrows, Tab-out and
     await until(browser, "!document.getElementById('options-menu').hidden && document.activeElement.id === 'option-help'",
       "ArrowDown on the Settings glyph did not open the popover on its first row");
     await press("End", "End", 35);
-    await until(browser, "document.activeElement.id === 'option-ado'",
+    await until(browser, "document.activeElement.id === 'option-server-logs'",
       "End did not reach the last Settings row before Tab");
     await press("Tab", "Tab", 9);
     await until(browser, "document.getElementById('options-menu').hidden",

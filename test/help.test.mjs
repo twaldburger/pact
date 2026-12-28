@@ -403,6 +403,17 @@ test("a search for the log's variable answers with the Logging section", () => {
   assert.equal(results[0].title, "Logging", "a search for the log's variable does not answer with its own section");
 });
 
+test("a search for Server logs still finds the updated Logging section and its glossary term", () => {
+  const results = searchHelp(documents(), "server logs");
+  assert.ok(results.some((hit) => hit.doc === "features" && hit.title === "Logging"),
+    "searching for Server logs does not find the Logging section");
+  assert.ok(results.some((hit) => hit.doc === "glossary" && hit.title === "Server logs"),
+    "the glossary has no searchable Server logs term");
+  const logging = LOGGING[0].lines.join("\n").toLowerCase();
+  assert.ok(logging.includes("server logs..."), "the Logging section does not name the Settings entry");
+  assert.ok(logging.includes("role=\"log\""), "the Logging section does not document the log viewport role");
+});
+
 /* --- Keyboard shortcuts is one searchable, tabulated section --------------
  *
  * The shortcut reference is looked up by any of the words people use for it,

@@ -55,7 +55,8 @@ import {
   holidaysItem,
   tagsItem,
   milestonesItem,
-  adoItem
+  adoItem,
+  serverLogsItem
 } from "../public/lib/options.mjs";
 import { REPORT_VIEWS } from "../public/lib/report-views.mjs";
 import { HELP_DOCUMENTS, helpAnchors } from "../public/lib/help.mjs";
@@ -113,7 +114,10 @@ const ALIASES = new Map([
   // The reports are documented together, in one section that lists them
   // all, rather than one section each; the label still has to be listed in that
   // section's own text.
-  ...REPORT_VIEWS.map((report) => [report.label, "the reports"])
+  ...REPORT_VIEWS.map((report) => [report.label, "the reports"]),
+  // The dock sits in the Logging section, whose heading names the feature
+  // rather than repeating the menu row's words.
+  ["Server logs...", "logging"]
 ]);
 
 // A label as the document would write it: the menu's trailing ellipsis says the
@@ -137,7 +141,8 @@ function menuCapabilities() {
     holidaysItem(),
     tagsItem(),
     milestonesItem(),
-    adoItem()
+    adoItem(),
+    serverLogsItem()
   ].map((item) => ({ key: item.key, label: item.label }));
 }
 

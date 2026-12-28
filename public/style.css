@@ -2003,10 +2003,115 @@ h1, h2, h3, p { margin: 0; }
   display: grid;
   grid-template-columns: minmax(0, var(--rail-w)) minmax(0, 1fr);
   align-items: stretch;
-  height: calc(100vh - var(--bar-h));
+  height: calc(100vh - var(--bar-h) - var(--dock-h, 0px));
   overflow: hidden;
   transition: grid-template-columns var(--dur) var(--ease);
 }
+
+/* Server logs dock --------------------------------------------------------- */
+
+/* A full-width, non-modal dock at the bottom of the window, below the plan.
+   Its viewport height is the session's --log-h (13rem by default, 8-30rem), and
+   --dock-h reserves the dock's total height below the board while it is open. */
+.server-logs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-surface);
+  border-top: 1px solid var(--rule-strong);
+}
+
+.server-logs[hidden] { display: none; }
+
+.server-logs__grip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--sp-3);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.server-logs__grip::before {
+  content: "";
+  width: 2rem;
+  height: 2px;
+  border-radius: var(--radius-chip);
+  background: var(--rule-strong);
+}
+
+.server-logs__grip:hover::before,
+.server-logs__grip:focus-visible::before {
+  background: var(--ink-soft);
+}
+
+.server-logs__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-5) var(--sp-2);
+}
+
+.server-logs__title {
+  margin-right: auto;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  font-stretch: var(--wd-title);
+}
+
+.server-logs__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.server-logs__hint {
+  padding: 0 var(--sp-5) var(--sp-2);
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-logs__viewport {
+  height: var(--log-h, 13rem);
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-5);
+  background: var(--canvas);
+  border-top: 1px solid var(--rule);
+}
+
+.server-logs__viewport:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.server-logs__lines {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: var(--fs-data);
+  line-height: 1.45;
+  white-space: pre;
+  min-width: max-content;
+}
+
+.server-logs__lines[hidden] { display: none; }
+
+.server-logs__empty {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+}
+
+.server-logs__empty[hidden] { display: none; }
 
 /* Collapsed, the rail takes no width and the timeline - with its Person
    column - takes the whole board. The Person column is a column of the
@@ -3719,7 +3824,8 @@ down to the last row and no further. */
   cursor: pointer;
 }
 
-.btn-ghost:hover { border-color: var(--ink-soft); }
+.btn-ghost:hover:not(:disabled) { border-color: var(--ink-soft); }
+.btn-ghost:disabled { opacity: var(--op-disabled); cursor: default; }
 
 .btn-primary {
   padding: var(--sp-2) var(--sp-4);
