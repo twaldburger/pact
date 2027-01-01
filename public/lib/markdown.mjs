@@ -1,10 +1,11 @@
 /*
  * PACT's Markdown subset: the little of Markdown the in-app help can draw.
  *
- * The help panel reads `docs/features.md`, `GLOSSARY.md` and
- * `docs/agent-tooling.md` out of the repository, so it must draw whatever those
- * documents actually contain - and nothing more than it needs. This is a
- * deliberate subset, not a Markdown implementation: headings, paragraphs,
+ * The help panel reads `docs/features.md`, `docs/features/top-bar-and-panels.md`,
+ * `GLOSSARY.md` and `docs/agent-tooling.md` out of the repository, so it must
+ * draw whatever those documents actually contain - and nothing more than it
+ * needs. This is a deliberate subset, not a Markdown implementation: headings,
+ * paragraphs,
  * unordered and ordered lists, tables, links, inline emphasis and code spans, a
  * rule, and the two metadata constructs - the front matter block a page opens
  * with, and an HTML comment - which are stripped rather than drawn.

@@ -34,7 +34,7 @@ To run a specific version instead, see [Running a specific release](#running-a-s
 - **Own your data, locally** - *Where is my data, and can I trust it?* One plan JSON file and one local config, atomic writes, stale-write refusal, automatic save status, no telemetry, and no cloud dependency; a team can share the plan file from a shared drive.
 - **Optional Azure DevOps alignment** - *How does our delivery plan stay aligned with the Azure DevOps backlog?* Import or link mapped work items, sync titles with conflicts raised rather than guessed, write back linked Assignments, and mark linked records on the plan.
 - **Scriptable and agent-ready** - *How can automation read or change PACT without bypassing its rules?* The command-line tool exposes plan reads, writes and the live view state, using the same validation, reporting rules and atomic writes as the app.
-- **Easy to learn and tune** - *Where is that control, what does it do, and how do I get back to a clean view?* Hover tooltips explain controls, Help is searchable (Feature reference, Glossary and Command line), a Settings `Server logs` dock shows Azure DevOps endpoint calls live, and Saved settings with Reset view let each view be adjusted and restored.
+- **Easy to learn and tune** - *Where is that control, what does it do, and how do I get back to a clean view?* Hover tooltips explain controls, Help is searchable (Feature reference, Top bar and panels, Glossary and Command line), a Settings `Server logs` dock shows Azure DevOps endpoint calls live, and Saved settings with Reset view let each view be adjusted and restored.
 
 
 ## Data model and design principles

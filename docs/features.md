@@ -79,97 +79,8 @@ stack trace.
 controls, then `Plan file...`, opens the Plan file panel in the settings drawer,
 holding the current path, a field to type another, `Open` and `New plan`.
 
-## The top bar
-
-The top bar is shared by the Plan and Report pages and keeps its original
-control order: the identity (wordmark, plan period and save status), then
-`Plan`/`Report`, `ADO`, the Filter, `Today`, the zoom group, the row-height
-pair, the Grid-spacing pair, Undo/Redo and Settings. When the window has room
-for everything the controls sit right-aligned on one row; when it does not,
-they wrap in that order into as many right-aligned rows as needed, so no
-control is hidden, clipped or scrolled sideways. The Filter keeps its 16rem
-input whenever its container is wide enough and shrinks only when the container
-is narrower.
-
-The bar's rendered height is measured and sets `--bar-h`, so the board below it
-and the settings drawer and centred operations panel always start under the bar
-it actually drew: they neither overlap it, leave a gap below it, nor cap a panel
-against a stale bar height.
-
-**Where the controls are.** The identity at the left of the first row, then
-the controls in their original order: the `Plan`/`Report` switch, `ADO`, the
-Filter, `Today`, the zoom group, the row-height pair, the Grid-spacing pair,
-Undo/Redo and the Settings glyph, packed from the right and wrapping into
-right-aligned rows when they do not fit.
-
-## Save status
-
-Three words sit beside the wordmark: `Saved`, `Saving...` and `Not saved`. They
-track plan writes only - a half-filled panel, a typed filter, a changed saved
-setting or a read-only Azure DevOps press (`Test connection`, or a preview that
-writes nothing) is not a write and says nothing. While any write is in flight
-the word is `Saving...`; with none in flight the most recent write's fate
-decides, and `Not saved` stays on screen in the signal colour until a later
-write lands.
-
-**Where the controls are.** The top bar, after the plan period, beside the
-wordmark. It is read-only, and a polite live region, so a screen reader
-announces each change of state while a failing write keeps the refusal in its
-own alert.
-
-## Panels and the settings drawer
-
-A panel is a record editor anchored beside the control that opened it, a settings
-surface in the right-hand inset drawer, or - for the Azure DevOps operations
-panel alone - a sheet centred over the grid below the top bar. Assignment,
-Project, Person and New assignment panels are anchored editors: each opens beside
-its trigger with an 8px gap, flips to the other side when there is no room, and
-keeps its content height capped to the viewport.
-
-Sprints, Holidays, Tags, Milestones (its list and its Add/Edit form), Azure
-DevOps settings, Plan file and Help open in the settings drawer: an inset
-right-hand sheet below the top bar, with a 12px inset (`--drawer-inset`,
-`--sp-4`) below the bar and from the right edge, and the same 12px reserved above
-the bottom edge as its cap. Each panel keeps its own width - Holidays 24rem,
-Sprints 30rem, Tags 26rem, Milestones list and Add/Edit form 26rem, ADO settings
-24rem, Plan file 24rem, Help 34rem. Its height follows its content, capped at
-the space from below the bar to the bottom inset, so a short drawer such as Plan
-file stays short and a long one scrolls internally. Help keeps its title,
-document switch and search fixed and scrolls only its prose. Opening a Milestone
-from the Milestones list replaces the list with the Add/Edit form in the same
-sheet.
-
-The Azure DevOps operations panel is not in the drawer: it is opened from the
-`ADO` button in the top bar, so it is centred horizontally over the grid, at
-the same 12px inset below the top bar (`--drawer-inset`) and the same 12px
-reserved above the bottom edge as its cap. It is 46rem wide with `max-width:
-calc(100vw - 2 * var(--drawer-inset))`; its height follows its content up to
-the cap and a long body scrolls internally. It centres with auto margins rather
-than a translated left, so the entrance animation's transform never fights the
-centring.
-
-Every panel is a raised surface - `--panel-surface` (`#FFFFFF`), a 1px border in
-`--rule-strong`, and a two-layer ink shadow - with a full-viewport
-`.panel-layer` carrying the 30% `--ink` veil over the page behind it. The sticky
-footer paints the panel's own surface. Small menus and popovers - Settings, Filter
-suggestions, sort menus, the operations panel's row actions menu, colour
-pickers, the Milestone Related projects list and the other fixed dropdowns - are
-not panels and keep their canvas surface, 1px `--rule-strong` border, and no
-shadow or veil.
-
-The [settings drawer](../GLOSSARY.md#settings-drawer), the centred operations
-panel and every [anchored panel](../GLOSSARY.md#anchored-panel) share the same
-modal layer: clicking outside the panel or pressing `Esc` closes it, the grid
-cannot be clicked while it is open, and the dialog carries `aria-modal="true"`
-while the page behind it is inert and hidden from assistive technology. `Tab`
-and `Shift+Tab` stay inside the open panel, nested menus and popovers included,
-wrapping at its ends. Focus returns by stable identity to the control that
-opened the panel: a record editor returns to the redrawn block, row header or
-rail row after Save - even when the record moved to another row, Person or
-Project - and a panel opened from the Settings menu returns to the Settings
-button. Opening a panel moves focus into it - the close control, or Help's
-search field - and the settings drawer slides and fades in from the right under
-the stylesheet's reduced-motion rule.
+The top bar, save status and panel forms have their own page:
+[Top bar and panels](features/top-bar-and-panels.md).
 
 ## People
 
@@ -951,9 +862,9 @@ buttons.
 ## In-app help
 
 The help is opened from the first entry of the Settings menu: the `Feature
-reference` (this page), the [Glossary](../GLOSSARY.md) and the
-[Command line](agent-tooling.md), in the Help panel in the right-hand settings
-drawer. The grid does not move because it exists, and `Esc`, the close control or a press outside it closes it. Because
+reference` (this page), [Top bar and panels](features/top-bar-and-panels.md),
+the [Glossary](../GLOSSARY.md) and the [Command line](agent-tooling.md), in the
+Help panel in the right-hand settings drawer. The grid does not move because it exists, and `Esc`, the close control or a press outside it closes it. Because
 the menu that opened it
 is closed first, focus lands on the page when the panel goes, exactly as it does
 for the menu's other panel entries. The entry is in the menu of both pages, so
@@ -968,9 +879,10 @@ choosing one opens that section. A search typed before a switch is kept rather
 than cleared, and is run again against the document switched to, so a word
 looked up in the reference finds its term in the glossary.
 
-The row under the panel's title is the switch between the three documents:
-`Feature reference`, `Glossary` and `Command line`, side by side, the one
-showing filled the way the Plan/Report switch fills the page you are on.
+The row under the panel's title is the switch between the four documents:
+`Feature reference`, `Top bar and panels`, `Glossary` and `Command line`,
+side by side, the one showing filled the way the Plan/Report switch fills the
+page you are on.
 Choosing another shows that document in place - at its opening with the field
 empty, at the results of a query already typed - so the lexicon and the command
 line are a press away rather than a search away. Every visit still starts on
@@ -980,7 +892,7 @@ Inside the text, a link to the glossary or to another section of this page
 moves within the panel, and the switch marks whichever document the panel is
 then showing. A link anywhere else - the README or an ADR - is
 drawn as plain text, because reading the rest of the docs tree is not what this
-panel is for. The three documents are read from the repository each time the
+panel is for. The four documents are read from the repository each time the
 panel opens rather than kept as a copy, so the help cannot describe a version
 of the app that has moved on.
 

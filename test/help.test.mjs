@@ -5,7 +5,8 @@
  *
  * The documents are read here from the repository itself rather than from
  * fixtures, because the point of the help is that it shows the documentation
- * that ships. A construct added to `docs/features.md`, `GLOSSARY.md` or
+ * that ships. A construct added to `docs/features.md`,
+ * `docs/features/top-bar-and-panels.md`, `GLOSSARY.md` or
  * `docs/agent-tooling.md` that the subset renderer does not draw turns this file
  * red, which is the whole reason the subset is a list (`MARKDOWN_CONSTRUCTS`)
  * instead of a promise. So does a link between the documents pointing at a
@@ -61,16 +62,19 @@ function documents() {
 }
 
 const FEATURES = read("features");
+const TOP_BAR = read("top-bar-and-panels");
 const GLOSSARY = read("glossary");
 const AGENT_TOOLING = read("agent-tooling");
 
 /* --- the allowlist -------------------------------------------------------- */
 
-test("the help may read exactly three documents, by name", () => {
-  assert.deepEqual(HELP_DOCUMENTS.map((entry) => entry.key), ["features", "glossary", "agent-tooling"]);
+test("the help may read exactly four documents, by name", () => {
+  assert.deepEqual(HELP_DOCUMENTS.map((entry) => entry.key),
+    ["features", "top-bar-and-panels", "glossary", "agent-tooling"]);
   assert.deepEqual(HELP_DOCUMENTS.map((entry) => entry.path),
-    ["docs/features.md", "GLOSSARY.md", "docs/agent-tooling.md"]);
+    ["docs/features.md", "docs/features/top-bar-and-panels.md", "GLOSSARY.md", "docs/agent-tooling.md"]);
   assert.equal(HELP_DOCUMENT_DEFAULT, "features", "a first visit starts on the feature reference");
+  assert.equal(helpDocument("top-bar-and-panels").label, "Top bar and panels");
   assert.equal(helpDocument("agent-tooling").label, "Command line");
 });
 
@@ -86,6 +90,10 @@ test("a name that is not on the allowlist resolves to nothing", () => {
     "docs/agent-tooling.md",
     "agent-tooling.md",
     "agent tooling",
+    "top-bar-and-panels.md",
+    "features/top-bar-and-panels.md",
+    "docs/features/top-bar-and-panels.md",
+    "TOP-BAR-AND-PANELS",
     null,
     undefined,
     42
@@ -94,6 +102,7 @@ test("a name that is not on the allowlist resolves to nothing", () => {
     assert.equal(helpDocument(name), null, String(name));
   }
   assert.equal(helpDocument("features").label, "Feature reference");
+  assert.equal(helpDocument("top-bar-and-panels").label, "Top bar and panels");
   assert.equal(helpDocument("glossary").label, "Glossary");
 });
 
@@ -140,13 +149,19 @@ test("the route serves each allowed document, and the file as it stands now", as
   }
 });
 
-test("the third document is served by its own name, the way the panel asks for it", async () => {
+test("the command line and top bar documents are served by their own names, the way the panel asks for them", async () => {
   const base = await startServer();
-  const res = await get(base, "/api/help/agent-tooling");
-  assert.equal(res.status, 200);
-  assert.equal(res.body.key, "agent-tooling");
-  assert.equal(res.body.label, "Command line");
-  assert.equal(res.body.markdown, fs.readFileSync(path.join(ROOT, "docs", "agent-tooling.md"), "utf8"));
+  const tooling = await get(base, "/api/help/agent-tooling");
+  assert.equal(tooling.status, 200);
+  assert.equal(tooling.body.key, "agent-tooling");
+  assert.equal(tooling.body.label, "Command line");
+  assert.equal(tooling.body.markdown, fs.readFileSync(path.join(ROOT, "docs", "agent-tooling.md"), "utf8"));
+  const topBar = await get(base, "/api/help/top-bar-and-panels");
+  assert.equal(topBar.status, 200);
+  assert.equal(topBar.body.key, "top-bar-and-panels");
+  assert.equal(topBar.body.label, "Top bar and panels");
+  assert.equal(topBar.body.markdown,
+    fs.readFileSync(path.join(ROOT, "docs", "features", "top-bar-and-panels.md"), "utf8"));
 });
 
 test("the route refuses every name the allowlist does not carry", async () => {
@@ -162,7 +177,11 @@ test("the route refuses every name the allowlist does not carry", async () => {
     "/api/help/FEATURES",
     "/api/help/docs/agent-tooling.md",
     "/api/help/agent-tooling.md",
-    "/api/help/AGENT-TOOLING"
+    "/api/help/AGENT-TOOLING",
+    "/api/help/top-bar-and-panels.md",
+    "/api/help/docs/features/top-bar-and-panels.md",
+    "/api/help/features/top-bar-and-panels.md",
+    "/api/help/TOP-BAR-AND-PANELS"
   ];
   for (const urlPath of refused) {
     const res = await get(base, urlPath);
@@ -188,6 +207,22 @@ test("the feature reference sections at its own headings, its opening first", ()
   assert.deepEqual(sections.slice(1).map((section) => section.title), headings);
   assert.equal(sections[0].title, "PACT feature reference", "the opening is named by the document's title");
   assert.equal(sections[0].anchor, "pact-feature-reference");
+});
+
+test("the top bar and panels page sections at its own headings, and the search finds them", () => {
+  const sections = helpSections(TOP_BAR);
+  assert.equal(sections[0].title, "Summary", "the page opens on its Summary");
+  const titles = sections.map((section) => section.title);
+  for (const title of ["Summary", "Using it", "Rules/reference", "The top bar", "Save status",
+    "Panels and the settings drawer"]) {
+    assert.ok(titles.includes(title), "the top bar and panels page has no " + title + " section");
+  }
+  const save = searchHelp(documents(), "save status");
+  assert.ok(save.some((hit) => hit.doc === "top-bar-and-panels" && hit.title === "Save status" &&
+    hit.matched === "title"), "searching for save status does not find its section");
+  const drawer = searchHelp(documents(), "settings drawer");
+  assert.ok(drawer.some((hit) => hit.doc === "top-bar-and-panels" &&
+    hit.title === "Panels and the settings drawer"), "searching for settings drawer does not find the panels section");
 });
 
 test("the glossary sections at its terms, and its group heading is not a term", () => {

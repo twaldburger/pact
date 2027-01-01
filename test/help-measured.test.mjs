@@ -197,6 +197,34 @@ test("Help opens from Settings, searches, follows links and returns focus on Esc
     assert.equal(switched.bodyHidden, true);
     assert.deepEqual(switched.current, ["Feature reference"]);
 
+    // The split top-bar page is its own document in the switch: it renders in
+    // the panel and answers a search from its own sections.
+    await browser.evaluate(`(function () {
+      [].slice.call(document.querySelectorAll('.help__switch-btn'))
+        .filter(function (b) { return b.textContent === 'Top bar and panels'; })[0].click();
+      var search = document.querySelector('.help__search');
+      search.value = 'settings drawer';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await until(browser,
+      "document.querySelector('.help__result') && " +
+      "document.querySelector('.help__result .help__result-title').textContent === 'Panels and the settings drawer' && " +
+      "document.querySelector('.help__result .help__result-doc').textContent === 'Top bar and panels'",
+      "the top bar and panels page did not answer a search from its own sections");
+    await browser.evaluate(`(function () {
+      var search = document.querySelector('.help__search');
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await until(browser,
+      "!document.querySelector('.help__body').hidden && " +
+      "!!document.querySelector('.help__body #help-top-bar-save-status-and-panels') && " +
+      "[].some.call(document.querySelectorAll('.help__switch-btn'), function (b) {" +
+      " return b.textContent === 'Top bar and panels' && b.getAttribute('aria-current') === 'true'; })",
+      "the top bar and panels document did not render in the Help panel");
+
     // Escape closes Help. The menu that opened it was already hidden, so focus
     // goes back to the Settings button that owns the menu rather than to a
     // hidden menu row.

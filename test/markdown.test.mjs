@@ -1,9 +1,9 @@
 /*
  * The Markdown subset the in-app help draws, construct by construct.
  *
- * The help shows `docs/features.md` and `GLOSSARY.md` in a panel, so every
- * construct those two documents use has to come out as something a reader can
- * read. This file checks the renderer against each construct on its own - the
+ * The help shows `docs/features.md`, `docs/features/top-bar-and-panels.md`,
+ * `GLOSSARY.md` and `docs/agent-tooling.md` in a panel, so every construct
+ * those documents use has to come out as something a reader can read. This file checks the renderer against each construct on its own - the
  * ones the documents use today and the ones the subset promises - and
  * `test/help.test.mjs` checks the same renderer against the real documents.
  *
@@ -25,9 +25,10 @@ import {
   termOf
 } from "../public/lib/markdown.mjs";
 
-// The two documents the help may link between, as the caller hands them over.
+// A fixture of the documents the help may link between, as the caller hands them over.
 const DOCUMENTS = [
   { key: "features", label: "Feature reference", path: "docs/features.md" },
+  { key: "top-bar-and-panels", label: "Top bar and panels", path: "docs/features/top-bar-and-panels.md" },
   { key: "glossary", label: "Glossary", path: "GLOSSARY.md" }
 ];
 
@@ -215,6 +216,12 @@ test("a link between the two documents becomes a control the panel can follow", 
   assert.match(fromReference, /<a class="md-link" href="#" data-help-doc="glossary" data-help-anchor="assignment">Assignment<\/a>/);
   const fromGlossary = renderGlossary("See [the plan](../docs/features.md#the-plan-and-its-file).\n");
   assert.match(fromGlossary, /data-help-doc="features" data-help-anchor="the-plan-and-its-file"/);
+});
+
+test("a link from the feature reference to its split page becomes a control", () => {
+  assert.deepEqual(resolveHelpTarget("features/top-bar-and-panels.md#save-status",
+    { path: "docs/features.md", documents: DOCUMENTS }),
+    { doc: "top-bar-and-panels", label: "Top bar and panels", anchor: "save-status" });
 });
 
 test("an anchor-only link stays in the document it is written in", () => {

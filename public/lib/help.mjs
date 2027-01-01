@@ -9,9 +9,10 @@
  * serves the allowlisted document by name with this same list, so the thing the
  * route will serve and the thing the panel will draw cannot disagree.
  *
- * A section is what a search result names: an `##` heading of the feature
- * reference, or a glossary term's own line. A section's anchor is the words of
- * its heading, by the same GitHub rule the documents' own links already use.
+ * A section is what a search result names: an `##` or `###` heading of a
+ * feature reference page, or a glossary term's own line. A section's anchor is
+ * the words of its heading, by the same GitHub rule the documents' own links
+ * already use.
  * The opening of each document - its title and the prose before its first
  * heading - is a section too, named by that title, so a phrase from an opening
  * paragraph is findable rather than lost.
@@ -31,7 +32,7 @@
 import { plainText, renderMarkdown, slugFor, splitFrontMatter, termOf } from "./markdown.mjs";
 
 /*
- * The documents the help may draw, by name. There are three, and nothing else
+ * The documents the help may draw, by name. There are four, and nothing else
  * is reachable: the README, the ADRs and the appearance guide are not in this
  * list, so neither the route nor the panel can reach them.
  * `path` is repository-relative and is the only path the server ever reads for
@@ -39,6 +40,7 @@ import { plainText, renderMarkdown, slugFor, splitFrontMatter, termOf } from "./
  */
 export const HELP_DOCUMENTS = Object.freeze([
   Object.freeze({ key: "features", label: "Feature reference", path: "docs/features.md" }),
+  Object.freeze({ key: "top-bar-and-panels", label: "Top bar and panels", path: "docs/features/top-bar-and-panels.md" }),
   Object.freeze({ key: "glossary", label: "Glossary", path: "GLOSSARY.md" }),
   Object.freeze({ key: "agent-tooling", label: "Command line", path: "docs/agent-tooling.md" })
 ]);
@@ -150,7 +152,7 @@ export function searchHelp(documents, query) {
 }
 
 /*
- * One document as the panel draws it. The anchors of all three documents are
+ * One document as the panel draws it. The anchors of all four documents are
  * handed in so a link to a heading that no longer exists reads as plain text
  * instead of offering a control that goes nowhere, and `idPrefix` keeps a
  * heading's anchor out of the page's own element ids.
