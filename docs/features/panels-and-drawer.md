@@ -1,21 +1,21 @@
 ---
 type: Reference
 title: Panels and drawer
-description: Where record editors, the Settings drawer and the Azure DevOps operations panel appear, what each lets you do, and the exact layout, layering and focus rules they follow.
-scope: Covers the three panel forms - anchored record editors, the right-hand Settings drawer and the centred Azure DevOps operations panel - and how to open, use and close them. For the shared bar that opens them read [Top bar](top-bar.md); for what their writes report read [Save status](save-status.md).
+description: What record editors, the Settings drawer and the Azure DevOps operations panel let you do, and the exact layout, layering and focus rules they follow.
+scope: Covers the three panel forms - record editors, the Settings drawer and the Azure DevOps operations panel - and how to open, use and close them. For the shared bar that opens them read [Top bar](top-bar.md); for what their writes report read [Save status](save-status.md).
 ---
 
 # Panels and drawer
 
 ## Short read
 
-PACT edits records and settings in three panel forms: record editors that open beside the record, a right-hand Settings drawer for the plan's settings and Help, and a centred Azure DevOps operations panel for import, link, sync and write back. They open over the board, close with `Esc` or a press outside, and return you to where you were.
+PACT edits records and settings in three panel forms: record editors that open beside the record you are changing, a Settings drawer for the plan's settings and Help, and an Azure DevOps operations panel for import, link, sync and write back. They open over the board, close with `Esc` or a press outside, and return you to where you were.
 
 ## Using it
 
 Record editors open beside the record or control that opened them: an Assignment, Project, Person or New assignment panel. Use them to edit that record where it sits, including its fields, tags, notes and actions such as Copy, Archive and Delete. The feature reference covers each record's fields under [People](../features.md#people), [Projects](../features.md#projects) and [Assignments](../features.md#assignments).
 
-The Settings drawer opens from the Settings glyph (`...`) in the top bar as a right-hand sheet below the bar. It holds the plan's settings and Help:
+The Settings drawer opens from the Settings glyph (`...`) in the top bar. It holds the plan's settings and Help:
 
 - `Sprints...` sets the sprint cadence, length and per-sprint adjustments.
 - `Holidays...` lists and edits holiday dates per Location.
@@ -23,13 +23,11 @@ The Settings drawer opens from the Settings glyph (`...`) in the top bar as a ri
 - `Milestones...` lists milestones and edits a milestone's date, colour, tags, note and related Projects.
 - `Azure DevOps...` sets the organisation, project and mapping and offers `Test connection`.
 - `Plan file...` shows the active plan file and lets you open another or create a new one.
-- `Help...` opens the searchable help in the drawer, with a page tree beside the article.
+- `Help...` opens searchable help where you can browse pages or search all help.
 
-The drawer is sized to its content, up to the space below the bar, and scrolls inside when a panel is long. Opening a milestone from the Milestones list replaces the list with the Add/Edit form in the same sheet.
+The Azure DevOps operations panel opens from `ADO` in the top bar. It is where you import a work item, link or unlink records, sync titles, write a linked Assignment back and review the plan's linked items.
 
-The Azure DevOps operations panel opens from the `ADO` button in the top bar as a centred panel over the grid below the bar. It is not in the drawer. It is where you import a work item, link or unlink records, sync titles, write a linked Assignment back and review the plan's linked items.
-
-All three forms share one modal layer: a press outside the panel or `Esc` closes it, the board behind it cannot be clicked while it is open, focus moves into the panel when it opens, and focus returns to the control that opened it when it closes.
+To close any of these, press `Esc` or click outside it. While one is open the board is blocked behind it, and closing returns you to where you were.
 
 ## Good to know
 

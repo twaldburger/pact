@@ -13,13 +13,11 @@ The top bar is the shared strip above the Plan and Report pages. It lets you swi
 
 ## Using it
 
-The left side carries the plan's identity: the PACT wordmark, the plan period and the save status beside the wordmark. The save status shows whether changes have reached the plan file; [Save status](save-status.md) covers how to read it.
-
-The working controls sit to the right:
+The top bar gives you the controls you need while working a plan:
 
 - `Plan` and `Report` switch between the two pages. The current page is marked on the switch.
 - `ADO` opens the Azure DevOps operations panel when an Azure DevOps mapping is set up.
-- The Filter narrows the board to matching People, Projects and Assignments. Its `in 3 areas` control chooses which of those the filter looks in.
+- The Filter narrows the board to matching People, Projects and Assignments. Type a term to filter, and use `in 3 areas` to choose which of those the filter looks in.
 - `Today` moves the Marker and the Timeline's view to today.
 - The zoom buttons - `Day`, `Week`, `Sprint` and `Month` - change the scale of the Timeline.
 - The row-height pair makes each Person's row taller or shorter.
@@ -27,7 +25,7 @@ The working controls sit to the right:
 - Undo and Redo step back and forward through plan changes. They grey out when there is nothing to step to.
 - The Settings glyph (`...`) opens the Settings menu, where `Help...` and the plan's settings live.
 
-If the window is narrow, the controls wrap onto another row rather than disappearing, so every control stays reachable. Panels and dialogs open in the forms described on [Panels and drawer](panels-and-drawer.md).
+Panels and dialogs open in the forms described on [Panels and drawer](panels-and-drawer.md).
 
 ## Good to know
 
