@@ -3441,51 +3441,6 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
-/* The help's document switch, in the subtitle's own row: the documents the
-   panel can draw, side by side in one bordered strip, each at the panel's own
-   text size rather than the bar's control height. The document showing is
-   marked the way that switch and the report's rail mark the one showing - an
-   ink fill and canvas text - so the app has one treatment for it rather than a
-   third. */
-.help__switch {
-  display: inline-flex;
-  align-items: stretch;
-  /* The panel is a column of flex items, and this row's own `overflow: hidden`
-     would let it shrink to nothing when the text under it is long. It is a row
-     of controls: it keeps its height and the text takes the squeeze. */
-  flex: 0 0 auto;
-  border: 1px solid var(--control-edge);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.help__switch-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  padding: var(--sp-1) var(--sp-2);
-  border: 0;
-  border-right: 1px solid var(--control-edge);
-  background: transparent;
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: var(--fs-data);
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.help__switch-btn:last-child { border-right: 0; }
-
-.help__switch-btn:hover:not([aria-current]) {
-  background: color-mix(in srgb, var(--ink) var(--mix-hover), transparent);
-  color: var(--ink);
-}
-
-.help__switch-btn[aria-current] {
-  background: var(--ink);
-  color: var(--canvas);
-}
-
 .panel__close {
   appearance: none;
   position: absolute;
@@ -4887,26 +4842,36 @@ down to the last row and no further. */
 
 .milestone-picker__none[hidden] { display: none; }
 
-/* The help panel: the help documents, read in place. Wider than the other
-   panels because it holds prose rather than fields, and the one panel with no
-   footer - reading is the whole of what it does.
-
-   This is also the one panel that scrolls for a long time, so it holds its
-   title, its close control and its search field still and lets only the text
-   under them scroll: the search must stay reachable while a section is read,
-   and the panel's own close control must not scroll out of the window. */
+/* The help panel: the approved Option A reading surface - a wider two-pane
+   drawer holding a persistent document tree beside the article, under a header
+   that keeps the title, close control and search still. The tree and article
+   scroll independently, and the drawer fills the space between the bar and the
+   bottom inset so the reading surface is stable at every window size. */
 .panel--help {
   display: flex;
   flex-direction: column;
-  width: 34rem;
+  width: 60rem;
+  height: calc(100vh - var(--bar-h) - 2 * var(--drawer-inset));
+  padding: 0;
   overflow: hidden;
 }
+
+.help__head {
+  position: relative;
+  flex: 0 0 auto;
+  padding: var(--sp-4) var(--sp-5) var(--sp-3);
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel-surface);
+}
+
+.help__head .panel__title { margin-right: calc(var(--add-size) + var(--sp-2)); }
+.help__head .panel__close { top: var(--sp-3); right: var(--sp-4); }
 
 .help__search {
   display: block;
   width: 100%;
   min-width: 0;
-  margin-top: var(--sp-4);
+  margin-top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--control-edge);
   border-radius: var(--radius);
@@ -4919,8 +4884,114 @@ down to the last row and no further. */
 .help__search:focus-visible { border-color: var(--ink-soft); }
 .help__search::placeholder { color: var(--ink-soft); }
 
+.help__split {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The persistent document tree on the left: grouped navigation of real
+   buttons, with collapsible groups and the page showing filled the way the
+   Plan/Report switch marks the current page. */
+.help__tree {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-2) var(--sp-4);
+  border-right: 1px solid var(--rule);
+  background: var(--canvas);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--fs-data);
+  line-height: 1.45;
+}
+
+.help__tree-group { margin-top: var(--sp-4); }
+.help__tree-group:first-child { margin-top: 0; }
+
+.help__tree-group-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-title);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help__tree-group-btn:hover {
+  background: color-mix(in srgb, var(--ink) var(--mix-hover), transparent);
+  color: var(--ink);
+}
+
+.help__tree-arrow {
+  display: inline-block;
+  width: 0.5rem;
+  font-size: var(--fs-data);
+  line-height: 1;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.help__tree-group-btn[aria-expanded="true"] .help__tree-arrow { transform: rotate(90deg); }
+
+.help__tree-list {
+  margin: 0;
+  padding: 0 0 0 var(--sp-3);
+  list-style: none;
+}
+
+.help__tree-list[hidden] { display: none; }
+
+.help__tree-item {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--fs-data);
+  text-align: left;
+  cursor: pointer;
+}
+
+.help__tree-item:hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--ink) var(--mix-hover), transparent);
+  color: var(--ink);
+}
+
+.help__tree-item[aria-current="page"] {
+  background: var(--ink);
+  color: var(--canvas);
+  font-weight: var(--fw-ui);
+}
+
+.help__pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
 .help__count {
-  margin-top: var(--sp-2);
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4) 0;
   color: var(--ink-soft);
   font-size: var(--fs-axis);
 }
@@ -4932,13 +5003,13 @@ down to the last row and no further. */
 .help__results {
   flex: 1 1 auto;
   min-height: 0;
-  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-5);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 /* One result: the section's own title, the line that matched under it, and the
-   document it is in at the right, so a list of them reads as one column. */
+   page it is in at the right, so a list of them reads as one column. */
 .help__result {
   appearance: none;
   display: grid;
@@ -4996,18 +5067,17 @@ down to the last row and no further. */
   font-size: var(--fs-data);
 }
 
-/* The documents themselves. Prose is set at the interface's own data size with
-   a little more leading, and the headings keep one rank of size between them so
-   a section's title reads as a title without shouting over the panel's own. */
+/* The article itself, scrolling on its own beside the tree. Prose is set at
+   the interface's body size with a generous measure, and the headings keep one
+   rank of size between them. */
 .help__body {
   flex: 1 1 auto;
   min-height: 0;
-  margin-top: var(--sp-3);
-  padding-bottom: var(--sp-5);
+  padding: var(--sp-5) var(--sp-6) var(--sp-6);
   overflow-y: auto;
   overscroll-behavior: contain;
-  font-size: var(--fs-data);
-  line-height: 1.55;
+  font-size: var(--fs-body);
+  line-height: 1.6;
 }
 
 .help__body p { margin-top: var(--sp-3); }
@@ -5019,9 +5089,78 @@ down to the last row and no further. */
   line-height: 1.25;
 }
 
-.md-h1 { font-size: var(--fs-title); }
-.md-h2 { font-size: var(--fs-body); }
-.md-h3 { font-size: var(--fs-data); }
+.md-h1 { margin-top: 0; font-size: var(--fs-mark); letter-spacing: -0.02em; }
+.md-h2 { font-size: var(--fs-title); }
+.md-h3 { font-size: var(--fs-body); }
+
+/* The page standard: a scope line under the title, the Short read card with
+   its kicker, and the collapsed Good to know disclosure. */
+.md-scope {
+  margin-top: var(--sp-2);
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+  line-height: 1.5;
+}
+
+.md-shortread {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--ink);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--off);
+}
+
+.md-shortread__kicker {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--fs-axis);
+  font-weight: var(--fw-title);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.md-shortread p { margin-top: var(--sp-1); }
+
+.md-details {
+  margin-top: var(--sp-5);
+  border-top: 1px solid var(--rule);
+}
+
+.md-details__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0 var(--sp-3);
+  font-size: var(--fs-data);
+  font-weight: var(--fw-title);
+  cursor: pointer;
+  list-style: none;
+}
+
+.md-details__summary::-webkit-details-marker { display: none; }
+
+.md-details__summary::before {
+  content: "\203a";
+  display: inline-block;
+  width: 0.5rem;
+  color: var(--ink-soft);
+  font-size: var(--fs-title);
+  line-height: 1;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.md-details[open] .md-details__summary::before { transform: rotate(90deg); }
+
+.md-details__body {
+  padding: 0 0 var(--sp-3) var(--sp-5);
+  color: var(--ink-soft);
+  font-size: var(--fs-data);
+  line-height: 1.55;
+}
+
+.md-details__body p { margin-top: var(--sp-2); }
+.md-details__body .md-h { margin-top: var(--sp-4); }
 
 /* A glossary term's own line leads its definition, so it keeps the panel's
    title weight rather than the body's. */

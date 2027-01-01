@@ -1,14 +1,15 @@
 /*
  * PACT's Markdown subset: the little of Markdown the in-app help can draw.
  *
- * The help panel reads `docs/features.md`, `docs/features/top-bar-and-panels.md`,
- * `GLOSSARY.md` and `docs/agent-tooling.md` out of the repository, so it must
- * draw whatever those documents actually contain - and nothing more than it
- * needs. This is a deliberate subset, not a Markdown implementation: headings,
- * paragraphs,
- * unordered and ordered lists, tables, links, inline emphasis and code spans, a
- * rule, and the two metadata constructs - the front matter block a page opens
- * with, and an HTML comment - which are stripped rather than drawn.
+ * The help panel reads `docs/features.md`, the feature leaf pages under
+ * `docs/features/`, `GLOSSARY.md` and `docs/agent-tooling.md` out of the
+ * repository, so it must draw whatever those documents actually contain - and
+ * nothing more than it needs. This is a deliberate subset, not a Markdown
+ * implementation: headings, paragraphs, unordered and ordered lists, tables,
+ * links, inline emphasis and code spans, a rule, the page standard's front
+ * matter `scope`, `## Short read` card and collapsed `## Good to know`
+ * disclosure, and the two metadata constructs - the front matter block a page
+ * opens with, and an HTML comment - which are stripped rather than drawn.
  * `MARKDOWN_CONSTRUCTS` names the subset, and `test/help.test.mjs` fails when a
  * document starts using a construct the subset does not list, so the two cannot
  * silently drift apart.
@@ -43,7 +44,10 @@
 // asterisks.
 export const MARKDOWN_CONSTRUCTS = Object.freeze([
   "frontmatter",
+  "scope",
   "heading",
+  "short-read",
+  "disclosure",
   "paragraph",
   "unordered-list",
   "ordered-list",
@@ -322,10 +326,21 @@ function readParagraph(lines, start, context, prefix) {
  * the anchors a heading carries out of the page's own element ids - a glossary
  * term called `Filter` or `Minimap` would otherwise claim the grid's id.
  */
-export function renderMarkdown(markdown, options) {
-  const context = options || {};
-  const prefix = context.idPrefix || "";
-  const lines = splitFrontMatter(markdown).body.split("\n");
+function sectionEnd(lines, start) {
+  let index = start;
+  while (index < lines.length) {
+    const heading = headingOf(lines[index]);
+    if (heading && heading.level <= 2) break;
+    index += 1;
+  }
+  return index;
+}
+
+function renderScope(scope, context) {
+  return '<p class="md-scope">' + renderInline(String(scope).trim(), context) + "</p>";
+}
+
+function renderBlocks(lines, context, prefix, scopeState) {
   const out = [];
   let index = 0;
   while (index < lines.length) {
@@ -338,10 +353,34 @@ export function renderMarkdown(markdown, options) {
     }
     const heading = headingOf(line);
     if (heading) {
-      const id = escapeAttribute(prefix + slugFor(heading.text));
+      const slug = slugFor(heading.text);
+      const id = escapeAttribute(prefix + slug);
+      if (heading.level === 2 && slug === "short-read") {
+        const end = sectionEnd(lines, index + 1);
+        const inner = renderBlocks(lines.slice(index + 1, end), context, prefix);
+        out.push('<section class="md-shortread" aria-labelledby="' + id + '">' +
+          '<h2 class="md-h md-h2 md-shortread__kicker" id="' + id + '">' +
+          renderInline(heading.text, context) + "</h2>" +
+          (inner ? "\n" + inner : "") + "</section>");
+        index = end;
+        continue;
+      }
+      if (heading.level === 2 && slug === "good-to-know") {
+        const end = sectionEnd(lines, index + 1);
+        const inner = renderBlocks(lines.slice(index + 1, end), context, prefix);
+        out.push('<details class="md-details" id="' + id + '">' +
+          '<summary class="md-details__summary">' + renderInline(heading.text, context) + "</summary>" +
+          '<div class="md-details__body">' + (inner ? "\n" + inner + "\n" : "") + "</div></details>");
+        index = end;
+        continue;
+      }
       out.push("<h" + heading.level + ' class="md-h md-h' + heading.level + '" id="' + id + '">' +
         renderInline(heading.text, context) + "</h" + heading.level + ">");
       index += 1;
+      if (scopeState && scopeState.pending && heading.level === 1) {
+        out.push(renderScope(scopeState.text, context));
+        scopeState.pending = false;
+      }
       continue;
     }
     if (unorderedItemOf(line) !== null || orderedItemOf(line) !== null) {
@@ -362,4 +401,21 @@ export function renderMarkdown(markdown, options) {
     index = paragraph.next;
   }
   return out.join("\n");
+}
+
+export function renderMarkdown(markdown, options) {
+  const context = options || {};
+  const prefix = context.idPrefix || "";
+  const parsed = splitFrontMatter(markdown);
+  const scope = typeof parsed.fields.scope === "string" ? parsed.fields.scope.trim() : "";
+  const lines = parsed.body.split("\n");
+  const hasH1 = lines.some(function (line) {
+    const heading = headingOf(line);
+    return heading && heading.level === 1;
+  });
+  if (scope && !hasH1) {
+    const body = renderBlocks(lines, context, prefix);
+    return renderScope(scope, context) + (body ? "\n" + body : "");
+  }
+  return renderBlocks(lines, context, prefix, scope ? { text: scope, pending: true } : null);
 }

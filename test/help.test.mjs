@@ -5,12 +5,11 @@
  *
  * The documents are read here from the repository itself rather than from
  * fixtures, because the point of the help is that it shows the documentation
- * that ships. A construct added to `docs/features.md`,
- * `docs/features/top-bar-and-panels.md`, `GLOSSARY.md` or
- * `docs/agent-tooling.md` that the subset renderer does not draw turns this file
- * red, which is the whole reason the subset is a list (`MARKDOWN_CONSTRUCTS`)
- * instead of a promise. So does a link between the documents pointing at a
- * heading that is not there.
+ * that ships. A construct added to `docs/features.md`, a feature leaf page
+ * under `docs/features/`, `GLOSSARY.md` or `docs/agent-tooling.md` that the
+ * subset renderer does not draw turns this file red, which is the whole reason
+ * the subset is a list (`MARKDOWN_CONSTRUCTS`) instead of a promise. So does a
+ * link between the documents pointing at a heading that is not there.
  *
  * What this cannot do is read the panel: that the menu's `Help...` entry opens
  * it, that Escape closes it and focus goes back, that the grid has not moved,
@@ -34,6 +33,7 @@ import {
   HELP_DOCUMENTS,
   HELP_DOCUMENT_DEFAULT,
   HELP_RESULT_LIMIT,
+  HELP_TREE,
   helpAnchors,
   helpDocument,
   helpSections,
@@ -62,20 +62,41 @@ function documents() {
 }
 
 const FEATURES = read("features");
-const TOP_BAR = read("top-bar-and-panels");
+const TOP_BAR = read("top-bar");
+const SAVE_STATUS = read("save-status");
+const PANELS = read("panels-and-drawer");
 const GLOSSARY = read("glossary");
 const AGENT_TOOLING = read("agent-tooling");
 
 /* --- the allowlist -------------------------------------------------------- */
 
-test("the help may read exactly four documents, by name", () => {
+test("the help may read exactly six documents, by name", () => {
   assert.deepEqual(HELP_DOCUMENTS.map((entry) => entry.key),
-    ["features", "top-bar-and-panels", "glossary", "agent-tooling"]);
+    ["features", "top-bar", "save-status", "panels-and-drawer", "glossary", "agent-tooling"]);
   assert.deepEqual(HELP_DOCUMENTS.map((entry) => entry.path),
-    ["docs/features.md", "docs/features/top-bar-and-panels.md", "GLOSSARY.md", "docs/agent-tooling.md"]);
-  assert.equal(HELP_DOCUMENT_DEFAULT, "features", "a first visit starts on the feature reference");
-  assert.equal(helpDocument("top-bar-and-panels").label, "Top bar and panels");
+    ["docs/features.md", "docs/features/top-bar.md", "docs/features/save-status.md",
+      "docs/features/panels-and-drawer.md", "GLOSSARY.md", "docs/agent-tooling.md"]);
+  assert.equal(HELP_DOCUMENT_DEFAULT, "top-bar", "a first visit starts on the Top bar leaf");
+  assert.equal(helpDocument("top-bar").label, "Top bar");
+  assert.equal(helpDocument("save-status").label, "Save status");
+  assert.equal(helpDocument("panels-and-drawer").label, "Panels and drawer");
   assert.equal(helpDocument("agent-tooling").label, "Command line");
+});
+
+test("the tree manifest keeps the approved groups and populates only the pages that exist", () => {
+  assert.deepEqual(HELP_TREE.map((group) => group.title),
+    ["Start here", "Plan board", "Settings and schedules", "Reports", "Azure DevOps", "Reference"]);
+  const populated = HELP_TREE.filter((group) => group.pages.length > 0)
+    .map((group) => [group.title, [...group.pages]]);
+  assert.deepEqual(populated, [
+    ["Plan board", ["top-bar", "save-status", "panels-and-drawer"]],
+    ["Reference", ["features", "glossary", "agent-tooling"]]
+  ]);
+  for (const group of HELP_TREE) {
+    for (const key of group.pages) {
+      assert.ok(helpDocument(key), "the tree names a document the allowlist does not carry: " + key);
+    }
+  }
 });
 
 test("a name that is not on the allowlist resolves to nothing", () => {
@@ -90,10 +111,12 @@ test("a name that is not on the allowlist resolves to nothing", () => {
     "docs/agent-tooling.md",
     "agent-tooling.md",
     "agent tooling",
+    "top-bar-and-panels",
     "top-bar-and-panels.md",
-    "features/top-bar-and-panels.md",
-    "docs/features/top-bar-and-panels.md",
-    "TOP-BAR-AND-PANELS",
+    "top-bar.md",
+    "features/top-bar.md",
+    "docs/features/top-bar.md",
+    "TOP-BAR",
     null,
     undefined,
     42
@@ -102,7 +125,9 @@ test("a name that is not on the allowlist resolves to nothing", () => {
     assert.equal(helpDocument(name), null, String(name));
   }
   assert.equal(helpDocument("features").label, "Feature reference");
-  assert.equal(helpDocument("top-bar-and-panels").label, "Top bar and panels");
+  assert.equal(helpDocument("top-bar").label, "Top bar");
+  assert.equal(helpDocument("save-status").label, "Save status");
+  assert.equal(helpDocument("panels-and-drawer").label, "Panels and drawer");
   assert.equal(helpDocument("glossary").label, "Glossary");
 });
 
@@ -149,19 +174,25 @@ test("the route serves each allowed document, and the file as it stands now", as
   }
 });
 
-test("the command line and top bar documents are served by their own names, the way the panel asks for them", async () => {
+test("the three feature leaves and the command line are served by their own names, the way the panel asks for them", async () => {
   const base = await startServer();
   const tooling = await get(base, "/api/help/agent-tooling");
   assert.equal(tooling.status, 200);
   assert.equal(tooling.body.key, "agent-tooling");
   assert.equal(tooling.body.label, "Command line");
   assert.equal(tooling.body.markdown, fs.readFileSync(path.join(ROOT, "docs", "agent-tooling.md"), "utf8"));
-  const topBar = await get(base, "/api/help/top-bar-and-panels");
-  assert.equal(topBar.status, 200);
-  assert.equal(topBar.body.key, "top-bar-and-panels");
-  assert.equal(topBar.body.label, "Top bar and panels");
-  assert.equal(topBar.body.markdown,
-    fs.readFileSync(path.join(ROOT, "docs", "features", "top-bar-and-panels.md"), "utf8"));
+  for (const [key, label, file] of [
+    ["top-bar", "Top bar", "top-bar.md"],
+    ["save-status", "Save status", "save-status.md"],
+    ["panels-and-drawer", "Panels and drawer", "panels-and-drawer.md"]
+  ]) {
+    const res = await get(base, "/api/help/" + key);
+    assert.equal(res.status, 200, key);
+    assert.equal(res.body.key, key);
+    assert.equal(res.body.label, label);
+    assert.equal(res.body.markdown,
+      fs.readFileSync(path.join(ROOT, "docs", "features", file), "utf8"));
+  }
 });
 
 test("the route refuses every name the allowlist does not carry", async () => {
@@ -178,10 +209,11 @@ test("the route refuses every name the allowlist does not carry", async () => {
     "/api/help/docs/agent-tooling.md",
     "/api/help/agent-tooling.md",
     "/api/help/AGENT-TOOLING",
+    "/api/help/top-bar-and-panels",
     "/api/help/top-bar-and-panels.md",
-    "/api/help/docs/features/top-bar-and-panels.md",
-    "/api/help/features/top-bar-and-panels.md",
-    "/api/help/TOP-BAR-AND-PANELS"
+    "/api/help/docs/features/top-bar.md",
+    "/api/help/features/top-bar.md",
+    "/api/help/TOP-BAR"
   ];
   for (const urlPath of refused) {
     const res = await get(base, urlPath);
@@ -209,20 +241,32 @@ test("the feature reference sections at its own headings, its opening first", ()
   assert.equal(sections[0].anchor, "pact-feature-reference");
 });
 
-test("the top bar and panels page sections at its own headings, and the search finds them", () => {
-  const sections = helpSections(TOP_BAR);
-  assert.equal(sections[0].title, "Summary", "the page opens on its Summary");
-  const titles = sections.map((section) => section.title);
-  for (const title of ["Summary", "Using it", "Rules/reference", "The top bar", "Save status",
-    "Panels and the settings drawer"]) {
-    assert.ok(titles.includes(title), "the top bar and panels page has no " + title + " section");
+test("the three feature leaves section at the page standard headings", () => {
+  for (const [name, markdown] of [["Top bar", TOP_BAR], ["Save status", SAVE_STATUS], ["Panels and drawer", PANELS]]) {
+    const titles = helpSections(markdown).map((section) => section.title);
+    for (const title of ["Short read", "Using it", "Good to know"]) {
+      assert.ok(titles.includes(title), name + " has no " + title + " section");
+    }
   }
-  const save = searchHelp(documents(), "save status");
-  assert.ok(save.some((hit) => hit.doc === "top-bar-and-panels" && hit.title === "Save status" &&
-    hit.matched === "title"), "searching for save status does not find its section");
+  assert.ok(helpSections(TOP_BAR).some((section) => section.title === "The top bar"),
+    "Top bar has no The top bar detail section");
+  assert.ok(helpSections(PANELS).some((section) => section.title === "The settings drawer"));
+  assert.ok(helpSections(PANELS).some((section) => section.title === "The Azure DevOps operations panel"));
+});
+
+test("the search finds each leaf under its own page and indexes the collapsed Good to know text", () => {
+  const save = searchHelp(documents(), "Not saved");
+  assert.ok(save.some((hit) => hit.doc === "save-status"),
+    "searching for Not saved does not find the Save status page");
   const drawer = searchHelp(documents(), "settings drawer");
-  assert.ok(drawer.some((hit) => hit.doc === "top-bar-and-panels" &&
-    hit.title === "Panels and the settings drawer"), "searching for settings drawer does not find the panels section");
+  assert.ok(drawer.some((hit) => hit.doc === "panels-and-drawer"),
+    "searching for settings drawer does not find the Panels and drawer page");
+  const surfaces = searchHelp(documents(), "two-layer ink shadow");
+  assert.ok(surfaces.some((hit) => hit.doc === "panels-and-drawer" && hit.matched === "body"),
+    "a phrase inside the collapsed Good to know section is not searchable");
+  const collapse = searchHelp(documents(), "aria-modal");
+  assert.ok(collapse.some((hit) => hit.doc === "panels-and-drawer"),
+    "the collapsed Good to know accessibility rules are not indexed");
 });
 
 test("the glossary sections at its terms, and its group heading is not a term", () => {
@@ -586,10 +630,11 @@ test("a link between the documents is drawn as a control, and a link away as tex
       linksIn(markdown).length - helpLinksIn(markdown, entry.path).length,
       entry.key + " dropped a link it cannot follow instead of drawing it as text");
   }
-  // The reference and the glossary only ever link within the help, so nothing
-  // there is plain text; the command line page points at the appearance guide,
-  // which is documentation rather than a help document, and so is plain text.
-  for (const key of ["features", "glossary"]) {
+  // The reference, its leaves and the glossary only ever link within the help,
+  // so nothing there is plain text; the command line page points at the
+  // appearance guide, which is documentation rather than a help document, and so
+  // is plain text.
+  for (const key of ["features", "top-bar", "save-status", "panels-and-drawer", "glossary"]) {
     assert.doesNotMatch(renderHelpDocument(helpDocument(key), read(key), null, "help-"),
       /class="md-plainlink"/, key);
   }
@@ -604,6 +649,9 @@ test("a link between the documents is drawn as a control, and a link away as tex
 function constructsIn(markdown) {
   const found = new Set(["paragraph"]);
   if (/^---\n/.test(markdown)) found.add("frontmatter");
+  if (/^---\n[\s\S]*?\nscope:\s*\S/m.test(markdown)) found.add("scope");
+  if (/^##\s+Short read\s*$/m.test(markdown)) found.add("short-read");
+  if (/^##\s+Good to know\s*$/m.test(markdown)) found.add("disclosure");
   for (const line of markdown.split("\n")) {
     if (/^#{1,6}\s/.test(line)) found.add("heading");
     if (/^\s*([-*_])\1{2,}\s*$/.test(line)) found.add("rule");
@@ -630,8 +678,8 @@ test("the documents really do use the constructs worth checking", () => {
   // Guards the check above from passing because the documents happen to be
   // plain prose today.
   const used = HELP_DOCUMENTS.flatMap((entry) => constructsIn(read(entry.key)));
-  for (const construct of ["frontmatter", "heading", "paragraph", "unordered-list", "link",
-    "emphasis", "code", "table", "comment"]) {
+  for (const construct of ["frontmatter", "scope", "heading", "short-read", "disclosure",
+    "paragraph", "unordered-list", "link", "emphasis", "code", "table", "comment"]) {
     assert.ok(used.includes(construct), "no " + construct + " found in the documents");
   }
 });
@@ -641,11 +689,15 @@ test("the renderer draws every construct the documents contain", () => {
     const markdown = read(entry.key);
     const html = renderHelpDocument(helpDocument(entry.key), markdown, null, "help-");
 
-    // Headings: each one, at its own rank, with the anchor its links use.
+    // Headings: each one, at its own rank, with the anchor its links use. The
+    // page standard's Short read kicker and Good to know summary are checked
+    // below instead, since the renderer draws them as the card and disclosure.
     for (const match of markdown.matchAll(/^(#{1,6})\s+(.+)$/gm)) {
       const rank = match[1].length;
+      const slug = slugFor(match[2]);
+      if (rank === 2 && (slug === "short-read" || slug === "good-to-know")) continue;
       assert.match(html, new RegExp('<h' + rank + ' class="md-h md-h' + rank + '" id="help-' +
-        slugFor(match[2]) + '">'), entry.key + ": " + match[2]);
+        slug + '">'), entry.key + ": " + match[2]);
     }
 
     // Paragraphs, code spans, emphasis and lists.
@@ -665,6 +717,26 @@ test("the renderer draws every construct the documents contain", () => {
     assert.doesNotMatch(html, /<!--/, entry.key + " drew a comment's markers");
     assert.doesNotMatch(html, /command-table:/, entry.key + " drew a command table marker");
     assert.doesNotMatch(html, /^(---|##)/m, entry.key + " drew a heading or a rule as text");
+  }
+});
+
+test("the three feature leaves render the scope line, Short read card and collapsed Good to know", () => {
+  for (const key of ["top-bar", "save-status", "panels-and-drawer"]) {
+    const markdown = read(key);
+    const html = renderHelpDocument(helpDocument(key), markdown, null, "help-");
+    assert.match(html, /<p class="md-scope">/, key + " drew no scope line");
+    assert.match(html, /<section class="md-shortread" aria-labelledby="help-short-read"><h2 class="md-h md-h2 md-shortread__kicker" id="help-short-read">Short read<\/h2>/,
+      key + " drew no Short read card with its kicker");
+    assert.match(html, /<details class="md-details" id="help-good-to-know"><summary class="md-details__summary">Good to know<\/summary>/,
+      key + " drew no Good to know disclosure");
+    assert.doesNotMatch(html, /<details[^>]*\bopen\b/, key + " opened Good to know by default");
+    // The hidden Good to know prose is still in the rendered document.
+    const detail = {
+      "top-bar": "16rem",
+      "save-status": "polite live region",
+      "panels-and-drawer": "two-layer ink shadow"
+    }[key];
+    assert.ok(html.includes(detail), key + " dropped its Good to know prose");
   }
 });
 
@@ -723,18 +795,29 @@ test("the menu's first row is built as an action that opens the panel over the b
   assert.match(APP, /if \(e\.key === "Escape" && panel\) closePanel\(true\);/);
 });
 
-test("the panel is wider than the other panels, and only its text scrolls", () => {
-  assert.match(STYLE, /\.panel--help\s*\{[^}]*width:\s*34rem/);
-  // The title, the close control and the search field stay put while a section
-  // is read, so the close control cannot scroll out of the window.
+test("Help is the wider Option A drawer with independent tree and article scrolling", () => {
+  assert.match(STYLE, /\.panel--help\s*\{[^}]*width:\s*60rem/);
   assert.match(STYLE, /\.panel--help\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(STYLE, /\.panel--help\s*\{[^}]*height:\s*calc\(100vh - var\(--bar-h\) - 2 \* var\(--drawer-inset\)\)/);
+  // The header keeps the title, close control and search still; below it the
+  // split holds the tree and the scrolling article.
+  assert.match(STYLE, /\.help__head\s*\{[^}]*flex:\s*0 0 auto/);
+  assert.match(STYLE, /\.help__split\s*\{[^}]*display:\s*grid/);
+  assert.match(STYLE, /\.help__split\s*\{[^}]*grid-template-columns:\s*13rem minmax\(0, 1fr\)/);
+  assert.match(STYLE, /\.help__tree\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(STYLE, /\.help__body\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(STYLE, /\.help__results\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(STYLE, /\.help__result\s*\{[^}]*display:\s*grid/);
   assert.match(STYLE, /\.md-table\s*\{/);
+  // The active page is filled the app's own way, and the Short read card and
+  // Good to know disclosure have their own rules.
+  assert.match(STYLE, /\.help__tree-item\[aria-current="page"\]\s*\{[^}]*background:\s*var\(--ink\)/);
+  assert.match(STYLE, /\.md-shortread\s*\{/);
+  assert.match(STYLE, /\.md-details__summary\s*\{/);
+  assert.doesNotMatch(STYLE, /\.help__switch/);
 });
 
-/* --- the document switch -------------------------------------------------- */
+/* --- the document tree, global search and page standard ------------------- */
 
 // The help panel as the script writes it, and one function of it, so a test
 // reads what a press really does rather than a summary of it.
@@ -754,90 +837,95 @@ function helpFunction(source, name, next) {
   return source.slice(at, end);
 }
 
-test("the subtitle row is the switch, named by the allowlist", () => {
+test("the panel builds its tree from the manifest, not from a flat row of switches", () => {
   const panel = helpPanel();
-  // The panel no longer passes a static subtitle: the row is the switch.
+  // The panel no longer passes a static subtitle, and the old switch is gone.
   assert.doesNotMatch(APP, /panelShell\("Help",/);
-  // One button per document, each named by the allowlist's own label.
-  assert.match(panel, /HELP_DOCUMENTS\.forEach\(function \(entry\) \{[\s\S]{0,300}help__switch-btn/);
+  assert.doesNotMatch(panel, /help__switch/);
+  // The tree is a navigation region named by an aria-label, drawn from
+  // HELP_TREE's groups and pages.
+  assert.match(panel, /var tree = el\("nav", "help__tree"\);/);
+  assert.match(panel, /tree\.setAttribute\("aria-label", "Help pages"\);/);
+  assert.match(panel, /HELP_TREE\.forEach\(function \(group\) \{/);
+  assert.match(panel, /var button = el\("button", "help__tree-item"\);/);
   assert.match(panel, /button\.textContent = entry\.label;/);
-  assert.match(panel, /switchDocument\(entry\.key\)/);
-  // It sits where the subtitle was, over the search field.
-  const row = panel.indexOf("node.appendChild(switcher);");
-  assert.ok(row !== -1 && row < panel.indexOf("node.appendChild(search);"),
-    "the switch is not above the search field");
-  assert.doesNotMatch(panel, /"Feature reference"|"Glossary"/, "the switch restates a document's name");
+  assert.match(panel, /button\.setAttribute\("data-help-doc", entry\.key\);/);
+  // Each group is a native disclosure button with aria-expanded and
+  // aria-controls, and its pages live in a list that collapses.
+  assert.match(panel, /var toggle = el\("button", "help__tree-group-btn"\);/);
+  assert.match(panel, /toggle\.setAttribute\("aria-expanded", "true"\);/);
+  assert.match(panel, /toggle\.setAttribute\("aria-controls", listId\);/);
+  assert.match(panel, /var list = el\("ul", "help__tree-list"\);/);
+  assert.match(panel, /list\.hidden = expanded;/);
+  // The header holds title, close control and search, and the tree sits in the
+  // split beside the pane, not above the search.
+  assert.match(panel, /var head = el\("header", "help__head"\);/);
+  assert.match(panel, /head\.appendChild\(title\);/);
+  assert.match(panel, /head\.appendChild\(close\);/);
+  assert.match(panel, /head\.appendChild\(search\);/);
+  assert.ok(panel.indexOf("split.appendChild(tree)") < panel.indexOf("split.appendChild(pane)"));
 });
 
-test("the open document is the one marked, the way the app marks a page", () => {
+test("the open page is marked aria-current=page and its group is opened to show it", () => {
   const panel = helpPanel();
-  const mark = helpFunction(panel, "markOpen()", "markOpen();\n");
-  assert.match(mark, /if \(entry\.key === openKey\) button\.setAttribute\("aria-current", "true"\);/);
-  assert.match(mark, /else button\.removeAttribute\("aria-current"\);/);
-  // A first visit marks the default document from the start.
+  const mark = helpFunction(panel, "markOpen()", "markOpen\(\);\n");
+  assert.match(mark, /if \(entry\.key === openKey\) \{/);
+  assert.match(mark, /button\.setAttribute\("aria-current", "page"\);/);
+  assert.match(mark, /button\.removeAttribute\("aria-current"\);/);
+  assert.match(mark, /if \(group && group\.list\.hidden\) \{/);
+  assert.match(mark, /group\.toggle\.setAttribute\("aria-expanded", "true"\);/);
+  // A first visit marks the default page from the start.
   assert.match(panel, /var openKey = HELP_DOCUMENT_DEFAULT;/);
   assert.match(panel, /\n  markOpen\(\);\n/);
-  // Following a link between the documents moves the marking with the text.
-  const show = helpFunction(panel, "showDocument(key, anchorId)", "function switchDocument");
+  // Choosing a tree page or following a link moves the marking with the article.
+  const show = helpFunction(panel, "showDocument(key, anchorId)", "function resultButton");
   assert.match(show, /openKey = key;\n\s+markOpen\(\);/);
-  // One treatment for "this is the one showing", not a third: the switch's
-  // marked rule is the report rail's own, at the panel's scale.
-  const rail = STYLE.match(/\.report-nav__item\[aria-current\]\s*\{([^}]*)\}/);
-  const marked = STYLE.match(/\.help__switch-btn\[aria-current\]\s*\{([^}]*)\}/);
-  assert.ok(rail && marked, "a switch's marking rule is missing");
-  assert.equal(marked[1], rail[1], "the switch invents a marking of its own");
-  assert.match(STYLE, /\.help__switch\s*\{[^}]*display:\s*inline-flex/);
-  // The row is a flex item in the panel's column, so it is told not to shrink:
-  // a squeezed switch would be a control with no height.
-  assert.match(STYLE, /\.help__switch\s*\{[^}]*flex:\s*0 0 auto/);
+  // Tree items and group toggles are real buttons, so the keyboard reaches them.
+  assert.match(panel, /var button = el\("button", "help__tree-item"\);\n\s+button\.type = "button";/);
+  assert.match(panel, /var toggle = el\("button", "help__tree-group-btn"\);\n\s+toggle\.type = "button";/);
 });
 
-test("a typed query survives a switch and runs against the document now open", () => {
+test("search is global across all help pages, with the page named on each result", () => {
   const panel = helpPanel();
-  const switched = helpFunction(panel, "switchDocument(key)", "function resultButton");
-  // The press changes the document and nothing else about the field.
-  assert.match(switched, /openKey = key;\n\s+markOpen\(\);/);
-  assert.doesNotMatch(switched, /search\.value\s*=/, "the switch clears the box");
-  assert.doesNotMatch(switched, /body\.innerHTML/, "the switch redraws the text itself");
-  // The one search is re-run, and focus stays where the typing is.
-  assert.match(switched, /updateSearch\(\);/);
-  assert.match(switched, /search\.focus\(\);/);
-
-  const search = helpFunction(panel, "updateSearch()", "search.addEventListener(\"input\"");
-  // The query is answered from the open document alone, so a switch changes
-  // what is listed rather than listing the same two documents again.
-  assert.match(search, /searchHelp\(documents\.filter\(function \(doc\) \{ return doc\.key === openKey; \}\), query\)/);
-  // A switch with the box empty draws the document now open at its opening.
-  assert.match(search, /if \(renderedKey !== openKey\) renderBody\(null\);/);
-  // A result still empties the box: the search that led to it is spent.
-  const show = helpFunction(panel, "showDocument(key, anchorId)", "function switchDocument");
+  const searchField = panel.slice(panel.indexOf("var search = document.createElement"), panel.indexOf("head.appendChild(search)"));
+  assert.match(searchField, /search\.setAttribute\("aria-label", "Search all help"\);/);
+  assert.match(searchField, /search\.setAttribute\("placeholder", "Search all help\\u2026"\);/);
+  const update = helpFunction(panel, "updateSearch()", "search.addEventListener\(\"input\"");
+  // Every allowed document is searched, not only the open one.
+  assert.match(update, /var hits = searchHelp\(documents, query\);/);
+  assert.doesNotMatch(update, /doc\.key === openKey/, "the search still filters to the open document");
+  assert.match(update, /var shown = hits\.slice\(0, HELP_RESULT_LIMIT\);/);
+  assert.match(panel, /where\.textContent = hit\.docLabel;/);
+  // A result empties the box and opens its page at its anchor.
+  const show = helpFunction(panel, "showDocument(key, anchorId)", "function resultButton");
   assert.match(show, /search\.value = "";/);
+  assert.match(show, /renderBody\(anchorId\);/);
+  // Opening a result inside the collapsed Good to know disclosure expands it.
+  const scroll = helpFunction(panel, "scrollToAnchor(anchorId)", "function renderBody");
+  assert.match(scroll, /var details = target\.closest\("details"\);/);
+  assert.match(scroll, /if \(details\) details\.open = true;/);
 });
 
-test("a search of one document is answered from that document", () => {
-  // What the panel hands the unchanged search: one entry, so the results are
-  // that document's, in the same rank order.
-  const reference = documents().filter((doc) => doc.key === "features");
-  const glossary = documents().filter((doc) => doc.key === "glossary");
-  const term = searchHelp(glossary, "ruler");
-  assert.ok(term.length > 0, "ruler is not in the glossary");
-  assert.equal(term.every((hit) => hit.doc === "glossary"), true);
-  assert.equal(term.some((hit) => hit.title === "Ruler" && hit.matched === "title"), true);
-  const work = searchHelp(reference, "assignment");
-  assert.ok(work.length > 0, "assignment is not in the reference");
-  assert.equal(work.every((hit) => hit.doc === "features"), true);
-  // The ranking rule is untouched: a title match still comes before a mention.
-  const firstBody = work.findIndex((hit) => hit.matched === "body");
-  const lastTitle = work.map((hit) => hit.matched).lastIndexOf("title");
-  if (firstBody !== -1) assert.ok(lastTitle < firstBody);
+test("the panel search reaches every leaf page and the hidden Good to know text", () => {
+  const save = searchHelp(documents(), "Saving...")
+    .find((hit) => hit.doc === "save-status");
+  assert.ok(save, "the global search does not find Save status by its own word");
+  assert.equal(save.docLabel, "Save status");
+  const hidden = searchHelp(documents(), "16rem")
+    .find((hit) => hit.doc === "top-bar");
+  assert.ok(hidden, "the global search does not index Top bar's Good to know text");
+  const otherPage = searchHelp(documents(), "46rem")
+    .find((hit) => hit.doc === "panels-and-drawer");
+  assert.ok(otherPage, "the global search does not reach Panels and drawer from another page");
 });
 
 test("the panel still closes on Escape and gives focus back to the glyph", () => {
-  // The switch adds a pair of buttons inside the panel and nothing to the
+  // The tree and search add controls inside the panel and nothing to the
   // layer's own key handling, so the existing close and focus return hold.
   assert.match(APP, /if \(e\.key === "Escape" && panel\) closePanel\(true\);/);
   assert.match(APP, /function closePanel\(restoreFocus\)[\s\S]{0,600}restorePanelFocus\(returnTo\)/);
   assert.match(APP, /function panelReturnIdentity\(trigger\)[\s\S]{0,300}optionsMenu\.contains\(trigger\)\) return \{ id: "options-btn" \};/);
-  // A switch is a real button, so the keyboard reaches and presses it.
-  assert.match(helpPanel(), /var button = el\("button", "help__switch-btn"\);\n\s+button\.type = "button";/);
+  // A details summary in the article is a focus stop, so Tab stays trapped
+  // inside the panel even while the disclosure is open.
+  assert.match(APP, /'a\[href\], button, input, select, textarea, summary, \[tabindex\]'/);
 });

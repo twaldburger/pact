@@ -3,11 +3,13 @@
  * how a search is ranked.
  *
  * The documents stay where they are, in the repository, because the feature
- * reference, the glossary and the command line guide are documentation first.
- * What lives here is the allowlist - by name, never by a path a client sends -
- * and the reading of those files into the entries a search returns. The server
- * serves the allowlisted document by name with this same list, so the thing the
- * route will serve and the thing the panel will draw cannot disagree.
+ * reference, its leaf pages, the glossary and the command line guide are
+ * documentation first. What lives here is the allowlist - by name, never by a
+ * path a client sends - the grouped tree the panel draws, and the reading of
+ * those files into the entries a search returns. The server serves the
+ * allowlisted document by name with this same list, so the thing the route will
+ * serve and the thing the panel will draw cannot disagree. Search covers every
+ * allowed document, wherever it sits in the tree.
  *
  * A section is what a search result names: an `##` or `###` heading of a
  * feature reference page, or a glossary term's own line. A section's anchor is
@@ -19,8 +21,8 @@
  *
  * The ranking is one rule, stated so it can be predicted: a section whose own
  * title contains the query comes before a section whose body does, and within
- * each of those two ranks the results stay in reading order - the feature
- * reference first, then the glossary, then the command line, each top to bottom.
+ * each of those two ranks the results stay in reading order - the allowlist's
+ * own order, each document top to bottom.
  * One result per section, carrying the line that matched, so a section that
  * mentions the query six times is still one row. A line is searched and quoted
  * as the words it reads as rather than as its Markdown, so a result never shows
@@ -32,7 +34,7 @@
 import { plainText, renderMarkdown, slugFor, splitFrontMatter, termOf } from "./markdown.mjs";
 
 /*
- * The documents the help may draw, by name. There are four, and nothing else
+ * The documents the help may draw, by name. There are six, and nothing else
  * is reachable: the README, the ADRs and the appearance guide are not in this
  * list, so neither the route nor the panel can reach them.
  * `path` is repository-relative and is the only path the server ever reads for
@@ -40,13 +42,39 @@ import { plainText, renderMarkdown, slugFor, splitFrontMatter, termOf } from "./
  */
 export const HELP_DOCUMENTS = Object.freeze([
   Object.freeze({ key: "features", label: "Feature reference", path: "docs/features.md" }),
-  Object.freeze({ key: "top-bar-and-panels", label: "Top bar and panels", path: "docs/features/top-bar-and-panels.md" }),
+  Object.freeze({ key: "top-bar", label: "Top bar", path: "docs/features/top-bar.md" }),
+  Object.freeze({ key: "save-status", label: "Save status", path: "docs/features/save-status.md" }),
+  Object.freeze({ key: "panels-and-drawer", label: "Panels and drawer", path: "docs/features/panels-and-drawer.md" }),
   Object.freeze({ key: "glossary", label: "Glossary", path: "GLOSSARY.md" }),
   Object.freeze({ key: "agent-tooling", label: "Command line", path: "docs/agent-tooling.md" })
 ]);
 
-// The document the panel opens on when nobody has chosen one.
-export const HELP_DOCUMENT_DEFAULT = HELP_DOCUMENTS[0].key;
+/*
+ * The help's document tree, grouped as the approved help grows: the broad
+ * groups stay here, and a later pass adds pages to a group's `pages` without
+ * rewriting the panel. Only groups with pages are drawn; the approved empty
+ * groups remain in the manifest so the shape of the tree is stated once.
+ */
+export const HELP_TREE = Object.freeze([
+  Object.freeze({ key: "start-here", title: "Start here", pages: Object.freeze([]) }),
+  Object.freeze({
+    key: "plan-board",
+    title: "Plan board",
+    pages: Object.freeze(["top-bar", "save-status", "panels-and-drawer"])
+  }),
+  Object.freeze({ key: "settings-schedules", title: "Settings and schedules", pages: Object.freeze([]) }),
+  Object.freeze({ key: "reports", title: "Reports", pages: Object.freeze([]) }),
+  Object.freeze({ key: "azure-devops", title: "Azure DevOps", pages: Object.freeze([]) }),
+  Object.freeze({
+    key: "reference",
+    title: "Reference",
+    pages: Object.freeze(["features", "glossary", "agent-tooling"])
+  })
+]);
+
+// The page the panel opens on when nobody has chosen one: the first user-first
+// leaf of the top-bar family.
+export const HELP_DOCUMENT_DEFAULT = "top-bar";
 
 // The most results the panel lists at once. The count line states how many
 // there were, so nothing is silently withheld.

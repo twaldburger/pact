@@ -29,7 +29,7 @@ test("plan writes are tracked, and GET reads never are", () => {
   assert.equal(isSaveStatusWrite("POST", "/api/undo"), true);
 });
 
-test("saved-setting stores say nothing, as the Save status section in docs/features/top-bar-and-panels.md promises", () => {
+test("saved-setting stores say nothing, as the Save status page under docs/features/save-status.md promises", () => {
   assert.equal(isSaveStatusWrite("POST", "/api/view", { zoom: "week" }), false);
   assert.equal(isSaveStatusWrite("POST", "/api/view?from=report", { minimap: false }), false);
 });

@@ -268,12 +268,39 @@ test("the index lists every page under docs/", () => {
     "these pages are not listed in docs/index.md");
 });
 
-test("the feature reference covers every feature page, including the split top bar page", () => {
-  assert.ok(FEATURE_PAGES.includes("features/top-bar-and-panels.md"),
-    "the split page under docs/features/ is not part of the feature reference");
+test("the feature reference covers every feature page, including the three top-bar leaves", () => {
+  for (const page of ["features/top-bar.md", "features/save-status.md", "features/panels-and-drawer.md"]) {
+    assert.ok(FEATURE_PAGES.includes(page), page + " is not part of the feature reference");
+  }
+  assert.equal(FEATURE_PAGES.includes("features/top-bar-and-panels.md"), false,
+    "the retired combined top-bar page is still part of the feature reference");
   const headings = FEATURE_SECTIONS.map((section) => section.heading);
-  for (const heading of ["the top bar", "save status", "panels and the settings drawer"]) {
+  for (const heading of ["the top bar", "the settings drawer", "the azure devops operations panel"]) {
     assert.ok(headings.includes(heading), "the feature reference has no section named " + heading);
+  }
+});
+
+test("the three feature leaf pages follow the page standard and its front matter", () => {
+  const required = ["short read", "using it", "good to know"];
+  for (const page of ["features/top-bar.md", "features/save-status.md", "features/panels-and-drawer.md"]) {
+    const markdown = pageText(page);
+    const fields = frontmatter(markdown);
+    assert.ok(fields, page + " has no frontmatter");
+    for (const field of REQUIRED_FIELDS.concat("scope")) {
+      assert.ok(fields[field], page + " is missing frontmatter field " + field);
+    }
+    const headings = [...markdown.matchAll(/^##\s+(.+)$/gm)].map((m) => m[1].trim().toLowerCase());
+    assert.deepEqual(headings, required, page + " does not use the Short read, Using it, Good to know headings");
+    const shortRead = markdown.slice(markdown.indexOf("## Short read"), markdown.indexOf("## Using it"));
+    const paragraphs = shortRead.split("\n").map((line) => line.trim()).filter(Boolean)
+      .filter((line) => !line.startsWith("#"));
+    assert.equal(paragraphs.length, 1, page + " Short read must be one paragraph");
+  }
+  // The remaining docs keep their own conventions rather than gaining a scope.
+  for (const page of ["features.md", "agent-tooling.md", "checking-appearance.md"]) {
+    const fields = frontmatter(pageText(page));
+    assert.ok(fields, page + " has no frontmatter");
+    assert.equal(fields.scope, undefined, page + " gained a scope field it does not use");
   }
 });
 
@@ -468,7 +495,7 @@ test("the In-app help section names every document the panel serves, and no wron
   const missing = HELP_DOCUMENTS.map((doc) => doc.label).filter((label) => !section.includes(label));
   assert.deepEqual(missing, [],
     "the help panel serves these documents and docs/features.md does not name them");
-  const counts = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  const counts = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
   const stated = [...section.matchAll(/\b(one|two|three|four|five)\s+documents\b/gi)]
     .map((match) => counts[match[1].toLowerCase()]);
   assert.deepEqual(stated.filter((count) => count !== HELP_DOCUMENTS.length), [],
@@ -581,7 +608,7 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "24rem",
     "30rem",
     "26rem",
-    "34rem",
+    "60rem",
     "46rem",
     "height follows its content",
     "clicking outside the panel or pressing `Esc` closes",

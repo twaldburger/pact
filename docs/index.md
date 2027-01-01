@@ -16,8 +16,12 @@ sits outside it is listed first.
   rules for answering.
 - [features.md](features.md) - the feature reference: what each capability does,
   how it behaves and where its controls live.
-- [features/top-bar-and-panels.md](features/top-bar-and-panels.md) - the shared
-  top bar, save status and the three panel forms: using them and their rules.
+- [features/top-bar.md](features/top-bar.md) - the shared top bar on the Plan
+  and Report pages: using its controls and the layout rules it follows.
+- [features/save-status.md](features/save-status.md) - the save status beside
+  the wordmark: what its three words mean and what counts as a plan write.
+- [features/panels-and-drawer.md](features/panels-and-drawer.md) - anchored
+  record editors, the Settings drawer and the centred ADO operations panel.
 - [agent-tooling.md](agent-tooling.md) - the command line: the reads, the writes,
   the Azure DevOps imports and syncs, the limits, `view` for what the app is
   drawing, and the command table the tool generates for itself.

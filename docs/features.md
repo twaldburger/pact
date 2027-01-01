@@ -79,8 +79,9 @@ stack trace.
 controls, then `Plan file...`, opens the Plan file panel in the settings drawer,
 holding the current path, a field to type another, `Open` and `New plan`.
 
-The top bar, save status and panel forms have their own page:
-[Top bar and panels](features/top-bar-and-panels.md).
+The top bar, save status and panel forms have their own pages:
+[Top bar](features/top-bar.md), [Save status](features/save-status.md) and
+[Panels and drawer](features/panels-and-drawer.md).
 
 ## People
 
@@ -861,40 +862,50 @@ buttons.
 
 ## In-app help
 
-The help is opened from the first entry of the Settings menu: the `Feature
-reference` (this page), [Top bar and panels](features/top-bar-and-panels.md),
-the [Glossary](../GLOSSARY.md) and the [Command line](agent-tooling.md), in the
-Help panel in the right-hand settings drawer. The grid does not move because it exists, and `Esc`, the close control or a press outside it closes it. Because
-the menu that opened it
-is closed first, focus lands on the page when the panel goes, exactly as it does
+The help is opened from the first entry of the Settings menu: `Help...`. It
+opens in the right-hand settings drawer over the board, and `Esc`, the close
+control or a press outside it closes it. Because the menu that opened it is
+closed first, focus lands on the page when the panel goes, exactly as it does
 for the menu's other panel entries. The entry is in the menu of both pages, so
 what a report's own vocabulary means is a search away from the report.
 
-The field at the top of the panel searches the document showing. A section
-whose heading carries the search comes before a section that only mentions it
-in its text, and within each of those the results stay in reading order; the
-search is case-insensitive and covers headings and body text alike. A result
-names the section, or the glossary term, and quotes the line that matched, and
-choosing one opens that section. A search typed before a switch is kept rather
-than cleared, and is run again against the document switched to, so a word
-looked up in the reference finds its term in the glossary.
+The help holds six documents: the `Feature reference` (this page),
+`Top bar`, `Save status`, `Panels and drawer`,
+the [Glossary](../GLOSSARY.md) and the [Command line](agent-tooling.md). They
+are read from the repository each time the panel opens rather than kept as a
+copy, so the help cannot describe a version of the app that has moved on.
 
-The row under the panel's title is the switch between the four documents:
-`Feature reference`, `Top bar and panels`, `Glossary` and `Command line`,
-side by side, the one showing filled the way the Plan/Report switch fills the
-page you are on.
-Choosing another shows that document in place - at its opening with the field
-empty, at the results of a query already typed - so the lexicon and the command
-line are a press away rather than a search away. Every visit still starts on
-this reference, with the field empty: the document read last is not remembered.
+Help is a wider two-pane reading surface. The header holds its title, close
+control and a search field, and they stay still while the article is read. On
+the left, a persistent document tree groups the pages: `Plan board` holds
+`Top bar`, `Save status` and `Panels and drawer`, and `Reference` holds
+`Feature reference`, `Glossary` and `Command line`. The tree is a navigation
+region of real buttons; each group heading expands or collapses its pages, and
+the page showing carries `aria-current="page"`. On the right, the article
+scrolls on its own, so the tree and search stay reachable while a long page is
+read. A link inside the text to another help page or section opens that page at
+that section and moves the tree's mark with it; a link anywhere else - the
+README or an ADR - is drawn as plain text.
 
-Inside the text, a link to the glossary or to another section of this page
-moves within the panel, and the switch marks whichever document the panel is
-then showing. A link anywhere else - the README or an ADR - is
-drawn as plain text, because reading the rest of the docs tree is not what this
-panel is for. The four documents are read from the repository each time the
-panel opens rather than kept as a copy, so the help cannot describe a version
-of the app that has moved on.
+The field at the top of the panel searches every help page, with the
+placeholder `Search all help…`. A section whose heading carries the search
+comes before a section that only mentions it in its text, and within each of
+those the results stay in reading order; the search is case-insensitive and
+covers headings and body text alike, including the collapsed `Good to know`
+sections. A result names the section or glossary term, quotes the line that
+matched, and names the page it is in, and choosing one opens that page at that
+section. The panel opens on `Top bar`, the first user-first leaf; the page read
+last is not remembered.
+
+The three feature leaves under `docs/features/` - `Top bar`, `Save status` and
+`Panels and drawer` - follow one page standard. Each carries a scope line from
+its front matter saying what the page covers and where a sibling covers the
+rest, a `## Short read` card with a kicker and one short paragraph about what
+the capability lets you do and why it matters, `## Using it` for the normal
+user path, and a `## Good to know` disclosure that starts collapsed and holds
+exact measurements, edge cases, layering, focus and accessibility rules. The
+rest of the feature reference, the glossary and the command line guide keep
+their own conventions.
 
 **Where the controls are.** `Settings`, then its first entry, `Help...`.
 

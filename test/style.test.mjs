@@ -530,7 +530,7 @@ test("each panel keeps its own width", () => {
     ".panel--ado": "24rem",
     ".panel--ado-ops": "46rem",
     ".panel--planfile": "24rem",
-    ".panel--help": "34rem"
+    ".panel--help": "60rem"
   };
   for (const [selector, width] of Object.entries(widths)) {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
