@@ -4,8 +4,9 @@
  * A feature reference rots the moment a capability is added and nobody writes
  * it up, because nothing fails when that happens. What is checked here is that
  * every capability listed in `public/lib/options.mjs` and every report listed
- * in `public/lib/report-views.mjs` names a section of `docs/features.md`; that
- * `docs/index.md` lists every page under `docs/` and resolves; and that every
+ * in `public/lib/report-views.mjs` names a section of the feature reference
+ * (`docs/features.md` and `docs/features/`); that `docs/index.md` lists every
+ * page under `docs/` and resolves; and that every
  * page carries the frontmatter the standard requires (`type`, `title` and
  * `description`).
  *
@@ -164,15 +165,15 @@ function capabilities() {
 }
 
 /*
- * The reference as its sections: an `##` heading and the text under it, both
- * lowercased once. Sectioning at `##` is what makes a missing section fail even
- * when another section happens to mention the same word.
+ * The reference as its sections: an `##` or `###` heading and the text under
+ * it, both lowercased once. Sectioning at the headings is what makes a missing
+ * section fail even when another section happens to mention the same word.
  */
 function sections(markdown) {
   const found = [];
   let current = null;
   for (const line of markdown.split("\n")) {
-    const heading = /^##\s+(.+)$/.exec(line);
+    const heading = /^#{2,3}\s+(.+)$/.exec(line);
     if (heading) {
       current = { heading: heading[1].trim().toLowerCase(), text: line.toLowerCase() };
       found.push(current);
@@ -181,20 +182,6 @@ function sections(markdown) {
     }
   }
   return found;
-}
-
-const FEATURE_TEXT = fs.readFileSync(FEATURES, "utf8");
-const FEATURE_SECTIONS = sections(FEATURE_TEXT);
-
-// A capability is documented when a section's heading names it - directly, or
-// by its declared alias - and that section's text carries the label the
-// interface actually wears.
-function documented(capability) {
-  const name = words(capability.label);
-  const phrase = words(ALIASES.get(capability.label) ?? capability.label);
-  return FEATURE_SECTIONS.some(function (section) {
-    return section.heading.includes(phrase) && section.text.includes(name);
-  });
 }
 
 function pagesUnder(dir) {
@@ -207,6 +194,20 @@ function pagesUnder(dir) {
 }
 
 const DOC_PAGES = pagesUnder(DOCS).sort();
+const FEATURE_PAGES = DOC_PAGES.filter((page) => page === "features.md" || page.startsWith("features/"));
+const FEATURE_TEXT = FEATURE_PAGES.map((page) => pageText(page)).join("\n");
+const FEATURE_SECTIONS = sections(FEATURE_TEXT);
+
+// A capability is documented when a section's heading names it - directly, or
+// by its declared alias - and that section's text carries the label the
+// interface actually wears.
+function documented(capability) {
+  const name = words(capability.label);
+  const phrase = words(ALIASES.get(capability.label) ?? capability.label);
+  return FEATURE_SECTIONS.some(function (section) {
+    return section.heading.includes(phrase) && section.text.includes(name);
+  });
+}
 
 // The local paths `docs/index.md` links to, as written in it, without anchors.
 function indexLinks(markdown) {
@@ -267,6 +268,15 @@ test("the index lists every page under docs/", () => {
     "these pages are not listed in docs/index.md");
 });
 
+test("the feature reference covers every feature page, including the split top bar page", () => {
+  assert.ok(FEATURE_PAGES.includes("features/top-bar-and-panels.md"),
+    "the split page under docs/features/ is not part of the feature reference");
+  const headings = FEATURE_SECTIONS.map((section) => section.heading);
+  for (const heading of ["the top bar", "save status", "panels and the settings drawer"]) {
+    assert.ok(headings.includes(heading), "the feature reference has no section named " + heading);
+  }
+});
+
 test("every index entry points at a file that exists", () => {
   const missing = INDEX_LINKS.filter((link) => !fs.existsSync(path.resolve(DOCS, link)));
   assert.deepEqual(missing, [], "these docs/index.md entries point at nothing");
@@ -323,6 +333,17 @@ test("every relative link in docs/agent-tooling.md names a file, and an anchor, 
     "these docs/agent-tooling.md links are dead ends");
 });
 
+test("every relative link in the feature pages names a file, and an anchor, that exists", () => {
+  const dead = [];
+  for (const page of FEATURE_PAGES) {
+    const full = path.join(DOCS, page);
+    for (const target of deadLinks(fs.readFileSync(full, "utf8"), path.dirname(full))) {
+      dead.push(page + ": " + target);
+    }
+  }
+  assert.deepEqual(dead, [], "these feature-reference links are dead ends");
+});
+
 // A section of the README, by its heading, with its body as its own lines.
 function readmeSection(title) {
   const part = fs.readFileSync(README, "utf8").split(/^## /m)
@@ -353,7 +374,7 @@ test("the README's Key features section lists the capabilities", () => {
 function featureSection(heading) {
   const lines = FEATURE_TEXT.split("\n");
   const start = lines.findIndex((line) => line.trim().toLowerCase() === "## " + heading.toLowerCase());
-  assert.notEqual(start, -1, "docs/features.md has no ## " + heading + " section");
+  assert.notEqual(start, -1, "the feature reference has no ## " + heading + " section");
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
     if (/^##\s/.test(lines[i])) {
@@ -566,7 +587,7 @@ test("the reference describes anchored editors and the settings drawer, surface 
     "clicking outside the panel or pressing `Esc` closes",
     "the grid cannot be clicked"
   ]) {
-    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+    assert.ok(prose.includes(phrase), "the feature reference does not describe " + JSON.stringify(phrase));
   }
   assert.match(prose, /Small menus and popovers/i,
     "the reference does not say the small menus keep their own surface");
@@ -603,7 +624,7 @@ test("the reference describes the centred operations panel and its flat linked-i
     "Unlink this Assignment",
     "one batch of explicit `records`"
   ]) {
-    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+    assert.ok(prose.includes(phrase), "the feature reference does not describe " + JSON.stringify(phrase));
   }
   // The stale claims are gone: the operations panel no longer opens in the
   // drawer, the list is no longer a grouped table with a sticky header, a
@@ -647,7 +668,7 @@ test("the reference describes project-level Assignment links, drag auto-link and
     "dedupes the shared work item id",
     "sets the `name` of every active linked record on the work item"
   ]) {
-    assert.ok(prose.includes(phrase), "docs/features.md does not describe " + JSON.stringify(phrase));
+    assert.ok(prose.includes(phrase), "the feature reference does not describe " + JSON.stringify(phrase));
   }
   // Stale claims are gone: a Project link may share its item with its own
   // Project's Assignments, a project-level item is no longer refused outright,
@@ -765,7 +786,7 @@ test("the strings the reference quotes are the code's own, verbatim", () => {
 const EGRESS_DOCUMENTS = [
   { name: "README.md", text: fs.readFileSync(README, "utf8") },
   { name: "GLOSSARY.md", text: fs.readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8") },
-  { name: "docs/features.md", text: FEATURE_TEXT }
+  { name: "the feature reference", text: FEATURE_TEXT }
 ];
 
 test("every document quotes the one list of presses that reach Azure DevOps", () => {
@@ -815,7 +836,7 @@ test("the Logging section carries the command that starts PACT at every level", 
   const section = oneLine(featureSection("Logging"));
   const missing = LEVELS.map(logCommand).filter((command) => !section.includes(command));
   assert.deepEqual(missing, [],
-    "these logging commands are absent from docs/features.md's ## Logging section");
+    "these logging commands are absent from the feature reference's ## Logging section");
 
   // The bare command is the default, so its row has to name the level that is.
   const bare = FEATURE_TEXT.split("\n").find((line) => line.startsWith("| `node server.mjs` "));

@@ -3441,12 +3441,12 @@ down to the last row and no further. */
   color: var(--ink-soft);
 }
 
-/* The help's document switch, in the subtitle's own row: the two documents the
-   panel can draw, side by side in one bordered pair like the Plan/Report
-   switch, each at the panel's own text size rather than the bar's control
-   height. The document showing is marked the way that switch and the report's
-   rail mark the one showing - an ink fill and canvas text - so the app has one
-   treatment for it rather than a third. */
+/* The help's document switch, in the subtitle's own row: the documents the
+   panel can draw, side by side in one bordered strip, each at the panel's own
+   text size rather than the bar's control height. The document showing is
+   marked the way that switch and the report's rail mark the one showing - an
+   ink fill and canvas text - so the app has one treatment for it rather than a
+   third. */
 .help__switch {
   display: inline-flex;
   align-items: stretch;
@@ -4887,9 +4887,9 @@ down to the last row and no further. */
 
 .milestone-picker__none[hidden] { display: none; }
 
-/* The help panel: the feature reference and the glossary, read in place. Wider
-   than the other panels because it holds prose rather than fields, and the one
-   panel with no footer - reading is the whole of what it does.
+/* The help panel: the help documents, read in place. Wider than the other
+   panels because it holds prose rather than fields, and the one panel with no
+   footer - reading is the whole of what it does.
 
    This is also the one panel that scrolls for a long time, so it holds its
    title, its close control and its search field still and lets only the text

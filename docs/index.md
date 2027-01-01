@@ -16,6 +16,8 @@ sits outside it is listed first.
   rules for answering.
 - [features.md](features.md) - the feature reference: what each capability does,
   how it behaves and where its controls live.
+- [features/top-bar-and-panels.md](features/top-bar-and-panels.md) - the shared
+  top bar, save status and the three panel forms: using them and their rules.
 - [agent-tooling.md](agent-tooling.md) - the command line: the reads, the writes,
   the Azure DevOps imports and syncs, the limits, `view` for what the app is
   drawing, and the command table the tool generates for itself.
