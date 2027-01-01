@@ -14,7 +14,11 @@ import { topbarMarkup, reportDisabledControlIds } from "../public/lib/topbar.mjs
 const APP = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const STYLE = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
 const FEATURES = readFileSync(new URL("../docs/features.md", import.meta.url), "utf8");
-const TOP_BAR = readFileSync(new URL("../docs/features/top-bar-and-panels.md", import.meta.url), "utf8");
+const TOP_BAR_LEAVES = [
+  "top-bar.md",
+  "save-status.md",
+  "panels-and-drawer.md"
+].map((file) => readFileSync(new URL("../docs/features/" + file, import.meta.url), "utf8")).join("\n");
 
 function sourceFrom(startMarker, endMarker) {
   const start = APP.indexOf(startMarker);
@@ -238,7 +242,7 @@ test("the Settings popover is a dialog with native rows, not a menu of form cont
 });
 
 test("the feature reference documents the modal panels and the keyboard route", () => {
-  const prose = (FEATURES + "\n" + TOP_BAR).replace(/\s+/g, " ");
+  const prose = (FEATURES + "\n" + TOP_BAR_LEAVES).replace(/\s+/g, " ");
   assert.match(prose, /dialog carries `aria-modal="true"` while the page behind it is inert and hidden from assistive technology/);
   assert.match(prose, /`Tab` and `Shift\+Tab` stay inside the open panel, nested menus and popovers included/);
   assert.match(prose, /Pressing `N` on the Plan page opens a New assignment panel/);

@@ -191,15 +191,25 @@ test("settings panels open in the inset content-height drawer at their own width
     assert.match(plan.layerBackground, /0\.3\)/, "the veil is not 30% ink: " + plan.layerBackground);
     await closePanel(browser);
 
-    /* --- Help: the long drawer caps below the bar and scrolls its prose ---- */
+    /* --- Help: the wide two-pane drawer caps below the bar and scrolls its prose ---- */
     await openFromMenu(browser, "option-help");
     await until(browser,
       "document.querySelector('.panel--help.panel--drawer .help__body .md-h')",
       "the Help drawer never drew its document");
+    // The Feature reference is the long page that scrolls its article beside
+    // the persistent tree; choose it in the tree.
+    await browser.evaluate(`(function () {
+      var item = [].slice.call(document.querySelectorAll('.help__tree-item'))
+        .filter(function (b) { return b.textContent === 'Feature reference'; })[0];
+      item.click();
+      return true;
+    })()`);
+    await until(browser, "!!document.querySelector('.help__body #help-pact-feature-reference')",
+      "the Feature reference did not load from the Help tree");
     const help = await measure(browser);
     assert.equal(help.title, "Help");
     assert.equal(help.drawer, true);
-    assert.equal(help.width, 544, "Help is not its 34rem width");
+    assert.equal(help.width, 960, "Help is not its 60rem width");
     assert.ok(Math.abs(help.top - (help.barBottom + INSET)) <= 1);
     assert.ok(Math.abs(help.rightGap - INSET) <= 1);
     assert.ok(Math.abs(parseFloat(help.maxHeight) - CAP) <= 1,

@@ -151,6 +151,7 @@ import {
   HELP_DOCUMENTS,
   HELP_DOCUMENT_DEFAULT,
   HELP_RESULT_LIMIT,
+  HELP_TREE,
   helpDocument,
   helpAnchors,
   searchHelp,
@@ -3479,7 +3480,7 @@ function setPanelBackgroundInert(on) {
 // the operations panel's row menu is a sibling of the panel inside the layer.
 function panelFocusStops() {
   var nodes = panelLayer.querySelectorAll(
-    'a[href], button, input, select, textarea, [tabindex]');
+    'a[href], button, input, select, textarea, summary, [tabindex]');
   var stops = [];
   for (var i = 0; i < nodes.length; i++) {
     var node = nodes[i];
@@ -12687,54 +12688,89 @@ var ADO_ROW_SYNC_TIP = "Syncs this one work item both ways through the compariso
 /* --- the help panel ------------------------------------------------------ */
 
 /*
- * The help: the feature reference, the glossary and the command line guide,
- * searched, opened from the first entry of the Settings menu. It opens in the
+ * The help: the documents in HELP_DOCUMENTS, read in place from the server's
+ * allowlisted route every time the panel opens, so it can never show a copy
+ * that has moved on and nothing of them outlives the panel. It opens in the
  * right-hand settings drawer over the board, so the grid does not move and
  * nothing about the plan is touched. Escape closes it and focus goes back to
  * the row that opened it, as every other panel's does.
  *
- * The documents are read from the server's allowlisted route every time the
- * panel opens, so it can never show a copy that has moved on, and nothing of
- * them outlives the panel: the documents, the anchors and the search index are
- * this function's own. The panel opens on the feature reference, and the last
- * document read is not remembered - reopening starts where a first visit does.
+ * Option A reading surface: a wider two-pane drawer. The header keeps the
+ * title, close control and search still; below it the persistent document tree
+ * from HELP_TREE sits on the left and the article on the right, scrolling on
+ * its own. The tree is a navigation region of real buttons, groups expand and
+ * collapse, and the page showing carries aria-current="page".
  *
- * The panel's subtitle row is the switch between them: one button per document,
- * named by the allowlist's own labels, the one showing marked the way the
- * Plan/Report switch marks the current page. A search is a search of the
- * document open, so a typed query survives a switch and is run again against
- * the document now showing.
- *
- * The search itself, and the rule that ranks a title match above a body match,
- * are public/lib/help.mjs'; this draws its results. A link between the
- * documents moves within the panel, and a link anywhere else is plain text.
+ * A search covers every help page, not only the one showing. The rule that
+ * ranks a title match above a body match and the limit are public/lib/help.mjs';
+ * this draws its results. A link between the documents moves within the panel,
+ * and a link anywhere else is plain text. The Good to know disclosure stays
+ * collapsed until opened; search still indexes its text, and opening a result
+ * inside it expands the section so the landed line is visible.
  */
 function openHelpPanel(trigger) {
   var node = panelShell("Help");
   node.classList.add("panel--help");
 
-  // Where the subtitle was: the documents the help may draw, as a row of
-  // buttons. The open one carries `aria-current`, which is the whole of the
-  // marking - the stylesheet's fill follows the attribute.
-  var switcher = el("div", "panel__sub help__switch");
-  switcher.setAttribute("role", "group");
-  switcher.setAttribute("aria-label", "Help document");
-  var switchButtons = {};
-  HELP_DOCUMENTS.forEach(function (entry) {
-    var button = el("button", "help__switch-btn");
-    button.type = "button";
-    button.textContent = entry.label;
-    button.addEventListener("click", function () { switchDocument(entry.key); });
-    switchButtons[entry.key] = button;
-    switcher.appendChild(button);
-  });
+  var title = node.querySelector(".panel__title");
+  var close = node.querySelector(".panel__close");
+  var head = el("header", "help__head");
+  head.appendChild(title);
+  head.appendChild(close);
 
   var search = document.createElement("input");
   search.type = "search";
   search.className = "help__search";
   search.autocomplete = "off";
-  search.setAttribute("aria-label", "Search the document showing");
-  search.setAttribute("placeholder", "Search, or read the document");
+  search.setAttribute("aria-label", "Search all help");
+  search.setAttribute("placeholder", "Search all help\u2026");
+  head.appendChild(search);
+  node.appendChild(head);
+
+  var tree = el("nav", "help__tree");
+  tree.setAttribute("aria-label", "Help pages");
+  var treeButtons = {};
+  var treeGroups = {};
+  HELP_TREE.forEach(function (group) {
+    if (!group.pages || !group.pages.length) return;
+    var section = el("div", "help__tree-group");
+    var listId = "help-tree-" + group.key;
+    var toggle = el("button", "help__tree-group-btn");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-controls", listId);
+    var arrow = el("span", "help__tree-arrow");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "\u203a";
+    toggle.appendChild(arrow);
+    toggle.appendChild(document.createTextNode(group.title));
+    var list = el("ul", "help__tree-list");
+    list.id = listId;
+    group.pages.forEach(function (key) {
+      var entry = helpDocument(key);
+      if (!entry) return;
+      var item = el("li");
+      var button = el("button", "help__tree-item");
+      button.type = "button";
+      button.textContent = entry.label;
+      button.setAttribute("data-help-doc", entry.key);
+      button.addEventListener("click", function () {
+        showDocument(entry.key, null);
+      });
+      treeButtons[entry.key] = button;
+      treeGroups[entry.key] = { toggle: toggle, list: list };
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+    toggle.addEventListener("click", function () {
+      var expanded = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
+      list.hidden = expanded;
+    });
+    section.appendChild(toggle);
+    section.appendChild(list);
+    tree.appendChild(section);
+  });
 
   var count = el("p", "help__count");
   count.setAttribute("role", "status");
@@ -12742,12 +12778,14 @@ function openHelpPanel(trigger) {
   var results = el("div", "help__results");
   results.hidden = true;
   var body = el("div", "help__body");
-
-  node.appendChild(switcher);
-  node.appendChild(search);
-  node.appendChild(count);
-  node.appendChild(results);
-  node.appendChild(body);
+  var pane = el("div", "help__pane");
+  pane.appendChild(count);
+  pane.appendChild(results);
+  pane.appendChild(body);
+  var split = el("div", "help__split");
+  split.appendChild(tree);
+  split.appendChild(pane);
+  node.appendChild(split);
 
   openPanel(node, trigger);
   search.focus();
@@ -12766,25 +12804,36 @@ function openHelpPanel(trigger) {
 
   function markOpen() {
     HELP_DOCUMENTS.forEach(function (entry) {
-      var button = switchButtons[entry.key];
+      var button = treeButtons[entry.key];
       if (!button) return;
-      if (entry.key === openKey) button.setAttribute("aria-current", "true");
-      else button.removeAttribute("aria-current");
+      if (entry.key === openKey) {
+        button.setAttribute("aria-current", "page");
+        var group = treeGroups[entry.key];
+        if (group && group.list.hidden) {
+          group.list.hidden = false;
+          group.toggle.setAttribute("aria-expanded", "true");
+        }
+      } else {
+        button.removeAttribute("aria-current");
+      }
     });
   }
 
   markOpen();
 
-  // The document scrolls inside the panel, under a title, a close control and
-  // a search field that stay put. A section is brought to the top of the text.
+  // The article scrolls inside the right pane, under a header and tree that
+  // stay put. Opening a section inside the collapsed Good to know disclosure
+  // expands it first, so a search result lands on visible text.
   function scrollToAnchor(anchorId) {
     if (!anchorId) { body.scrollTop = 0; return; }
     var target = body.querySelector('[id="' + idPrefix + anchorId + '"]');
     if (!target) return;
+    var details = target.closest("details");
+    if (details) details.open = true;
     body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top;
   }
 
-  // The open document's own text in the body, scrolled to one of its sections.
+  // The open document's own text in the article, scrolled to one of its sections.
   function renderBody(anchorId) {
     var doc = documents.find(function (entry) { return entry.key === openKey; });
     if (!doc) return;
@@ -12795,11 +12844,11 @@ function openHelpPanel(trigger) {
     scrollToAnchor(anchorId);
   }
 
-  // One document in the panel, scrolled to a section of it. This is what a
-  // result and a link between the documents both do: the search that led to
-  // either is spent, so the box is emptied.
+  // One page in the panel, scrolled to a section of it. This is what a tree
+  // page, a result and a link between the documents all do: the search that
+  // led to either is spent, so the box is emptied.
   function showDocument(key, anchorId) {
-    if (!helpDocument(key)) return;
+    if (!documents.length || !helpDocument(key)) return;
     openKey = key;
     markOpen();
     search.value = "";
@@ -12808,18 +12857,6 @@ function openHelpPanel(trigger) {
     count.hidden = true;
     body.hidden = false;
     renderBody(anchorId);
-  }
-
-  // A press on a switch: the document it names is the one showing from now on.
-  // The box is left as it stands, because a query typed in one document is a
-  // query about the other too - the panel runs it again rather than throwing
-  // it away, and focus stays in the box to be typed in or cleared.
-  function switchDocument(key) {
-    if (!documents.length || !helpDocument(key)) return;
-    openKey = key;
-    markOpen();
-    updateSearch();
-    search.focus();
   }
 
   function resultButton(hit) {
@@ -12843,10 +12880,9 @@ function openHelpPanel(trigger) {
     return row;
   }
 
-  // An empty field is the reading, a filled one is the search over the open
-  // document: the panel shows one or the other, so a result list never pushes
-  // the text being read away. A switch comes through here too, which is what
-  // runs a typed query again against the document now showing.
+  // An empty field is the reading, a filled one is a search across every help
+  // page: the panel shows one or the other in the right pane, so a result list
+  // never pushes the tree away and search stays reachable.
   function updateSearch() {
     var query = search.value.trim();
     if (!query) {
@@ -12854,7 +12890,8 @@ function openHelpPanel(trigger) {
       results.hidden = true;
       count.hidden = true;
       body.hidden = false;
-      // A switch left another document's text in the body: draw this one's own.
+      // A page chosen while results were showing left another page's text in
+      // the body: draw this one's own.
       if (renderedKey !== openKey) renderBody(null);
       return;
     }
@@ -12862,14 +12899,14 @@ function openHelpPanel(trigger) {
     results.textContent = "";
     results.hidden = false;
     count.hidden = false;
-    var hits = searchHelp(documents.filter(function (doc) { return doc.key === openKey; }), query);
+    var hits = searchHelp(documents, query);
     var shown = hits.slice(0, HELP_RESULT_LIMIT);
     count.textContent = hits.length > shown.length
       ? "Showing the first " + shown.length + " of " + hits.length + " sections"
       : hits.length === 1 ? "1 section" : hits.length + " sections";
     if (!hits.length) {
       var none = el("p", "help__empty");
-      none.textContent = "Nothing in this document matches that.";
+      none.textContent = "Nothing in the help matches that.";
       results.appendChild(none);
       return;
     }

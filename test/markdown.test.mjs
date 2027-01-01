@@ -1,8 +1,8 @@
 /*
  * The Markdown subset the in-app help draws, construct by construct.
  *
- * The help shows `docs/features.md`, `docs/features/top-bar-and-panels.md`,
- * `GLOSSARY.md` and `docs/agent-tooling.md` in a panel, so every construct
+ * The help shows `docs/features.md`, the feature leaf pages under
+ * `docs/features/`, `GLOSSARY.md` and `docs/agent-tooling.md` in a panel, so every construct
  * those documents use has to come out as something a reader can read. This file checks the renderer against each construct on its own - the
  * ones the documents use today and the ones the subset promises - and
  * `test/help.test.mjs` checks the same renderer against the real documents.
@@ -28,7 +28,9 @@ import {
 // A fixture of the documents the help may link between, as the caller hands them over.
 const DOCUMENTS = [
   { key: "features", label: "Feature reference", path: "docs/features.md" },
-  { key: "top-bar-and-panels", label: "Top bar and panels", path: "docs/features/top-bar-and-panels.md" },
+  { key: "top-bar", label: "Top bar", path: "docs/features/top-bar.md" },
+  { key: "save-status", label: "Save status", path: "docs/features/save-status.md" },
+  { key: "panels-and-drawer", label: "Panels and drawer", path: "docs/features/panels-and-drawer.md" },
   { key: "glossary", label: "Glossary", path: "GLOSSARY.md" }
 ];
 
@@ -55,6 +57,7 @@ test("the subset names every construct it promises to draw", () => {
   assert.deepEqual([...MARKDOWN_CONSTRUCTS].sort(), [
     "code",
     "comment",
+    "disclosure",
     "emphasis",
     "frontmatter",
     "heading",
@@ -62,6 +65,8 @@ test("the subset names every construct it promises to draw", () => {
     "ordered-list",
     "paragraph",
     "rule",
+    "scope",
+    "short-read",
     "table",
     "unordered-list"
   ]);
@@ -218,10 +223,16 @@ test("a link between the two documents becomes a control the panel can follow", 
   assert.match(fromGlossary, /data-help-doc="features" data-help-anchor="the-plan-and-its-file"/);
 });
 
-test("a link from the feature reference to its split page becomes a control", () => {
-  assert.deepEqual(resolveHelpTarget("features/top-bar-and-panels.md#save-status",
+test("a link from the feature reference to a feature leaf page becomes a control", () => {
+  assert.deepEqual(resolveHelpTarget("features/top-bar.md#good-to-know",
     { path: "docs/features.md", documents: DOCUMENTS }),
-    { doc: "top-bar-and-panels", label: "Top bar and panels", anchor: "save-status" });
+    { doc: "top-bar", label: "Top bar", anchor: "good-to-know" });
+  assert.deepEqual(resolveHelpTarget("save-status.md#using-it",
+    { path: "docs/features/top-bar.md", documents: DOCUMENTS }),
+    { doc: "save-status", label: "Save status", anchor: "using-it" });
+  assert.deepEqual(resolveHelpTarget("panels-and-drawer.md",
+    { path: "docs/features/top-bar.md", documents: DOCUMENTS }),
+    { doc: "panels-and-drawer", label: "Panels and drawer", anchor: "" });
 });
 
 test("an anchor-only link stays in the document it is written in", () => {
@@ -273,4 +284,33 @@ test("document text is escaped rather than kept as markup", () => {
 
 test("the words of a line survive plainText for an anchor", () => {
   assert.equal(plainText("**Undo** and `Redo` in [the top bar](#x)"), "Undo and Redo in the top bar");
+});
+
+/* --- the page standard ---------------------------------------------------- */
+
+test("front matter scope is drawn as the page's scope line under its title", () => {
+  const page = [
+    "---", "type: Reference", "title: Top bar", "scope: Covers the bar. For status read [Save status](features/save-status.md).", "---",
+    "", "# Top bar", "", "Prose."
+  ].join("\n");
+  const html = renderFeatures(page);
+  assert.match(html, /<h1 class="md-h md-h1" id="top-bar">Top bar<\/h1>\n<p class="md-scope">Covers the bar\. For status read <a class="md-link" href="#" data-help-doc="save-status">Save status<\/a>\.<\/p>/);
+  assert.equal((html.match(/md-scope/g) || []).length, 1);
+  const noScope = renderFeatures("---\ntype: Reference\ntitle: Top bar\n---\n\n# Top bar\n\nProse.\n");
+  assert.doesNotMatch(noScope, /md-scope/);
+});
+
+test("Short read is a card with its kicker and its one paragraph inside", () => {
+  const html = renderFeatures("## Short read\n\nOne short paragraph about the bar.\n\n## Using it\n\nProse.\n");
+  assert.match(html, /<section class="md-shortread" aria-labelledby="short-read"><h2 class="md-h md-h2 md-shortread__kicker" id="short-read">Short read<\/h2>\n<p>One short paragraph about the bar\.<\/p><\/section>/);
+  assert.match(html, /<h2 class="md-h md-h2" id="using-it">Using it<\/h2>\n<p>Prose\.<\/p>/);
+});
+
+test("Good to know is a closed disclosure holding its subheadings and rules", () => {
+  const html = renderFeatures("## Good to know\n\n### The top bar\n\nThe order is fixed.\n\n- one\n\n## Next\n\nAfter.\n");
+  assert.match(html, /<details class="md-details" id="good-to-know"><summary class="md-details__summary">Good to know<\/summary><div class="md-details__body">/);
+  assert.match(html, /<h3 class="md-h md-h3" id="the-top-bar">The top bar<\/h3>/);
+  assert.match(html, /<ul class="md-list md-list-ul"><li>one<\/li><\/ul>/);
+  assert.match(html, /<\/div><\/details>\n<h2 class="md-h md-h2" id="next">Next<\/h2>/);
+  assert.doesNotMatch(html, /<details[^>]*\bopen\b/, "Good to know opened by default");
 });
